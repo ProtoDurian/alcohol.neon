@@ -9,6 +9,7 @@ part of 'protection_balance_res.dart';
 ProtectionBalanceRes _$ProtectionBalanceResFromJson(
   Map<String, dynamic> json,
 ) => ProtectionBalanceRes(
+  freezePolicy: json['freezePolicy'] as String?,
   balance: (json['balance'] as num).toInt(),
   cap: (json['cap'] as num).toInt(),
   userId: json['userId'] as String?,
@@ -17,6 +18,7 @@ ProtectionBalanceRes _$ProtectionBalanceResFromJson(
 Map<String, dynamic> _$ProtectionBalanceResToJson(
   ProtectionBalanceRes instance,
 ) => <String, dynamic>{
+  'freezePolicy': instance.freezePolicy,
   'userId': instance.userId,
   'balance': instance.balance,
   'cap': instance.cap,

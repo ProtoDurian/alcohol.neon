@@ -253,6 +253,43 @@ void main() {
     });
   });
 
+  testWidgets('FreezeNotice_RendersServerBodyWithoutActorAction', (
+    tester,
+  ) async {
+    final h = SessionHarness(
+      respond: (r) async {
+        if (r.method == 'GET' && r.url.path.endsWith('/Inbox/user-1')) {
+          return jsonResponse([
+            {
+              'id': 'n1',
+              'kind': 'freeze_policy',
+              'title': 'Your freeze balance is ready',
+              'body': 'You have 3 of 3 freezes.',
+              'data': jsonEncode({'balance': 3, 'cap': 3}),
+              'createdAtUtc': DateTime.now().toUtc().toIso8601String(),
+            },
+            {
+              'id': 'n2',
+              'kind': 'some_future_kind',
+              'title': 'Something new',
+              'body': 'Still shown.',
+              'createdAtUtc': DateTime.now().toUtc().toIso8601String(),
+            },
+          ]);
+        }
+        return null;
+      },
+    );
+    await h.start();
+    await pump(tester, h, const InboxView(), platform: TargetPlatform.iOS);
+    expect(find.text('Your freeze balance is ready'), findsOneWidget);
+    expect(find.text('You have 3 of 3 freezes.'), findsOneWidget);
+    expect(find.byIcon(Icons.ac_unit_rounded), findsOneWidget);
+    expect(find.text('Something new'), findsOneWidget);
+    expect(find.text('Still shown.'), findsOneWidget);
+    expect(find.widgetWithText(GlassButton, 'Accept'), findsNothing);
+  });
+
   group('Strava', () {
     Future<http.Response?> connected(http.Request r) async {
       final path = r.url.path;

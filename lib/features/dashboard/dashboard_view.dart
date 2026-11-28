@@ -25,6 +25,7 @@ import '../inbox/inbox_bell.dart';
 import '../nfc/nfc_service.dart';
 import '../nfc/tap_complete_view.dart';
 import '../profile/profile_view.dart';
+import '../subscription/freeze_policy.dart';
 import '../subscription/tier.dart';
 import '../subscription/upgrade_sheet.dart';
 import '../vacation/vacation_list_view.dart';
@@ -2025,10 +2026,7 @@ class _SafetyNets extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
-    final balance = buffers.balance;
-    final freezes = balance == null
-        ? (buffers.loading ? '…' : '—')
-        : '${balance.balance}/${balance.cap}';
+    final freezes = freezeSummary(buffers.balance, loading: buffers.loading);
     final vacation = switch (buffers.vacationOn) {
       null => buffers.loading ? '…' : '—',
       true => 'On',
@@ -2054,9 +2052,10 @@ class _SafetyNets extends StatelessWidget {
               child: _NetBox(
                 icon: Icons.ac_unit_rounded,
                 color: AppColors.freeze,
-                value: freezes,
+                value: freezes.value,
                 label: 'Freezes',
-                onTap: () => _showSafetyNets(context),
+                semanticLabel: freezes.label,
+                onTap: () => _showSafetyNets(context, buffers),
               ),
             ),
             const SizedBox(width: 8),
@@ -2065,7 +2064,7 @@ class _SafetyNets extends StatelessWidget {
                 icon: Icons.fast_forward_rounded,
                 value: '${c.skipsLeft}/${c.totalSkip}',
                 label: 'Skips',
-                onTap: () => _showSafetyNets(context),
+                onTap: () => _showSafetyNets(context, buffers),
               ),
             ),
             const SizedBox(width: 8),
@@ -2092,6 +2091,9 @@ class _NetBox extends StatelessWidget {
   final Color? color;
   final String value;
   final String label;
+
+  /// What a screen reader says instead of "label, value".
+  final String? semanticLabel;
   final VoidCallback onTap;
   const _NetBox({
     required this.icon,
@@ -2099,6 +2101,7 @@ class _NetBox extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.color,
+    this.semanticLabel,
   });
 
   @override
@@ -2107,7 +2110,7 @@ class _NetBox extends StatelessWidget {
     final t = GlassTokens.of(context);
     return Semantics(
       button: true,
-      label: '$label, $value',
+      label: semanticLabel ?? '$label, $value',
       excludeSemantics: true,
       child: Pressable(
         onTap: onTap,
@@ -2271,11 +2274,12 @@ class _Streak extends StatelessWidget {
   }
 }
 
-void _showSafetyNets(BuildContext context) {
+void _showSafetyNets(BuildContext context, BuffersController buffers) {
   showGlassSheet<void>(
     context,
     (ctx) => SafeArea(
-      child: Padding(
+      // Long rules and large text scroll inside the sheet on small phones.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2288,14 +2292,9 @@ void _showSafetyNets(BuildContext context) {
               ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 16),
-            _infoRow(
-              ctx,
-              Icons.ac_unit_rounded,
-              AppColors.freeze,
-              'Freezes',
-              'Automatic. If you miss a scheduled day, a freeze is spent for '
-                  'you — your streak survives and you’re not charged. You earn '
-                  'them over time, and the cap grows as your streak grows.',
+            ListenableBuilder(
+              listenable: buffers,
+              builder: (ctx, _) => _FreezeInfo(buffers),
             ),
             _infoRow(
               ctx,
@@ -2319,6 +2318,85 @@ void _showSafetyNets(BuildContext context) {
       ),
     ),
   );
+}
+
+/// The Freezes part of the safety-net sheet: the server's balance, then the
+/// rules zinc's policy allows the app to state.
+class _FreezeInfo extends StatelessWidget {
+  final BuffersController buffers;
+  const _FreezeInfo(this.buffers);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
+    final b = buffers.balance;
+    final status = switch (b) {
+      null when buffers.loading => 'Loading freeze balance…',
+      null => 'Balance unavailable',
+      _ when b.cap <= 0 => 'No freezes on your plan',
+      _ => '${b.balance} of ${b.cap} available',
+    };
+    final policy = b?.freezePolicy;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.ac_unit_rounded, color: AppColors.freeze, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Freezes',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  status,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (buffers.stale)
+                  Text(
+                    'Last updated balance. It couldn’t refresh just now.',
+                    style: theme.textTheme.bodySmall?.copyWith(color: t.muted),
+                  ),
+                if (buffers.error != null && !buffers.loading)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: GlassTextButton(
+                      label: 'Retry',
+                      onPressed: buffers.load,
+                    ),
+                  ),
+                if (isStarterWeekly(policy)) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Start once, then earn',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: t.muted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 2),
+                Text(
+                  freezeRules(policy, buffers.plans),
+                  style: theme.textTheme.bodySmall?.copyWith(color: t.muted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Widget _infoRow(

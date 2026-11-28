@@ -823,4 +823,202 @@ void main() {
       h.dispose();
     },
   );
+
+  group('freezes', () {
+    final plansV2 = [
+      for (final (key, price, base) in [
+        ('free', 0, 0),
+        // Asymmetric numbers: nothing may come from hard-coded 3 and 5.
+        ('pro', 499, 4),
+        ('ultimate', 999, 9),
+      ])
+        {
+          'key': key,
+          'priceCents': price,
+          'habitsUnlimited': false,
+          'skipsMonthly': 3,
+          'vacationWindowsYearly': 0,
+          'freezeBase': base,
+          'freezePolicy': 'starter-weekly-v1',
+        },
+    ];
+
+    Future<SessionHarness> pumpToday(
+      WidgetTester tester,
+      Future<http.Response> Function() protection,
+    ) async {
+      final h = SessionHarness(
+        respond: (r) async {
+          if (r.url.path.contains('/Protection/')) return protection();
+          if (r.url.path.endsWith('/plans')) return jsonResponse(plansV2);
+          return null;
+        },
+      );
+      await h.start();
+      await pumpScreen(tester, h, const DashboardView());
+      return h;
+    }
+
+    Future<void> openSheet(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Freezes'));
+      await tester.tap(find.text('Freezes'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('FreePolicy_ShowsNoFreezesNotZeroSlashZero', (tester) async {
+      final h = await pumpToday(
+        tester,
+        () async => jsonResponse({
+          'balance': 0,
+          'cap': 0,
+          'freezePolicy': 'starter-weekly-v1',
+        }),
+      );
+      expect(find.text('0/0'), findsNothing);
+      expect(find.text('None'), findsOneWidget);
+      expect(find.bySemanticsLabel('No freezes on your plan'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets(
+      'PaidPolicy_ExplainsOneTimeGrantAndOnePerAccountWeek_NoStreakBonus',
+      (tester) async {
+        final h = await pumpToday(
+          tester,
+          () async => jsonResponse({
+            'balance': 0,
+            'cap': 4,
+            'freezePolicy': 'starter-weekly-v1',
+          }),
+        );
+        // Exhausted still shows the real cap.
+        expect(find.text('0/4'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('0 of 4 freezes available'),
+          findsOneWidget,
+        );
+        await openSheet(tester);
+        expect(find.text('0 of 4 available'), findsOneWidget);
+        expect(find.text('Start once, then earn'), findsOneWidget);
+        final rules = find.textContaining(
+          'Pro starts with 4; Ultimate starts with 9.',
+        );
+        expect(rules, findsOneWidget);
+        final text = tester.widget<Text>(rules).data!;
+        expect(
+          text,
+          contains('Your first upgrade from Pro to Ultimate adds 5.'),
+        );
+        expect(text, contains('once per account, not every renewal'));
+        expect(text, contains('Earn 1 for a perfect Sunday–Saturday week'));
+        expect(text, isNot(contains('streak')));
+        expect(text, isNot(contains('month')));
+        await tester.pumpWidget(const SizedBox.shrink());
+        h.dispose();
+      },
+    );
+
+    testWidgets('OldServer_MissingPolicyDecodesAndMakesNoV2Promise', (
+      tester,
+    ) async {
+      final h = await pumpToday(
+        tester,
+        () async => jsonResponse({'balance': 2, 'cap': 14}),
+      );
+      expect(find.text('2/14'), findsOneWidget);
+      await openSheet(tester);
+      // zinc's old policy keeps its old explanation.
+      expect(
+        find.textContaining('the cap grows as your streak'),
+        findsOneWidget,
+      );
+      expect(find.text('Start once, then earn'), findsNothing);
+      expect(find.textContaining('perfect'), findsNothing);
+      expect(find.textContaining('starts with'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets('UnknownPolicy_DoesNotClaimKnownEarningRules', (tester) async {
+      final h = await pumpToday(
+        tester,
+        () async =>
+            jsonResponse({'balance': 2, 'cap': 7, 'freezePolicy': 'later-v9'}),
+      );
+      expect(find.text('2/7'), findsOneWidget);
+      await openSheet(tester);
+      expect(
+        find.text(
+          'Automatic protection for missed days. Availability depends '
+          'on your plan.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Start once, then earn'), findsNothing);
+      expect(find.textContaining('perfect'), findsNothing);
+      expect(find.textContaining('cap grows'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets('a failed first load never shows 0, and Retry loads it', (
+      tester,
+    ) async {
+      var ok = false;
+      final h = await pumpToday(
+        tester,
+        () async => ok
+            ? jsonResponse({
+                'balance': 1,
+                'cap': 4,
+                'freezePolicy': 'starter-weekly-v1',
+              })
+            : jsonResponse({'title': 'Down', 'status': 503}, 503),
+      );
+      expect(find.text('0/4'), findsNothing);
+      expect(find.text('0/0'), findsNothing);
+      expect(
+        find.bySemanticsLabel('Freeze balance unavailable'),
+        findsOneWidget,
+      );
+      await openSheet(tester);
+      expect(find.text('Balance unavailable'), findsOneWidget);
+      ok = true;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 4 available'), findsOneWidget);
+      expect(find.text('Balance unavailable'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets('a failed refresh keeps the old balance, labelled', (
+      tester,
+    ) async {
+      var fail = false;
+      final h = await pumpToday(
+        tester,
+        () async => fail
+            ? jsonResponse({'title': 'Down', 'status': 503}, 503)
+            : jsonResponse({'balance': 3, 'cap': 4}),
+      );
+      await openSheet(tester);
+      expect(find.textContaining('Last updated balance'), findsNothing);
+      // Closing the sheet refreshes Today; that refresh fails.
+      fail = true;
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('3/4'), findsOneWidget);
+      await openSheet(tester);
+      expect(find.text('3 of 4 available'), findsOneWidget);
+      expect(find.textContaining('Last updated balance'), findsOneWidget);
+      fail = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Last updated balance'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+  });
 }

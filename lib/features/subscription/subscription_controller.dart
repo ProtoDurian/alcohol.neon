@@ -47,6 +47,9 @@ class SubscriptionController extends ChangeNotifier {
   Problem? get error => _error;
   String? get tier => _cta?.tier;
 
+  /// Every plan zinc listed. Empty until loaded, or when that failed.
+  List<PlanRes> get plans => _plans;
+
   /// The limits of the user's plan, when zinc listed it.
   PlanRes? get plan => _planAt(0);
 

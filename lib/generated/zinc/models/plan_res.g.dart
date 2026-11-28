@@ -7,6 +7,7 @@ part of 'plan_res.dart';
 // **************************************************************************
 
 PlanRes _$PlanResFromJson(Map<String, dynamic> json) => PlanRes(
+  freezePolicy: json['freezePolicy'] as String?,
   priceCents: (json['priceCents'] as num).toInt(),
   habitsUnlimited: json['habitsUnlimited'] as bool,
   skipsMonthly: (json['skipsMonthly'] as num).toInt(),
@@ -19,6 +20,7 @@ PlanRes _$PlanResFromJson(Map<String, dynamic> json) => PlanRes(
 );
 
 Map<String, dynamic> _$PlanResToJson(PlanRes instance) => <String, dynamic>{
+  'freezePolicy': instance.freezePolicy,
   'key': instance.key,
   'priceCents': instance.priceCents,
   'currency': instance.currency,
