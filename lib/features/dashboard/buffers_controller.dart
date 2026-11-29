@@ -42,6 +42,15 @@ class BuffersController extends ChangeNotifier {
   /// The plans' limits, for the freeze rules' numbers. Empty until loaded.
   List<PlanRes> plans = const [];
 
+  /// The user's tier, such as `pro`; null until loaded (or on failure).
+  String? tier;
+
+  /// How many habits the user's plan allows; null while unknown.
+  int? get habitsMax => plans
+      .where((p) => p.key?.toLowerCase() == tier?.toLowerCase())
+      .firstOrNull
+      ?.habitsMax;
+
   /// A balance from an earlier load, after the latest refresh failed.
   bool get stale => _balance != null && _error != null;
 
@@ -63,14 +72,16 @@ class BuffersController extends ChangeNotifier {
     _error = null;
     notifyListeners();
 
-    final (res, vacations, planList) = await (
+    final (res, vacations, planList, sub) = await (
       _protections.balance(uid),
       _vacations.list(uid),
       plans.isEmpty
           ? _subscriptions.plans()
           : Future<Result<List<PlanRes>>>.value(Ok(plans)),
+      _subscriptions.current(uid),
     ).wait;
     if (planList case Ok(:final value)) plans = value;
+    if (sub case Ok(:final value)) tier = value.tier;
     switch (res) {
       case Ok(:final value):
         _balance = value;

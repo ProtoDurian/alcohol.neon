@@ -1,13 +1,16 @@
+import 'dart:io' show Platform;
+import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// The frosted-glass look shared by the Today screen and its chrome.
 ///
 /// Two kinds of glass, so it stays smooth on older Android GPUs:
 /// - [Glass] with `blur: false` (the default) is a translucent fill over the
-///   static [AmbientBackdrop]. The backdrop never moves, so the fill reads as
-///   frosted glass without a per-frame blur.
+///   [AmbientBackdrop]. The backdrop only drifts slowly, so the fill reads
+///   as frosted glass without a per-frame blur.
 /// - [Glass] with `blur: true` samples and blurs whatever is behind it. Use it
 ///   only where content scrolls underneath: the top bar, the tab bar, sheets.
 class GlassTokens {
@@ -74,10 +77,54 @@ class GlassMotion {
 }
 
 /// Soft emerald, teal and violet glows behind the glass, taken from the brand.
-/// Painted with radial gradients, so it costs no blur pass.
-class AmbientBackdrop extends StatelessWidget {
+/// Painted with radial gradients, so it costs no blur pass. The glows drift
+/// and breathe once every 40 seconds; they hold still under Reduce Motion.
+class AmbientBackdrop extends StatefulWidget {
   final Widget child;
   const AmbientBackdrop({super.key, required this.child});
+
+  /// Off under `flutter test`, where an endless drift would keep
+  /// `pumpAndSettle` from ever settling.
+  static bool drifts = !Platform.environment.containsKey('FLUTTER_TEST');
+
+  @override
+  State<AmbientBackdrop> createState() => _AmbientBackdropState();
+}
+
+class _AmbientBackdropState extends State<AmbientBackdrop>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _drift = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 40),
+  )..addListener(_step);
+
+  // The glows move under a pixel per frame, so 15 repaints a second look the
+  // same as 60 and keep the blurred bars above them cheap on older phones.
+  final _phase = ValueNotifier<double>(0);
+  int _lastStep = -1;
+  void _step() {
+    final step = (_drift.value * 600).floor();
+    if (step == _lastStep) return;
+    _lastStep = step;
+    _phase.value = _drift.value;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!AmbientBackdrop.drifts || MediaQuery.of(context).disableAnimations) {
+      _drift.stop();
+    } else if (!_drift.isAnimating) {
+      _drift.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _drift.dispose();
+    _phase.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -90,9 +137,11 @@ class AmbientBackdrop extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           RepaintBoundary(
-            child: CustomPaint(painter: _GlowPainter(dark: dark)),
+            child: CustomPaint(
+              painter: _GlowPainter(dark: dark, drift: _phase),
+            ),
           ),
-          child,
+          widget.child,
         ],
       ),
     );
@@ -101,12 +150,22 @@ class AmbientBackdrop extends StatelessWidget {
 
 class _GlowPainter extends CustomPainter {
   final bool dark;
-  const _GlowPainter({required this.dark});
+  final ValueListenable<double> drift;
+  _GlowPainter({required this.dark, required this.drift})
+    : super(repaint: drift);
 
   @override
   void paint(Canvas canvas, Size size) {
     final o = dark ? 1.0 : 0.45;
-    void glow(Offset c, double r, Color color, double a) {
+    final w = size.width, h = size.height;
+    // Each glow wanders a little around its spot, out of step with the others.
+    void glow(Offset at, double r, Color color, double a, int i) {
+      final k = drift.value * 2 * math.pi + i * 1.7;
+      final c = at.translate(
+        0.08 * w * math.sin(k),
+        0.06 * h * math.cos(k * 0.8),
+      );
+      r *= 1 + 0.08 * math.sin(k * 1.3);
       final paint = Paint()
         ..shader = RadialGradient(
           colors: [
@@ -117,15 +176,21 @@ class _GlowPainter extends CustomPainter {
       canvas.drawCircle(c, r, paint);
     }
 
-    final w = size.width, h = size.height;
-    glow(Offset(w * 0.15, h * 0.18), w * 0.85, const Color(0xFF059669), 0.75);
-    glow(Offset(w * 0.95, h * 0.5), w * 0.8, const Color(0xFF1B5453), 0.9);
-    glow(Offset(w * 0.3, h * 1.0), w * 0.8, const Color(0xFF7C3AED), 0.45);
-    glow(Offset(w * 0.9, h * 0.02), w * 0.5, const Color(0xFF2DD4BF), 0.4);
+    glow(
+      Offset(w * 0.15, h * 0.18),
+      w * 0.85,
+      const Color(0xFF059669),
+      0.75,
+      0,
+    );
+    glow(Offset(w * 0.95, h * 0.5), w * 0.8, const Color(0xFF1B5453), 0.9, 1);
+    glow(Offset(w * 0.3, h * 1.0), w * 0.8, const Color(0xFF7C3AED), 0.45, 2);
+    glow(Offset(w * 0.9, h * 0.02), w * 0.5, const Color(0xFF2DD4BF), 0.4, 3);
   }
 
   @override
-  bool shouldRepaint(_GlowPainter old) => old.dark != dark;
+  bool shouldRepaint(_GlowPainter old) =>
+      old.dark != dark || old.drift != drift;
 }
 
 /// A rounded glass surface. See [GlassTokens] for when to pass `blur: true`.
@@ -136,6 +201,10 @@ class Glass extends StatelessWidget {
   final bool blur;
   final bool strong;
 
+  /// Lifts the surface off the background: a wide, faint shadow and a light
+  /// top edge, the way iOS and Material 3 cards show depth.
+  final bool soft;
+
   const Glass({
     super.key,
     required this.child,
@@ -143,31 +212,68 @@ class Glass extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.blur = false,
     this.strong = false,
+    this.soft = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final t = GlassTokens.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final surface = DecoratedBox(
       decoration: BoxDecoration(
         color: strong ? t.strongFill : t.fill,
         borderRadius: radius,
         border: Border.all(color: t.edge, width: 0.5),
       ),
-      child: Padding(padding: padding, child: child),
-    );
-    if (!blur) {
-      return ClipRRect(borderRadius: radius, child: surface);
-    }
-    return ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: surface,
+      position: DecorationPosition.background,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: soft ? softSheen(dark, radius) : const BoxDecoration(),
+        child: Padding(padding: padding, child: child),
       ),
+    );
+    final clipped = ClipRRect(
+      borderRadius: radius,
+      child: blur
+          ? BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: surface,
+            )
+          : surface,
+    );
+    if (!soft) return clipped;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [softShadow(dark)],
+      ),
+      child: clipped,
     );
   }
 }
+
+/// The soft depth's shadow: wide and faint, a little below the surface.
+BoxShadow softShadow(bool dark) => BoxShadow(
+  color: Colors.black.withValues(alpha: dark ? 0.5 : 0.1),
+  blurRadius: 24,
+  offset: const Offset(0, 10),
+  spreadRadius: -10,
+);
+
+/// The soft depth's light top edge: a thin highlight where light would catch
+/// the glass, fading out within a few pixels.
+BoxDecoration softSheen(bool dark, BorderRadius radius) => BoxDecoration(
+  borderRadius: radius,
+  gradient: LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    stops: const [0, 0.06],
+    colors: [
+      Colors.white.withValues(alpha: dark ? 0.09 : 0.55),
+      Colors.white.withValues(alpha: 0),
+    ],
+  ),
+);
 
 /// A progress ring that animates to [value] (0 to 1) with [GlassMotion].
 class ProgressRing extends StatelessWidget {

@@ -6,8 +6,8 @@ import 'package:path_provider/path_provider.dart';
 
 /// The user's Appearance choice, set in Profile: follow the phone
 /// ([ThemeMode.system], the default), or always light or dark. A device
-/// preference, not synced to zinc, persisted to an app-private JSON file like
-/// [TodayLayoutSetting]; it survives relaunch and sign-out.
+/// preference, not synced to zinc, persisted to an app-private JSON file; it
+/// survives relaunch and sign-out.
 class AppearanceSetting extends ValueNotifier<ThemeMode> {
   /// [directory] is where the choice is saved; app support by default.
   AppearanceSetting({Future<Directory> Function()? directory})

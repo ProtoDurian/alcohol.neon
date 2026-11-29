@@ -6,7 +6,6 @@ import 'auth/auth_service.dart';
 import 'config/app_config.dart';
 import 'core/launch_timeline.dart';
 import 'core/navigation.dart';
-import 'features/dashboard/today_layout.dart';
 import 'features/nfc/nfc_deep_links.dart';
 import 'features/root/root_view.dart';
 import 'session/session_controller.dart';
@@ -17,11 +16,7 @@ void main() async {
   LaunchTimeline.start();
   WidgetsFlutterBinding.ensureInitialized();
   // Independent local reads; run them together.
-  await Future.wait([
-    AppConfig.load(),
-    TodayLayoutSetting.instance.load(),
-    AppearanceSetting.instance.load(),
-  ]);
+  await Future.wait([AppConfig.load(), AppearanceSetting.instance.load()]);
   LaunchTimeline.mark('config-loaded');
   runApp(
     MultiProvider(

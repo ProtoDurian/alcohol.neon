@@ -77,6 +77,12 @@ Future<void> pumpScreen(
   await tester.pumpAndSettle();
 }
 
+/// Swipes Today's only habit left to skip it, as a thumb would.
+Future<void> swipeSkip(WidgetTester tester) async {
+  await tester.drag(find.text('Read a chapter').last, const Offset(-500, 0));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   final messenger =
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
@@ -587,8 +593,12 @@ void main() {
         );
         await h.start();
         await pumpScreen(tester, h, const DashboardView());
-        await tester.tap(find.text(skip ? 'Skip' : 'Complete'));
-        await tester.pumpAndSettle();
+        if (skip) {
+          await swipeSkip(tester);
+        } else {
+          await tester.tap(find.bySemanticsLabel('Complete Read a chapter'));
+          await tester.pumpAndSettle();
+        }
         if (skip) {
           // The confirmation says how many skips are left.
           expect(find.textContaining('of 3 left this month'), findsOneWidget);
@@ -605,8 +615,7 @@ void main() {
             : find.bySemanticsLabel('Done');
         await tester.ensureVisible(status);
         expect(status, findsOneWidget);
-        expect(find.text('Complete'), findsNothing);
-        expect(find.text('Skip'), findsNothing);
+        expect(find.bySemanticsLabel('Complete Read a chapter'), findsNothing);
         // No Undo in a normal build until zinc's undo route ships.
         expect(find.text('Undo'), findsNothing);
         // Even another failed refresh must not re-enable the successful action.
@@ -646,8 +655,7 @@ void main() {
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
     expect(find.text('0/5'), findsOneWidget);
-    await tester.tap(find.text('Skip'));
-    await tester.pumpAndSettle();
+    await swipeSkip(tester);
     expect(find.text('No skips left this month'), findsOneWidget);
     expect(h.requests.where((r) => r.method == 'POST'), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -699,7 +707,7 @@ void main() {
       hasLength(1),
     );
     // Open again, so it can be completed again.
-    expect(find.text('Complete'), findsOneWidget);
+    expect(find.bySemanticsLabel('Complete Read a chapter'), findsOneWidget);
     expect(find.text('Undo'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
@@ -760,10 +768,10 @@ void main() {
     );
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
-    await tester.tap(find.text('Complete'));
+    await tester.tap(find.bySemanticsLabel('Complete Read a chapter'));
     await tester.pumpAndSettle();
     expect(find.text('Try later'), findsOneWidget);
-    expect(find.text('Complete'), findsOneWidget);
+    expect(find.bySemanticsLabel('Complete Read a chapter'), findsOneWidget);
     expect(find.bySemanticsLabel('Done'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
@@ -809,7 +817,7 @@ void main() {
         const NfcTapListener(child: DashboardView()),
         links: links,
       );
-      expect(find.text('Complete'), findsOneWidget);
+      expect(find.bySemanticsLabel('Complete Read a chapter'), findsOneWidget);
       stream.add(Uri.parse('https://t.test/t/tag12345678'));
       await tester.pump();
       await tester.pumpAndSettle();
@@ -817,12 +825,76 @@ void main() {
       await tester.tap(find.text('Back to dashboard'));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Done'), findsOneWidget);
-      expect(find.text('Complete'), findsNothing);
+      expect(find.bySemanticsLabel('Complete Read a chapter'), findsNothing);
       expect(overviewCalls, 2);
       await tester.pumpWidget(const SizedBox.shrink());
       h.dispose();
     },
   );
+
+  testWidgets('tapping the week dots opens the sheet at Perfect week, and '
+      'the Add row counts what the plan has left', (tester) async {
+    final h = SessionHarness(
+      respond: (r) async {
+        final path = r.url.path;
+        if (path.endsWith('/perfect-week')) {
+          const states = [
+            'perfect',
+            'not_perfect',
+            'perfect',
+            'pending',
+            'pending',
+            'pending',
+            'rest',
+          ];
+          return jsonResponse({
+            'today': 'd3',
+            'earnsThisWeek': false,
+            'eligible': true,
+            'balance': 1,
+            'cap': 3,
+            'days': [
+              for (final (i, st) in states.indexed)
+                {'date': 'd$i', 'state': st},
+            ],
+          });
+        }
+        if (path.endsWith('/plans')) {
+          // Asymmetric limit: 7 habits, 1 used, so "6 more".
+          return jsonResponse([
+            {
+              'key': 'pro',
+              'priceCents': 499,
+              'habitsUnlimited': false,
+              'habitsMax': 7,
+              'skipsMonthly': 3,
+              'vacationWindowsYearly': 0,
+              'freezeBase': 3,
+            },
+          ]);
+        }
+        if (path.endsWith('/Subscription/user-1')) {
+          return jsonResponse({'tier': 'pro', 'cancelAtPeriodEnd': false});
+        }
+        return null;
+      },
+    );
+    await h.start();
+    await pumpScreen(tester, h, const DashboardView());
+    await tester.ensureVisible(find.bySemanticsLabel(RegExp('^Add a habit')));
+    expect(find.text('6 more on Pro'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Perfect week: 2 perfect days'));
+    await tester.pumpAndSettle();
+    expect(find.text('Perfect week'), findsOneWidget);
+    expect(find.text('Your day'), findsOneWidget);
+    // The sheet scrolled the week into view.
+    expect(
+      tester.getRect(find.text('Perfect week')).bottom,
+      lessThan(tester.view.physicalSize.height),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
 
   group('freezes', () {
     final plansV2 = [
@@ -1022,8 +1094,8 @@ void main() {
     });
   });
 
-  testWidgets('no friends: your ring, Invite, and no week card until zinc '
-      'answers', (tester) async {
+  testWidgets('no friends: Invite on the summary opens the circle with your '
+      'ring; no week until zinc answers', (tester) async {
     final h = SessionHarness(
       respond: (r) async => r.url.path.endsWith('/Friend/user-1/today')
           ? jsonResponse([
@@ -1040,9 +1112,14 @@ void main() {
     );
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
-    expect(find.text('Your circle today'), findsOneWidget);
     expect(find.bySemanticsLabel('Invite a friend'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Perfect week')), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Invite a friend'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your circle today'), findsOneWidget);
     expect(find.bySemanticsLabel('You, 0 percent done today'), findsOneWidget);
+    // The sheet's own Invite circle, beside the summary's.
+    expect(find.bySemanticsLabel('Invite a friend'), findsNWidgets(2));
     expect(find.text('Perfect week'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
@@ -1054,6 +1131,9 @@ void main() {
     final h = SessionHarness();
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
+    expect(find.bySemanticsLabel('Invite a friend'), findsNothing);
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^0 of 1 done')));
+    await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('You, 0 percent done today'), findsOneWidget);
     expect(find.bySemanticsLabel('Invite a friend'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

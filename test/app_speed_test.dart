@@ -9,7 +9,6 @@ import 'package:alcohol_neon/config/app_config.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_controller.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
-import 'package:alcohol_neon/features/dashboard/today_layout.dart';
 import 'package:alcohol_neon/generated/zinc/models/configuration_principal_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_overview_response.dart';
 import 'package:alcohol_neon/session/session_cache.dart';
@@ -134,7 +133,6 @@ void main() {
   tearDown(() {
     messenger.setMockMethodCallHandler(timezoneChannel, null);
     messenger.setMockMethodCallHandler(widgetChannel, null);
-    TodayLayoutSetting.instance.value = TodayLayout.nextUp;
   });
 
   /// zinc with the overview held while [hold] is set.

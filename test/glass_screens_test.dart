@@ -7,7 +7,6 @@ import 'package:alcohol_neon/data/subscription_repository.dart';
 import 'package:alcohol_neon/features/charity/charity_picker.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_controller.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
-import 'package:alcohol_neon/features/dashboard/today_layout.dart';
 import 'package:alcohol_neon/features/payment/consent_service.dart';
 import 'package:alcohol_neon/features/payment/payment_consent_collector.dart';
 import 'package:alcohol_neon/features/settings/timezone_picker.dart';
@@ -661,13 +660,9 @@ void main() {
     });
 
     for (final platform in platforms) {
-      for (final layout in TodayLayout.values) {
-        testWidgets('${platform.name}, ${layout.name}: Today shows the 21st '
+      {
+        testWidgets('${platform.name}: Today shows the 21st '
             'habit after scrolling', (tester) async {
-          TodayLayoutSetting.instance.value = layout;
-          addTearDown(
-            () => TodayLayoutSetting.instance.value = TodayLayout.nextUp,
-          );
           final h = SessionHarness(habits: manyHabits(25));
           await h.start();
           await pumpPushed(
