@@ -8,6 +8,7 @@ import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_page.dart';
+import 'freeze_policy.dart';
 import 'subscription_controller.dart';
 import 'tier.dart';
 
@@ -140,12 +141,14 @@ class _SubscriptionViewState extends State<SubscriptionView>
         GlassSection(
           title: '${name.isEmpty ? 'Your plan' : name} includes',
           dividerIndent: 52,
+          footer: freezeNote(plan, c.plans),
           children: [for (final p in _perks(plan)) _Perk(p)],
         ),
       if (adds.isNotEmpty)
         GlassSection(
           title: '${tierLabel(next!.key ?? '')} adds',
           dividerIndent: 52,
+          footer: freezeNote(next, c.plans),
           children: [for (final p in adds) _Perk(p, accent: true)],
         ),
     ];
@@ -189,6 +192,7 @@ List<String> _perks(PlanRes p) => [
   p.vacationWindowsYearly == 0
       ? 'No vacations'
       : '${p.vacationWindowsYearly} vacation${p.vacationWindowsYearly == 1 ? '' : 's'} each year',
+  ?freezePerk(p),
 ];
 
 /// The lines of [next] that are better than [current].

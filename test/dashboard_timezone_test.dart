@@ -6,6 +6,7 @@ import 'package:alcohol_neon/core/problem.dart';
 import 'package:alcohol_neon/data/execution_repository.dart';
 import 'package:alcohol_neon/data/habit_repository.dart';
 import 'package:alcohol_neon/data/protection_repository.dart';
+import 'package:alcohol_neon/data/subscription_repository.dart';
 import 'package:alcohol_neon/data/vacation_repository.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
 import 'package:alcohol_neon/generated/zinc/models/configuration_principal_res.dart';
@@ -59,6 +60,8 @@ class _Session extends ChangeNotifier implements SessionController {
   ProtectionRepository get protections => ProtectionRepository(api);
   @override
   VacationRepository get vacations => VacationRepository(api);
+  @override
+  SubscriptionRepository get subscriptions => SubscriptionRepository(api);
   @override
   bool get hasPaymentConsent => false;
   @override

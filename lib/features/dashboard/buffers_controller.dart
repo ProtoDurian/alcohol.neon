@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/problem.dart';
 import '../../data/protection_repository.dart';
+import '../../data/subscription_repository.dart';
 import '../../data/vacation_repository.dart';
+import '../../generated/zinc/models/plan_res.dart';
 import '../../generated/zinc/models/protection_balance_res.dart';
 import '../../session/session_controller.dart';
 import '../vacation/vacation_controller.dart';
@@ -15,11 +17,13 @@ class BuffersController extends ChangeNotifier {
   final String? userId;
   final ProtectionRepository _protections;
   final VacationRepository _vacations;
+  final SubscriptionRepository _subscriptions;
 
   BuffersController(SessionController session)
     : userId = session.userId,
       _protections = session.protections,
-      _vacations = session.vacations;
+      _vacations = session.vacations,
+      _subscriptions = session.subscriptions;
 
   /// Whether a vacation is on today; null until loaded (or on failure).
   bool? vacationOn;
@@ -34,6 +38,12 @@ class BuffersController extends ChangeNotifier {
   ProtectionBalanceRes? get balance => _balance;
 
   Problem? get error => _error;
+
+  /// The plans' limits, for the freeze rules' numbers. Empty until loaded.
+  List<PlanRes> plans = const [];
+
+  /// A balance from an earlier load, after the latest refresh failed.
+  bool get stale => _balance != null && _error != null;
 
   /// Fetches the freeze balance. Best-effort: a failure is recorded in [error] and
   /// leaves the previous balance intact, so the buffers strip can degrade quietly
@@ -53,10 +63,14 @@ class BuffersController extends ChangeNotifier {
     _error = null;
     notifyListeners();
 
-    final (res, vacations) = await (
+    final (res, vacations, planList) = await (
       _protections.balance(uid),
       _vacations.list(uid),
+      plans.isEmpty
+          ? _subscriptions.plans()
+          : Future<Result<List<PlanRes>>>.value(Ok(plans)),
     ).wait;
+    if (planList case Ok(:final value)) plans = value;
     switch (res) {
       case Ok(:final value):
         _balance = value;

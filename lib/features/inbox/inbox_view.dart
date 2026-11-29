@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../data/friend_repository.dart';
 import '../../data/inbox_repository.dart';
 import '../../session/session_controller.dart';
+import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
 import '../../widgets/glass_list.dart';
@@ -164,6 +165,7 @@ class _Item extends StatelessWidget {
       FriendRequestNotice() => (Icons.person_add_alt_1_rounded, t.accent),
       FriendAcceptedNotice() => (Icons.group_rounded, const Color(0xFF0EA5E9)),
       FriendMissedNotice() => (Icons.campaign_rounded, const Color(0xFFF59E0B)),
+      FreezePolicyNotice() => (Icons.ac_unit_rounded, AppColors.freeze),
       PlainNotice() => (Icons.notifications_rounded, t.muted),
     };
     final answer = c.answerFor(n.id);

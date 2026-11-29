@@ -294,7 +294,11 @@ void main() {
       },
     ];
 
-    Future<void> pump(WidgetTester tester, String variant) async {
+    Future<void> pump(
+      WidgetTester tester,
+      String variant, {
+      List<Map<String, Object?>>? planList,
+    }) async {
       final c = SubscriptionController(
         repository: SubscriptionRepository(
           ApiClient(
@@ -304,7 +308,7 @@ void main() {
               (req) async => http.Response(
                 jsonEncode(
                   req.url.path.endsWith('/plans')
-                      ? plans
+                      ? planList ?? plans
                       : {'variant': variant, 'tier': 'free'},
                 ),
                 200,
@@ -350,6 +354,60 @@ void main() {
       expect(find.text('Up to 3 habits'), findsOneWidget);
       expect(find.text('Pro adds'), findsNothing);
       expect(find.text('Unlimited habits'), findsNothing);
+      expect(find.byType(GlassButton), findsNothing);
+    });
+
+    List<Map<String, Object?>> freezePlans(String? policy) => [
+      for (final (key, price, base) in [
+        ('free', 0, 0),
+        // Asymmetric numbers: nothing may come from hard-coded 3 and 5.
+        ('pro', 499, 4),
+        ('ultimate', 999, 9),
+      ])
+        {
+          'key': key,
+          'priceCents': price,
+          'habitsMax': 3,
+          'habitsUnlimited': false,
+          'skipsMonthly': 3,
+          'vacationWindowsYearly': 0,
+          'freezeBase': base,
+          'freezePolicy': policy,
+        },
+    ];
+
+    testWidgets('PlanPerks_UseServerCapAndOnceOnlyQualification', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        'subscribe',
+        planList: freezePlans('starter-weekly-v1'),
+      );
+      expect(find.text('No freezes'), findsOneWidget);
+      expect(find.text('Start with 4 freezes · hold up to 4'), findsOneWidget);
+      expect(
+        find.text(
+          'Freezes: once per account. Earn 1 per perfect week. '
+          'First Pro→Ultimate upgrade adds 5.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an unknown freeze policy states only the cap', (tester) async {
+      await pump(tester, 'subscribe', planList: freezePlans('later-v9'));
+      expect(find.text('Up to 4 freezes'), findsOneWidget);
+      expect(find.textContaining('Start with'), findsNothing);
+      expect(find.textContaining('perfect week'), findsNothing);
+    });
+
+    testWidgets('neutral: freeze facts, no purchase button or next plan', (
+      tester,
+    ) async {
+      await pump(tester, 'neutral', planList: freezePlans('starter-weekly-v1'));
+      expect(find.text('No freezes'), findsOneWidget);
+      expect(find.textContaining('Start with'), findsNothing);
       expect(find.byType(GlassButton), findsNothing);
     });
   });

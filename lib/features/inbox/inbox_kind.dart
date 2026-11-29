@@ -28,6 +28,11 @@ class FriendMissedNotice extends InboxKind {
   const FriendMissedNotice(this.userId, {this.habitId, this.localDate});
 }
 
+/// `freeze_policy`: a server notice about freezes. Title and body only.
+class FreezePolicyNotice extends InboxKind {
+  const FreezePolicyNotice();
+}
+
 class PlainNotice extends InboxKind {
   const PlainNotice();
 }
@@ -63,6 +68,8 @@ InboxKind inboxKindOf(InboxNotificationRes n) {
               habitId: str('habitId'),
               localDate: str('localDate'),
             );
+    case 'freeze_policy':
+      return const FreezePolicyNotice();
     default:
       return const PlainNotice();
   }

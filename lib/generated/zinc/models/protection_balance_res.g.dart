@@ -12,6 +12,7 @@ ProtectionBalanceRes _$ProtectionBalanceResFromJson(
   balance: (json['balance'] as num).toInt(),
   cap: (json['cap'] as num).toInt(),
   userId: json['userId'] as String?,
+  freezePolicy: json['freezePolicy'] as String?,
 );
 
 Map<String, dynamic> _$ProtectionBalanceResToJson(
@@ -20,4 +21,5 @@ Map<String, dynamic> _$ProtectionBalanceResToJson(
   'userId': instance.userId,
   'balance': instance.balance,
   'cap': instance.cap,
+  'freezePolicy': instance.freezePolicy,
 };

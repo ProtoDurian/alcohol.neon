@@ -38,8 +38,11 @@ mv "$SPEC_FILE.tmp" "$SPEC_FILE"
 
 # PlanRes.vacationMaxDays (plan limits) is new too: an older zinc sends none,
 # and the vacation calendar then sets no length limit (zinc still enforces it).
-echo "==> Making PlanRes.vacationMaxDays optional"
-jq '.components.schemas.PlanRes.required |= map(select(. != "vacationMaxDays"))' \
+# freezePolicy (on plans and the protection balance) is the same: without it
+# the app shows the numbers only and promises no earning rules.
+echo "==> Making PlanRes.vacationMaxDays and both freezePolicy fields optional"
+jq '.components.schemas.PlanRes.required |= map(select(. != "vacationMaxDays" and . != "freezePolicy"))
+  | .components.schemas.ProtectionBalanceRes.required |= map(select(. != "freezePolicy"))' \
   "$SPEC_FILE" >"$SPEC_FILE.tmp"
 mv "$SPEC_FILE.tmp" "$SPEC_FILE"
 

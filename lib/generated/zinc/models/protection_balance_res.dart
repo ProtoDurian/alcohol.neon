@@ -12,6 +12,7 @@ class ProtectionBalanceRes {
     required this.balance,
     required this.cap,
     this.userId,
+    this.freezePolicy,
   });
 
   factory ProtectionBalanceRes.fromJson(Map<String, Object?> json) =>
@@ -20,6 +21,7 @@ class ProtectionBalanceRes {
   final String? userId;
   final int balance;
   final int cap;
+  final String? freezePolicy;
 
   Map<String, Object?> toJson() => _$ProtectionBalanceResToJson(this);
 }

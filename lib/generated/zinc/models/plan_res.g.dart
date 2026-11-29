@@ -16,6 +16,7 @@ PlanRes _$PlanResFromJson(Map<String, dynamic> json) => PlanRes(
   currency: json['currency'] as String?,
   habitsMax: (json['habitsMax'] as num?)?.toInt(),
   vacationMaxDays: (json['vacationMaxDays'] as num?)?.toInt(),
+  freezePolicy: json['freezePolicy'] as String?,
 );
 
 Map<String, dynamic> _$PlanResToJson(PlanRes instance) => <String, dynamic>{
@@ -28,4 +29,5 @@ Map<String, dynamic> _$PlanResToJson(PlanRes instance) => <String, dynamic>{
   'vacationWindowsYearly': instance.vacationWindowsYearly,
   'freezeBase': instance.freezeBase,
   'vacationMaxDays': instance.vacationMaxDays,
+  'freezePolicy': instance.freezePolicy,
 };
