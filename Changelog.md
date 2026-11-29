@@ -1,3 +1,11 @@
+## [1.35.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.34.0...v1.35.0) (2026-11-29)
+
+
+### ✨ Features ✨
+
+* explain starter and earned freezes with server balances ([92e66c2](https://github.com/ProtoDurian/alcohol.neon/commit/92e66c26c9492cd11fffdf5696d4789c7016ab3e))
+* regenerate zinc client against pichu v1.50.0 freeze bridge ([a7aa060](https://github.com/ProtoDurian/alcohol.neon/commit/a7aa060628dff31b2d8c14e62b159202c1616444))
+
 ## [1.34.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.33.3...v1.34.0) (2026-11-27)
 
 
