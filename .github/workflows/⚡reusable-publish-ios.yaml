@@ -16,10 +16,7 @@ on:
 jobs:
   publish:
     name: TestFlight ${{ inputs.flavor }}
-    runs-on:
-      - nscloud-macos-sequoia-arm64-6x14-with-cache
-      - nscloud-cache-size-50gb
-      - nscloud-cache-tag-atomi-nix-darwin-cache
+    runs-on: macos-latest
     # Warm, this takes ~4 min; on a cold Nix cache the publish-ios shell's pulls
     # from attic took 25+ min on 1.26.1 (see ⚡reusable-build-ios.yaml).
     timeout-minutes: 90
@@ -32,6 +29,8 @@ jobs:
       CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
     steps:
       - uses: AtomiCloud/actions.setup-nix@v3
+        with:
+          namespacelabs: 'false'
 
       # App Store Connect requires the newest SDK; the runner's default Xcode is older.
       - name: Select newest Xcode
