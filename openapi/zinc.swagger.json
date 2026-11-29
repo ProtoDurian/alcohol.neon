@@ -7073,6 +7073,10 @@
           "vacationMaxDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "freezePolicy": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -7185,6 +7189,10 @@
           "cap": {
             "type": "integer",
             "format": "int32"
+          },
+          "freezePolicy": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

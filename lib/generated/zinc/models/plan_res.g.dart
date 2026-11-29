@@ -7,7 +7,6 @@ part of 'plan_res.dart';
 // **************************************************************************
 
 PlanRes _$PlanResFromJson(Map<String, dynamic> json) => PlanRes(
-  freezePolicy: json['freezePolicy'] as String?,
   priceCents: (json['priceCents'] as num).toInt(),
   habitsUnlimited: json['habitsUnlimited'] as bool,
   skipsMonthly: (json['skipsMonthly'] as num).toInt(),
@@ -17,10 +16,10 @@ PlanRes _$PlanResFromJson(Map<String, dynamic> json) => PlanRes(
   currency: json['currency'] as String?,
   habitsMax: (json['habitsMax'] as num?)?.toInt(),
   vacationMaxDays: (json['vacationMaxDays'] as num?)?.toInt(),
+  freezePolicy: json['freezePolicy'] as String?,
 );
 
 Map<String, dynamic> _$PlanResToJson(PlanRes instance) => <String, dynamic>{
-  'freezePolicy': instance.freezePolicy,
   'key': instance.key,
   'priceCents': instance.priceCents,
   'currency': instance.currency,
@@ -30,4 +29,5 @@ Map<String, dynamic> _$PlanResToJson(PlanRes instance) => <String, dynamic>{
   'vacationWindowsYearly': instance.vacationWindowsYearly,
   'freezeBase': instance.freezeBase,
   'vacationMaxDays': instance.vacationMaxDays,
+  'freezePolicy': instance.freezePolicy,
 };
