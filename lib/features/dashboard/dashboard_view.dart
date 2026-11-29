@@ -469,7 +469,7 @@ class _TodayState extends State<_Today> {
     final b = buffers.balance;
     return [
       CircleCard(
-        me: CircleMember('You', myPercent(plan), me: true),
+        me: myMember(plan),
         friends: circle.friends,
         onInvite: () => Navigator.of(
           context,

@@ -31,6 +31,15 @@ void main() {
         'You and Jim finished everything today.',
       );
     });
+    test('everyone resting is a rest day, not a slow start', () {
+      expect(
+        circleHeadline(const [
+          CircleMember('You', 0, me: true, rest: true),
+          CircleMember('qa3', 0, rest: true),
+        ]),
+        'Nothing due today. A rest day.',
+      );
+    });
     test('nobody started', () {
       expect(
         circleHeadline(const [
@@ -66,6 +75,21 @@ void main() {
         final line = perfectWeekLine(days, today: 4, earns: false);
         expect(line, isNot(contains('freeze')), reason: line);
       }
+    });
+    test('a rest today is not a finished day', () {
+      // Sunday rest, Monday to Friday still to come.
+      expect(
+        perfectWeekLine([r, o, o, o, o, o, r], today: 0, earns: false),
+        'Rest day. 5 days to go for a perfect week.',
+      );
+      expect(
+        perfectWeekLine([p, r, o, r, r, r, r], today: 1, earns: true),
+        'Rest day. 1 perfect day so far, 1 more to earn a freeze.',
+      );
+      expect(
+        perfectWeekLine([r, r, r, r, r, r, r], today: 0, earns: true),
+        'Nothing due this week.',
+      );
     });
     test('a missed day ends the week, a rest day does not', () {
       expect(

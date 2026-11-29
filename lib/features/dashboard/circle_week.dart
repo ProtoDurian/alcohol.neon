@@ -48,6 +48,7 @@ String circleHeadline(List<CircleMember> members) {
       '${names(halfway)} ${halfway.length == 1 ? 'is' : 'are'} halfway.',
   ];
   if (parts.isNotEmpty) return parts.join(' ');
+  if (members.every((m) => m.rest)) return 'Nothing due today. A rest day.';
   return friends.any((m) => m.percent > 0)
       ? 'Your circle is getting started.'
       : 'Nobody has started yet today.';
@@ -346,14 +347,19 @@ String perfectWeekLine(
       .skip(today + 1)
       .where((d) => d == WeekDayState.pending)
       .length;
+  final lead = days[today] == WeekDayState.rest ? 'Rest day.' : 'Day complete.';
   if (left == 0) {
+    if (perfect == 0) return 'Nothing due this week.';
     return earns
         ? 'Perfect so far. Your freeze comes when the week ends.'
         : 'Perfect so far. Nothing left this week.';
   }
+  final more = perfect == 0
+      ? '$left day${left == 1 ? '' : 's'} to go'
+      : '$so so far, $left more';
   return earns
-      ? 'Day complete. $so so far, $left more to earn a freeze.'
-      : 'Day complete. $so so far, $left more for a perfect week.';
+      ? '$lead $more to earn a freeze.'
+      : '$lead $more for a perfect week.';
 }
 
 /// "Perfect week": 7 blocks Sunday to Saturday, the freeze count and one line.

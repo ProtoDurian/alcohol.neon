@@ -42,8 +42,8 @@ CircleMember circleMemberFromRes(CircleProgressRes r) => CircleMember(
 );
 
 /// The user's own ring, live from Today's list: done over the habits that
-/// count today (skips and vacation don't).
-int myPercent(TodayPlan plan) {
+/// count today (skips and vacation don't). Nothing counted is a rest day.
+CircleMember myMember(TodayPlan plan) {
   final counted = [
     for (final i in plan.items)
       if (i.state == TodayState.todo ||
@@ -52,9 +52,11 @@ int myPercent(TodayPlan plan) {
           i.state == TodayState.settled)
         i,
   ];
-  if (counted.isEmpty) return 0;
+  if (counted.isEmpty) {
+    return const CircleMember('You', 0, me: true, rest: true);
+  }
   final done = counted.where((i) => i.state == TodayState.done).length;
-  return (100 * done / counted.length).round();
+  return CircleMember('You', (100 * done / counted.length).round(), me: true);
 }
 
 /// Loads "Your circle today" and "Perfect week". Reloads whenever Today's
