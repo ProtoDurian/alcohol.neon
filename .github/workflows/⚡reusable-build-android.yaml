@@ -15,16 +15,18 @@ jobs:
   build:
     name: Build AAB
     # 8 GB runner — cd-android.sh sizes the Gradle JVM for it.
-    runs-on:
-      - nscloud-ubuntu-22.04-amd64-4x8-with-cache
-      - nscloud-cache-size-50gb
-      - nscloud-cache-tag-atomi-nix-store-cache
+    runs-on: ubuntu-latest
     # A cold toolchain download plus a cold Gradle build; 60 minutes cancelled
     # v1.15.2 five minutes into Gradle.
     timeout-minutes: 120
     steps:
+      # GitHub-hosted runners ship ~10 GB of SDKs this job never uses; the Nix store
+      # and Gradle need the space.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - uses: AtomiCloud/actions.setup-nix@v3
         with:
+          namespacelabs: 'false'
           # Everything .#build-android needs is on cache.nixos.org (Flutter, JDK) or
           # built from Google's SDK zips (androidsdk isn't in any binary cache), so
           # attic only adds stalling downloads here.

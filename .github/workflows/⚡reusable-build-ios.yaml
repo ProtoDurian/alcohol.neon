@@ -10,10 +10,7 @@ on:
 jobs:
   build:
     name: Build IPA
-    runs-on:
-      - nscloud-macos-sequoia-arm64-6x14-with-cache
-      - nscloud-cache-size-50gb
-      - nscloud-cache-tag-atomi-nix-darwin-cache
+    runs-on: macos-latest
     # A warm job (Nix store image restored from the cache volume) takes ~25 min.
     # A cold one first pulls ~500 store paths, mostly large NARs from attic at
     # well under 1 MB/s, which took 35+ min on 1.26.1. Namespace only commits the
@@ -29,13 +26,17 @@ jobs:
       # On macOS, setup-nix serves nix from a file:// cache on the Namespace cache
       # volume — requires the -with-cache runner labels above.
       - uses: AtomiCloud/actions.setup-nix@v3
+        with:
+          namespacelabs: 'false'
 
       # Must run after checkout (done by setup-nix).
-      - uses: namespacelabs/nscloud-cache-action@v1
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.pub-cache
             ~/.cocoapods
+          key: ios-pods-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock') }}
+          restore-keys: ios-pods-${{ runner.os }}-
 
       # App Store Connect requires the newest SDK; the runner's default Xcode is older.
       - name: Select newest Xcode

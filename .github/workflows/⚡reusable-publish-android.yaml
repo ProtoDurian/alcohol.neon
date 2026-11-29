@@ -21,10 +21,7 @@ on:
 jobs:
   publish:
     name: Play ${{ inputs.flavor }}
-    runs-on:
-      - nscloud-ubuntu-22.04-amd64-4x8-with-cache
-      - nscloud-cache-size-50gb
-      - nscloud-cache-tag-atomi-nix-store-cache
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       FLAVOR: ${{ inputs.flavor }}
@@ -35,7 +32,13 @@ jobs:
       # Read by codemagic-cli-tools `google-play` for the versionCode query.
       GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
     steps:
+      # GitHub-hosted runners ship ~10 GB of SDKs this job never uses; the Nix store
+      # and Gradle need the space.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - uses: AtomiCloud/actions.setup-nix@v3
+        with:
+          namespacelabs: 'false'
 
       - uses: actions/download-artifact@v8
         with:
