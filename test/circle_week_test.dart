@@ -1,5 +1,7 @@
 import 'package:alcohol_neon/features/dashboard/circle_week.dart';
 import 'package:alcohol_neon/features/dashboard/circle_week_controller.dart';
+import 'package:alcohol_neon/generated/zinc/models/circle_progress_res.dart';
+import 'package:alcohol_neon/generated/zinc/models/perfect_week_res.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Today's \"Your circle today\" and \"Perfect week\" cards.
@@ -78,24 +80,51 @@ void main() {
   });
 
   test('zinc day states decode; unknown is a rest day', () {
-    final w = PerfectWeek.fromJson({
-      'today': 'd4',
-      'earnsThisWeek': true,
-      'days': [
-        for (final (i, s) in [
-          'perfect',
-          'not_perfect',
-          'pending',
-          'rest',
-          'pending',
-          'pending',
-          'something_new',
-        ].indexed)
-          {'date': 'd$i', 'state': s},
-      ],
-    });
+    final w = PerfectWeek.fromRes(
+      PerfectWeekRes.fromJson({
+        'userId': 'u1',
+        'weekStart': '2026-11-29',
+        'today': '2026-12-03',
+        'week': 'pending',
+        'eligible': true,
+        'earnsThisWeek': true,
+        'balance': 3,
+        'cap': 3,
+        'freezePolicy': 'starter-weekly-v1',
+        'days': [
+          for (final (d, s) in [
+            ('2026-11-29', 'perfect'),
+            ('2026-11-30', 'not_perfect'),
+            ('2026-12-01', 'pending'),
+            ('2026-12-02', 'rest'),
+            ('2026-12-03', 'pending'),
+            ('2026-12-04', 'pending'),
+            ('2026-12-05', 'something_new'),
+          ])
+            {'date': d, 'dayOfWeek': 'x', 'state': s},
+        ],
+      }),
+    );
     expect(w!.days, [p, n, o, r, o, o, r]);
     expect(w.earns, isTrue);
     expect(w.today, 4);
+  });
+
+  test('a friend ring is done over scheduled; 0 scheduled is a rest day', () {
+    CircleMember m(int done, int scheduled) => circleMemberFromRes(
+      CircleProgressRes.fromJson({
+        'userId': 'u2',
+        'username': 'zed',
+        'isSelf': false,
+        'date': '2026-11-30',
+        'doneCount': done,
+        'scheduledCount': scheduled,
+      }),
+    );
+    expect(m(1, 3).percent, 33);
+    expect(m(1, 3).rest, isFalse);
+    expect(m(2, 2).percent, 100);
+    expect(m(0, 0).rest, isTrue);
+    expect(m(0, 0).percent, 0);
   });
 }

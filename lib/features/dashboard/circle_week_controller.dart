@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../core/problem.dart';
+import '../../generated/zinc/models/circle_progress_res.dart';
+import '../../generated/zinc/models/perfect_week_res.dart';
 import '../../networking/api_client.dart';
 import 'circle_week.dart';
 import 'dashboard_controller.dart';
 import 'today_plan.dart';
 
-/// zinc's perfect week: Sunday to Saturday as zinc's freeze job sees it.
+/// zinc's perfect week (GET Protection/{userId}/perfect-week): Sunday to
+/// Saturday, with the same rule and data as zinc's weekly freeze job.
 class PerfectWeek {
   final List<WeekDayState> days;
 
@@ -17,33 +20,26 @@ class PerfectWeek {
   final bool earns;
   const PerfectWeek(this.days, this.today, {required this.earns});
 
-  /// SEAM: shape from zinc's draft contract; check against the final one.
-  static PerfectWeek? fromJson(Map<String, Object?> j) {
-    final raw = j['days'];
-    if (raw is! List || raw.length != 7) return null;
-    final days = [
-      for (final d in raw)
-        WeekDayState.parse((d as Map<String, Object?>)['state'] as String?),
-    ];
-    final dates = [
-      for (final d in raw) (d as Map<String, Object?>)['date'] as String?,
-    ];
-    var today = dates.indexOf(j['today'] as String?);
+  /// Null when zinc sent no full week (the card hides).
+  static PerfectWeek? fromRes(PerfectWeekRes r) {
+    final raw = r.days;
+    if (raw == null || raw.length != 7) return null;
+    var today = raw.indexWhere((d) => d.date == r.today);
     if (today < 0) today = DateTime.now().weekday % 7;
-    return PerfectWeek(days, today, earns: j['earnsThisWeek'] == true);
+    return PerfectWeek(
+      [for (final d in raw) WeekDayState.parse(d.state)],
+      today,
+      earns: r.earnsThisWeek,
+    );
   }
 }
 
-/// A friend's day, as counts only.
-CircleMember circleMemberFromJson(Map<String, Object?> j) {
-  final name = j['username'] as String? ?? '';
-  final done = (j['done'] as num?)?.toInt() ?? 0;
-  final scheduled = (j['scheduled'] as num?)?.toInt() ?? 0;
-  return CircleMember(
-    name,
-    scheduled <= 0 ? 0 : (100 * done / scheduled).round(),
-  );
-}
+/// A friend's day, as counts only. scheduledCount 0 is nothing due today.
+CircleMember circleMemberFromRes(CircleProgressRes r) => CircleMember(
+  r.username ?? '',
+  r.scheduledCount <= 0 ? 0 : (100 * r.doneCount / r.scheduledCount).round(),
+  rest: r.scheduledCount <= 0,
+);
 
 /// The user's own ring, live from Today's list: done over the habits that
 /// count today (skips and vacation don't).
@@ -72,9 +68,13 @@ class CircleWeekController extends ChangeNotifier {
 
   CircleWeekController(this._api, this.userId, this._dashboard) {
     _dashboard.addListener(_onDashboard);
+    // Today may already hold an overview (from the cache, or loaded before
+    // this lazy provider was first read).
+    _onDashboard();
   }
 
-  /// Friends' rings; null until loaded or when the load failed.
+  /// Friends' rings; null until loaded or when the load failed (then no
+  /// Invite circle, since the user may have friends).
   List<CircleMember>? friends;
 
   /// Null until loaded or when the load failed (the card hides).
@@ -89,7 +89,6 @@ class CircleWeekController extends ChangeNotifier {
     unawaited(load());
   }
 
-  // SEAM: provisional routes from zinc's draft; replace with the final ones.
   static const _friendBase = '/api/v1.0/Friend';
   static const _protectionBase = '/api/v1.0/Protection';
 
@@ -99,16 +98,20 @@ class CircleWeekController extends ChangeNotifier {
     final (circle, wk) = await (
       _api.get<List<CircleMember>>(
         '$_friendBase/$uid/today',
+        // The caller comes first (isSelf); their ring stays live from
+        // Today's list instead.
         (j) => [
           for (final e in (j as List))
-            if ((e as Map<String, Object?>)['self'] != true &&
-                e['userId'] != uid)
-              circleMemberFromJson(e),
+            if (CircleProgressRes.fromJson(e as Map<String, Object?>)
+                case final r when !r.isSelf && r.userId != uid)
+              circleMemberFromRes(r),
         ],
       ),
       _api.get<PerfectWeek?>(
         '$_protectionBase/$uid/perfect-week',
-        (j) => PerfectWeek.fromJson(j as Map<String, Object?>),
+        (j) => PerfectWeek.fromRes(
+          PerfectWeekRes.fromJson(j as Map<String, Object?>),
+        ),
       ),
     ).wait;
     if (_disposed) return;

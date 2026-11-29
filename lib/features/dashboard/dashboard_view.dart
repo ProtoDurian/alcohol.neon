@@ -470,7 +470,7 @@ class _TodayState extends State<_Today> {
     return [
       CircleCard(
         me: CircleMember('You', myPercent(plan), me: true),
-        friends: circle.friends ?? const [],
+        friends: circle.friends,
         onInvite: () => Navigator.of(
           context,
         ).push(MaterialPageRoute(builder: (_) => const FriendsView())),

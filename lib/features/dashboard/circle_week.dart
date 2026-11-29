@@ -12,7 +12,15 @@ class CircleMember {
   /// Percent of today's habits done, 0 to 100.
   final int percent;
   final bool me;
-  const CircleMember(this.name, this.percent, {this.me = false});
+
+  /// Nothing due today (zinc's scheduledCount 0).
+  final bool rest;
+  const CircleMember(
+    this.name,
+    this.percent, {
+    this.me = false,
+    this.rest = false,
+  });
 }
 
 /// The line under the rings, such as "Jim finished everything." or "You and
@@ -49,7 +57,10 @@ String circleHeadline(List<CircleMember> members) {
 /// friends, the user's ring and a dashed Invite circle.
 class CircleCard extends StatelessWidget {
   final CircleMember me;
-  final List<CircleMember> friends;
+
+  /// Null until zinc answers (or when it failed): only the user's ring, and
+  /// no Invite, since they may have friends.
+  final List<CircleMember>? friends;
   final VoidCallback onInvite;
   const CircleCard({
     super.key,
@@ -73,9 +84,10 @@ class CircleCard extends StatelessWidget {
     final mine = theme.brightness == Brightness.dark
         ? AppColors.moneyDark
         : AppColors.money;
+    final friends = this.friends;
     final rings = [
       _Ring(member: me, color: mine),
-      for (final (i, f) in friends.indexed)
+      for (final (i, f) in (friends ?? const <CircleMember>[]).indexed)
         _Ring(member: f, color: _colors[i % _colors.length]),
     ];
     return Glass(
@@ -91,7 +103,9 @@ class CircleCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          if (friends.isEmpty)
+          if (friends == null)
+            Row(children: [rings.single])
+          else if (friends.isEmpty)
             Row(
               children: [
                 rings.single,
@@ -144,7 +158,9 @@ class _Ring extends StatelessWidget {
     final name = member.me ? 'You' : member.name;
     final p = member.percent.clamp(0, 100);
     return Semantics(
-      label: '$name, $p percent done today',
+      label: member.rest
+          ? '$name, nothing due today'
+          : '$name, $p percent done today',
       excludeSemantics: true,
       child: SizedBox(
         width: 56,
@@ -177,7 +193,7 @@ class _Ring extends StatelessWidget {
               style: theme.textTheme.labelMedium,
             ),
             Text(
-              '$p%',
+              member.rest ? 'Rest' : '$p%',
               style: theme.textTheme.labelSmall?.copyWith(color: t.muted),
             ),
           ],

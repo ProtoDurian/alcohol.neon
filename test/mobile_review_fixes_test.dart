@@ -1024,13 +1024,38 @@ void main() {
 
   testWidgets('no friends: your ring, Invite, and no week card until zinc '
       'answers', (tester) async {
-    final h = SessionHarness();
+    final h = SessionHarness(
+      respond: (r) async => r.url.path.endsWith('/Friend/user-1/today')
+          ? jsonResponse([
+              {
+                'userId': 'user-1',
+                'username': 'me',
+                'isSelf': true,
+                'date': '2026-11-29',
+                'doneCount': 0,
+                'scheduledCount': 1,
+              },
+            ])
+          : null,
+    );
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
     expect(find.text('Your circle today'), findsOneWidget);
     expect(find.bySemanticsLabel('Invite a friend'), findsOneWidget);
     expect(find.bySemanticsLabel('You, 0 percent done today'), findsOneWidget);
     expect(find.text('Perfect week'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
+  testWidgets('friends failed to load: your ring but no Invite', (
+    tester,
+  ) async {
+    final h = SessionHarness();
+    await h.start();
+    await pumpScreen(tester, h, const DashboardView());
+    expect(find.bySemanticsLabel('You, 0 percent done today'), findsOneWidget);
+    expect(find.bySemanticsLabel('Invite a friend'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });
