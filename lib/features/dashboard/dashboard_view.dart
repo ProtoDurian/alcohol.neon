@@ -21,6 +21,7 @@ import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/app_loader.dart';
 import '../habit/habit_editor_view.dart';
+import '../friends/friends_view.dart';
 import '../inbox/inbox_bell.dart';
 import '../nfc/nfc_service.dart';
 import '../nfc/tap_complete_view.dart';
@@ -30,6 +31,8 @@ import '../subscription/tier.dart';
 import '../subscription/upgrade_sheet.dart';
 import '../vacation/vacation_list_view.dart';
 import 'buffers_controller.dart';
+import 'circle_week.dart';
+import 'circle_week_controller.dart';
 import 'dashboard_controller.dart';
 import 'owed.dart';
 import 'owed_view.dart';
@@ -252,6 +255,17 @@ class DashboardView extends StatelessWidget {
           create: (ctx) =>
               BuffersController(ctx.read<SessionController>())..load(),
         ),
+        // Your circle and the perfect week; reload with each overview.
+        ChangeNotifierProvider(
+          create: (ctx) {
+            final session = ctx.read<SessionController>();
+            return CircleWeekController(
+              session.auth.makeApiClient(),
+              session.userId,
+              ctx.read<DashboardController>(),
+            );
+          },
+        ),
       ],
       child: const _DashboardScaffold(),
     );
@@ -444,10 +458,40 @@ class _TodayState extends State<_Today> {
     if (changed == true && mounted) widget.c.load(quiet: true);
   }
 
+  /// "Your circle today" and "Perfect week", above Today's list.
+  List<Widget> _circleAndWeek(
+    BuildContext context,
+    TodayPlan plan,
+    CircleWeekController circle,
+    BuffersController buffers,
+  ) {
+    final week = circle.week;
+    final b = buffers.balance;
+    return [
+      CircleCard(
+        me: CircleMember('You', myPercent(plan), me: true),
+        friends: circle.friends ?? const [],
+        onInvite: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const FriendsView())),
+      ),
+      if (week != null)
+        PerfectWeekCard(
+          days: week.days,
+          today: week.today,
+          earns: week.earns,
+          freezes: b == null || b.cap <= 0
+              ? null
+              : '${b.balance} of ${b.cap} freezes',
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.c;
     final buffers = context.watch<BuffersController>();
+    final circle = context.watch<CircleWeekController>();
     final plan = c.plan;
     final now = DateTime.now();
     final nextUp = widget.layout == TodayLayout.nextUp;
@@ -504,6 +548,7 @@ class _TodayState extends State<_Today> {
       if (c.habits.isEmpty)
         _EmptyState(onCreate: () => _openEditor(context, c))
       else ...[
+        if (day == null) ..._circleAndWeek(context, plan, circle, buffers),
         if (day != null)
           _PastNote(c: c, day: day)
         else if (nextUp)

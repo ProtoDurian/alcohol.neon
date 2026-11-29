@@ -1021,4 +1021,17 @@ void main() {
       h.dispose();
     });
   });
+
+  testWidgets('no friends: your ring, Invite, and no week card until zinc '
+      'answers', (tester) async {
+    final h = SessionHarness();
+    await h.start();
+    await pumpScreen(tester, h, const DashboardView());
+    expect(find.text('Your circle today'), findsOneWidget);
+    expect(find.bySemanticsLabel('Invite a friend'), findsOneWidget);
+    expect(find.bySemanticsLabel('You, 0 percent done today'), findsOneWidget);
+    expect(find.text('Perfect week'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
 }
