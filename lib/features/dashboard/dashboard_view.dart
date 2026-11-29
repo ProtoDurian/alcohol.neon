@@ -467,22 +467,29 @@ class _TodayState extends State<_Today> {
   ) {
     final week = circle.week;
     final b = buffers.balance;
+    // Same gap above each card as the rest of Today.
     return [
-      CircleCard(
-        me: myMember(plan),
-        friends: circle.friends,
-        onInvite: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => const FriendsView())),
+      Padding(
+        padding: const EdgeInsets.only(top: _gap),
+        child: CircleCard(
+          me: myMember(plan),
+          friends: circle.friends,
+          onInvite: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const FriendsView())),
+        ),
       ),
       if (week != null)
-        PerfectWeekCard(
-          days: week.days,
-          today: week.today,
-          earns: week.earns,
-          freezes: b == null || b.cap <= 0
-              ? null
-              : '${b.balance} of ${b.cap} freezes',
+        Padding(
+          padding: const EdgeInsets.only(top: _gap),
+          child: PerfectWeekCard(
+            days: week.days,
+            today: week.today,
+            earns: week.earns,
+            freezes: b == null || b.cap <= 0
+                ? null
+                : '${b.balance} of ${b.cap} freezes',
+          ),
         ),
     ];
   }
@@ -1020,7 +1027,9 @@ class _AllClear extends StatelessWidget {
       padding: const EdgeInsets.only(top: _gap),
       child: _Card(
         padding: const EdgeInsets.symmetric(horizontal: _pad, vertical: 28),
+        // Full width, like every other card on Today.
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Icon(
               none ? Icons.bedtime_outlined : Icons.check_circle_rounded,
@@ -1033,6 +1042,7 @@ class _AllClear extends StatelessWidget {
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
+              textAlign: TextAlign.center,
             ),
             const SizedBox(height: 4),
             Text(
