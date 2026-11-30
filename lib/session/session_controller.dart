@@ -313,6 +313,19 @@ class SessionController extends ChangeNotifier {
         switch (created) {
           case Ok(:final value):
             _config = value;
+          case Err(:final problem) when problem.status == 409:
+            // Another device created it first (zinc's EntityConflict): read
+            // it and carry on as for an existing configuration. Only a 409
+            // counts; an older zinc's 500 stays an error.
+            final reread = await configs.mine();
+            if (generation != _generation) return;
+            switch (reread) {
+              case Ok(:final value):
+                _config = value.principal;
+                await syncDeviceTimezone();
+              case Err(:final problem):
+                return _fail(problem);
+            }
           case Err(:final problem):
             return _fail(problem);
         }
