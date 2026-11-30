@@ -1,3 +1,14 @@
+## [1.36.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.35.0...v1.36.0) (2026-11-30)
+
+
+### ✨ Features ✨
+
+* add your circle and perfect week cards to Today ([bc04cc2](https://github.com/ProtoDurian/alcohol.neon/commit/bc04cc22d4eef78785e8b3bf3fa62f269036f5f7))
+* calm Today with one summary card, day sheet and soft depth ([fffbe91](https://github.com/ProtoDurian/alcohol.neon/commit/fffbe91f396eebcc8fa25c571aee31c226f97160))
+* show rest days honestly in circle and perfect week ([70097b6](https://github.com/ProtoDurian/alcohol.neon/commit/70097b6656bbf4e8fa11d3c2561f458375f23e78))
+* space and align the circle and week cards on Today ([bfb6b23](https://github.com/ProtoDurian/alcohol.neon/commit/bfb6b23a31c6c4ebb323f4e49946a7947fed098b))
+* wire your circle and perfect week to zinc 1.52.0 ([00cd451](https://github.com/ProtoDurian/alcohol.neon/commit/00cd4516a1678eb7dd1145e657ba3eff0765791a))
+
 ## [1.35.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.34.0...v1.35.0) (2026-11-29)
 
 
