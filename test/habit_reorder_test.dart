@@ -19,6 +19,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import 'support/session_harness.dart';
+import 'support/today.dart';
 
 const platforms = [TargetPlatform.iOS, TargetPlatform.android];
 
@@ -358,26 +359,27 @@ void main() {
           await done(tester, h);
         });
 
-        testWidgets('done rows keep their slot and move with the rest', (
+        testWidgets('a done row waits under Done today and keeps its slot', (
           tester,
         ) async {
           final zinc = _Zinc();
           final h = await pumpToday(tester, zinc, platform);
-          // One list in the saved order: Alpha, X-ray (done), Bravo, Charlie.
-          expect(y(tester, 'Alpha'), lessThan(y(tester, 'X-ray')));
-          expect(y(tester, 'X-ray'), lessThan(y(tester, 'Bravo')));
+          // To do, in the saved order: Alpha, Bravo, Charlie. X-ray is done.
+          expect(find.text('X-ray'), findsNothing);
+          expect(y(tester, 'Alpha'), lessThan(y(tester, 'Bravo')));
           await drag(
             tester,
             'Alpha',
             tester.getBottomLeft(find.text('Charlie')) + const Offset(0, 30),
           );
-          // Yankee rests today: hidden, and it keeps its place.
+          // X-ray (done) and Yankee (resting, hidden) keep their places.
           expect(zinc.puts, [
-            ['X', 'B', 'C', 'Y', 'A'],
+            ['B', 'X', 'C', 'Y', 'A'],
           ]);
-          expect(y(tester, 'X-ray'), lessThan(y(tester, 'Bravo')));
           expect(y(tester, 'Bravo'), lessThan(y(tester, 'Charlie')));
           expect(y(tester, 'Charlie'), lessThan(y(tester, 'Alpha')));
+          await openDoneToday(tester);
+          expect(y(tester, 'Alpha'), lessThan(y(tester, 'X-ray')));
           await done(tester, h);
         });
 

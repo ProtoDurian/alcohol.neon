@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
 import 'package:alcohol_neon/features/habit/habit_editor_view.dart';
@@ -19,6 +20,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import 'support/session_harness.dart';
+import 'support/today.dart';
 
 /// zinc for a user whose configuration has no default charity yet: every
 /// `PUT /Configuration` echoes its body back as the saved principal.
@@ -64,6 +66,7 @@ Future<void> pumpScreen(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<SessionController>.value(value: harness.session),
+        ChangeNotifierProvider<AuthService>.value(value: harness.auth),
         if (links != null)
           ChangeNotifierProvider<NfcDeepLinkService>.value(value: links),
       ],
@@ -610,6 +613,12 @@ void main() {
           find.textContaining('do not submit the action again'),
           findsOneWidget,
         );
+        // It left the list for the row of habits finished today.
+        await openDoneToday(tester);
+        expect(
+          find.text(skip ? 'Finished today · 1' : 'Done today · 1'),
+          findsOneWidget,
+        );
         final status = skip
             ? find.text('Skipped')
             : find.bySemanticsLabel('Done');
@@ -742,6 +751,7 @@ void main() {
     );
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
+    await openDoneToday(tester);
     await tester.tap(find.bySemanticsLabel('Done. Undo Read a chapter'));
     await tester.pumpAndSettle();
     expect(find.text('Mark “Read a chapter” as not done?'), findsOneWidget);
@@ -824,6 +834,7 @@ void main() {
       expect(find.text('Done!'), findsOneWidget);
       await tester.tap(find.text('Back to dashboard'));
       await tester.pumpAndSettle();
+      await openDoneToday(tester);
       expect(find.bySemanticsLabel('Done'), findsOneWidget);
       expect(find.bySemanticsLabel('Complete Read a chapter'), findsNothing);
       expect(overviewCalls, 2);
@@ -832,8 +843,8 @@ void main() {
     },
   );
 
-  testWidgets('tapping the week dots opens the sheet at Perfect week, and '
-      'the Add row counts what the plan has left', (tester) async {
+  testWidgets('tapping the streak opens the sheet at Perfect week, and '
+      'Add counts what the plan has left', (tester) async {
     final h = SessionHarness(
       respond: (r) async {
         final path = r.url.path;
@@ -881,9 +892,8 @@ void main() {
     );
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
-    await tester.ensureVisible(find.bySemanticsLabel(RegExp('^Add a habit')));
-    expect(find.text('6 more on Pro'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Perfect week: 2 perfect days'));
+    expect(find.bySemanticsLabel('Add a habit. 6 more on Pro'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Longest streak')));
     await tester.pumpAndSettle();
     expect(find.text('Perfect week'), findsOneWidget);
     expect(find.text('Your day'), findsOneWidget);
@@ -1139,4 +1149,36 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });
+
+  for (final debt in ['8.50', '0.00']) {
+    final owes = debt != '0.00';
+    testWidgets(
+      'owed $debt: Me has ${owes ? 'a dot and an Owed row' : 'no dot '
+                'and no Owed row'}',
+      (tester) async {
+        final h = SessionHarness(
+          respond: (r) async => r.url.path.endsWith('/overview')
+              ? jsonResponse({...overviewBody(), 'totalDebt': debt})
+              : null,
+        );
+        await h.start();
+        // A phone with a notch and a home bar, as Today is really laid out.
+        tester.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+        addTearDown(tester.view.resetPadding);
+        await pumpScreen(tester, h, const DashboardView());
+        // Today itself no longer shows what is owed.
+        expect(find.textContaining('owed'), findsNothing);
+        await tester.tap(
+          find.bySemanticsLabel(owes ? 'Me. You owe money' : 'Me'),
+        );
+        await tester.pumpAndSettle();
+        // Profile's Stakes group, where Owed goes.
+        expect(find.text('Who hears when you miss'), findsOneWidget);
+        expect(find.text('Owed'), owes ? findsOneWidget : findsNothing);
+        expect(find.text(r'$8.50'), owes ? findsOneWidget : findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+        h.dispose();
+      },
+    );
+  }
 }

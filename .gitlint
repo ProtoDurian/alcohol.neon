@@ -4,3 +4,7 @@ ignore=B6
 
 [contrib-title-conventional-commits]
 types = amend,build,chore,ci,config,dep,docs,feat,fix,perf,refactor,style,test
+
+# The Amp thread trailer is one URL of 81 characters and cannot be wrapped.
+[ignore-body-lines]
+regex=^Amp-Thread-ID: https://

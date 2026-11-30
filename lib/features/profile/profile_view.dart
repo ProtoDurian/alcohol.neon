@@ -18,6 +18,9 @@ import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
 import '../charity/charity_picker.dart';
+import '../dashboard/dashboard_controller.dart';
+import '../dashboard/owed.dart';
+import '../dashboard/owed_view.dart';
 import '../friends/friends_view.dart';
 import '../nfc/tag_inspector_view.dart';
 import '../settings/settings_view.dart';
@@ -30,7 +33,9 @@ import '../vacation/vacation_list_view.dart';
 /// claims; verified and active come from `GET /User/Me/All`. Seven taps on the
 /// name open the developer menu (which also has "Send test notification").
 class ProfileView extends StatefulWidget {
-  const ProfileView({super.key});
+  /// Shown as a home tab, so with no back button.
+  final bool tab;
+  const ProfileView({super.key, this.tab = false});
 
   @override
   State<ProfileView> createState() => _ProfileViewState();
@@ -160,6 +165,7 @@ class _ProfileViewState extends State<ProfileView> {
     }
     return GlassPage(
       title: 'Profile',
+      tab: widget.tab,
       children: _error != null
           ? [
               GlassBanner(
@@ -188,6 +194,13 @@ class _ProfileViewState extends State<ProfileView> {
     final handle = (user?.username ?? email).trim();
     final initial = handle.isEmpty ? 'U' : handle[0].toUpperCase();
     final session = context.read<SessionController>();
+    // What Today's overview says is owed; absent when Profile is opened
+    // outside the home tabs.
+    final dashboard = context.watch<DashboardController?>();
+    final owed = parseMoney(dashboard?.totalDebt);
+    final currency = dashboard == null || dashboard.habits.isEmpty
+        ? null
+        : dashboard.habits.first.stake.currency;
 
     return [
       if (user != null && !user.active)
@@ -289,6 +302,17 @@ class _ProfileViewState extends State<ProfileView> {
         title: 'Stakes',
         dividerIndent: 60,
         children: [
+          if (owed > 0)
+            GlassRow(
+              leading: const IconTile(
+                Icons.receipt_long_rounded,
+                AppColors.fail,
+              ),
+              title: 'Owed',
+              subtitle: 'Missed days and how they are charged',
+              value: formatMoney(owed, currency),
+              onTap: () => _push(const OwedView()),
+            ),
           GlassRow(
             leading: const IconTile(Icons.group_rounded, Color(0xFF0EA5E9)),
             title: 'Friends',

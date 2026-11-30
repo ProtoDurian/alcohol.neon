@@ -25,23 +25,9 @@ class TodayItem {
   const TodayItem(this.habit, this.state, this.deadline);
 
   bool get open => state == TodayState.todo;
-}
 
-/// Today's tabs. A habit sits in the part of the day its sort time falls in
-/// (the habit's own wall-clock time, so the user's timezone); [anytime] is
-/// for habits with no habit time and no reminder time.
-enum TodayTab {
-  all('All'),
-  morning('Morning'),
-  afternoon('Afternoon'),
-  evening('Evening'),
-  anytime('Anytime');
-
-  final String label;
-  const TodayTab(this.label);
-
-  bool includes(HabitOverviewHabitRes habit) =>
-      this == all || this == tabOf(habit);
+  /// Finished for today: done, skipped, frozen, on vacation or missed.
+  bool get closed => TodayPlan._settled.contains(state);
 }
 
 /// "HH:mm" or "HH:mm:ss" as minutes after midnight; null when unreadable.
@@ -60,14 +46,6 @@ int? parseClockMinutes(String? value) {
 int? sortTimeOf(HabitOverviewHabitRes h) =>
     parseClockMinutes(h.habitTime) ?? parseClockMinutes(h.notificationTime);
 
-/// Morning before 12:00, afternoon 12:00 to 17:59, evening from 18:00.
-TodayTab tabOf(HabitOverviewHabitRes h) => switch (sortTimeOf(h)) {
-  null => TodayTab.anytime,
-  final m when m < 12 * 60 => TodayTab.morning,
-  final m when m < 18 * 60 => TodayTab.afternoon,
-  _ => TodayTab.evening,
-};
-
 /// Today's habits in one list, sort time first: done ones stay in their
 /// place, and habits not scheduled today are left out.
 class TodayPlan {
@@ -85,7 +63,7 @@ class TodayPlan {
   /// The habits settled today: done, skipped, frozen, on vacation or missed.
   List<TodayItem> get done => [
     for (final i in items)
-      if (_settled.contains(i.state)) i,
+      if (i.closed) i,
   ];
 
   /// The habit to do now: the first open one by time.
@@ -98,11 +76,6 @@ class TodayPlan {
 
   /// Habits that count toward today's ring: open plus settled today.
   int get scheduled => todo.length + done.length;
-
-  List<TodayItem> inTab(TodayTab tab) => [
-    for (final i in items)
-      if (tab.includes(i.habit)) i,
-  ];
 
   static const _settled = {
     TodayState.done,
@@ -239,10 +212,10 @@ List<TodayItem> pastItems(
   ];
 }
 
-/// How the habit is proven, for its row: Strava and NFC habits say so, a
-/// plain check-in (or an unknown proof) says nothing.
+/// How the habit is proven, in a word or two for its row: Strava and NFC
+/// habits say so, a plain check-in (or an unknown proof) says nothing.
 String? proofLabel(HabitOverviewHabitRes h) => switch (h.proof) {
-  'strava' => 'Auto from Strava',
+  'strava' => 'Strava',
   'nfc' => 'NFC tag',
   _ => null,
 };
