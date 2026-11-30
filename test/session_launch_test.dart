@@ -293,6 +293,90 @@ void main() {
         h.dispose();
       });
 
+      // LT-09: two devices sign in to a new account at once. The second
+      // create gets zinc's 409 EntityConflict; the configuration is there.
+      SessionHarness raced({
+        required int createStatus,
+        required http.Response Function() reread,
+        void Function(Map<String, Object?> body)? onPut,
+      }) {
+        var reads = 0;
+        return SessionHarness(
+          respond: (r) async {
+            if (isConfigWrite(r, 'POST')) {
+              return jsonResponse({
+                'title': createStatus == 409 ? 'Conflict' : 'Server error',
+                'status': createStatus,
+              }, createStatus);
+            }
+            if (isConfigWrite(r, 'PUT')) {
+              final body = jsonDecode(r.body) as Map<String, Object?>;
+              onPut?.call(body);
+              return jsonResponse({
+                'id': 'cfg-other',
+                'timezone': body['timezone'],
+                'defaultCharityId': body['defaultCharityId'],
+              });
+            }
+            if (r.url.path.endsWith('/Configuration/me')) {
+              return ++reads == 1
+                  ? jsonResponse({'title': 'Not found', 'status': 404}, 404)
+                  : reread();
+            }
+            return null;
+          },
+        );
+      }
+
+      test('a 409 from create reads the configuration again and is ready, '
+          'following the phone timezone', () async {
+        Map<String, Object?>? put;
+        final h = raced(
+          createStatus: 409,
+          reread: () => jsonResponse({
+            'principal': {
+              'id': 'cfg-other',
+              'timezone': 'Europe/Paris',
+              'defaultCharityId': 'c9',
+            },
+            'charity': null,
+          }),
+          onPut: (b) => put = b,
+        );
+        await h.start();
+        expect(h.session.phase, SessionPhase.ready);
+        expect(h.session.config?.id, 'cfg-other');
+        expect(h.session.config?.defaultCharityId, 'c9');
+        // The existing-config path's timezone sync runs after the re-read.
+        expect(put, {'timezone': 'Asia/Tokyo', 'defaultCharityId': 'c9'});
+        expect(h.session.config?.timezone, 'Asia/Tokyo');
+        expect(h.requests.where((r) => isConfigWrite(r, 'POST')), hasLength(1));
+        h.dispose();
+      });
+
+      test('a 500 from create is still an error (older zinc)', () async {
+        final h = raced(
+          createStatus: 500,
+          reread: () => fail('must not read again after a 500'),
+        );
+        await h.start();
+        expect(h.session.phase, SessionPhase.error);
+        expect(h.session.error?.status, 500);
+        h.dispose();
+      });
+
+      test('a 409, then a failed re-read, shows the re-read problem', () async {
+        final h = raced(
+          createStatus: 409,
+          reread: () =>
+              jsonResponse({'title': 'Unavailable', 'status': 503}, 503),
+        );
+        await h.start();
+        expect(h.session.phase, SessionPhase.error);
+        expect(h.session.error?.status, 503);
+        h.dispose();
+      });
+
       test('no default charity still follows the phone timezone', () async {
         Map<String, Object?>? put;
         final h = SessionHarness(
