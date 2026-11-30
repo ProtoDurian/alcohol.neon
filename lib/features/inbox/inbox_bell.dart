@@ -84,6 +84,7 @@ class _InboxBellState extends State<InboxBell>
           children: [
             const Glass(
               blur: true,
+              soft: true,
               radius: BorderRadius.all(Radius.circular(18)),
               child: SizedBox.square(
                 dimension: 36,

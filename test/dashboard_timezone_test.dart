@@ -187,18 +187,14 @@ void main() {
       await tester.pumpAndSettle();
 
       // A done habit shows a green check, labelled Done for screen readers.
+      expect(switch (state.status) {
+        'succeeded' => find.bySemanticsLabel(state.label),
+        // An open habit shows its round check button.
+        'not_applicable' => find.bySemanticsLabel(RegExp('^Complete ')),
+        _ => find.text(state.label),
+      }, findsWidgets);
       expect(
-        state.status == 'succeeded'
-            ? find.bySemanticsLabel(state.label)
-            : find.text(state.label),
-        findsWidgets,
-      );
-      expect(
-        find.text('Complete'),
-        state.status == 'not_applicable' ? findsOneWidget : findsNothing,
-      );
-      expect(
-        find.text('Skip'),
+        find.bySemanticsLabel(RegExp('^Complete ')),
         state.status == 'not_applicable' ? findsOneWidget : findsNothing,
       );
       expect(tester.takeException(), isNull);

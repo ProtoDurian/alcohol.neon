@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_controller.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
-import 'package:alcohol_neon/features/dashboard/today_layout.dart';
 import 'package:alcohol_neon/features/dashboard/today_plan.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_overview_habit_res.dart';
 import 'package:alcohol_neon/services/widget_service.dart';
@@ -141,7 +140,6 @@ void main() {
   tearDown(() {
     messenger.setMockMethodCallHandler(timezoneChannel, null);
     messenger.setMockMethodCallHandler(widgetChannel, null);
-    TodayLayoutSetting.instance.value = TodayLayout.nextUp;
   });
 
   group('widget payload', () {
@@ -297,10 +295,8 @@ void main() {
     Future<SessionHarness> pumpToday(
       WidgetTester tester,
       _Zinc zinc,
-      TargetPlatform platform, {
-      TodayLayout layout = TodayLayout.nextUp,
-    }) async {
-      TodayLayoutSetting.instance.value = layout;
+      TargetPlatform platform,
+    ) async {
       final h = SessionHarness(respond: zinc.respond);
       await h.start();
       tester.view.physicalSize = const Size(390, 1200);
@@ -323,7 +319,7 @@ void main() {
 
     /// Long-press [name]'s row, then drag it so its centre lands on [to].
     Future<void> drag(WidgetTester tester, String name, Offset to) async {
-      // .last: Next up's card also shows the first open habit's name.
+      // .last: the first row with this name, below the summary card.
       final from = tester.getCenter(find.text(name).last);
       final g = await tester.startGesture(from);
       await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
@@ -346,7 +342,7 @@ void main() {
 
     for (final platform in platforms) {
       group(platform.name, () {
-        testWidgets('Next up: drag the last row above Bravo', (tester) async {
+        testWidgets('drag the last row above Bravo', (tester) async {
           final zinc = _Zinc(alphaFirst: true);
           final h = await pumpToday(tester, zinc, platform);
           expect(y(tester, 'Bravo'), lessThan(y(tester, 'Charlie')));
@@ -356,21 +352,17 @@ void main() {
           expect(zinc.puts, [
             ['A', 'X', 'C', 'Y', 'B'],
           ]);
-          // Next up is still the soonest deadline.
-          expect(find.text('Next up'), findsOneWidget);
+          // The summary's next habit is still the soonest deadline.
+          expect(find.textContaining('Next: Alpha'), findsOneWidget);
           expect(y(tester, 'Alpha'), lessThan(y(tester, 'Charlie')));
           await done(tester, h);
         });
 
-        testWidgets('Progress: done rows keep their slot and move with '
-            'the rest', (tester) async {
+        testWidgets('done rows keep their slot and move with the rest', (
+          tester,
+        ) async {
           final zinc = _Zinc();
-          final h = await pumpToday(
-            tester,
-            zinc,
-            platform,
-            layout: TodayLayout.progressList,
-          );
+          final h = await pumpToday(tester, zinc, platform);
           // One list in the saved order: Alpha, X-ray (done), Bravo, Charlie.
           expect(y(tester, 'Alpha'), lessThan(y(tester, 'X-ray')));
           expect(y(tester, 'X-ray'), lessThan(y(tester, 'Bravo')));
@@ -422,8 +414,14 @@ void main() {
           final moveUp = CustomSemanticsAction.getIdentifier(
             const CustomSemanticsAction(label: 'Move up'),
           );
+          final skip = CustomSemanticsAction.getIdentifier(
+            const CustomSemanticsAction(label: 'Skip today'),
+          );
           final node = tester.getSemantics(find.text('Charlie'));
-          expect(node.getSemanticsData().customSemanticsActionIds, [moveUp]);
+          expect(
+            node.getSemanticsData().customSemanticsActionIds,
+            unorderedEquals([moveUp, skip]),
+          );
           node.owner!.performAction(
             node.id,
             SemanticsAction.customAction,

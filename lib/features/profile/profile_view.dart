@@ -18,7 +18,6 @@ import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
 import '../charity/charity_picker.dart';
-import '../dashboard/today_layout.dart';
 import '../friends/friends_view.dart';
 import '../nfc/tag_inspector_view.dart';
 import '../settings/settings_view.dart';
@@ -267,7 +266,6 @@ class _ProfileViewState extends State<ProfileView> {
           ),
         ),
       ),
-      const _LayoutChoice(),
       const _AppearanceChoice(),
       GlassSection(
         title: 'Checking off',
@@ -378,30 +376,6 @@ class _ProfileViewState extends State<ProfileView> {
         ),
       ),
     ];
-  }
-}
-
-/// "Next up" or "Progress list" for Today, saved as soon as it is picked.
-class _LayoutChoice extends StatelessWidget {
-  const _LayoutChoice();
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<TodayLayout>(
-      valueListenable: TodayLayoutSetting.instance,
-      builder: (_, layout, _) => _SegmentedChoice<TodayLayout>(
-        title: 'Today layout',
-        selected: layout,
-        options: const {
-          TodayLayout.nextUp: 'Next up',
-          TodayLayout.progressList: 'Progress list',
-        },
-        onSelected: TodayLayoutSetting.instance.set,
-        footer: layout == TodayLayout.nextUp
-            ? 'Today leads with the next habit to do.'
-            : 'Today leads with the whole day’s progress.',
-      ),
-    );
   }
 }
 
