@@ -1,3 +1,15 @@
+## [1.37.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.36.0...v1.37.0) (2026-11-30)
+
+
+### 🐛 Bug Fixes 🐛
+
+* carry on when the configuration already exists on first sign-in (LT-09) ([975387a](https://github.com/ProtoDurian/alcohol.neon/commit/975387a1d1501a459ea26ab7fadccb336f239285))
+
+
+### 🧪 Tests 🧪
+
+* read the configuration again after a 409 on create (LT-09) ([9c73b51](https://github.com/ProtoDurian/alcohol.neon/commit/9c73b51fd3bb390c38529179fd1cfebc7163ca7a))
+
 ## [1.36.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.35.0...v1.36.0) (2026-11-30)
 
 
