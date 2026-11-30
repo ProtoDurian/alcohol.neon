@@ -23,6 +23,8 @@ import 'package:provider/provider.dart';
 
 import 'support/session_harness.dart';
 
+import 'support/today.dart';
+
 class _Auth implements AuthService {
   @override
   Future<String?> zincAccessToken() async => null;
@@ -185,6 +187,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // A habit finished for the day waits under a closed "Done today" row.
+      await openDoneToday(tester);
 
       // A done habit shows a green check, labelled Done for screen readers.
       expect(switch (state.status) {

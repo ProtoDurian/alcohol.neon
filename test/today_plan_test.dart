@@ -49,49 +49,24 @@ void main() {
     for (final i in items) i.habit.id,
   ];
 
-  group('tabs', () {
-    test('each side of 12:00 and 18:00, and no time at all', () {
-      expect(tabOf(habit('a', habitTime: '00:00')), TodayTab.morning);
-      expect(tabOf(habit('a', habitTime: '11:59')), TodayTab.morning);
-      expect(tabOf(habit('a', habitTime: '12:00')), TodayTab.afternoon);
-      expect(tabOf(habit('a', habitTime: '17:59')), TodayTab.afternoon);
-      expect(tabOf(habit('a', habitTime: '18:00')), TodayTab.evening);
-      expect(tabOf(habit('a', habitTime: '23:59')), TodayTab.evening);
-      expect(tabOf(habit('a')), TodayTab.anytime);
+  group('sort time', () {
+    test('minutes after midnight, and none with no time at all', () {
+      expect(sortTimeOf(habit('a', habitTime: '00:00')), 0);
+      expect(sortTimeOf(habit('a', habitTime: '11:59')), 11 * 60 + 59);
+      expect(sortTimeOf(habit('a', habitTime: '23:59')), 23 * 60 + 59);
+      expect(sortTimeOf(habit('a')), isNull);
     });
 
     test('reads HH:mm:ss, and falls back to the reminder time', () {
-      expect(tabOf(habit('a', habitTime: '11:59:59')), TodayTab.morning);
-      expect(tabOf(habit('a', reminder: '17:59:00')), TodayTab.afternoon);
-      expect(tabOf(habit('a', reminder: '18:00')), TodayTab.evening);
+      expect(sortTimeOf(habit('a', habitTime: '11:59:59')), 11 * 60 + 59);
+      expect(sortTimeOf(habit('a', reminder: '17:59:00')), 17 * 60 + 59);
       // The habit time wins over the reminder.
       expect(
-        tabOf(habit('a', habitTime: '19:00', reminder: '08:00:00')),
-        TodayTab.evening,
+        sortTimeOf(habit('a', habitTime: '19:00', reminder: '08:00:00')),
+        19 * 60,
       );
       // An unreadable time counts as none.
-      expect(tabOf(habit('a', habitTime: '25:00')), TodayTab.anytime);
-    });
-
-    test('a tab lists its habits in time order, All lists every one', () {
-      final p = plan([
-        habit('eve', habitTime: '18:00'),
-        habit('none'),
-        habit('noon', habitTime: '12:00'),
-        habit('late-am', habitTime: '11:59'),
-        habit('pm', reminder: '17:59:00'),
-      ]);
-      expect(ids(p.inTab(TodayTab.morning)), ['late-am']);
-      expect(ids(p.inTab(TodayTab.afternoon)), ['noon', 'pm']);
-      expect(ids(p.inTab(TodayTab.evening)), ['eve']);
-      expect(ids(p.inTab(TodayTab.anytime)), ['none']);
-      expect(ids(p.inTab(TodayTab.all)), [
-        'late-am',
-        'noon',
-        'pm',
-        'eve',
-        'none',
-      ]);
+      expect(sortTimeOf(habit('a', habitTime: '25:00')), isNull);
     });
   });
 
@@ -215,7 +190,7 @@ void main() {
   });
 
   test('row labels: proof, time and a short stake', () {
-    expect(proofLabel(habit('a', proof: 'strava')), 'Auto from Strava');
+    expect(proofLabel(habit('a', proof: 'strava')), 'Strava');
     expect(proofLabel(habit('a', proof: 'nfc')), 'NFC tag');
     expect(proofLabel(habit('a', proof: 'manual')), isNull);
     expect(sortTimeLabel(habit('a', reminder: '07:05:00')), '07:05');

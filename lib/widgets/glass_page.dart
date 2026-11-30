@@ -22,10 +22,14 @@ bool isCupertino(BuildContext context) => switch (Theme.of(context).platform) {
 /// With [modal], the page is a task to finish or cancel (see
 /// `showGlassModal`): no large title, and the leading action is Cancel on iOS
 /// or a close icon on Android. [dock] floats a primary action at the bottom.
+/// With [tab], the page is one of the home tabs: there is nothing to go back
+/// to, so it has no top bar (and so no [actions]). Its large title sits where
+/// Today's does and scrolls away under a frosted status bar.
 class GlassPage extends StatelessWidget {
   final String title;
   final List<Widget> children;
   final bool modal;
+  final bool tab;
   final Widget? dock;
   final Widget? floatingActionButton;
   final List<Widget> actions;
@@ -38,6 +42,7 @@ class GlassPage extends StatelessWidget {
     required this.title,
     required this.children,
     this.modal = false,
+    this.tab = false,
     this.dock,
     this.floatingActionButton,
     this.actions = const [],
@@ -65,6 +70,7 @@ class GlassPage extends StatelessWidget {
                   top: MediaQuery.paddingOf(context).top,
                   cupertino: isCupertino(context),
                   modal: modal,
+                  tab: tab,
                   actions: actions,
                 ),
               ),
@@ -98,6 +104,7 @@ class _GlassHeader extends SliverPersistentHeaderDelegate {
   final double top;
   final bool cupertino;
   final bool modal;
+  final bool tab;
   final List<Widget> actions;
 
   const _GlassHeader({
@@ -105,10 +112,11 @@ class _GlassHeader extends SliverPersistentHeaderDelegate {
     required this.top,
     required this.cupertino,
     required this.modal,
+    required this.tab,
     required this.actions,
   });
 
-  double get _bar => cupertino ? 52 : 56;
+  double get _bar => tab ? 0 : (cupertino ? 52 : 56);
 
   @override
   double get minExtent => top + _bar;
@@ -151,33 +159,35 @@ class _GlassHeader extends SliverPersistentHeaderDelegate {
               ),
             ),
           ),
-        Positioned(
-          top: top,
-          left: cupertino ? leadingWidth : 72,
-          right: cupertino ? leadingWidth : 16 + 48.0 * actions.length,
-          height: _bar,
-          child: Opacity(
-            opacity: modal ? 1 : folded,
-            child: Align(
-              alignment: cupertino ? Alignment.center : Alignment.centerLeft,
-              child: Text(
-                title,
-                style: small,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+        if (!tab)
+          Positioned(
+            top: top,
+            left: cupertino ? leadingWidth : 72,
+            right: cupertino ? leadingWidth : 16 + 48.0 * actions.length,
+            height: _bar,
+            child: Opacity(
+              opacity: modal ? 1 : folded,
+              child: Align(
+                alignment: cupertino ? Alignment.center : Alignment.centerLeft,
+                child: Text(
+                  title,
+                  style: small,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
           ),
-        ),
-        Positioned(
-          top: top,
-          left: cupertino ? 16 : 4,
-          height: _bar,
-          child: Center(
-            child: _Leading(cupertino: cupertino, modal: modal),
+        if (!tab)
+          Positioned(
+            top: top,
+            left: cupertino ? 16 : 4,
+            height: _bar,
+            child: Center(
+              child: _Leading(cupertino: cupertino, modal: modal),
+            ),
           ),
-        ),
-        if (actions.isNotEmpty)
+        if (!tab && actions.isNotEmpty)
           Positioned(
             top: top,
             right: cupertino ? 16 : 4,

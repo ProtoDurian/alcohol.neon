@@ -20,7 +20,10 @@ import 'friends_controller.dart';
 class FriendsView extends StatelessWidget {
   /// From an invite link: accepted as soon as the screen opens.
   final String? inviteCode;
-  const FriendsView({super.key, this.inviteCode});
+
+  /// Shown as a home tab, so with no back button.
+  final bool tab;
+  const FriendsView({super.key, this.inviteCode, this.tab = false});
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +35,7 @@ class FriendsView extends StatelessWidget {
           session.userId ?? '',
         )..load();
       },
-      child: _FriendsScaffold(inviteCode: inviteCode),
+      child: _FriendsScaffold(inviteCode: inviteCode, tab: tab),
     );
   }
 }
@@ -50,7 +53,8 @@ String inviteResultMessage(Result<String> res) => switch (res) {
 
 class _FriendsScaffold extends StatefulWidget {
   final String? inviteCode;
-  const _FriendsScaffold({this.inviteCode});
+  final bool tab;
+  const _FriendsScaffold({this.inviteCode, this.tab = false});
 
   @override
   State<_FriendsScaffold> createState() => _FriendsScaffoldState();
@@ -74,6 +78,7 @@ class _FriendsScaffoldState extends State<_FriendsScaffold> {
     final c = context.watch<FriendsController>();
     return GlassPage(
       title: 'Friends',
+      tab: widget.tab,
       onRefresh: c.phase == FriendsPhase.ready ? c.load : null,
       children: switch (c.phase) {
         FriendsPhase.loading => const [

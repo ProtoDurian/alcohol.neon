@@ -130,7 +130,7 @@ void main() {
       final h = SessionHarness();
       await pumpApp(tester, h, const AuthedGate(), platform: platform);
 
-      await tester.tap(find.bySemanticsLabel('New habit'));
+      await tester.tap(find.bySemanticsLabel(RegExp('^Add a habit')));
       await settle(tester);
       final create = editorRoute(tester);
       if (ios) {

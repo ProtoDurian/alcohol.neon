@@ -17,8 +17,10 @@ import '../../session/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
 import '../../theme/habit_colors.dart';
+import '../../theme/habit_icons.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
+import '../../widgets/glass_tab_bar.dart';
 import '../../widgets/app_loader.dart';
 import '../habit/habit_editor_view.dart';
 import '../friends/friends_view.dart';
@@ -35,7 +37,6 @@ import 'circle_week.dart';
 import 'circle_week_controller.dart';
 import 'dashboard_controller.dart';
 import 'owed.dart';
-import 'owed_view.dart';
 import 'today_plan.dart';
 
 /// Opens the habit editor (create when [habitId] is null, else edit) and reloads
@@ -186,12 +187,6 @@ Future<void> _check(
   }
 }
 
-IconData _proofIcon(HabitOverviewHabitRes h) => switch (h.proof) {
-  'strava' => Icons.directions_run_rounded,
-  'nfc' => Icons.nfc_rounded,
-  _ => Icons.task_alt_rounded,
-};
-
 /// A row's second line: the time (a clock for a habit time, a bell for a
 /// reminder time) or Anytime, then the proof and the stake.
 Widget _meta(
@@ -232,9 +227,8 @@ Widget _meta(
   );
 }
 
-/// The daily loop: today's habits with complete/skip, from
-/// `GET /Habit/{userId}/overview`. Leads with the next habit to do ("Next up")
-/// or with the day's progress ("Progress list"), as chosen in Profile.
+/// Home: the Today, Friends and Me tabs. Today is the daily loop, today's
+/// habits with complete/skip, from `GET /Habit/{userId}/overview`.
 class DashboardView extends StatelessWidget {
   const DashboardView({super.key});
 
@@ -297,6 +291,21 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
   }
 
   String? _timezone;
+
+  int _tab = 0;
+
+  // Friends and Me are built on first visit, so launch loads only Today.
+  final _seen = {0};
+
+  void _selectTab(int tab) {
+    if (tab == _tab) return;
+    setState(() {
+      _tab = tab;
+      _seen.add(tab);
+    });
+    // Back on Today: pick up what changed in the other tabs.
+    if (tab == 0) didPopNext();
+  }
 
   /// Today may come from the saved overview before bootstrap has the fresh
   /// configuration; if that moved the timezone, Today's checks moved too.
@@ -378,23 +387,53 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     return AmbientBackdrop(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: switch (c.phase) {
-          DashboardPhase.loading => const AppLoader(),
-          DashboardPhase.error => _ErrorRetry(
-            message: c.error?.displayMessage ?? 'Could not load habits',
-            onRetry: c.load,
-          ),
-          DashboardPhase.ready => _Today(c: c),
-        },
+        // Each tab scrolls under the frosted tab bar.
+        extendBody: true,
+        bottomNavigationBar: GlassTabBar(
+          index: _tab,
+          onTap: _selectTab,
+          tabs: [
+            const GlassTab(Icons.task_alt_rounded, 'Today'),
+            const GlassTab(Icons.group_rounded, 'Friends'),
+            // What is owed lives under Me; the dot says there is some.
+            GlassTab(
+              Icons.person_rounded,
+              'Me',
+              badge: parseMoney(c.totalDebt) > 0,
+              badgeLabel: 'You owe money',
+            ),
+          ],
+        ),
+        body: IndexedStack(
+          index: _tab,
+          children: [
+            switch (c.phase) {
+              DashboardPhase.loading => const AppLoader(),
+              DashboardPhase.error => _ErrorRetry(
+                message: c.error?.displayMessage ?? 'Could not load habits',
+                onRetry: c.load,
+              ),
+              DashboardPhase.ready => _Today(c: c),
+            },
+            if (_seen.contains(1))
+              const FriendsView(tab: true)
+            else
+              const SizedBox.shrink(),
+            if (_seen.contains(2))
+              const ProfileView(tab: true)
+            else
+              const SizedBox.shrink(),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// The scrolling Today screen: the title row, one summary card, the
-/// time-of-day tabs and one list, an Add a habit row, the safety nets, and
-/// the date strip at the bottom. Rebuilds every 30 s so countdowns
-/// stay live.
+/// The scrolling Today screen: a top block (the title, the streak, the last
+/// 7 days and what is left today), the habits still to do, the ones finished
+/// today folded under one row, and the safety nets. Rebuilds every 30 s so
+/// countdowns stay live.
 class _Today extends StatefulWidget {
   final DashboardController c;
   const _Today({required this.c});
@@ -405,10 +444,33 @@ class _Today extends StatefulWidget {
 
 class _TodayState extends State<_Today> {
   late final Timer _tick;
-  TodayTab _tab = TodayTab.all;
 
-  /// A past day picked on the date strip; null for today.
+  /// A past day picked on the week strip; null for today.
   DateTime? _day;
+
+  /// Whether the rows under "Done today" show.
+  bool _showDone = false;
+  final _doneKey = GlobalKey();
+
+  /// Opens or closes "Done today". It is often the last thing on screen, so
+  /// opening it also scrolls its rows into view.
+  void _toggleDone() {
+    setState(() => _showDone = !_showDone);
+    if (!_showDone) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final header = _doneKey.currentContext;
+      if (header == null || !mounted) return;
+      final box = header.findRenderObject() as RenderBox;
+      final y = box.localToGlobal(Offset.zero).dy;
+      if (y < MediaQuery.sizeOf(context).height * 0.4) return;
+      Scrollable.ensureVisible(
+        header,
+        alignment: 0.4,
+        duration: GlassMotion.of(context, GlassMotion.slow),
+        curve: GlassMotion.curve,
+      );
+    });
+  }
 
   @override
   void initState() {
@@ -419,13 +481,67 @@ class _TodayState extends State<_Today> {
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
+    widget.c.addListener(_watchChecks);
   }
 
   @override
   void dispose() {
+    widget.c.removeListener(_watchChecks);
     _tick.cancel();
     _offerTimer?.cancel();
+    _beat?.cancel();
+    for (final timer in _linger.values) {
+      timer.cancel();
+    }
     super.dispose();
+  }
+
+  // Habits checked off here a moment ago, by id: each stays in To do while
+  // its row celebrates, folds away ([_leaving]), then drops into Done today.
+  final _linger = <String, Timer>{};
+  final _leaving = <String>{};
+  Set<String> _busyBefore = const {};
+  Timer? _beat;
+
+  /// A check-in this screen sent that zinc just accepted: the habit was busy
+  /// on the last change and is done on this one. Completions that arrive
+  /// from elsewhere (Strava, the widget, a tag) pass quietly.
+  void _watchChecks() {
+    final c = widget.c;
+    final plan = c.plan;
+    for (final i in plan.items) {
+      final id = i.habit.id;
+      if (id == null || i.state != TodayState.done) continue;
+      if (!_busyBefore.contains(id) || _linger.containsKey(id)) continue;
+      _celebrate(id, lastOne: plan.next == null);
+    }
+    _busyBefore = {
+      for (final i in plan.items)
+        if (c.isBusy(i.habit)) ?i.habit.id,
+    };
+  }
+
+  void _celebrate(String id, {required bool lastOne}) {
+    HapticFeedback.successNotification();
+    if (lastOne) {
+      // The day's last habit gets a second, heavier beat.
+      _beat?.cancel();
+      _beat = Timer(
+        const Duration(milliseconds: 220),
+        HapticFeedback.heavyImpact,
+      );
+    }
+    _linger[id] = Timer(const Duration(milliseconds: 900), () {
+      if (!mounted) return;
+      setState(() => _leaving.add(id));
+      _linger[id] = Timer(const Duration(milliseconds: 260), () {
+        if (!mounted) return;
+        setState(() {
+          _linger.remove(id);
+          _leaving.remove(id);
+        });
+      });
+    });
   }
 
   // Hides the Undo bar 5 seconds after the controller offers it.
@@ -446,65 +562,74 @@ class _TodayState extends State<_Today> {
     if (!isToday) widget.c.loadDay(day);
   }
 
-  Future<void> _openOwed() async {
-    final changed = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const OwedView()));
-    if (changed == true && mounted) widget.c.load(quiet: true);
-  }
-
-  /// The one card above Today's list: progress, friends and the week. It
-  /// opens the day sheet: at the faces, the dots, or (anywhere else) the top.
-  Widget _summary(
+  /// The block at the top of Today: the title with the streak and inbox, the
+  /// last 7 days, then what is left today with friends' faces and a bar. The
+  /// lower part opens the day sheet.
+  Widget _hero(
     BuildContext context,
     TodayPlan plan,
     CircleWeekController circle,
-    BuffersController buffers,
     DateTime now,
   ) {
+    final c = widget.c;
+    final day = _day;
     final week = circle.week;
     final next = plan.next;
+    final left = plan.todo.length;
     final done = plan.done.length, total = plan.scheduled;
+    final win = total > 0 && next == null;
     final when = next == null
         ? ''
         : sortTimeLabel(next.habit) ?? _timeLeft(next.deadline, now);
     final title = total == 0
         ? 'Nothing due today'
-        : next == null
-        ? 'All done for today'
-        : '$done of $total done';
+        : win
+        ? 'All done'
+        : '$left to go';
     final subtitle = total == 0
         ? 'Enjoy the rest.'
-        : next == null
+        : win
         ? 'See you tomorrow.'
-        : 'Next: ${next.habit.name ?? 'Habit'}'
+        : 'Next: ${next!.habit.name ?? 'Habit'}'
               '${when.isEmpty ? '' : ' · $when'}';
-    // The card opens the sheet; the faces and dots inside it are their own
-    // buttons, so screen readers reach all three.
-    return Padding(
-      padding: const EdgeInsets.only(top: _gap),
-      child: Semantics(
-        container: true,
-        explicitChildNodes: true,
-        child: Pressable(
-          scale: 0.98,
-          onTap: () => _openDay(context, DaySection.top),
-          child: _Card(
-            padding: const EdgeInsets.all(_pad),
-            child: TodaySummary(
+    // zinc keeps a streak per habit, not one for the day: show the longest.
+    final streak = c.habits.fold(
+      0,
+      (best, h) => h.enabled ? math.max(best, h.status.currentStreak) : best,
+    );
+    return _Hero(
+      title: day == null ? 'Today' : _shortDay(day),
+      win: day == null && win,
+      dim: c.stale,
+      streak: streak,
+      lit: plan.items.any((i) => i.state == TodayState.done),
+      onStreak: () => _openDay(context, DaySection.week),
+      strip: c.habits.isEmpty
+          ? null
+          : _WeekStrip(
+              today: c.today,
+              selected: day,
+              onPick: _pickDay,
+              // zinc's week runs Sunday to Saturday; earlier days are
+              // unknown here and show no dot.
+              perfect: (back) {
+                final i = week == null ? -1 : week.today - back;
+                return i >= 0 && week!.days[i] == WeekDayState.perfect;
+              },
+            ),
+      child: c.habits.isEmpty
+          ? null
+          : day != null
+          ? _PastNote(c: c, day: day)
+          : _HeroDay(
               done: done,
-              scheduled: total,
+              total: total,
               title: title,
               subtitle: subtitle,
+              win: win,
               friends: circle.friends,
-              days: week?.days,
-              today: week?.today ?? 0,
-              freezes: _freezes(buffers),
               onOpen: (at) => _openDay(context, at),
             ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -556,10 +681,6 @@ class _TodayState extends State<_Today> {
     final circle = context.watch<CircleWeekController>();
     final plan = c.plan;
     final now = DateTime.now();
-    // The header button uses the overview's total; the Owed screen loads
-    // zinc's owed list itself.
-    final owed = parseMoney(c.totalDebt);
-    final currency = c.habits.isEmpty ? null : c.habits.first.stake.currency;
     final day = _day;
     final executions = day == null ? null : c.executionsOn(day);
     final items = day == null
@@ -567,6 +688,17 @@ class _TodayState extends State<_Today> {
         : executions == null
         ? const <TodayItem>[]
         : pastItems(c.habits, day, executions);
+    // Today splits in two: what is still on the list, and what is finished
+    // for the day (a row just checked off lingers on the list a moment).
+    final first = <TodayItem>[], later = <TodayItem>[];
+    for (final i in items) {
+      final finished =
+          day == null && i.closed && !_linger.containsKey(i.habit.id);
+      (finished ? later : first).add(i);
+    }
+    final laterLabel = later.every((i) => i.state == TodayState.done)
+        ? 'Done today · ${later.length}'
+        : 'Finished today · ${later.length}';
 
     // Banners stay tappable while a saved Today from an earlier day is
     // dimmed below them (Retry must work when today's fails to load).
@@ -600,79 +732,90 @@ class _TodayState extends State<_Today> {
           ),
         ),
     ];
-    final shown = [
-      for (final i in items)
-        if (_tab.includes(i.habit)) i,
-    ];
-    final sections = <Widget>[
-      ...banners,
+    // Keyed, so a section that comes or goes (Done today, a banner) leaves
+    // the others as they are.
+    final sections = <(String, Widget)>[
+      for (final (i, banner) in banners.indexed) ('banner-$i', banner),
       if (c.habits.isEmpty)
-        _EmptyState(onCreate: () => _openEditor(context, c))
+        ('empty', _EmptyState(onCreate: () => _openEditor(context, c)))
       else ...[
-        if (day != null)
-          _PastNote(c: c, day: day)
-        else
-          _summary(context, plan, circle, buffers, now),
-        _TimePicker(
-          items: items,
-          tab: _tab,
-          onTab: (t) => setState(() => _tab = t),
-        ),
-        if (day != null && executions == null)
-          const SizedBox.shrink()
-        else if (shown.isEmpty)
-          const _EmptyTab()
-        else
-          _Section(items: shown, c: c, now: now, readOnly: day != null),
-        if (day == null && !c.stale)
-          _AddHabitRow(
-            count: c.habits.length,
-            buffers: buffers,
-            onTap: () => _openEditor(context, c),
+        if (day == null)
+          (
+            'todo-title',
+            _ListHeader(
+              title: plan.todo.isNotEmpty
+                  ? 'To do'
+                  : plan.scheduled == 0
+                  ? 'Nothing due today'
+                  : 'Nothing left today',
+              trailing: c.stale
+                  ? null
+                  : _AddButton(
+                      count: c.habits.length,
+                      buffers: buffers,
+                      onTap: () => _openEditor(context, c),
+                    ),
+            ),
           ),
-        _SafetyNets(c: c, buffers: buffers),
+        if (first.isNotEmpty)
+          (
+            'todo',
+            _Section(
+              items: first,
+              c: c,
+              now: now,
+              readOnly: day != null,
+              leaving: _leaving,
+            ),
+          )
+        else if (day != null && executions != null)
+          ('empty-day', const _EmptyDay()),
+        if (later.isNotEmpty) ...[
+          (
+            'done-title',
+            _DoneHeader(
+              key: _doneKey,
+              label: laterLabel,
+              open: _showDone,
+              onTap: _toggleDone,
+            ),
+          ),
+          if (_showDone) ('done', _Section(items: later, c: c, now: now)),
+        ],
+        ('nets', _SafetyNets(c: c, buffers: buffers)),
       ],
     ];
 
+    final bottom = MediaQuery.paddingOf(context).bottom;
     final scroll = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
       ),
       slivers: [
+        // Frosts the status bar once the page scrolls under it.
         SliverPersistentHeader(
           pinned: true,
-          delegate: _LargeTitle(
-            top: MediaQuery.paddingOf(context).top,
-            title: day == null ? 'Today' : _shortDay(day),
-            owedLabel: owed > 0 ? '${formatMoney(owed, currency)} owed' : null,
-            onOwed: _openOwed,
-            onProfile: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const ProfileView())),
-          ),
+          delegate: _StatusShade(MediaQuery.paddingOf(context).top),
         ),
         // Pull-to-refresh reloads both the overview and the safety nets.
         CupertinoSliverRefreshControl(
           onRefresh: () => Future.wait([c.load(quiet: true), buffers.load()]),
         ),
+        SliverToBoxAdapter(child: _hero(context, plan, circle, now)),
         // One scroll view for every section, so dragging a row to an edge
         // scrolls Today.
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            4,
-            16,
-            170 + MediaQuery.paddingOf(context).bottom,
-          ),
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + bottom),
           sliver: SliverMainAxisGroup(
             slivers: [
-              for (var i = 0; i < sections.length; i++)
+              for (final (i, (key, section)) in sections.indexed)
                 _dimWhenStale(
+                  ValueKey(key),
                   c.stale && i >= banners.length,
-                  sections[i] is _Section
-                      ? Appear(index: i, sliver: true, child: sections[i])
+                  section is _Section
+                      ? Appear(index: i, sliver: true, child: section)
                       : SliverToBoxAdapter(
-                          child: Appear(index: i, child: sections[i]),
+                          child: Appear(index: i, child: section),
                         ),
                 ),
             ],
@@ -689,11 +832,11 @@ class _TodayState extends State<_Today> {
     return Stack(
       children: [
         Positioned.fill(child: scroll),
-        // For 5 seconds after a manual check-in, above the bottom bar.
+        // For 5 seconds after a manual check-in, above the tab bar.
         Positioned(
           left: 16,
           right: 16,
-          bottom: 84 + MediaQuery.paddingOf(context).bottom,
+          bottom: 12 + bottom,
           child: AnimatedSwitcher(
             duration: GlassMotion.of(context, GlassMotion.fast),
             transitionBuilder: (child, a) => FadeTransition(
@@ -715,35 +858,369 @@ class _TodayState extends State<_Today> {
                   ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Frosts the status bar once Today scrolls under it. Only this bar and the
+/// tab bar use a real backdrop blur.
+class _StatusShade extends SliverPersistentHeaderDelegate {
+  final double top;
+  const _StatusShade(this.top);
+
+  @override
+  double get minExtent => top;
+
+  @override
+  double get maxExtent => top;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
+    final t = GlassTokens.of(context);
+    // Sized here: nothing inside has a height of its own.
+    return SizedBox(
+      height: top,
+      child: AnimatedOpacity(
+        // Scrolled at all: the top block is passing under the status bar.
+        opacity: shrinkOffset > 0 ? 1 : 0,
+        duration: GlassMotion.of(context, GlassMotion.fast),
+        child: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: t.strongFill,
+                border: Border(
+                  bottom: BorderSide(color: t.separator, width: 0.5),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(_StatusShade old) => old.top != top;
+}
+
+/// Today's top block: the title with the streak and the inbox, then [strip]
+/// (the last 7 days) and [child] (what is left today, or a past day's note).
+/// A wash of the accent over the glass, edge to edge with round lower
+/// corners; it turns brighter once the day is done ([win]).
+class _Hero extends StatelessWidget {
+  final String title;
+  final bool win;
+
+  /// A saved Today from an earlier day: the strip and [child] are dimmed and
+  /// not tappable until today's arrives.
+  final bool dim;
+
+  /// The longest current streak, in days; 0 hides the pill.
+  final int streak;
+
+  /// A habit is done today, so the flame is lit.
+  final bool lit;
+  final VoidCallback onStreak;
+  final Widget? strip;
+  final Widget? child;
+
+  const _Hero({
+    required this.title,
+    required this.win,
+    required this.dim,
+    required this.streak,
+    required this.lit,
+    required this.onStreak,
+    required this.strip,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final wash = t.accent.withValues(
+      alpha: win ? (dark ? 0.30 : 0.24) : (dark ? 0.12 : 0.10),
+    );
+    final strip = this.strip, child = this.child;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // The fill runs up past the block's top, so it also sits behind the
+        // status bar and the stretch of a pull to refresh.
         Positioned(
           left: 0,
           right: 0,
           bottom: 0,
-          // The date strip and "+" share the bottom bar, so "+" never
-          // covers a row's check button.
-          child: SafeArea(
-            top: false,
-            minimum: const EdgeInsets.only(bottom: 12),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  if (c.habits.isNotEmpty)
-                    Expanded(
-                      child: _DateStrip(
-                        today: c.today,
-                        selected: day,
-                        onPick: _pickDay,
-                      ),
-                    )
-                  else
-                    const Spacer(),
-                  if (day == null && !c.stale) ...[
-                    const SizedBox(width: 8),
-                    _AddButton(onTap: () => _openEditor(context, c)),
-                  ],
-                ],
+          top: -1000,
+          child: AnimatedContainer(
+            duration: GlassMotion.of(context, GlassMotion.slow),
+            decoration: BoxDecoration(
+              color: Color.alphaBlend(wash, t.fill),
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(28),
               ),
+              boxShadow: [softShadow(dark)],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 44,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            title,
+                            style: theme.textTheme.displaySmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 32,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    if (streak > 0) ...[
+                      _StreakPill(days: streak, lit: lit, onTap: onStreak),
+                      const SizedBox(width: 10),
+                    ],
+                    const InboxBell(),
+                  ],
+                ),
+              ),
+              if (strip != null || child != null)
+                IgnorePointer(
+                  ignoring: dim,
+                  child: Opacity(
+                    opacity: dim ? 0.55 : 1,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (strip != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: strip,
+                          ),
+                        if (child != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: child,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The streak beside the title: a flame, amber once a habit is done today,
+/// and the days. It opens the day sheet at the perfect week.
+class _StreakPill extends StatelessWidget {
+  final int days;
+  final bool lit;
+  final VoidCallback onTap;
+  const _StreakPill({
+    required this.days,
+    required this.lit,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
+    return Pressable(
+      onTap: onTap,
+      child: Semantics(
+        button: true,
+        label: 'Longest streak: $days day${days == 1 ? '' : 's'}',
+        excludeSemantics: true,
+        child: Glass(
+          strong: true,
+          soft: true,
+          radius: const BorderRadius.all(Radius.circular(18)),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: SizedBox(
+            height: 36,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.local_fire_department_rounded,
+                  size: 18,
+                  color: lit ? AppColors.streak : t.muted,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '$days',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What is left today, in the top block: "5 to go" over the next habit,
+/// friends' faces, and a bar of the day's progress. It opens the day sheet
+/// (the faces open it at the circle). Confetti flies once when the day's
+/// last habit is done here.
+class _HeroDay extends StatefulWidget {
+  final int done;
+  final int total;
+  final String title;
+  final String subtitle;
+  final bool win;
+
+  /// Null until zinc answers: no faces, and no Invite either.
+  final List<CircleMember>? friends;
+  final ValueChanged<DaySection> onOpen;
+
+  const _HeroDay({
+    required this.done,
+    required this.total,
+    required this.title,
+    required this.subtitle,
+    required this.win,
+    required this.friends,
+    required this.onOpen,
+  });
+
+  @override
+  State<_HeroDay> createState() => _HeroDayState();
+}
+
+class _HeroDayState extends State<_HeroDay>
+    with SingleTickerProviderStateMixin {
+  // At 1 when idle; runs 0 → 1 once when the day turns done here.
+  late final AnimationController _party = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+    value: 1,
+  );
+
+  @override
+  void didUpdateWidget(_HeroDay old) {
+    super.didUpdateWidget(old);
+    if (!old.win && widget.win && !MediaQuery.of(context).disableAnimations) {
+      _party.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _party.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
+    final w = widget;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // The block opens the sheet; the faces inside are their own button,
+        // so screen readers reach both.
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          child: Pressable(
+            scale: 0.98,
+            onTap: () => w.onOpen(DaySection.top),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        label: w.total == 0
+                            ? '${w.title}. ${w.subtitle}'
+                            : '${w.done} of ${w.total} done. ${w.subtitle}',
+                        hint: 'Opens your day',
+                        excludeSemantics: true,
+                        onTap: () => w.onOpen(DaySection.top),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              w.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 28,
+                                height: 1.15,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              w.subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: t.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    CircleFaces(
+                      friends: w.friends,
+                      onTap: () => w.onOpen(DaySection.circle),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ExcludeSemantics(
+                  child: _DayBar(w.total == 0 ? 0 : w.done / w.total),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _party,
+              builder: (_, _) => _party.value >= 1
+                  ? const SizedBox.shrink()
+                  : CustomPaint(painter: _ConfettiPainter(_party.value)),
             ),
           ),
         ),
@@ -752,139 +1229,172 @@ class _TodayState extends State<_Today> {
   }
 }
 
-/// Today's header: the title on the same row as the owed, inbox and Profile
-/// buttons. It stays pinned, and gains a frosted bar once the list scrolls
-/// under it. Only that bar uses a real backdrop blur.
-class _LargeTitle extends SliverPersistentHeaderDelegate {
-  final double top;
-  final String title;
-  final String? owedLabel;
-  final VoidCallback onOwed;
-  final VoidCallback onProfile;
-
-  const _LargeTitle({
-    required this.top,
-    required this.title,
-    required this.owedLabel,
-    required this.onOwed,
-    required this.onProfile,
-  });
-
-  static const _bar = 60.0;
+/// The day's progress as a bar that fills in the accent.
+class _DayBar extends StatelessWidget {
+  final double value;
+  const _DayBar(this.value);
 
   @override
-  double get minExtent => top + _bar;
-
-  @override
-  double get maxExtent => top + _bar;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
-    final theme = Theme.of(context);
+  Widget build(BuildContext context) {
     final t = GlassTokens.of(context);
-    final owed = owedLabel;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        AnimatedOpacity(
-          opacity: overlaps ? 1 : 0,
-          duration: GlassMotion.of(context, GlassMotion.fast),
-          child: ClipRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: t.strongFill,
-                  border: Border(
-                    bottom: BorderSide(color: t.separator, width: 0.5),
+    const round = BorderRadius.all(Radius.circular(5));
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: value.clamp(0, 1)),
+      duration: GlassMotion.of(context, GlassMotion.slow),
+      curve: GlassMotion.curve,
+      builder: (context, v, _) => SizedBox(
+        height: 10,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: t.track, borderRadius: round),
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: v,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: t.accent, borderRadius: round),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 28 paper pieces thrown up from the middle of the bar, in the habit
+/// colors: they rise, spread, fall and fade.
+class _ConfettiPainter extends CustomPainter {
+  final double t;
+  const _ConfettiPainter(this.t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final origin = Offset(size.width / 2, size.height - 5);
+    final fade = t < 0.7 ? 1.0 : 1 - (t - 0.7) / 0.3;
+    for (var k = 0; k < 28; k++) {
+      // The same throw for a piece on every frame.
+      final random = math.Random(k);
+      final angle = -math.pi / 2 + (random.nextDouble() - 0.5) * 2.4;
+      final speed = 150 + random.nextDouble() * 170;
+      final rise = Curves.easeOut.transform(t) * speed;
+      final at =
+          origin +
+          Offset(math.cos(angle) * rise, math.sin(angle) * rise + 150 * t * t);
+      final paint = Paint()
+        ..color = habitPalette[k % habitPalette.length].withValues(alpha: fade);
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy)
+        ..rotate(random.nextDouble() * math.pi + t * (4 + k % 5))
+        ..drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset.zero, width: 8, height: 4.5),
+            const Radius.circular(1.5),
+          ),
+          paint,
+        )
+        ..restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ConfettiPainter old) => old.t != t;
+}
+
+/// A title above a part of Today's list, with an action at its right end.
+class _ListHeader extends StatelessWidget {
+  final String title;
+  final Widget? trailing;
+  const _ListHeader({required this.title, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = GlassTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: SizedBox(
+        height: 44,
+        child: Row(
+          children: [
+            const SizedBox(width: 4),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: t.muted,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ),
-          ),
+            ?trailing,
+          ],
         ),
-        Positioned(
-          top: top,
-          left: 20,
-          right: 16,
-          height: _bar,
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      title,
-                      style: theme.textTheme.displaySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 32,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              if (owed != null) ...[
-                Pressable(
-                  onTap: onOwed,
-                  child: Semantics(
-                    button: true,
-                    label: owed,
-                    excludeSemantics: true,
-                    child: Glass(
-                      blur: true,
-                      soft: true,
-                      radius: const BorderRadius.all(Radius.circular(18)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: SizedBox(
-                        height: 36,
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            owed,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: AppColors.fail,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-              ],
-              const InboxBell(),
-              const SizedBox(width: 10),
-              Pressable(
-                onTap: onProfile,
-                child: Semantics(
-                  button: true,
-                  label: 'Profile',
-                  child: Glass(
-                    blur: true,
-                    soft: true,
-                    radius: const BorderRadius.all(Radius.circular(18)),
-                    child: const SizedBox.square(
-                      dimension: 36,
-                      child: Icon(Icons.person_rounded, size: 20),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
+}
+
+/// "Done today · 3": one row that shows or hides the habits finished today.
+class _DoneHeader extends StatelessWidget {
+  final String label;
+  final bool open;
+  final VoidCallback onTap;
+  const _DoneHeader({
+    super.key,
+    required this.label,
+    required this.open,
+    required this.onTap,
+  });
 
   @override
-  bool shouldRebuild(_LargeTitle old) => true;
+  Widget build(BuildContext context) {
+    final t = GlassTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: label,
+        hint: open ? 'Hides these habits' : 'Shows these habits',
+        excludeSemantics: true,
+        child: Pressable(
+          scale: 0.98,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: t.muted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: open ? 0.5 : 0,
+                  duration: GlassMotion.of(context, GlassMotion.fast),
+                  child: Icon(Icons.expand_more_rounded, color: t.muted),
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Above a past day's list: it is read only, and loading or failing.
@@ -946,18 +1456,16 @@ const _pad = 14.0;
 const _gap = 10.0;
 
 /// A floating glass card with the soft depth: a wide, faint shadow and a
-/// light top edge. [tint] washes the card in a habit's color, left to right.
+/// light top edge.
 class _Card extends StatelessWidget {
   final Widget child;
-  final Color? tint;
   final EdgeInsetsGeometry padding;
-  const _Card({required this.child, this.tint, this.padding = EdgeInsets.zero});
+  const _Card({required this.child, this.padding = EdgeInsets.zero});
 
   @override
   Widget build(BuildContext context) {
     final t = GlassTokens.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final tint = this.tint;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: t.fill,
@@ -971,180 +1479,42 @@ class _Card extends StatelessWidget {
         child: DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: softSheen(dark, _radius),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: tint == null
-                  ? null
-                  : LinearGradient(
-                      stops: const [0, 0.72],
-                      colors: [
-                        tint.withValues(alpha: dark ? 0.24 : 0.14),
-                        tint.withValues(alpha: 0),
-                      ],
-                    ),
-            ),
-            child: Padding(padding: padding, child: child),
-          ),
+          child: Padding(padding: padding, child: child),
         ),
       ),
     );
   }
 }
 
-/// The 36 px disc at a card's left edge: the habit's icon in its color, or a
-/// check on the accent once done.
+/// The 36 px disc at a card's left edge: the habit's icon in its color.
+/// [icon] replaces it for a day that went another way (missed, skipped).
 class _HabitIcon extends StatelessWidget {
   final HabitOverviewHabitRes habit;
   final IconData? icon;
-  final bool done;
-  const _HabitIcon({required this.habit, this.icon, this.done = false});
+  const _HabitIcon({required this.habit, this.icon});
 
   @override
   Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
     final color = habitColor(habit.id);
     return Container(
       width: 36,
       height: 36,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: done ? t.accent : color.withValues(alpha: 0.22),
+        color: color.withValues(alpha: 0.22),
       ),
       child: Icon(
-        done ? Icons.check_rounded : (icon ?? _proofIcon(habit)),
+        icon ?? habitIcon(habit.name, habit.proof),
         size: 18,
-        color: done ? t.onAccent : color,
+        color: color,
       ),
     );
   }
 }
 
-IconData _tabIcon(TodayTab tab) => switch (tab) {
-  TodayTab.all => Icons.grid_view_rounded,
-  TodayTab.morning => Icons.wb_twilight_rounded,
-  TodayTab.afternoon => Icons.wb_sunny_outlined,
-  TodayTab.evening => Icons.nightlight_outlined,
-  TodayTab.anytime => Icons.all_inclusive_rounded,
-};
-
-/// All, Morning, Afternoon, Evening and Anytime as one segmented glass bar:
-/// 5 equal parts, each an icon and a small label, with a raised thumb that
-/// slides to the selection.
-class _TimePicker extends StatelessWidget {
-  final List<TodayItem> items;
-  final TodayTab tab;
-  final ValueChanged<TodayTab> onTab;
-  const _TimePicker({
-    required this.items,
-    required this.tab,
-    required this.onTab,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final index = TodayTab.values.indexOf(tab);
-    return Padding(
-      padding: const EdgeInsets.only(top: _gap),
-      child: _Card(
-        padding: const EdgeInsets.all(4),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final w = box.maxWidth / TodayTab.values.length;
-            return SizedBox(
-              height: 48,
-              child: Stack(
-                children: [
-                  AnimatedPositioned(
-                    duration: GlassMotion.of(context, GlassMotion.fast),
-                    curve: GlassMotion.curve,
-                    left: index * w,
-                    top: 0,
-                    bottom: 0,
-                    width: w,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: dark
-                            ? Colors.white.withValues(alpha: 0.16)
-                            : Colors.white.withValues(alpha: 0.95),
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(16),
-                        ),
-                        border: dark
-                            ? null
-                            : Border.all(color: t.edge, width: 0.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: dark ? 0.25 : 0.08,
-                            ),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (final k in TodayTab.values)
-                        Expanded(child: _segment(context, k)),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _segment(BuildContext context, TodayTab k) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final on = k == tab;
-    final color = on ? theme.colorScheme.onSurface : t.muted;
-    final count = items.where((i) => k.includes(i.habit)).length;
-    return Semantics(
-      button: true,
-      selected: on,
-      label: '${k.label}, $count ${count == 1 ? 'habit' : 'habits'}',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (on) return;
-          HapticFeedback.selectionClick();
-          onTab(k);
-        },
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(_tabIcon(k), size: 18, color: color),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                k.label,
-                maxLines: 1,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: color,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyTab extends StatelessWidget {
-  const _EmptyTab();
+/// A past day with nothing on it.
+class _EmptyDay extends StatelessWidget {
+  const _EmptyDay();
 
   @override
   Widget build(BuildContext context) {
@@ -1155,7 +1525,7 @@ class _EmptyTab extends StatelessWidget {
         child: SizedBox(
           width: double.infinity,
           child: Text(
-            'Nothing in this part of the day.',
+            'Nothing was due this day.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: GlassTokens.of(context).muted,
             ),
@@ -1176,11 +1546,15 @@ class _Section extends StatefulWidget {
 
   /// A past day: no actions and no dragging.
   final bool readOnly;
+
+  /// Habit ids whose rows are folding away, on their way to Done today.
+  final Set<String> leaving;
   const _Section({
     required this.items,
     required this.c,
     required this.now,
     this.readOnly = false,
+    this.leaving = const {},
   });
 
   @override
@@ -1272,6 +1646,8 @@ class _SectionState extends State<_Section> {
     }
     final movable = _canMove(index);
     final (start, end) = _group(index);
+    final leaving = widget.leaving.contains(id);
+    final fast = GlassMotion.of(context, GlassMotion.fast);
     final row = _HabitRow(
       item: item,
       c: widget.c,
@@ -1294,14 +1670,28 @@ class _SectionState extends State<_Section> {
       onPointerCancel: (_) {
         if (_frozen != null) setState(() => _frozen = null);
       },
-      child: Padding(
-        padding: const EdgeInsets.only(top: _gap),
-        child: ReorderableDelayedDragStartListener(
-          index: index,
-          enabled: movable,
-          child: KeyedSubtree(
-            key: _rowKeys.putIfAbsent(id, GlobalKey.new),
-            child: row,
+      // Clipped only while it folds, so a resting card keeps its shadow.
+      child: ClipRect(
+        clipBehavior: leaving ? Clip.hardEdge : Clip.none,
+        child: AnimatedAlign(
+          alignment: Alignment.topCenter,
+          heightFactor: leaving ? 0 : 1,
+          duration: fast,
+          curve: Curves.easeInOut,
+          child: AnimatedOpacity(
+            opacity: leaving ? 0 : 1,
+            duration: fast,
+            child: Padding(
+              padding: const EdgeInsets.only(top: _gap),
+              child: ReorderableDelayedDragStartListener(
+                index: index,
+                enabled: movable,
+                child: KeyedSubtree(
+                  key: _rowKeys.putIfAbsent(id, GlobalKey.new),
+                  child: row,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -1359,9 +1749,9 @@ Future<void> _askUndo(
   if (ok) await c.undo(h);
 }
 
-/// One habit as a floating card tinted in its color: its icon, name and
-/// time · proof · stake, then the round check button while it's open, a
-/// green check once done, or a chip with how the day went. Swipe an open
+/// One habit as a floating card: its icon, name and time · proof · stake,
+/// its streak, then the round check button while it's open, a green check
+/// once done, or a chip with how the day went. Swipe an open
 /// habit left to skip it. Completing it plays a short celebration.
 class _HabitRow extends StatefulWidget {
   final TodayItem item;
@@ -1441,6 +1831,10 @@ class _HabitRowState extends State<_HabitRow>
       _ => (null, null),
     };
     final undo = !readOnly && done && c.canUndo(h);
+    // zinc's streak for this habit, on today's rows that are open or done.
+    final streak = !readOnly && (item.open || done)
+        ? h.status.currentStreak
+        : 0;
 
     final content = AnimatedBuilder(
       animation: _burst,
@@ -1455,7 +1849,7 @@ class _HabitRowState extends State<_HabitRow>
               ),
               child: Row(
                 children: [
-                  _HabitIcon(habit: h, icon: icon, done: done),
+                  _HabitIcon(habit: h, icon: icon),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1482,6 +1876,10 @@ class _HabitRowState extends State<_HabitRow>
                     ),
                   ),
                   const SizedBox(width: 8),
+                  if (streak > 0) ...[
+                    _RowStreak(streak),
+                    const SizedBox(width: 4),
+                  ],
                   if (open)
                     _CheckButton(
                       name: h.name ?? 'habit',
@@ -1563,7 +1961,7 @@ class _HabitRowState extends State<_HabitRow>
           child: Pressable(
             onTap: readOnly ? null : () => _openHabit(context, c, item),
             scale: 0.99,
-            child: _Card(tint: color, child: body),
+            child: _Card(child: body),
           ),
         ),
         // Dots burst out of the check, over the card's edge.
@@ -1585,6 +1983,36 @@ class _HabitRowState extends State<_HabitRow>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A habit's streak on its row: a small flame and the days.
+class _RowStreak extends StatelessWidget {
+  final int days;
+  const _RowStreak(this.days);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = GlassTokens.of(context);
+    return Semantics(
+      label: '$days day streak',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.local_fire_department_rounded, size: 14, color: t.muted),
+          const SizedBox(width: 1),
+          Text(
+            '$days',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: t.muted,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1962,45 +2390,36 @@ class _NetBox extends StatelessWidget {
   }
 }
 
-/// The last 7 days, today last and picked by default. A past day opens read
-/// only.
-class _DateStrip extends StatelessWidget {
+/// The last 7 days in the top block, today last and picked by default. A
+/// past day opens read only. A dot marks a day zinc counts as perfect.
+class _WeekStrip extends StatelessWidget {
   final DateTime today;
   final DateTime? selected;
   final void Function(DateTime day, {required bool isToday}) onPick;
-  const _DateStrip({
+
+  /// Whether the day [back] days before today was perfect.
+  final bool Function(int back) perfect;
+  const _WeekStrip({
     required this.today,
     required this.selected,
     required this.onPick,
+    required this.perfect,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final fg = theme.colorScheme.onSurface;
-    final bg = theme.colorScheme.surface;
-    return Glass(
-      blur: true,
-      strong: true,
-      soft: true,
-      radius: const BorderRadius.all(Radius.circular(28)),
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          for (var back = 6; back >= 0; back--)
-            Expanded(
-              child: _day(
-                context,
-                DateTime(today.year, today.month, today.day - back),
-                isToday: back == 0,
-                fg: fg,
-                bg: bg,
-                t: t,
-              ),
+    return Row(
+      children: [
+        for (var back = 6; back >= 0; back--)
+          Expanded(
+            child: _day(
+              context,
+              DateTime(today.year, today.month, today.day - back),
+              isToday: back == 0,
+              perfect: perfect(back),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
@@ -2008,22 +2427,24 @@ class _DateStrip extends StatelessWidget {
     BuildContext context,
     DateTime day, {
     required bool isToday,
-    required Color fg,
-    required Color bg,
-    required GlassTokens t,
+    required bool perfect,
   }) {
-    final on = isToday ? selected == null : selected == day;
     final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
+    final fg = theme.colorScheme.onSurface;
+    final bg = theme.colorScheme.surface;
+    final on = isToday ? selected == null : selected == day;
+    final name = isToday ? 'Today' : _dateCaption(day);
     return Semantics(
       button: true,
       selected: on,
-      label: isToday ? 'Today' : _dateCaption(day),
+      label: perfect ? '$name, a perfect day' : name,
       excludeSemantics: true,
       child: Pressable(
         onTap: () => onPick(day, isToday: isToday),
         child: AnimatedContainer(
           duration: GlassMotion.of(context, GlassMotion.fast),
-          height: 44,
+          height: 50,
           decoration: ShapeDecoration(
             shape: const StadiumBorder(),
             color: on ? fg : Colors.transparent,
@@ -2049,6 +2470,14 @@ class _DateStrip extends StatelessWidget {
                   style: theme.textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: on ? bg : fg,
+                  ),
+                ),
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: perfect ? t.accent : Colors.transparent,
                   ),
                 ),
               ],
@@ -2224,45 +2653,14 @@ Widget _infoRow(
   );
 }
 
-/// The frosted "+" that creates a habit.
+/// "+ Add" at the right of the To do title: opens New habit. Screen readers
+/// also hear how many more the plan allows. At the limit it still opens the
+/// editor, which offers the upgrade.
 class _AddButton extends StatelessWidget {
-  final VoidCallback onTap;
-  const _AddButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onTap();
-      },
-      scale: 0.92,
-      child: Semantics(
-        button: true,
-        label: 'New habit',
-        child: Glass(
-          blur: true,
-          strong: true,
-          soft: true,
-          radius: const BorderRadius.all(Radius.circular(28)),
-          child: const SizedBox.square(
-            dimension: 56,
-            child: Icon(Icons.add_rounded, size: 28),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// After today's list: a dashed row to add a habit, with how many more the
-/// plan allows. At the limit it still opens the editor, which offers the
-/// upgrade.
-class _AddHabitRow extends StatelessWidget {
   final int count;
   final BuffersController buffers;
   final VoidCallback onTap;
-  const _AddHabitRow({
+  const _AddButton({
     required this.count,
     required this.buffers,
     required this.onTap,
@@ -2270,7 +2668,6 @@ class _AddHabitRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final t = GlassTokens.of(context);
     final max = buffers.habitsMax;
     final plan = tierLabel(buffers.tier ?? '');
@@ -2280,76 +2677,40 @@ class _AddHabitRow extends StatelessWidget {
         : left > 0
         ? '$left more on $plan'
         : 'You have used all $max on $plan';
-    return Padding(
-      padding: const EdgeInsets.only(top: _gap),
-      child: Semantics(
-        button: true,
-        label: note == null ? 'Add a habit' : 'Add a habit. $note',
-        excludeSemantics: true,
-        child: Pressable(
-          scale: 0.98,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            onTap();
-          },
-          child: CustomPaint(
-            painter: _DashedBorder(t.muted.withValues(alpha: 0.6)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: _pad,
-                vertical: 12,
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.add_rounded, color: t.muted),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Add a habit', style: theme.textTheme.bodyLarge),
-                        if (note != null)
-                          Text(
-                            note,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: t.muted,
-                            ),
-                          ),
-                      ],
-                    ),
+    return Semantics(
+      button: true,
+      label: note == null ? 'Add a habit' : 'Add a habit. $note',
+      excludeSemantics: true,
+      child: Pressable(
+        scale: 0.94,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          // As tall as the title row, for the finger.
+          child: SizedBox(
+            height: 44,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.add_rounded, size: 18, color: t.accent),
+                const SizedBox(width: 2),
+                Text(
+                  'Add',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: t.accent,
+                    fontWeight: FontWeight.w700,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
-}
-
-/// A dashed outline on Today's card corners.
-class _DashedBorder extends CustomPainter {
-  final Color color;
-  const _DashedBorder(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..color = color;
-    final path = Path()
-      ..addRRect(_radius.toRRect((Offset.zero & size).deflate(0.75)));
-    for (final m in path.computeMetrics()) {
-      for (var d = 0.0; d < m.length; d += 10) {
-        canvas.drawPath(m.extractPath(d, math.min(d + 6, m.length)), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorder old) => old.color != color;
 }
 
 class _EmptyState extends StatelessWidget {
@@ -2401,7 +2762,8 @@ class _ErrorRetry extends StatelessWidget {
 
 /// A saved Today from an earlier day: dimmed and not tappable until today's
 /// arrives (instead of a full-screen loader).
-Widget _dimWhenStale(bool stale, Widget sliver) => SliverIgnorePointer(
+Widget _dimWhenStale(Key key, bool stale, Widget sliver) => SliverIgnorePointer(
+  key: key,
   ignoring: stale,
   sliver: SliverOpacity(opacity: stale ? 0.55 : 1, sliver: sliver),
 );
