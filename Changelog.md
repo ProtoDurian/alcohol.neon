@@ -1,3 +1,10 @@
+## [1.38.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.37.0...v1.38.0) (2026-11-30)
+
+
+### ✨ Features ✨
+
+* make Today feel alive with home tabs and a Done today row ([8714c87](https://github.com/ProtoDurian/alcohol.neon/commit/8714c8749764c9114ef6708f9b281c32c57f57d5))
+
 ## [1.37.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.36.0...v1.37.0) (2026-11-30)
 
 
