@@ -1,3 +1,15 @@
+## [1.39.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.38.0...v1.39.0) (2026-12-01)
+
+
+### ✨ Features ✨
+
+* honest card status and consent before setup in Settings (LT-20) ([99c83fa](https://github.com/ProtoDurian/alcohol.neon/commit/99c83fa4650662200651c78223b15c9c7155339d))
+
+
+### 🧪 Tests 🧪
+
+* card status, setup and removal in Settings (LT-20) ([a1b2597](https://github.com/ProtoDurian/alcohol.neon/commit/a1b259716d14fa01f549d19a07650bfe41339382))
+
 ## [1.38.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.37.0...v1.38.0) (2026-11-30)
 
 
