@@ -13,9 +13,10 @@ import 'payment_consent_collector.dart';
 /// Orchestrates the end-to-end payment-consent collection (plan M6):
 ///
 /// 1. Short-circuit if the session already has consent.
-/// 2. Provision the Airwallex customer (`PUT /Payment/{userId}/customers`) to get
+/// 2. Explain the card in a glass sheet (argon's `ConsentConfirmModal`). Nothing
+///    is provisioned until the user taps Continue.
+/// 3. Provision the Airwallex customer (`PUT /Payment/{userId}/customers`) to get
 ///    a `customerId` + `clientSecret` (falling back to `GET .../client-secret`).
-/// 3. Explain the card in a glass sheet (argon's `ConsentConfirmModal`).
 /// 4. Present the native card sheet via the [PaymentConsentCollector].
 /// 5. On a successful sheet, **poll** `GET /Payment/{userId}/consent` on argon's
 ///    exact schedule (5×1000ms, then `min(interval*2, 30000)`, total cap 120000ms,
@@ -47,8 +48,9 @@ class ConsentService {
   static const _initialInterval = Duration(milliseconds: 1000);
   static const _maxInterval = Duration(milliseconds: 30000);
 
-  /// Cancelled by the user from the confirm dialog.
-  static final _cancelled = Problem.local(
+  /// Cancelled by the user (Not now, or closing the card form). Callers can
+  /// compare with [identical] to return quietly instead of showing an error.
+  static final cancelled = Problem.local(
     'Payment setup cancelled',
     type: 'neon:payment',
     detail: 'You can set up a payment method later from Settings.',
@@ -69,7 +71,13 @@ class ConsentService {
     final userId = session.userId;
     if (userId == null) return const Err(Problem.unauthenticated);
 
-    // 1. Provision customer (idempotent) → customerId + clientSecret.
+    // 1. Explain the card first. Not now, back or a dismissal leaves nothing
+    // behind: no customer, client secret or consent is created before this.
+    final confirmed = await _showConfirmDialog(context);
+    if (confirmed != true) return Err(cancelled);
+    if (!context.mounted) return const Err(Problem.unauthenticated);
+
+    // 2. Provision customer (idempotent) → customerId + clientSecret.
     String? customerId;
     String? clientSecret;
 
@@ -97,11 +105,6 @@ class ConsentService {
 
     if (!context.mounted) return const Err(Problem.unauthenticated);
 
-    // 2. Pre-launch confirm (mirrors argon's ConsentConfirmModal copy).
-    final confirmed = await _showConfirmDialog(context);
-    if (confirmed != true) return Err(_cancelled);
-    if (!context.mounted) return const Err(Problem.unauthenticated);
-
     // 3. Present the native card sheet.
     final collector = collectorFactory();
     final collect = await collector.collect(
@@ -109,7 +112,7 @@ class ConsentService {
       clientSecret: clientSecret,
     );
 
-    if (collect.isCancelled) return Err(_cancelled);
+    if (collect.isCancelled) return Err(cancelled);
     if (collect.isFailed) {
       return Err(
         collect.problem ??
