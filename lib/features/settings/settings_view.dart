@@ -18,6 +18,7 @@ import '../../widgets/glass_page.dart';
 import '../charity/charity_picker.dart';
 import 'timezone_picker.dart';
 import '../payment/consent_service.dart';
+import '../payment/payment_consent_collector.dart';
 import '../subscription/subscription_view.dart';
 
 /// The last part of an IANA id, as people say it: `America/New_York` → "New
@@ -32,7 +33,10 @@ String timezoneCity(String id) => id.split('/').last.replaceAll('_', ' ');
 /// the phone's own Settings. Only a hand-picked timezone asks first, because
 /// the change can settle days that already ended in the new zone.
 class SettingsView extends StatefulWidget {
-  const SettingsView({super.key});
+  /// The card form; tests pass a fake. Defaults to Airwallex's native sheet.
+  final PaymentConsentCollector Function()? collectorFactory;
+
+  const SettingsView({super.key, this.collectorFactory});
 
   @override
   State<SettingsView> createState() => _SettingsViewState();
@@ -268,7 +272,10 @@ class _SettingsViewState extends State<SettingsView> {
       _consentBusy = true;
       _error = null;
     });
-    final res = await ConsentService(session).ensureConsent(context);
+    final res = await ConsentService(
+      session,
+      collectorFactory: widget.collectorFactory,
+    ).ensureConsent(context);
     if (!mounted) return;
     switch (res) {
       case Ok():
