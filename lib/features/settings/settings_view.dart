@@ -18,6 +18,7 @@ import '../../widgets/glass_page.dart';
 import '../charity/charity_picker.dart';
 import 'timezone_picker.dart';
 import '../payment/consent_service.dart';
+import '../payment/payment_consent_collector.dart';
 import '../subscription/subscription_view.dart';
 
 /// The last part of an IANA id, as people say it: `America/New_York` → "New
@@ -32,7 +33,10 @@ String timezoneCity(String id) => id.split('/').last.replaceAll('_', ' ');
 /// the phone's own Settings. Only a hand-picked timezone asks first, because
 /// the change can settle days that already ended in the new zone.
 class SettingsView extends StatefulWidget {
-  const SettingsView({super.key});
+  /// The card form; tests pass a fake. Defaults to Airwallex's native sheet.
+  final PaymentConsentCollector Function()? collectorFactory;
+
+  const SettingsView({super.key, this.collectorFactory});
 
   @override
   State<SettingsView> createState() => _SettingsViewState();
@@ -40,7 +44,16 @@ class SettingsView extends StatefulWidget {
 
 class _SettingsViewState extends State<SettingsView> {
   ConfigurationRes? _config;
+
+  /// The last money-stake consent zinc confirmed (`GET .../consent`).
   PaymentConsentRes? _consent;
+
+  /// True while that GET runs.
+  bool _consentLoading = false;
+
+  /// Why the last GET failed. While set, the card's status is unknown: Retry
+  /// is the only action, and an older [_consent] shows only as stale.
+  Problem? _consentError;
 
   /// The IANA list for the picker.
   List<String> _timezones = const [];
@@ -90,15 +103,35 @@ class _SettingsViewState extends State<SettingsView> {
         return;
     }
 
-    // Consent is informational only; a failure here shouldn't block the screen.
-    final userId = session.userId;
-    if (userId != null) {
-      final consentRes = await session.payments.consent(userId);
-      if (!mounted) return;
-      if (consentRes case Ok(:final value)) _consent = value;
-    }
-
     setState(() => _loading = false);
+    // A failure here leaves only the Payment section unknown, with Retry.
+    await _loadConsent();
+  }
+
+  /// Reads the money-stake consent through the session, so the session's
+  /// cache (which [ConsentService] trusts) and this screen share one result.
+  /// Returns the consent, or null when the read failed. Never provisions.
+  Future<PaymentConsentRes?> _loadConsent({bool dropStale = false}) async {
+    setState(() {
+      _consentLoading = true;
+      if (dropStale) _consent = null;
+    });
+    final res = await context.read<SessionController>().refreshConsent();
+    if (!mounted) return null;
+    setState(() {
+      _consentLoading = false;
+      switch (res) {
+        case Ok(:final value):
+          _consent = value;
+          _consentError = null;
+        case Err(:final problem):
+          _consentError = problem;
+      }
+    });
+    return switch (res) {
+      Ok(:final value) => value,
+      Err() => null,
+    };
   }
 
   Future<void> _loadTimezones() async {
@@ -268,21 +301,29 @@ class _SettingsViewState extends State<SettingsView> {
       _consentBusy = true;
       _error = null;
     });
-    final res = await ConsentService(session).ensureConsent(context);
+    final res = await ConsentService(
+      session,
+      collectorFactory: widget.collectorFactory,
+    ).ensureConsent(context);
     if (!mounted) return;
-    switch (res) {
-      case Ok():
-        setState(() {
-          _consent = session.consent ?? _consent;
-          _consentBusy = false;
-        });
-        _toast('Card added');
-      case Err(:final problem):
-        setState(() {
-          _consentBusy = false;
-          _error = problem;
-        });
+    setState(() {
+      _consentBusy = false;
+      // Not now, or closing the card form, returns quietly.
+      if (res case Err(
+        :final problem,
+      ) when !identical(problem, ConsentService.cancelled)) {
+        _error = problem;
+      }
+    });
+    if (res case Err(
+      :final problem,
+    ) when identical(problem, ConsentService.cancelled)) {
+      return;
     }
+    // Only zinc's answer decides what the row shows, and the toast.
+    final confirmed = await _loadConsent();
+    if (!mounted) return;
+    if (res is Ok && confirmed?.hasPaymentConsent == true) _toast('Card added');
   }
 
   /// Revokes consent, then re-reads it to confirm.
@@ -314,13 +355,12 @@ class _SettingsViewState extends State<SettingsView> {
       });
       return;
     }
-    await session.refreshConsent();
+    setState(() => _consentBusy = false);
+    // If the re-read fails, the old "Card on file" is dropped: the status is
+    // unknown until Retry, not still on file and not confirmed gone.
+    final after = await _loadConsent(dropStale: true);
     if (!mounted) return;
-    setState(() {
-      _consent = session.consent ?? _consent;
-      _consentBusy = false;
-    });
-    _toast('Card removed');
+    if (after != null && !after.hasPaymentConsent) _toast('Card removed');
   }
 
   @override
@@ -344,12 +384,91 @@ class _SettingsViewState extends State<SettingsView> {
     );
   }
 
+  /// The money-stake card (penalty consent), never subscription billing.
+  List<Widget> _paymentRows(GlassTokens t, bool busy) {
+    final consent = _consent;
+    final error = _consentError;
+    if (_consentBusy) {
+      return const [
+        GlassRow(
+          leading: SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          title: 'Updating your card…',
+        ),
+      ];
+    }
+    if (_consentLoading) {
+      return const [
+        GlassRow(
+          leading: SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          title: 'Checking card status…',
+        ),
+      ];
+    }
+    if (error != null || consent == null) {
+      final stale = consent?.hasPaymentConsent ?? false;
+      return [
+        GlassRow(
+          leading: const Icon(Icons.credit_card_off_outlined),
+          title: 'Card status unavailable',
+          subtitle: stale
+              ? 'Last time we checked, you had a card on file. Check '
+                    'your connection and try again.'
+              : 'We couldn’t check your card. Check your connection and '
+                    'try again.',
+          trailing: GlassButton(
+            label: 'Retry',
+            compact: true,
+            onPressed: busy ? null : _loadConsent,
+          ),
+        ),
+      ];
+    }
+    if (consent.hasPaymentConsent) {
+      return [
+        GlassRow(
+          leading: Icon(Icons.verified_user_outlined, color: t.accent),
+          title: 'Card on file',
+          subtitle:
+              'Held by Airwallex. Charged only when you miss a staked day.',
+        ),
+        GlassRow(
+          leading: const Icon(Icons.delete_outline_rounded),
+          title: 'Remove card',
+          destructive: true,
+          chevron: false,
+          onTap: busy ? null : _removeConsent,
+        ),
+      ];
+    }
+    // Not verified, but a consent exists: Airwallex still needs something.
+    final incomplete = consent.status?.isNotEmpty ?? false;
+    return [
+      GlassRow(
+        leading: const Icon(Icons.credit_card_rounded),
+        title: incomplete ? 'Card setup incomplete' : 'No card on file',
+        subtitle: incomplete
+            ? 'Finish setup to use money stakes.'
+            : 'Needed only if you choose a money stake.',
+        trailing: GlassButton(
+          label: incomplete ? 'Finish setup' : 'Add card',
+          compact: true,
+          onPressed: busy ? null : _setUpConsent,
+        ),
+      ),
+    ];
+  }
+
   List<Widget> _content(BuildContext context) {
     final t = GlassTokens.of(context);
     final cfg = _config;
     final charityId = cfg?.principal.defaultCharityId;
     final hasCharity = charityId?.isNotEmpty ?? false;
-    final has = _consent?.hasPaymentConsent ?? false;
     final busy = _saving || _consentBusy;
     final tz = _timezone;
     return [
@@ -406,50 +525,7 @@ class _SettingsViewState extends State<SettingsView> {
           ),
         ],
       ),
-      GlassSection(
-        title: 'Payment',
-        children: [
-          if (_consentBusy)
-            const GlassRow(
-              leading: SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              title: 'Updating your card…',
-            )
-          else if (_consent == null)
-            const GlassRow(
-              leading: Icon(Icons.credit_card_off_outlined),
-              title: 'Card status unavailable',
-              subtitle: 'Could not load your payment details.',
-            )
-          else if (has) ...[
-            GlassRow(
-              leading: Icon(Icons.verified_user_outlined, color: t.accent),
-              title: 'Card on file',
-              subtitle:
-                  'Held by Airwallex. Charged only when you miss a staked day.',
-            ),
-            GlassRow(
-              leading: const Icon(Icons.delete_outline_rounded),
-              title: 'Remove card',
-              destructive: true,
-              chevron: false,
-              onTap: busy ? null : _removeConsent,
-            ),
-          ] else
-            GlassRow(
-              leading: const Icon(Icons.credit_card_rounded),
-              title: 'No card on file',
-              subtitle: 'Needed before you stake money.',
-              trailing: GlassButton(
-                label: 'Add card',
-                compact: true,
-                onPressed: busy ? null : _setUpConsent,
-              ),
-            ),
-        ],
-      ),
+      GlassSection(title: 'Payment', children: _paymentRows(t, busy)),
       GlassSection(
         title: 'Plan',
         children: [

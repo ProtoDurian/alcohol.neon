@@ -9,6 +9,7 @@ import 'package:alcohol_neon/features/dashboard/dashboard_controller.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
 import 'package:alcohol_neon/features/payment/consent_service.dart';
 import 'package:alcohol_neon/features/payment/payment_consent_collector.dart';
+import 'package:alcohol_neon/features/settings/settings_view.dart';
 import 'package:alcohol_neon/features/settings/timezone_picker.dart';
 import 'package:alcohol_neon/features/subscription/subscription_controller.dart';
 import 'package:alcohol_neon/features/subscription/subscription_view.dart';
@@ -639,7 +640,178 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(collector.calls, continueOn ? 1 : 0);
+          // LT-20: nothing is provisioned before Continue (New habit → Money
+          // shares this flow).
+          expect(_calls(h, 'PUT', '/customers'), hasLength(continueOn ? 1 : 0));
           expect(result, isA<Err<void>>());
+          await tearDownHarness(tester, h);
+        },
+      );
+    }
+
+    // The busy row's spinner never stops, so pump a fixed time instead of
+    // settling.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    // LT-20: Settings' Payment row. [consents] answers each consent GET in
+    // turn (the last repeats); the session's bootstrap read is the first.
+    Future<SessionHarness> settings(
+      WidgetTester tester,
+      List<http.Response Function()> consents, {
+      _Collector? collector,
+    }) async {
+      var reads = 0;
+      final h = SessionHarness(
+        respond: (r) async {
+          if (r.url.path.endsWith('/consent')) {
+            if (r.method == 'DELETE') return http.Response('', 204);
+            final i = reads < consents.length ? reads : consents.length - 1;
+            reads++;
+            return consents[i]();
+          }
+          return customer(r);
+        },
+      );
+      await h.start();
+      await pumpPushed(
+        tester,
+        (_) => SettingsView(collectorFactory: () => collector ?? _Collector()),
+        platform: TargetPlatform.iOS,
+        harness: h,
+      );
+      return h;
+    }
+
+    http.Response noCard() => jsonResponse({'hasPaymentConsent': false});
+    http.Response card() => jsonResponse({
+      'hasPaymentConsent': true,
+      'consentId': 'pc1',
+      'status': 'Verified',
+    });
+    http.Response down() =>
+        jsonResponse({'title': 'Unavailable', 'status': 503}, 503);
+    final retry = find.widgetWithText(GlassButton, 'Retry');
+
+    testWidgets('ConsentStatusFailure_ShowsRetryNotEmptyOrVerified', (
+      tester,
+    ) async {
+      final h = await settings(tester, [noCard, down, noCard]);
+      expect(find.text('Card status unavailable'), findsOneWidget);
+      expect(find.text('No card on file'), findsNothing);
+      expect(find.text('Card on file'), findsNothing);
+      expect(retry, findsOneWidget);
+      await tester.tap(retry);
+      await settle(tester);
+      expect(find.text('No card on file'), findsOneWidget);
+      expect(find.widgetWithText(GlassButton, 'Add card'), findsOneWidget);
+      // Opening Settings and Retry only read; nothing is set up.
+      expect(_calls(h, 'PUT', '/customers'), isEmpty);
+      await tearDownHarness(tester, h);
+    });
+
+    testWidgets('AddCard_NotNowDoesNotProvisionCustomer', (tester) async {
+      final collector = _Collector();
+      final h = await settings(tester, [noCard], collector: collector);
+      await tester.tap(find.widgetWithText(GlassButton, 'Add card'));
+      await settle(tester);
+      expect(find.text('Add a card to stake'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await settle(tester);
+      expect(_calls(h, 'PUT', '/customers'), isEmpty);
+      expect(_calls(h, 'GET', '/client-secret'), isEmpty);
+      expect(collector.calls, 0);
+      // Back to the empty row, quietly.
+      expect(find.text('No card on file'), findsOneWidget);
+      expect(find.text('Payment setup cancelled'), findsNothing);
+      await tearDownHarness(tester, h);
+    });
+
+    testWidgets('ConsentStatus_IncompleteShowsFinishSetup', (tester) async {
+      final h = await settings(tester, [
+        () => jsonResponse({
+          'hasPaymentConsent': false,
+          'consentId': 'pc1',
+          'status': 'RequiresPaymentMethod',
+        }),
+      ]);
+      expect(find.text('Card setup incomplete'), findsOneWidget);
+      expect(find.text('No card on file'), findsNothing);
+      await tester.tap(find.widgetWithText(GlassButton, 'Finish setup'));
+      await settle(tester);
+      expect(find.text('Add a card to stake'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await settle(tester);
+      await tearDownHarness(tester, h);
+    });
+
+    testWidgets('SettingsFalseStatus_ReplacesStaleVerifiedSessionBeforeSetup', (
+      tester,
+    ) async {
+      // The session started with a card; zinc now says there is none.
+      final h = await settings(tester, [card, noCard]);
+      expect(find.text('No card on file'), findsOneWidget);
+      await tester.tap(find.widgetWithText(GlassButton, 'Add card'));
+      await settle(tester);
+      expect(find.text('Add a card to stake'), findsOneWidget);
+      expect(find.text('Card added'), findsNothing);
+      await tester.tap(find.text('Not now'));
+      await settle(tester);
+      await tearDownHarness(tester, h);
+    });
+
+    testWidgets('RemoveThenRefreshFailure_ShowsUnknownNotVerified', (
+      tester,
+    ) async {
+      final h = await settings(tester, [card, card, down]);
+      expect(find.text('Card on file'), findsOneWidget);
+      await tester.ensureVisible(find.text('Remove card'));
+      await settle(tester);
+      await tester.tap(find.text('Remove card'));
+      await settle(tester);
+      await tester.tap(find.text('Remove card').last);
+      await settle(tester);
+      expect(find.text('Card status unavailable'), findsOneWidget);
+      expect(find.text('Card on file'), findsNothing);
+      expect(find.text('No card on file'), findsNothing);
+      expect(find.text('Card removed'), findsNothing);
+      expect(retry, findsOneWidget);
+      await tearDownHarness(tester, h);
+    });
+
+    for (final saved in [true, false]) {
+      testWidgets(
+        'Continue, then ${saved ? 'a confirmed card shows Card on '
+                  'file' : 'closing the card form returns to Add card quietly'}',
+        (tester) async {
+          final collector = _Collector(saved: saved);
+          final h = await settings(tester, [
+            noCard,
+            noCard,
+            saved ? card : noCard,
+          ], collector: collector);
+          await tester.tap(find.widgetWithText(GlassButton, 'Add card'));
+          await settle(tester);
+          await tester.tap(find.widgetWithText(GlassButton, 'Continue'));
+          await settle(tester);
+          expect(collector.calls, 1);
+          expect(_calls(h, 'PUT', '/customers'), hasLength(1));
+          expect(
+            find.text('Card on file'),
+            saved ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.text('Card added'),
+            saved ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.text('No card on file'),
+            saved ? findsNothing : findsOneWidget,
+          );
+          expect(find.text('Payment setup cancelled'), findsNothing);
           await tearDownHarness(tester, h);
         },
       );
@@ -691,8 +863,10 @@ class _Storefront implements StorefrontService {
       const StorefrontInfo(platform: 'ios', countryCode: 'US');
 }
 
-/// Airwallex's card form, which the user closes.
+/// Airwallex's card form: the user closes it, or saves a card when [saved].
 class _Collector implements PaymentConsentCollector {
+  final bool saved;
+  _Collector({this.saved = false});
   int calls = 0;
   @override
   Future<ConsentCollectResult> collect({
@@ -700,6 +874,8 @@ class _Collector implements PaymentConsentCollector {
     required String? clientSecret,
   }) async {
     calls++;
-    return ConsentCollectResult.cancelled();
+    return saved
+        ? ConsentCollectResult.success()
+        : ConsentCollectResult.cancelled();
   }
 }
