@@ -1,3 +1,10 @@
+## [1.39.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.39.0...v1.39.1) (2026-12-16)
+
+
+### 🐛 Bug Fixes 🐛
+
+* release the switch that turns off the Next up Live Activity ([aaf5e45](https://github.com/ProtoDurian/alcohol.neon/commit/aaf5e450fba98bc0be30b1bd33c704f2b835e124)), closes [#112](https://github.com/ProtoDurian/alcohol.neon/issues/112)
+
 ## [1.39.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.38.0...v1.39.0) (2026-12-01)
 
 
