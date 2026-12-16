@@ -15,10 +15,15 @@ class LiveActivityService {
 
   static const _channel = MethodChannel('neon/live_activity');
 
+  /// Off for now on iOS and Android. While off, [show] ends any activity a
+  /// previous build left on the Lock Screen instead of starting one.
+  static const enabled = false;
+
   /// Starts or updates the activity for [plan]'s next habit, or ends it when
   /// nothing is left to do today.
   Future<void> show(TodayPlan plan) async {
     if (!Platform.isIOS && !Platform.isAndroid) return;
+    if (!enabled) return end();
     final next = plan.next;
     final versionId = next?.habit.version.id;
     final deadline = next?.deadline;
