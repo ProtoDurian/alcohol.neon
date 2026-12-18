@@ -24,7 +24,8 @@ import java.util.concurrent.Executors
  * - [NextUpWidget] (2x2): the next open habit, a countdown to its deadline,
  *   its proof and today's ring.
  * - [TodayWidget] (4x2): today's ring plus as many open habits as its height
- *   fits; check-in habits get a Complete button, NFC habits show the tag icon.
+ *   fits; check-in habits get a Complete button. NFC habits get Scan tag,
+ *   which opens the app to scan, and a manual Check in (mockup v3).
  * Both read the `today_schedule` JSON the app writes through home_widget
  * (WidgetService.sync), the same payload the iOS widget reads.
  */
@@ -126,6 +127,31 @@ object TodayWidgets {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** Opens the app on `<scheme>://scan?v=…`, read by NfcDeepLinkService. */
+    private fun scanIntent(context: Context, versionId: String) = PendingIntent.getActivity(
+        context, versionId.hashCode(),
+        Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_VIEW)
+            .setData(android.net.Uri.parse("${context.packageName}://scan?v=${android.net.Uri.encode(versionId)}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** Shows Scan tag and Check in for an NFC [habit] in [views], or hides them. */
+    private fun nfcActions(context: Context, views: RemoteViews, habit: Habit?, pending: String?) {
+        if (habit == null || !habit.nfc) {
+            views.setViewVisibility(R.id.nfc_actions, View.GONE)
+            return
+        }
+        views.setViewVisibility(R.id.nfc_actions, View.VISIBLE)
+        views.setOnClickPendingIntent(R.id.scan_button, scanIntent(context, habit.id))
+        views.setContentDescription(R.id.scan_button, "Scan the tag for ${habit.name}")
+        val saving = pending == habit.id
+        views.setTextViewText(R.id.checkin_button, if (saving) "Saving…" else "Check in")
+        views.setContentDescription(R.id.checkin_button, "Check in ${habit.name} by hand")
+        views.setOnClickPendingIntent(R.id.checkin_button, completeIntent(context, habit.id))
+    }
+
     private fun completeIntent(context: Context, versionId: String) = PendingIntent.getBroadcast(
         context, versionId.hashCode(),
         Intent(context, WidgetActionReceiver::class.java)
@@ -162,6 +188,7 @@ object TodayWidgets {
             views.setViewVisibility(R.id.countdown_row, View.GONE)
             views.setTextViewText(R.id.proof, day?.let { "${it.done}/${it.total} done" } ?: "")
             views.setViewVisibility(R.id.proof_icon, View.GONE)
+            nfcActions(context, views, null, null)
             return views
         }
         views.setTextViewText(R.id.label, "Next up")
@@ -177,6 +204,7 @@ object TodayWidgets {
             R.id.proof,
             habitStatus(next, pendingId(context), failedId(context)),
         )
+        nfcActions(context, views, next, pendingId(context))
         return views
     }
 
@@ -185,6 +213,8 @@ object TodayWidgets {
     // widget_today: 16dp padding top and bottom, a 40dp row, an 18dp "+N more" line.
     private const val ROW_DP = 40
     private const val MORE_DP = 18
+    // An NFC habit's Scan tag / Check in pair: 6dp gap and a 36dp button.
+    private const val NFC_PAIR_DP = 42
 
     /** What the 4x2 says when no habit is open: signed out, nothing scheduled, or all done. */
     internal fun emptyMessage(day: Day?) = when {
@@ -194,11 +224,30 @@ object TodayWidgets {
     }
 
     /** How many open habits a 4x2 of [heightDp] shows, leaving room for "+N more" if needed. */
-    internal fun rowsThatFit(heightDp: Int, open: Int): Int {
-        if (heightDp <= 0) return minOf(open, 3)
+    internal fun rowsThatFit(heightDp: Int, open: Int): Int =
+        rowsThatFit(heightDp, List(open) { false })
+
+    /** The same, where each `true` in [nfc] is an NFC habit with its taller button pair. */
+    internal fun rowsThatFit(heightDp: Int, nfc: List<Boolean>): Int {
+        val open = nfc.size
+        if (heightDp <= 0) {
+            // Before a size is known: up to three plain rows, or two with a button pair.
+            return minOf(open, if (nfc.take(2).any { it }) 2 else 3)
+        }
         // Launchers report a little more than they draw (233dp for a 222dp 4x2 on a Pixel).
         val usable = heightDp - 32 - 12
-        return if (open <= usable / ROW_DP) open else maxOf(1, (usable - MORE_DP) / ROW_DP)
+        fun fit(room: Int): Int {
+            var used = 0
+            var n = 0
+            for (isNfc in nfc) {
+                used += ROW_DP + if (isNfc) NFC_PAIR_DP else 0
+                if (used > room) break
+                n++
+            }
+            return n
+        }
+        val all = fit(usable)
+        return if (all == open) open else maxOf(1, fit(usable - MORE_DP))
     }
 
     fun today(context: Context, heightDp: Int = 0): RemoteViews {
@@ -216,7 +265,7 @@ object TodayWidgets {
         views.setTextViewText(R.id.next, next ?: "")
         views.setViewVisibility(R.id.next, if (next == null) View.GONE else View.VISIBLE)
 
-        val shown = rowsThatFit(heightDp, open.size)
+        val shown = rowsThatFit(heightDp, open.map { it.nfc })
         val pending = pendingId(context)
         val failed = failedId(context)
         views.removeAllViews(R.id.rows)
@@ -226,10 +275,10 @@ object TodayWidgets {
             val saving = pending == habit.id
             row.setTextViewText(R.id.row_sub, habitStatus(habit, pending, failed))
             if (habit.nfc) {
-                // An NFC habit needs a scan in the app; tapping the icon opens it.
+                // The tag icon leads; Scan tag and Check in sit underneath.
                 row.setImageViewResource(R.id.row_button, R.drawable.widget_ic_nfc)
-                row.setContentDescription(R.id.row_button, "Open LazyTax to scan for ${habit.name}")
-                row.setOnClickPendingIntent(R.id.row_button, openApp(context))
+                row.setContentDescription(R.id.row_button, "NFC tag")
+                nfcActions(context, row, habit, pending)
             } else {
                 row.setImageViewResource(
                     R.id.row_button, if (saving) R.drawable.widget_circle_saving else R.drawable.widget_circle,

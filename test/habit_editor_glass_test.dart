@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/core/navigation.dart';
+import 'package:alcohol_neon/features/habit/create_habit_view.dart';
 import 'package:alcohol_neon/features/habit/habit_editor_view.dart';
 import 'package:alcohol_neon/features/nfc/nfc_deep_links.dart';
 import 'package:alcohol_neon/features/root/authed_gate.dart';
@@ -132,16 +133,18 @@ void main() {
 
       await tester.tap(find.bySemanticsLabel(RegExp('^Add a habit')));
       await settle(tester);
-      final create = editorRoute(tester);
+      final create = ModalRoute.of(
+        tester.element(find.byType(CreateHabitView)),
+      )!;
       if (ios) {
         expect(create, isA<CupertinoSheetRoute<bool>>());
-        await tester.tap(find.text('Cancel'));
       } else {
         expect((create as MaterialPageRoute).fullscreenDialog, isTrue);
-        await tester.tap(find.byIcon(Icons.close_rounded));
       }
+      // An untouched flow closes without asking.
+      await tester.tap(find.text('Close'));
       await settle(tester);
-      expect(find.byType(HabitEditorView), findsNothing);
+      expect(find.byType(CreateHabitView), findsNothing);
 
       await tester.tap(find.text('Read a chapter').first);
       await settle(tester);

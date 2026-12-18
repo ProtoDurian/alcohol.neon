@@ -5,7 +5,8 @@
 //  "Today" home-screen widget in the glass style of the Today screen:
 //  - small: the next habit (soonest deadline), time left and its proof.
 //  - medium: today's ring plus up to three open habits; check-in habits get a
-//    Complete button, NFC habits show the tag icon (scanning needs the app).
+//    Complete button. NFC habits get Scan tag (opens the app to scan) and a
+//    manual Check in, so a habit never depends on the tag alone.
 //  Reads the plan the app writes into the shared App Group via home_widget
 //  (WidgetService.sync). Complete POSTs to zinc through CompleteHabitIntent.
 //  Tinted and clear Home Screens (accented rendering) keep the accent parts
@@ -63,6 +64,14 @@ private func loadSchedule() -> (done: Int, total: Int, open: [WidgetHabit])? {
         WidgetHabit(id: $0.id, name: $0.name, deadline: parseDate($0.deadline), nfc: $0.proof == "nfc")
     }
     return (s.done, s.total, open)
+}
+
+// The app's own URL scheme is its bundle id, which the App Group names.
+private let appScheme = appGroupId.hasPrefix("group.") ? String(appGroupId.dropFirst(6)) : "invalid"
+
+/// Opens the app and starts the scan for [versionId] (NfcDeepLinkService).
+private func scanURL(_ versionId: String?) -> URL {
+    URL(string: "\(appScheme)://scan?v=\(versionId ?? "")") ?? URL(string: "\(appScheme)://scan")!
 }
 
 private func hm(_ d: Date) -> String {
@@ -154,12 +163,71 @@ private struct ProofLabel: View {
     }
 }
 
+/// Scan tag and Check in for an NFC habit, as in mockup v3.
+private struct NfcPair: View {
+    let habit: WidgetHabit
+    let pending: Bool
+    /// Small widgets can't hold a Link: the whole widget opens the scan.
+    var link = true
+    var body: some View {
+        HStack(spacing: 4) {
+            if link {
+                Link(destination: scanURL(habit.id)) { scanLabel }
+                    .accessibilityLabel("Scan the tag for \(habit.name)")
+            } else {
+                scanLabel
+            }
+            Group {
+                if pending {
+                    Text("Saving…").font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(wTrack))
+                } else if #available(iOS 17.0, *), let id = habit.id {
+                    Button(intent: CompleteHabitIntent(versionId: id)) {
+                        Text("Check in").font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(wTrack))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Check in \(habit.name) by hand")
+                }
+            }
+        }
+    }
+}
+
+private extension NfcPair {
+    var scanLabel: some View {
+        Text("Scan tag").font(.caption.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .background(RoundedRectangle(cornerRadius: 10).fill(wAccent).widgetAccentable())
+            .foregroundStyle(Color(red: 0x05 / 255.0, green: 0x2E / 255.0, blue: 0x1B / 255.0))
+    }
+}
+
 /// The open-habit row of the medium widget: a Complete circle for check-ins,
 /// the tag icon for NFC (it can only be proven by scanning in the app).
 private struct HabitRow: View {
     let habit: WidgetHabit
     let pending: Bool
     var body: some View {
+        if habit.nfc {
+            VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(habit.name).font(.caption.weight(.semibold)).lineLimit(1)
+                    Group {
+                        if let d = habit.deadline { Text("NFC tag · by \(hm(d))") } else { Text("NFC tag") }
+                    }
+                    .font(.caption2).foregroundStyle(wMuted).lineLimit(1)
+                }
+                NfcPair(habit: habit, pending: pending)
+            }
+        } else {
+            plain
+        }
+    }
+
+    private var plain: some View {
         HStack(spacing: 9) {
             lead.frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 1) {
@@ -176,9 +244,7 @@ private struct HabitRow: View {
     }
 
     @ViewBuilder private var lead: some View {
-        if habit.nfc {
-            Image(systemName: "wave.3.right").font(.caption.weight(.semibold)).foregroundStyle(wMuted)
-        } else if pending {
+        if pending {
             Image(systemName: "circle.dotted").font(.system(size: 20)).foregroundStyle(wMuted)
         } else if #available(iOS 17.0, *), let id = habit.id {
             Button(intent: CompleteHabitIntent(versionId: id)) {
@@ -220,7 +286,12 @@ struct NeonWidgetEntryView: View {
                     (Text(d, style: .relative) + Text(" left"))
                         .font(.caption2).foregroundStyle(wMuted).lineLimit(1)
                 }
-                ProofLabel(habit: n).font(.caption2).foregroundStyle(wMuted).padding(.top, 4)
+                if n.nfc {
+                    NfcPair(habit: n, pending: n.id != nil && n.id == entry.pendingId, link: false)
+                        .padding(.top, 4)
+                } else {
+                    ProofLabel(habit: n).font(.caption2).foregroundStyle(wMuted).padding(.top, 4)
+                }
             } else {
                 Text(entry.total == 0 ? "No habits today" : "All done for today")
                     .font(.headline.weight(.bold)).lineLimit(2)
@@ -228,6 +299,7 @@ struct NeonWidgetEntryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .widgetURL(entry.next?.nfc == true ? scanURL(entry.next?.id) : nil)
     }
 
     private var medium: some View {
@@ -252,7 +324,8 @@ struct NeonWidgetEntryView: View {
                     Text(entry.total == 0 ? "No habits today" : "Nothing left today")
                         .font(.caption).foregroundStyle(wMuted).padding(.top, 6)
                 } else {
-                    ForEach(entry.open.prefix(3), id: \.self) { h in
+                    // An NFC habit's buttons take a row's height.
+                    ForEach(entry.open.prefix(entry.open.prefix(2).contains { $0.nfc } ? 2 : 3), id: \.self) { h in
                         HabitRow(habit: h, pending: h.id != nil && h.id == entry.pendingId)
                     }
                 }
