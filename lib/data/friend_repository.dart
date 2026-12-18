@@ -45,13 +45,15 @@ class FriendRes {
 }
 
 /// The other person on a request: the sender for incoming, the recipient for
-/// outgoing.
+/// outgoing. [requestId] is what Accept, Decline and Cancel act on.
 class FriendRequestRes {
+  final String requestId;
   final String userId;
   final String username;
   final DateTime? createdAtUtc;
 
   const FriendRequestRes({
+    required this.requestId,
     required this.userId,
     required this.username,
     this.createdAtUtc,
@@ -59,6 +61,7 @@ class FriendRequestRes {
 
   factory FriendRequestRes.fromJson(Map<String, Object?> json) =>
       FriendRequestRes(
+        requestId: json['requestId'] as String,
         userId: json['userId'] as String,
         username: json['username'] as String? ?? '',
         createdAtUtc: DateTime.tryParse(json['createdAtUtc'] as String? ?? ''),
@@ -93,6 +96,12 @@ class FriendInviteRes {
   factory FriendInviteRes.fromJson(Map<String, Object?> json) =>
       FriendInviteRes(code: json['code'] as String);
 }
+
+enum FriendDecision { accept, decline, cancel }
+
+/// zinc's 409 when a request is no longer pending. Reload instead of showing
+/// it: the fresh lists already tell the user what happened.
+bool isRequestResolved(Problem p) => p.type.contains('friend_request_resolved');
 
 /// zinc `/Friend` endpoints, all scoped to the signed-in user.
 class FriendRepository {
@@ -144,17 +153,17 @@ class FriendRepository {
     }, (j) => (j as Map<String, Object?>)['relation'] as String? ?? 'outgoing');
   }
 
-  Future<Result<FriendRes>> accept(String userId, String fromUserId) {
-    return _api.post(
-      '$_base/$userId/requests/$fromUserId/accept',
-      null,
-      (j) => FriendRes.fromJson(j as Map<String, Object?>),
-    );
-  }
-
-  /// Declines an incoming request or cancels an outgoing one.
-  Future<Result<void>> deleteRequest(String userId, String otherUserId) {
-    return _api.delete('$_base/$userId/requests/$otherUserId');
+  /// Accepts or declines an incoming request, or cancels an outgoing one.
+  /// Fails with [isRequestResolved] when the request was already answered
+  /// some other way (on another device, or the sender cancelled).
+  Future<Result<void>> resolve(
+    String userId,
+    String requestId,
+    FriendDecision decision,
+  ) {
+    return _api.post('$_base/$userId/requests/$requestId/resolve', {
+      'decision': decision.name,
+    }, (_) {});
   }
 
   Future<Result<FriendInviteRes>> createInvite(String userId) {

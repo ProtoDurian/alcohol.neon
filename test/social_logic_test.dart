@@ -134,10 +134,10 @@ void main() {
   group('inboxKindOf', () {
     test('decodes the friend kinds from data JSON', () {
       final req = inboxKindOf(
-        note('friend_request', data: '{"fromUserId":"u1"}'),
+        note('friend_request', data: '{"requestId":"r1","fromUserId":"u1"}'),
       );
       expect(req, isA<FriendRequestNotice>());
-      expect((req as FriendRequestNotice).fromUserId, 'u1');
+      expect((req as FriendRequestNotice).requestId, 'r1');
 
       final acc = inboxKindOf(
         note('friend_accepted', data: '{"friendUserId":"u2"}'),
@@ -154,9 +154,12 @@ void main() {
       expect(missed.localDate, '2026-11-11');
     });
 
-    test('falls back to the actor, then to plain text', () {
-      final req = inboxKindOf(note('friend_request', data: 'oops', actor: 'a'));
-      expect((req as FriendRequestNotice).fromUserId, 'a');
+    test('falls back to plain text', () {
+      // Without a request ID there is nothing to answer.
+      expect(
+        inboxKindOf(note('friend_request', data: 'oops', actor: 'a')),
+        isA<PlainNotice>(),
+      );
       expect(inboxKindOf(note('friend_request')), isA<PlainNotice>());
       expect(
         inboxKindOf(note('weekly_digest', data: '{}')),

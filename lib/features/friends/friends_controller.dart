@@ -132,7 +132,7 @@ class FriendsController extends ChangeNotifier {
     _notify();
     final res = await call();
     _busy.remove(userId);
-    if (res case Err(:final problem)) {
+    if (res case Err(:final problem) when !isRequestResolved(problem)) {
       _actionError = problem;
       _notify();
       return false;
@@ -145,12 +145,32 @@ class FriendsController extends ChangeNotifier {
   Future<bool> sendRequest(String userId) =>
       _act(userId, () => _repo.sendRequest(_userId, userId));
 
-  Future<bool> accept(String userId) =>
-      _act(userId, () => _repo.accept(_userId, userId));
+  Future<bool> accept(String userId) => _resolve(userId, FriendDecision.accept);
 
-  /// Declines an incoming request or cancels an outgoing one.
-  Future<bool> deleteRequest(String userId) =>
-      _act(userId, () => _repo.deleteRequest(_userId, userId));
+  Future<bool> decline(String userId) =>
+      _resolve(userId, FriendDecision.decline);
+
+  Future<bool> cancel(String userId) => _resolve(userId, FriendDecision.cancel);
+
+  /// Answers the open request with [userId] by its ID: incoming for accept
+  /// and decline, outgoing for cancel. Search results carry no ID, so this
+  /// looks it up in the loaded requests, reloading once when it isn't there.
+  Future<bool> _resolve(String userId, FriendDecision decision) async {
+    FriendRequestRes? find() =>
+        (decision == FriendDecision.cancel
+                ? _requests.outgoing
+                : _requests.incoming)
+            .where((r) => r.userId == userId)
+            .firstOrNull;
+    var request = find();
+    if (request == null) {
+      await load();
+      request = find();
+      if (request == null) return false;
+    }
+    final requestId = request.requestId;
+    return _act(userId, () => _repo.resolve(_userId, requestId, decision));
+  }
 
   Future<bool> remove(String userId) =>
       _act(userId, () => _repo.remove(_userId, userId));

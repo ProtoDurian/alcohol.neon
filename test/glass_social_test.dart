@@ -90,10 +90,10 @@ void main() {
       if (path.endsWith('/Friend/user-1/requests')) {
         return jsonResponse({
           'incoming': [
-            {'userId': 'u-priya', 'username': 'priya'},
+            {'requestId': 'r-priya', 'userId': 'u-priya', 'username': 'priya'},
           ],
           'outgoing': [
-            {'userId': 'u-jonas', 'username': 'jonas'},
+            {'requestId': 'r-jonas', 'userId': 'u-jonas', 'username': 'jonas'},
           ],
         });
       }
@@ -134,6 +134,70 @@ void main() {
           jsonDecode(calls(h, 'POST', '/Friend/user-1/requests').single.body)
               as Map;
       expect(sent['toUserId'], 'u-aria');
+    });
+
+    testWidgets('Accept, Decline and Cancel resolve the request by its ID, '
+        'and one already resolved just reloads', (tester) async {
+      final h = SessionHarness(
+        respond: (r) async {
+          // priya cancelled before we declined: zinc says it's resolved.
+          if (r.url.path.endsWith('/requests/r-priya/resolve') &&
+              jsonDecode(r.body)['decision'] == 'decline') {
+            return jsonResponse({
+              'type': 'https://docs.example/v1/friend_request_resolved',
+              'title': 'Friend Request Resolved',
+              'status': 409,
+              'detail': 'This friend request has already been resolved.',
+            }, 409);
+          }
+          if (r.url.path.endsWith('/resolve')) {
+            return jsonResponse({'status': 'resolved'});
+          }
+          return friends(r);
+        },
+      );
+      await h.start();
+      await pump(tester, h, const FriendsView(), platform: TargetPlatform.iOS);
+      List<String> decisions(String requestId) => [
+        for (final r in calls(
+          h,
+          'POST',
+          '/Friend/user-1/requests/$requestId/resolve',
+        ))
+          jsonDecode(r.body)['decision'] as String,
+      ];
+      int reloads() => calls(h, 'GET', '/Friend/user-1/requests').length;
+
+      final before = reloads();
+      await tester.tap(find.widgetWithText(GlassButton, 'Decline'));
+      await tester.pumpAndSettle();
+      expect(decisions('r-priya'), ['decline']);
+      expect(find.textContaining('already been resolved'), findsNothing);
+      expect(reloads(), before + 1);
+
+      final cancel = find.widgetWithText(GlassButton, 'Cancel');
+      await tester.scrollUntilVisible(
+        cancel,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(cancel);
+      await tester.pumpAndSettle();
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(decisions('r-jonas'), ['cancel']);
+
+      final accept = find.widgetWithText(GlassButton, 'Accept');
+      await tester.scrollUntilVisible(
+        accept,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(accept);
+      await tester.pumpAndSettle();
+      await tester.tap(accept);
+      await tester.pumpAndSettle();
+      expect(decisions('r-priya'), ['decline', 'accept']);
     });
 
     for (final platform in platforms) {
@@ -199,7 +263,10 @@ void main() {
             'kind': 'friend_request',
             'title': 'priya wants to be friends',
             'body': '',
-            'data': jsonEncode({'fromUserId': 'u-priya'}),
+            'data': jsonEncode({
+              'requestId': 'r-priya',
+              'fromUserId': 'u-priya',
+            }),
             'createdAtUtc': now.toIso8601String(),
           },
           {
@@ -215,8 +282,8 @@ void main() {
         ]);
       }
       if (path.endsWith('/read-all')) return jsonResponse(1);
-      if (path.endsWith('/accept')) {
-        return jsonResponse({'userId': 'u-priya', 'username': 'priya'});
+      if (path.endsWith('/resolve')) {
+        return jsonResponse({'requestId': 'r-priya', 'status': 'accepted'});
       }
       if (r.method == 'POST') return http.Response('', 204);
       return null;
@@ -245,10 +312,12 @@ void main() {
       expect(calls(h, 'POST', '/Inbox/user-1/read-all'), hasLength(1));
       await tester.tap(find.widgetWithText(GlassButton, 'Accept'));
       await tester.pumpAndSettle();
-      expect(
-        calls(h, 'POST', '/Friend/user-1/requests/u-priya/accept'),
-        hasLength(1),
-      );
+      final resolved = calls(
+        h,
+        'POST',
+        '/Friend/user-1/requests/r-priya/resolve',
+      ).single;
+      expect(jsonDecode(resolved.body), {'decision': 'accept'});
       expect(find.text('You’re now friends'), findsOneWidget);
     });
   });

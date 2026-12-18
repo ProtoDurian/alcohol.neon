@@ -8,10 +8,11 @@ sealed class InboxKind {
   const InboxKind();
 }
 
-/// `friend_request` `{ fromUserId }`: Accept / Decline inline.
+/// `friend_request` `{ requestId }` (zinc sends this kind only while the
+/// request is pending): Accept / Decline inline.
 class FriendRequestNotice extends InboxKind {
-  final String fromUserId;
-  const FriendRequestNotice(this.fromUserId);
+  final String requestId;
+  const FriendRequestNotice(this.requestId);
 }
 
 /// `friend_accepted` `{ friendUserId }`.
@@ -52,8 +53,8 @@ InboxKind inboxKindOf(InboxNotificationRes n) {
 
   switch (n.kind) {
     case 'friend_request':
-      final from = str('fromUserId') ?? n.actorUserId;
-      return from == null ? const PlainNotice() : FriendRequestNotice(from);
+      final id = str('requestId');
+      return id == null ? const PlainNotice() : FriendRequestNotice(id);
     case 'friend_accepted':
       final friend = str('friendUserId') ?? n.actorUserId;
       return friend == null
