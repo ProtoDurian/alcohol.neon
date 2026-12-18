@@ -13,6 +13,12 @@
 	<array>
 		<string>TAG</string>
 	</array>
+	<!-- Friend quest push through Firebase Cloud Messaging. Needs Push on
+	     the App ID (lpsm.yaml push-notification, then pls register) before
+	     release profiles can sign it. Xcode switches to production on
+	     App Store and TestFlight exports. -->
+	<key>aps-environment</key>
+	<string>development</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:t.lazytax.club</string>
