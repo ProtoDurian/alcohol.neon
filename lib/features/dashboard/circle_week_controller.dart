@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../core/problem.dart';
+import '../../data/circle_repository.dart';
 import '../../generated/zinc/models/circle_progress_res.dart';
 import '../../generated/zinc/models/perfect_week_res.dart';
 import '../../networking/api_client.dart';
@@ -82,6 +83,9 @@ class CircleWeekController extends ChangeNotifier {
   /// Null until loaded or when the load failed (the card hides).
   PerfectWeek? week;
 
+  /// My circles, for each challenge habit's "Lunch crew · 2 of 4 done".
+  MyCirclesRes? quests;
+
   bool _disposed = false;
 
   void _onDashboard() {
@@ -97,7 +101,7 @@ class CircleWeekController extends ChangeNotifier {
   Future<void> load() async {
     final uid = userId;
     if (uid == null) return;
-    final (circle, wk) = await (
+    final (circle, wk, mine) = await (
       _api.get<List<CircleMember>>(
         '$_friendBase/$uid/today',
         // The caller comes first (isSelf); their ring stays live from
@@ -115,10 +119,12 @@ class CircleWeekController extends ChangeNotifier {
           PerfectWeekRes.fromJson(j as Map<String, Object?>),
         ),
       ),
+      CircleRepository(_api).mine(uid),
     ).wait;
     if (_disposed) return;
     if (circle case Ok(:final value)) friends = value;
     if (wk case Ok(:final value)) week = value;
+    if (mine case Ok(:final value)) quests = value;
     notifyListeners();
   }
 

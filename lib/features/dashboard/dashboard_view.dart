@@ -24,7 +24,10 @@ import '../../widgets/glass_page.dart';
 import '../../widgets/glass_tab_bar.dart';
 import '../../widgets/app_loader.dart';
 import '../habit/create_habit_view.dart';
+import '../../data/challenge_repository.dart';
+import '../../data/circle_repository.dart';
 import '../habit/habit_editor_view.dart';
+import '../quests/challenge_view.dart';
 import '../friends/friends_view.dart';
 import '../inbox/inbox_bell.dart';
 import '../nfc/nfc_deep_links.dart';
@@ -66,7 +69,32 @@ Future<void> _openEditor(
 void _openHabit(BuildContext context, DashboardController c, TodayItem item) {
   final id = item.habit.id;
   if (id == null) return;
+  // A challenge habit's task and days are locked; its page is the challenge.
+  if (ChallengeHabits.of(id) case final challengeId?) {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => ChallengeView(challengeId: challengeId),
+          ),
+        )
+        .then((_) => c.load(quiet: true));
+    return;
+  }
   _openEditor(context, c, habitId: id, enabled: item.habit.enabled);
+}
+
+/// "Lunch crew · 2 of 4 done" under a challenge habit; null for a personal
+/// habit or before my circles load.
+String? challengeLine(MyCirclesRes? quests, String? habitId) {
+  final challengeId = ChallengeHabits.of(habitId);
+  if (challengeId == null) return null;
+  final found = quests?.challenge(challengeId);
+  if (found == null) return null;
+  final (circle, ch) = found;
+  final today = ch.today;
+  return today == null
+      ? circle.name
+      : '${circle.name} · ${today.done} of ${today.taking} done';
 }
 
 /// "1 h 55 m left", counted down from the item's deadline.
@@ -1918,7 +1946,23 @@ class _HabitRowState extends State<_HabitRow>
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 2),
-                            _meta(context, h),
+                            if (challengeLine(
+                                  context
+                                      .watch<CircleWeekController?>()
+                                      ?.quests,
+                                  h.id,
+                                )
+                                case final line?)
+                              Text(
+                                line,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: t.muted,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              )
+                            else
+                              _meta(context, h),
                           ],
                         ),
                       ),

@@ -4,7 +4,10 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../services/push_service.dart';
 import '../../session/session_controller.dart';
+import '../quests/quest_navigation.dart';
+import '../quests/quest_target.dart';
 import '../friends/friend_relation.dart';
 import '../friends/friends_view.dart';
 import 'ndef_uri.dart';
@@ -24,6 +27,7 @@ class NfcDeepLinkService extends ChangeNotifier {
   String? _pendingTagId;
   String? _pendingInviteCode;
   String? _pendingScan;
+  String? _pendingCircleCode;
 
   NfcDeepLinkService({Stream<Uri> Function()? links})
     : _links = links ?? (() => AppLinks().uriLinkStream);
@@ -34,6 +38,9 @@ class NfcDeepLinkService extends ChangeNotifier {
   /// The habit version whose Scan tag was tapped on a home screen widget.
   String? get pendingScan => _pendingScan;
 
+  /// A circle owner's link, `/c/{code}`.
+  String? get pendingCircleCode => _pendingCircleCode;
+
   void start(Uri nfcTagBase) {
     _sub ??= _links().listen((uri) {
       if (scanVersionFromUri(uri) case final v?) {
@@ -43,9 +50,11 @@ class NfcDeepLinkService extends ChangeNotifier {
       }
       final tagId = tagIdFromUri(uri, nfcTagBase);
       final code = tagId == null ? inviteCodeFromUri(uri, nfcTagBase) : null;
-      if (tagId == null && code == null) return;
+      final circle = circleCodeFromUri(uri, nfcTagBase);
+      if (tagId == null && code == null && circle == null) return;
       if (tagId != null) _pendingTagId = tagId;
       if (code != null) _pendingInviteCode = code;
+      if (circle != null) _pendingCircleCode = circle;
       notifyListeners();
     });
   }
@@ -64,6 +73,22 @@ class NfcDeepLinkService extends ChangeNotifier {
     final v = uri.queryParameters['v'];
     return v == null || v.isEmpty ? null : v;
   }
+
+  String? consumeCircle() {
+    final code = _pendingCircleCode;
+    _pendingCircleCode = null;
+    return code;
+  }
+
+  /// `https://<tag host>/c/{code}` → code; other hosts and paths → null.
+  static String? circleCodeFromUri(Uri uri, Uri base) =>
+      uri.scheme == 'https' &&
+          uri.host == base.host &&
+          uri.pathSegments.length >= 2 &&
+          uri.pathSegments.first == 'c' &&
+          RegExp(r'^[A-Za-z0-9_-]{4,64}$').hasMatch(uri.pathSegments[1])
+      ? uri.pathSegments[1]
+      : null;
 
   String? consumeInvite() {
     final code = _pendingInviteCode;
@@ -111,19 +136,44 @@ class NfcTapListener extends StatefulWidget {
 
 class _NfcTapListenerState extends State<NfcTapListener> {
   bool _navigating = false;
+  final _push = PushService.instance;
+
+  void _onPush() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    _push.addListener(_onPush);
+  }
+
+  @override
+  void dispose() {
+    _push.removeListener(_onPush);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final links = context.watch<NfcDeepLinkService>();
     final session = context.watch<SessionController>();
+    final push = _push;
 
-    if ((links.pendingTagId != null || links.pendingInviteCode != null) &&
+    if ((links.pendingTagId != null ||
+            links.pendingInviteCode != null ||
+            links.pendingCircleCode != null ||
+            push.pending != null) &&
         session.phase == SessionPhase.ready &&
         !_navigating) {
       _navigating = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final tagId = links.consume();
         final code = tagId == null ? links.consumeInvite() : null;
+        final circle = tagId == null && code == null
+            ? links.consumeCircle()
+            : null;
+        final target = tagId == null && code == null && circle == null
+            ? push.consume()
+            : null;
         if (mounted && (tagId != null || code != null)) {
           await Navigator.of(context).push(
             MaterialPageRoute(
@@ -132,6 +182,10 @@ class _NfcTapListenerState extends State<NfcTapListener> {
                   : FriendsView(inviteCode: code),
             ),
           );
+        } else if (mounted && circle != null) {
+          await openQuestTarget(context, JoinLinkTarget(circle));
+        } else if (mounted && target != null) {
+          await openQuestTarget(context, target);
         }
         // setState, not a bare assignment: a link that arrived *while* we were
         // navigating is parked in the service, and only a rebuild re-checks it.

@@ -110,6 +110,7 @@ class InboxController extends ChangeNotifier {
                 data: n.data,
                 createdAtUtc: n.createdAtUtc,
                 readAtUtc: now,
+                updatedAtUtc: n.updatedAtUtc,
               )
             : n,
     ];

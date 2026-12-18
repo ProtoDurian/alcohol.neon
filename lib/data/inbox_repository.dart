@@ -17,6 +17,10 @@ class InboxNotificationRes {
   final DateTime? createdAtUtc;
   final DateTime? readAtUtc;
 
+  /// When zinc last rewrote this item (a friend quest day item updates as
+  /// teammates finish); falls back to [createdAtUtc].
+  final DateTime? updatedAtUtc;
+
   const InboxNotificationRes({
     required this.id,
     required this.kind,
@@ -26,7 +30,11 @@ class InboxNotificationRes {
     this.data,
     this.createdAtUtc,
     this.readAtUtc,
+    this.updatedAtUtc,
   });
+
+  /// The time to show and group by.
+  DateTime? get shownAtUtc => updatedAtUtc ?? createdAtUtc;
 
   bool get read => readAtUtc != null;
 
@@ -40,6 +48,9 @@ class InboxNotificationRes {
         data: json['data'] as String?,
         createdAtUtc: DateTime.tryParse(json['createdAtUtc'] as String? ?? ''),
         readAtUtc: DateTime.tryParse(json['readAtUtc'] as String? ?? ''),
+        updatedAtUtc: DateTime.tryParse(
+          json['updatedAt'] as String? ?? json['updatedAtUtc'] as String? ?? '',
+        ),
       );
 }
 

@@ -42,6 +42,10 @@ class AppConfig {
   final String redirectUri;
   final List<String> scopes;
 
+  /// Firebase client settings for friend quest pushes, from the
+  /// landscape's `firebase:` block; null where push isn't set up.
+  final FirebaseConfig? firebase;
+
   const AppConfig({
     required this.landscape,
     required this.zincBaseUrl,
@@ -59,6 +63,7 @@ class AppConfig {
       'admin',
       'active',
     ],
+    this.firebase,
   });
 
   /// Resources to request at sign-in — empty when no zinc resource is configured.
@@ -146,6 +151,7 @@ class AppConfig {
       nfcTagBaseUrl: Uri.parse(nfcBase),
       redirectUri: '${m['redirectUri']}',
       scopes: scopes,
+      firebase: FirebaseConfig.fromYaml(m['firebase']),
     );
   }
 
@@ -188,5 +194,36 @@ class AppConfig {
       default:
         return Environment.demo;
     }
+  }
+}
+
+/// One landscape's Firebase project, with each platform's app.
+class FirebaseConfig {
+  final String projectId;
+  final String senderId;
+  final String? storageBucket;
+  final ({String appId, String apiKey}) ios;
+  final ({String appId, String apiKey}) android;
+  const FirebaseConfig({
+    required this.projectId,
+    required this.senderId,
+    this.storageBucket,
+    required this.ios,
+    required this.android,
+  });
+
+  static FirebaseConfig? fromYaml(Object? raw) {
+    if (raw is! Map) return null;
+    ({String appId, String apiKey})? app(Object? a) =>
+        a is Map ? (appId: '${a['appId']}', apiKey: '${a['apiKey']}') : null;
+    final ios = app(raw['ios']), android = app(raw['android']);
+    if (ios == null || android == null) return null;
+    return FirebaseConfig(
+      projectId: '${raw['projectId']}',
+      senderId: '${raw['senderId']}',
+      storageBucket: raw['storageBucket'] as String?,
+      ios: ios,
+      android: android,
+    );
   }
 }

@@ -1,4 +1,5 @@
 import '../core/problem.dart';
+import 'challenge_repository.dart';
 import '../generated/zinc/models/create_habit_req.dart';
 import '../generated/zinc/models/habit_overview_habit_res.dart';
 import '../generated/zinc/models/habit_overview_response.dart';
@@ -29,11 +30,10 @@ class HabitRepository {
     final habits = <HabitOverviewHabitRes>[];
     final seen = <String?>{};
     for (var skip = 0; ; skip += _overviewPage) {
-      final res = await _api.get(
-        '$_base/$userId/overview',
-        (j) => HabitOverviewResponse.fromJson(j as Map<String, Object?>),
-        query: {'Limit': _overviewPage, 'Skip': skip},
-      );
+      final res = await _api.get('$_base/$userId/overview', (j) {
+        ChallengeHabits.read(j);
+        return HabitOverviewResponse.fromJson(j as Map<String, Object?>);
+      }, query: {'Limit': _overviewPage, 'Skip': skip});
       final HabitOverviewResponse page;
       switch (res) {
         case Ok(:final value):

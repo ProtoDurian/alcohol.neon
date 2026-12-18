@@ -221,7 +221,7 @@ void main() {
           await tester.tap(find.text('Remove friend'));
           await tester.pumpAndSettle();
         }
-        expect(find.text('Remove sam?'), findsOneWidget);
+        expect(find.text('Remove sam as a friend?'), findsOneWidget);
         expect(calls(h, 'DELETE', '/u-sam'), isEmpty);
         await tester.tap(
           ios
@@ -244,6 +244,9 @@ void main() {
         const FriendsView(),
         platform: TargetPlatform.android,
       );
+      // Circles sit above Invite, so scroll to it like a user would.
+      await tester.ensureVisible(find.text('Have a code? Enter it'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Have a code? Enter it'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);

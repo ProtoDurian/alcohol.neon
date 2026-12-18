@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +10,7 @@ import 'core/launch_timeline.dart';
 import 'core/navigation.dart';
 import 'features/nfc/nfc_deep_links.dart';
 import 'features/root/root_view.dart';
+import 'services/push_service.dart';
 import 'session/session_controller.dart';
 import 'theme/app_theme.dart';
 import 'theme/appearance_setting.dart';
@@ -18,6 +21,8 @@ void main() async {
   // Independent local reads; run them together.
   await Future.wait([AppConfig.load(), AppearanceSetting.instance.load()]);
   LaunchTimeline.mark('config-loaded');
+  // Not awaited: a slow Firebase start must not hold up Today.
+  unawaited(PushService.instance.init(AppConfig.current.firebase));
   runApp(
     MultiProvider(
       providers: [

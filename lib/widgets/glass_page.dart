@@ -25,11 +25,18 @@ bool isCupertino(BuildContext context) => switch (Theme.of(context).platform) {
 /// With [tab], the page is one of the home tabs: there is nothing to go back
 /// to, so it has no top bar (and so no [actions]). Its large title sits where
 /// Today's does and scrolls away under a frosted status bar.
+///
+/// With [plain], the page keeps a solid top bar with its small [title] and a
+/// back button, and shows no large title, for screens whose content opens
+/// with its own heading (a circle, a challenge). [trailing] sits at the
+/// right of a [tab] page's large title, such as the inbox bell.
 class GlassPage extends StatelessWidget {
   final String title;
   final List<Widget> children;
   final bool modal;
   final bool tab;
+  final bool plain;
+  final Widget? trailing;
   final Widget? dock;
   final Widget? floatingActionButton;
   final List<Widget> actions;
@@ -43,6 +50,8 @@ class GlassPage extends StatelessWidget {
     required this.children,
     this.modal = false,
     this.tab = false,
+    this.plain = false,
+    this.trailing,
     this.dock,
     this.floatingActionButton,
     this.actions = const [],
@@ -71,7 +80,9 @@ class GlassPage extends StatelessWidget {
                   cupertino: isCupertino(context),
                   modal: modal,
                   tab: tab,
+                  plain: plain,
                   actions: actions,
+                  trailing: trailing,
                 ),
               ),
               SliverPadding(
@@ -105,7 +116,9 @@ class _GlassHeader extends SliverPersistentHeaderDelegate {
   final bool cupertino;
   final bool modal;
   final bool tab;
+  final bool plain;
   final List<Widget> actions;
+  final Widget? trailing;
 
   const _GlassHeader({
     required this.title,
@@ -113,8 +126,13 @@ class _GlassHeader extends SliverPersistentHeaderDelegate {
     required this.cupertino,
     required this.modal,
     required this.tab,
+    required this.plain,
     required this.actions,
+    this.trailing,
   });
+
+  /// A solid bar with its title always shown and no large title.
+  bool get _fixed => modal || plain;
 
   double get _bar => tab ? 0 : (cupertino ? 52 : 56);
 
@@ -122,7 +140,7 @@ class _GlassHeader extends SliverPersistentHeaderDelegate {
   double get minExtent => top + _bar;
 
   @override
-  double get maxExtent => top + _bar + (modal ? 0 : 56);
+  double get maxExtent => top + _bar + (_fixed ? 0 : 56);
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
@@ -132,7 +150,7 @@ class _GlassHeader extends SliverPersistentHeaderDelegate {
     final p = range == 0 ? 1.0 : (shrinkOffset / range).clamp(0.0, 1.0);
     final folded = ((p - 0.5) / 0.5).clamp(0.0, 1.0);
     // A modal's bar is always solid: the page sits over another screen.
-    final barOpacity = modal ? 1.0 : folded;
+    final barOpacity = _fixed ? 1.0 : folded;
     final small = theme.textTheme.titleMedium?.copyWith(
       fontWeight: cupertino ? FontWeight.w600 : FontWeight.w400,
       fontSize: cupertino ? 17 : 22,
@@ -166,7 +184,7 @@ class _GlassHeader extends SliverPersistentHeaderDelegate {
             right: cupertino ? leadingWidth : 16 + 48.0 * actions.length,
             height: _bar,
             child: Opacity(
-              opacity: modal ? 1 : folded,
+              opacity: _fixed ? 1 : folded,
               child: Align(
                 alignment: cupertino ? Alignment.center : Alignment.centerLeft,
                 child: Text(
@@ -194,26 +212,37 @@ class _GlassHeader extends SliverPersistentHeaderDelegate {
             height: _bar,
             child: Row(children: actions),
           ),
-        if (!modal)
+        if (!_fixed)
           Positioned(
             left: 20,
-            right: 20,
+            right: trailing == null ? 20 : 16,
             bottom: 6,
             // Folded away, the large title still overlaps the bar, so it
             // must not take the back button's taps.
-            child: IgnorePointer(
-              child: Opacity(
-                opacity: (1 - p * 1.8).clamp(0.0, 1.0),
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.displaySmall?.copyWith(
-                    fontWeight: cupertino ? FontWeight.w700 : FontWeight.w400,
-                    fontSize: cupertino ? 34 : 32,
-                    color: theme.colorScheme.onSurface,
+            child: Opacity(
+              opacity: (1 - p * 1.8).clamp(0.0, 1.0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: IgnorePointer(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.displaySmall?.copyWith(
+                          fontWeight: cupertino
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                          fontSize: cupertino ? 34 : 32,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  // Folded away, the trailing button must not take taps.
+                  if (trailing != null)
+                    IgnorePointer(ignoring: p > 0.5, child: trailing!),
+                ],
               ),
             ),
           ),
