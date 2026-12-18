@@ -1,3 +1,10 @@
+## [1.41.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.40.0...v1.41.0) (2026-12-18)
+
+
+### ✨ Features ✨
+
+* New habit button above the tab bar on Today ([cb62fe8](https://github.com/ProtoDurian/alcohol.neon/commit/cb62fe861ccfb6e6970f18ad61db594f8eb0e06c))
+
 ## [1.40.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.39.1...v1.40.0) (2026-12-18)
 
 
