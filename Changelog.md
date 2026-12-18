@@ -1,3 +1,17 @@
+## [1.40.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.39.1...v1.40.0) (2026-12-18)
+
+
+### ✨ Features ✨
+
+* create a habit in 4 steps with a review ([e216ac4](https://github.com/ProtoDurian/alcohol.neon/commit/e216ac45296cc28133cd5dc8d3f84e6cf96e3126))
+
+
+### 🐛 Bug Fixes 🐛
+
+* fit Scan tag and Check in in the small Android widget ([19bff8e](https://github.com/ProtoDurian/alcohol.neon/commit/19bff8e5f63fc895ee7deb07fcb4aef213ccc547))
+* restore the widget colour files emptied by the stepper commit ([657070f](https://github.com/ProtoDurian/alcohol.neon/commit/657070f72eddfbd9663213ab216f0e7d0aa61f07))
+* show the planned time on NFC widget rows, as in mockup v3 ([61fe18d](https://github.com/ProtoDurian/alcohol.neon/commit/61fe18d7fa2169c9ad931fcbcf896f79f7203afc))
+
 ## [1.39.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.39.0...v1.39.1) (2026-12-16)
 
 
