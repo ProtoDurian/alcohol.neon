@@ -47,8 +47,7 @@ String shortWeekday(int weekday) => _days[weekday - 1];
 String nameList(List<String> names) => switch (names.length) {
   0 => '',
   1 => names.first,
-  _ =>
-    '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}',
+  _ => '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}',
 };
 
 /// "noon", "midnight", "6 pm", "6:30 am".

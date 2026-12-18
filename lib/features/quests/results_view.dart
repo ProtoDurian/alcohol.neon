@@ -84,10 +84,7 @@ class _ResultsViewState extends State<ResultsView> {
                   : '${r.together} of ${r.scheduledDays} together',
             ),
           ),
-          QuestText(
-            '${ch.circleName} · ${ch.task}',
-            align: TextAlign.center,
-          ),
+          QuestText('${ch.circleName} · ${ch.task}', align: TextAlign.center),
           if (!r.finalResults)
             const QuestNotice(
               text: 'Some checks are still closing. These numbers may change.',
@@ -213,7 +210,9 @@ class _KeepSoloViewState extends State<KeepSoloView> {
         final slots = await _api.challenges.slots(_api.userId);
         if (!mounted || slots is! Ok<SlotsRes>) return;
         await Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => PersonalFullView(slots: slots.value)),
+          MaterialPageRoute(
+            builder: (_) => PersonalFullView(slots: slots.value),
+          ),
         );
       case Err(:final problem):
         showGlassToast(context, problem.displayMessage);

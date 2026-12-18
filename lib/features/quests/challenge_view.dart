@@ -53,10 +53,7 @@ enum CheckState { idle, saving, failed }
   }
   if (day == null) {
     if (ch.streak.current == 0 && ch.streak.best > 0) {
-      return (
-        title: 'We start fresh',
-        body: 'Best streak: ${ch.streak.best}.',
-      );
+      return (title: 'We start fresh', body: 'Best streak: ${ch.streak.best}.');
     }
     return (title: 'No $noun today', body: 'Rest day for the team.');
   }
@@ -526,7 +523,10 @@ class _StreakCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text('done', style: TextStyle(fontSize: 13, color: t.muted)),
+                    Text(
+                      'done',
+                      style: TextStyle(fontSize: 13, color: t.muted),
+                    ),
                   ],
                 ),
               ),

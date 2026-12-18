@@ -174,10 +174,8 @@ class _Item extends StatelessWidget {
           const Color(0xFF0EA5E9),
         ),
         ResultsTarget() => (Icons.event_available_rounded, AppColors.streak),
-        ChallengeTarget() || HistoryTarget() => (
-          Icons.directions_walk_rounded,
-          t.accent,
-        ),
+        ChallengeTarget() ||
+        HistoryTarget() => (Icons.directions_walk_rounded, t.accent),
         _ => (Icons.group_rounded, t.accent),
       },
       PlainNotice() => (Icons.notifications_rounded, t.muted),

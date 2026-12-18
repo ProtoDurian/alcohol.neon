@@ -37,8 +37,10 @@ class _PushPermissionViewState extends State<PushPermissionView> {
     }
   }
 
-  Future<void> _settings() =>
-      launchUrl(Uri.parse('app-settings:'), mode: LaunchMode.externalApplication);
+  Future<void> _settings() => launchUrl(
+    Uri.parse('app-settings:'),
+    mode: LaunchMode.externalApplication,
+  );
 
   @override
   Widget build(BuildContext context) {

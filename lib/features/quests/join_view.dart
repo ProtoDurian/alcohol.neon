@@ -241,8 +241,7 @@ class _JoinViewState extends State<JoinView> {
       for (final m in p.members)
         if (m.userId != _api.userId) m.username,
     ];
-    final people =
-        '${nameList(others)} · ${p.owner.username} owns this circle';
+    final people = '${nameList(others)} · ${p.owner.username} owns this circle';
     final inviter = p.inviter.username.isEmpty
         ? p.owner.username
         : p.inviter.username;

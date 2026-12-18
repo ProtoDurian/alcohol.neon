@@ -346,7 +346,7 @@ class SessionController extends ChangeNotifier {
     if (uid != null && config != null) cache.saveConfig(uid, config);
     LaunchTimeline.mark('bootstrap-ready');
     _setPhase(SessionPhase.ready);
-        _registerPush(generation);
+    _registerPush(generation);
   }
 
   /// Re-reads `GET /Payment/{userId}/consent` and refreshes the cached consent so

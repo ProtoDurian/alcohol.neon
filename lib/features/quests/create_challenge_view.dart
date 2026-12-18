@@ -130,14 +130,12 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
         setState(() {
           _start = earliestStart(DateTime.now(), _days);
           _step = 2;
-          _notice =
-              'Pick ${shortDate(_start)} or later to allow 48 hours.';
+          _notice = 'Pick ${shortDate(_start)} or later to allow 48 hours.';
         });
-      case Err(:final problem)
-          when isProblem(problem, 'challenge_slots_full'):
-        await Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const SlotsView()),
-        );
+      case Err(:final problem) when isProblem(problem, 'challenge_slots_full'):
+        await Navigator.of(
+          context,
+        ).pushReplacement(MaterialPageRoute(builder: (_) => const SlotsView()));
       case Err(:final problem):
         setState(() => _notice = problem.displayMessage);
     }
@@ -231,7 +229,10 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
       const QuestTitle('Choose your team'),
       const QuestText('You’re in. Choose at least 1 more person.'),
       if (circle == null)
-        const SizedBox(height: 80, child: Center(child: CircularProgressIndicator()))
+        const SizedBox(
+          height: 80,
+          child: Center(child: CircularProgressIndicator()),
+        )
       else if (members.isNotEmpty)
         QuestCard([
           for (final u in members)
@@ -292,7 +293,9 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
       const GlassHeading('Length in weeks'),
       QuestSegments(
         labels: [for (final w in _weekOptions) '$w'],
-        semantics: [for (final w in _weekOptions) '$w ${w == 1 ? 'week' : 'weeks'}'],
+        semantics: [
+          for (final w in _weekOptions) '$w ${w == 1 ? 'week' : 'weeks'}',
+        ],
         selected: (i) => _weekOptions[i] == _weeks,
         onTap: (i) => setState(() => _weeks = _weekOptions[i]),
       ),
@@ -340,8 +343,8 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
       _start.day,
     ).subtract(const Duration(hours: 14));
     final week = DateTime.now().toUtc().add(const Duration(days: 7));
-    final deadline =
-        (week.isBefore(earliestMidnight) ? week : earliestMidnight).toLocal();
+    final deadline = (week.isBefore(earliestMidnight) ? week : earliestMidnight)
+        .toLocal();
     return [
       const QuestTitle('Ready to invite?'),
       QuestHero(

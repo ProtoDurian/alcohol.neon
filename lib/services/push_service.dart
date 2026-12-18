@@ -44,8 +44,7 @@ class PushService extends ChangeNotifier {
 
   /// Starts Firebase for this landscape. Never throws: push is optional and
   /// the Inbox works without it.
-  Future<void> init(FirebaseConfig? config) =>
-      _starting ??= _start(config);
+  Future<void> init(FirebaseConfig? config) => _starting ??= _start(config);
   Future<void>? _starting;
 
   Future<void> _start(FirebaseConfig? config) async {

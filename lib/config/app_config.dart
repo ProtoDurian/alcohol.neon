@@ -214,9 +214,8 @@ class FirebaseConfig {
 
   static FirebaseConfig? fromYaml(Object? raw) {
     if (raw is! Map) return null;
-    ({String appId, String apiKey})? app(Object? a) => a is Map
-        ? (appId: '${a['appId']}', apiKey: '${a['apiKey']}')
-        : null;
+    ({String appId, String apiKey})? app(Object? a) =>
+        a is Map ? (appId: '${a['appId']}', apiKey: '${a['apiKey']}') : null;
     final ios = app(raw['ios']), android = app(raw['android']);
     if (ios == null || android == null) return null;
     return FirebaseConfig(

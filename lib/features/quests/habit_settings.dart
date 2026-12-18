@@ -264,7 +264,8 @@ class _StakeSheetState extends State<_StakeSheet> {
                   large: true,
                   trailing: GlassSwitch(
                     value: d.watchers.isNotEmpty,
-                    onChanged: (v) => v ? null : d.update(() => d.watchers = []),
+                    onChanged: (v) =>
+                        v ? null : d.update(() => d.watchers = []),
                   ),
                 ),
                 FutureBuilder(
@@ -310,7 +311,10 @@ class _StakeSheetState extends State<_StakeSheet> {
 }
 
 /// A wheel in a sheet on iOS, the Material picker on Android.
-Future<TimeOfDay?> pickQuestTime(BuildContext context, TimeOfDay initial) async {
+Future<TimeOfDay?> pickQuestTime(
+  BuildContext context,
+  TimeOfDay initial,
+) async {
   if (!isCupertino(context)) {
     return showTimePicker(context: context, initialTime: initial);
   }
@@ -365,19 +369,20 @@ Future<void> finishHabitSetup(
       ),
       QuestProof.strava =>
         await ProofRepository(api).bind(
-          uid,
-          habitId,
-          pluginKey: stravaPluginKey,
-          settings: encodeStravaSettings(
-            taskNoun(task) == 'run' ? ['Run'] : ['Walk', 'Hike', 'Run'],
-          ),
-        ) is Ok,
+              uid,
+              habitId,
+              pluginKey: stravaPluginKey,
+              settings: encodeStravaSettings(
+                taskNoun(task) == 'run' ? ['Run'] : ['Walk', 'Hike', 'Run'],
+              ),
+            )
+            is Ok,
       QuestProof.checkIn => true,
     };
     if (ok || !context.mounted) return;
-    final retry = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const ProofFailedView()),
-    );
+    final retry = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const ProofFailedView()));
     if (retry != true) {
       draft.proof = QuestProof.checkIn;
       return;

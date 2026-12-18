@@ -193,13 +193,10 @@ void main() {
         challengeMessage(ch, CheckState.saving).title,
         'Saving your check…',
       );
-      expect(
-        challengeMessage(ch, CheckState.failed),
-        (
-          title: 'Your walk didn’t save',
-          body: 'Your team hasn’t been notified.',
-        ),
-      );
+      expect(challengeMessage(ch, CheckState.failed), (
+        title: 'Your walk didn’t save',
+        body: 'Your team hasn’t been notified.',
+      ));
     });
 
     test('my used grace day says Streak held, only to me', () {
@@ -222,15 +219,20 @@ void main() {
       deadInvite(p('invite_link_revoked'))?.title,
       'This link is no longer active',
     );
-    expect(deadInvite(p('circle_full'))?.body, 'This circle already has 10 people.');
+    expect(
+      deadInvite(p('circle_full'))?.body,
+      'This circle already has 10 people.',
+    );
     expect(deadInvite(p('validation_error')), isNull);
   });
 
   test('history never says grace day for someone else', () {
     expect(historyStatus('grace_used'), 'Grace day used');
     expect(historyStatus('protected'), 'Protected');
-    expect(historyLine(HistoryDateRes(date: DateTime(2027, 3, 19), result: 'held')),
-        'Streak held');
+    expect(
+      historyLine(HistoryDateRes(date: DateTime(2027, 3, 19), result: 'held')),
+      'Streak held',
+    );
   });
 
   test('results summary', () {
@@ -320,9 +322,10 @@ void main() {
         ],
       });
       final (circle, ch) = mine.challenge('ch1')!;
-      expect('${circle.name} · ${ch.today!.done} of ${ch.today!.taking} done',
-          'Lunch crew · 2 of 4 done');
+      expect(
+        '${circle.name} · ${ch.today!.done} of ${ch.today!.taking} done',
+        'Lunch crew · 2 of 4 done',
+      );
     });
   });
 }
-

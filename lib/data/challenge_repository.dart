@@ -209,9 +209,7 @@ class ChallengeRes {
       me: j['me'] == null
           ? const MyChallengeRes(status: 'none')
           : MyChallengeRes.fromJson(j['me'] as Json),
-      day: j['day'] == null
-          ? null
-          : ChallengeDayRes.fromJson(j['day'] as Json),
+      day: j['day'] == null ? null : ChallengeDayRes.fromJson(j['day'] as Json),
       waitingDates: [
         for (final w in (j['waitingDates'] as List<dynamic>? ?? const []))
           (
@@ -384,11 +382,9 @@ class ChallengeRepository {
 
   /// `push`, `held` or `inbox`.
   Future<Result<String>> nudge(String userId, String id, String target) =>
-      _api.post(
-        '$base/$userId/$id/nudge',
-        {'targetUserId': target},
-        (j) => (j as Json?)?['delivery'] as String? ?? 'inbox',
-      );
+      _api.post('$base/$userId/$id/nudge', {
+        'targetUserId': target,
+      }, (j) => (j as Json?)?['delivery'] as String? ?? 'inbox');
 
   Future<Result<ResultsRes>> results(String userId, String id) => _api.get(
     '$base/$userId/$id/results',
@@ -400,16 +396,12 @@ class ChallengeRepository {
     String userId,
     String id,
     ChallengeHabitReq habit,
-  ) => _api.post(
-    '$base/$userId/$id/keep-solo',
-    {'habit': habit.toJson()},
-    (j) => parseDay((j as Json?)?['startsOn']),
-  );
+  ) => _api.post('$base/$userId/$id/keep-solo', {
+    'habit': habit.toJson(),
+  }, (j) => parseDay((j as Json?)?['startsOn']));
 
-  Future<Result<SlotsRes>> slots(String userId) => _api.get(
-    '$base/$userId/slots',
-    (j) => SlotsRes.fromJson(j as Json),
-  );
+  Future<Result<SlotsRes>> slots(String userId) =>
+      _api.get('$base/$userId/slots', (j) => SlotsRes.fromJson(j as Json));
 }
 
 /// zinc `/Device`: the phone's FCM token, so friends' finishes and nudges

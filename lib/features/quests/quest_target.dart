@@ -93,9 +93,7 @@ QuestTarget? questTarget(String kind, Map<String, String> d, {String? title}) {
           (title.startsWith('Streak +1') ||
               title.startsWith('Streak held') ||
               title.startsWith('Streak reset'));
-      return confirmed
-          ? HistoryTarget(challenge)
-          : ChallengeTarget(challenge);
+      return confirmed ? HistoryTarget(challenge) : ChallengeTarget(challenge);
     case 'challenge_started':
       return challenge == null ? null : ChallengeTarget(challenge);
     case 'challenge_grace_used':

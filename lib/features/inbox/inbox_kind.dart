@@ -79,11 +79,7 @@ InboxKind inboxKindOf(InboxNotificationRes n) {
     case 'freeze_policy':
       return const FreezePolicyNotice();
     default:
-      final target = questTarget(
-        n.kind,
-        questData(data),
-        title: n.title,
-      );
+      final target = questTarget(n.kind, questData(data), title: n.title);
       return target == null ? const PlainNotice() : QuestInboxNotice(target);
   }
 }

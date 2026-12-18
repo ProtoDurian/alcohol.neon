@@ -138,12 +138,14 @@ class CircleInviteRes {
     return CircleInviteRes(
       id: j['id'] as String? ?? j['inviteId'] as String,
       circleId: circle?['id'] as String? ?? j['circleId'] as String? ?? '',
-      circleName: circle?['name'] as String? ?? j['circleName'] as String? ?? '',
+      circleName:
+          circle?['name'] as String? ?? j['circleName'] as String? ?? '',
       inviter: UserRef.fromJson(j['inviter'] as Json? ?? const {}),
       challengeId:
           (j['challenge'] as Json?)?['id'] as String? ??
           j['challengeId'] as String?,
-      task: (j['challenge'] as Json?)?['task'] as String? ?? j['task'] as String?,
+      task:
+          (j['challenge'] as Json?)?['task'] as String? ?? j['task'] as String?,
       expiresAt: parseInstant(j['expiresAt']),
     );
   }
@@ -190,7 +192,12 @@ class PendingInviteRes {
   final UserRef invitee;
   final String? challengeId;
   final DateTime? expiresAt;
-  const PendingInviteRes(this.id, this.invitee, this.challengeId, this.expiresAt);
+  const PendingInviteRes(
+    this.id,
+    this.invitee,
+    this.challengeId,
+    this.expiresAt,
+  );
 
   factory PendingInviteRes.fromJson(Json j) => PendingInviteRes(
     j['id'] as String,
@@ -300,16 +307,10 @@ class LeavePreviewRes {
   final bool mustChooseOwner;
   const LeavePreviewRes(this.challenges, this.mustChooseOwner);
 
-  factory LeavePreviewRes.fromJson(Json j) => LeavePreviewRes(
-    [
-      for (final c in (j['challenges'] as List<dynamic>? ?? const []))
-        (
-          id: (c as Json)['id'] as String,
-          task: c['task'] as String? ?? '',
-        ),
-    ],
-    j['mustChooseOwner'] as bool? ?? false,
-  );
+  factory LeavePreviewRes.fromJson(Json j) => LeavePreviewRes([
+    for (final c in (j['challenges'] as List<dynamic>? ?? const []))
+      (id: (c as Json)['id'] as String, task: c['task'] as String? ?? ''),
+  ], j['mustChooseOwner'] as bool? ?? false);
 }
 
 /// Challenge slots: Free 2, Pro 10, Ultimate 50, separate from personal
@@ -444,10 +445,8 @@ class CircleRepository {
 
   static const base = '/api/v1.0/Circle';
 
-  Future<Result<MyCirclesRes>> mine(String userId) => _api.get(
-    '$base/$userId',
-    (j) => MyCirclesRes.fromJson(j as Json),
-  );
+  Future<Result<MyCirclesRes>> mine(String userId) =>
+      _api.get('$base/$userId', (j) => MyCirclesRes.fromJson(j as Json));
 
   Future<Result<CircleRes>> create(
     String userId,
@@ -458,26 +457,26 @@ class CircleRepository {
     'inviteUserIds': inviteUserIds,
   }, (j) => CircleRes.fromJson(j as Json));
 
-  Future<Result<CircleRes>> get(String userId, String circleId) => _api.get(
-    '$base/$userId/$circleId',
-    (j) => CircleRes.fromJson(j as Json),
-  );
+  Future<Result<CircleRes>> get(String userId, String circleId) =>
+      _api.get('$base/$userId/$circleId', (j) => CircleRes.fromJson(j as Json));
 
-  Future<Result<CircleRes>> rename(String userId, String circleId, String name) =>
-      _api.put('$base/$userId/$circleId', {
-        'name': name,
-      }, (j) => CircleRes.fromJson(j as Json));
+  Future<Result<CircleRes>> rename(
+    String userId,
+    String circleId,
+    String name,
+  ) => _api.put('$base/$userId/$circleId', {
+    'name': name,
+  }, (j) => CircleRes.fromJson(j as Json));
 
   Future<Result<List<PendingInviteRes>>> invite(
     String userId,
     String circleId,
     List<String> userIds, {
     String? challengeId,
-  }) => _api.post(
-    '$base/$userId/$circleId/invites',
-    {'userIds': userIds, 'challengeId': challengeId},
-    (j) => listOf((j as Json)['invites'], PendingInviteRes.fromJson),
-  );
+  }) => _api.post('$base/$userId/$circleId/invites', {
+    'userIds': userIds,
+    'challengeId': challengeId,
+  }, (j) => listOf((j as Json)['invites'], PendingInviteRes.fromJson));
 
   Future<Result<void>> cancelInvite(
     String userId,
@@ -508,11 +507,13 @@ class CircleRepository {
     String memberUserId,
   ) => _api.delete('$base/$userId/$circleId/members/$memberUserId');
 
-  Future<Result<LeavePreviewRes>> leavePreview(String userId, String circleId) =>
-      _api.get(
-        '$base/$userId/$circleId/leave-preview',
-        (j) => LeavePreviewRes.fromJson(j as Json),
-      );
+  Future<Result<LeavePreviewRes>> leavePreview(
+    String userId,
+    String circleId,
+  ) => _api.get(
+    '$base/$userId/$circleId/leave-preview',
+    (j) => LeavePreviewRes.fromJson(j as Json),
+  );
 
   Future<Result<void>> leave(
     String userId,
@@ -525,11 +526,13 @@ class CircleRepository {
   Future<Result<void>> transfer(String userId, String circleId, String to) =>
       _api.post('$base/$userId/$circleId/owner', {'userId': to}, (_) {});
 
-  Future<Result<JoinPreviewRes>> previewInvite(String userId, String inviteId) =>
-      _api.get(
-        '$base/$userId/invites/$inviteId',
-        (j) => JoinPreviewRes.fromJson(j as Json),
-      );
+  Future<Result<JoinPreviewRes>> previewInvite(
+    String userId,
+    String inviteId,
+  ) => _api.get(
+    '$base/$userId/invites/$inviteId',
+    (j) => JoinPreviewRes.fromJson(j as Json),
+  );
 
   Future<Result<JoinPreviewRes>> previewLink(String userId, String code) =>
       _api.get(

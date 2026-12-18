@@ -518,11 +518,7 @@ class _InviteViewState extends State<InviteView> {
     return GlassPage(
       title: 'Invite people',
       plain: true,
-      dock: GlassButton(
-        label: 'Send invites',
-        busy: _busy,
-        onPressed: _send,
-      ),
+      dock: GlassButton(label: 'Send invites', busy: _busy, onPressed: _send),
       children: [
         QuestTitle(widget.circle.name),
         const GlassHeading('Direct invites'),

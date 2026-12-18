@@ -2,3 +2,7 @@
 # CocoaPods Podfile.lock / Dart pubspec.lock store dependency checksums
 # (hex hashes) that get misclassified as "generic-api-key" — not secrets.
 037e07a73543d3cf45d120c45e13dc9a2b97a78e:ios/Podfile.lock:generic-api-key:35
+# Firebase client API keys (durian-ci, pichu): public app identifiers that ship
+# inside every build; access is limited by Firebase rules, not by the key.
+8c7573e21b7de59a0133cb4f0148231211240563:config/pichu.yaml:gcp-api-key:17
+8c7573e21b7de59a0133cb4f0148231211240563:config/pichu.yaml:gcp-api-key:20

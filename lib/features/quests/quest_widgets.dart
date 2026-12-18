@@ -477,7 +477,12 @@ class DangerButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool busy;
-  const DangerButton(this.label, this.onPressed, {super.key, this.busy = false});
+  const DangerButton(
+    this.label,
+    this.onPressed, {
+    super.key,
+    this.busy = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -501,7 +506,10 @@ class DangerButton extends StatelessWidget {
             child: busy
                 ? SizedBox.square(
                     dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: red),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: red,
+                    ),
                   )
                 : Text(
                     label,
