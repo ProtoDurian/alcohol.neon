@@ -310,7 +310,9 @@ void main() {
       expect(find.text('Could not refresh the dashboard'), findsOneWidget);
       expect(find.text('Updating Today…'), findsOneWidget);
       expect(
-        find.byWidgetPredicate((w) => w.runtimeType.toString() == '_AddButton'),
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_NewHabitDock',
+        ),
         findsNothing,
         reason: 'no new habit on yesterday\'s list',
       );

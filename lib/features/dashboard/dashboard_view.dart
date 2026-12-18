@@ -780,13 +780,6 @@ class _TodayState extends State<_Today> {
                   : plan.scheduled == 0
                   ? 'Nothing due today'
                   : 'Nothing left today',
-              trailing: c.stale
-                  ? null
-                  : _AddButton(
-                      count: c.habits.length,
-                      buffers: buffers,
-                      onTap: () => _openEditor(context, c),
-                    ),
             ),
           ),
         if (first.isNotEmpty)
@@ -819,6 +812,10 @@ class _TodayState extends State<_Today> {
     ];
 
     final bottom = MediaQuery.paddingOf(context).bottom;
+    // New habit: on today's list once there are habits, as the To do link
+    // was. The list always keeps room for it, so the last row is never under
+    // it.
+    final dock = c.habits.isNotEmpty && day == null && !c.stale;
     final scroll = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
@@ -837,7 +834,12 @@ class _TodayState extends State<_Today> {
         // One scroll view for every section, so dragging a row to an edge
         // scrolls Today.
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + bottom),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            4,
+            16,
+            _NewHabitDock.space + 24 + bottom,
+          ),
           sliver: SliverMainAxisGroup(
             slivers: [
               for (final (i, (key, section)) in sections.indexed)
@@ -864,11 +866,22 @@ class _TodayState extends State<_Today> {
     return Stack(
       children: [
         Positioned.fill(child: scroll),
-        // For 5 seconds after a manual check-in, above the tab bar.
+        if (dock)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12 + bottom,
+            child: _NewHabitDock(
+              count: c.habits.length,
+              buffers: buffers,
+              onTap: () => _openEditor(context, c),
+            ),
+          ),
+        // For 5 seconds after a manual check-in, above New habit.
         Positioned(
           left: 16,
           right: 16,
-          bottom: 12 + bottom,
+          bottom: 12 + bottom + (dock ? _NewHabitDock.space : 0),
           child: AnimatedSwitcher(
             duration: GlassMotion.of(context, GlassMotion.fast),
             transitionBuilder: (child, a) => FadeTransition(
@@ -1334,8 +1347,7 @@ class _ConfettiPainter extends CustomPainter {
 /// A title above a part of Today's list, with an action at its right end.
 class _ListHeader extends StatelessWidget {
   final String title;
-  final Widget? trailing;
-  const _ListHeader({required this.title, this.trailing});
+  const _ListHeader({required this.title});
 
   @override
   Widget build(BuildContext context) {
@@ -1361,7 +1373,6 @@ class _ListHeader extends StatelessWidget {
                 ),
               ),
             ),
-            ?trailing,
           ],
         ),
       ),
@@ -2770,18 +2781,24 @@ Widget _infoRow(
   );
 }
 
-/// "+ Add" at the right of the To do title: opens New habit. Screen readers
-/// also hear how many more the plan allows. At the limit it still opens the
-/// editor, which offers the upgrade.
-class _AddButton extends StatelessWidget {
+/// New habit, as in mockup D: a glass bar fixed above the tab bar, so it
+/// stays in reach while Today scrolls. Screen readers also hear how many more
+/// the plan allows. At the limit it still opens New habit, which offers the
+/// upgrade.
+class _NewHabitDock extends StatelessWidget {
   final int count;
   final BuffersController buffers;
   final VoidCallback onTap;
-  const _AddButton({
+  const _NewHabitDock({
     required this.count,
     required this.buffers,
     required this.onTap,
   });
+
+  static const height = 49.0;
+
+  /// The list's extra bottom room: the bar and the 12 under it.
+  static const space = height + 12;
 
   @override
   Widget build(BuildContext context) {
@@ -2794,34 +2811,55 @@ class _AddButton extends StatelessWidget {
         : left > 0
         ? '$left more on $plan'
         : 'You have used all $max on $plan';
+    final radius = BorderRadius.circular(isCupertino(context) ? 17 : 28);
     return Semantics(
       button: true,
-      label: note == null ? 'Add a habit' : 'Add a habit. $note',
+      label: note == null ? 'New habit' : 'New habit. $note',
       excludeSemantics: true,
       child: Pressable(
-        scale: 0.94,
+        scale: 0.97,
         onTap: () {
           HapticFeedback.lightImpact();
           onTap();
         },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          // As tall as the title row, for the finger.
-          child: SizedBox(
-            height: 44,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.add_rounded, size: 18, color: t.accent),
-                const SizedBox(width: 2),
-                Text(
-                  'Add',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: t.accent,
-                    fontWeight: FontWeight.w700,
-                  ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x1A000000),
+                blurRadius: 14,
+                offset: Offset(0, 5),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
+                height: height,
+                decoration: BoxDecoration(
+                  color: t.strongFill,
+                  borderRadius: radius,
+                  border: Border.all(color: t.edge),
                 ),
-              ],
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.add_rounded, size: 21, color: t.accent),
+                    const SizedBox(width: 8),
+                    Text(
+                      'New habit',
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: t.accent,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

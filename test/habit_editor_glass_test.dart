@@ -131,7 +131,7 @@ void main() {
       final h = SessionHarness();
       await pumpApp(tester, h, const AuthedGate(), platform: platform);
 
-      await tester.tap(find.bySemanticsLabel(RegExp('^Add a habit')));
+      await tester.tap(find.bySemanticsLabel(RegExp('^New habit')));
       await settle(tester);
       final create = ModalRoute.of(
         tester.element(find.byType(CreateHabitView)),
@@ -151,6 +151,29 @@ void main() {
       final edit = editorRoute(tester);
       expect(edit, isA<MaterialPageRoute<bool>>());
       expect((edit as MaterialPageRoute).fullscreenDialog, isFalse);
+      await finish(tester, h);
+    });
+
+    testWidgets('${platform.name}: New habit stays above a long list', (
+      tester,
+    ) async {
+      final h = SessionHarness(
+        habits: [
+          for (var i = 1; i <= 15; i++)
+            overviewHabit('h$i', 'Habit $i', status: 'pending'),
+        ],
+      );
+      await pumpApp(tester, h, const AuthedGate(), platform: platform);
+      final dock = find.bySemanticsLabel(RegExp('^New habit'));
+      expect(dock, findsOneWidget);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -4000));
+      await settle(tester);
+      // Still there at the bottom, and nothing ends under it.
+      expect(dock, findsOneWidget);
+      final top = tester.getRect(dock).top;
+      expect(tester.getRect(find.text('Habit 15')).bottom, lessThan(top));
+      expect(tester.getRect(find.text('Vacation')).bottom, lessThan(top));
       await finish(tester, h);
     });
 
