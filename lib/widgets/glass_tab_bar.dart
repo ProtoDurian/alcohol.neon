@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/glass.dart';
+import 'glass_list.dart';
 
 /// One tab of a [GlassTabBar]. [badge] shows a small red dot on the icon,
 /// read to screen readers as [badgeLabel].
@@ -79,17 +80,10 @@ class GlassTabBar extends StatelessWidget {
                                       color: i == index ? t.accent : t.muted,
                                     ),
                                     if (tab.badge)
-                                      Positioned(
+                                      const Positioned(
                                         top: -1,
                                         right: -4,
-                                        child: Container(
-                                          width: 8,
-                                          height: 8,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: theme.colorScheme.error,
-                                          ),
-                                        ),
+                                        child: BadgeDot(),
                                       ),
                                   ],
                                 ),
