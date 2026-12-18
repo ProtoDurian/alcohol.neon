@@ -332,6 +332,57 @@ void main() {
       await tearDownHarness(tester, h);
     });
 
+    testWidgets('shows the @username as the name and copies it bare', (
+      tester,
+    ) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      final h = SessionHarness(
+        respond: (r) async => r.url.path.endsWith('/User/Me/All')
+            ? jsonResponse({
+                'principal': {
+                  'username': 'morningrunnersingapore88',
+                  'email': 'mika@example.com',
+                  'emailVerified': true,
+                  'active': true,
+                },
+              })
+            : null,
+      );
+      await h.start();
+      await pumpApp(
+        tester,
+        const ProfileView(),
+        platform: TargetPlatform.android,
+        harness: h,
+      );
+      expect(find.text('@morningrunnersingapore88'), findsOneWidget);
+      expect(find.text('mika@example.com'), findsOneWidget);
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.label == 'Copy username',
+        ),
+      );
+      await tester.pump();
+      expect(copied, 'morningrunnersingapore88');
+      expect(find.text('Copied'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 2300));
+      expect(find.text('Copied'), findsNothing);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+      await tearDownHarness(tester, h);
+    });
+
     testWidgets('seven taps on the name open the developer menu, which has '
         'Send test notification', (tester) async {
       final h = SessionHarness();

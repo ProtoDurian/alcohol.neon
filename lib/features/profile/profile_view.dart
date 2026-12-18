@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../widgets/app_loader.dart';
 
@@ -28,10 +29,11 @@ import '../strava/strava_view.dart';
 import '../subscription/subscription_view.dart';
 import '../vacation/vacation_list_view.dart';
 
-/// Profile: who you are, the Today layout and Appearance choices, and the places Profile
-/// opens, grouped by what they do. Name and email come from the id-token
-/// claims; verified and active come from `GET /User/Me/All`. Seven taps on the
-/// name open the developer menu (which also has "Send test notification").
+/// Profile: who you are, what you owe, the Appearance choice, and the places
+/// Profile opens, grouped by what they do. The @username is the only name
+/// shown, with the email under it; username, verified and active come from
+/// `GET /User/Me/All`. Seven taps on the name open the developer menu (which
+/// also has "Send test notification").
 class ProfileView extends StatefulWidget {
   /// Shown as a home tab, so with no back button.
   final bool tab;
@@ -184,14 +186,9 @@ class _ProfileViewState extends State<ProfileView> {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
     final user = _user;
-    final displayName =
-        _claims?.name ??
-        user?.username ??
-        _claims?.email ??
-        user?.email ??
-        'User';
+    final username = user?.username?.trim() ?? '';
     final email = _claims?.email ?? user?.email ?? '';
-    final handle = (user?.username ?? email).trim();
+    final handle = username.isNotEmpty ? username : email.trim();
     final initial = handle.isEmpty ? 'U' : handle[0].toUpperCase();
     final session = context.read<SessionController>();
     // What Today's overview says is owed; absent when Profile is opened
@@ -231,22 +228,15 @@ class _ProfileViewState extends State<ProfileView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    GestureDetector(
-                      onTap: _onNameTap,
-                      behavior: HitTestBehavior.opaque,
-                      child: Text(
-                        displayName,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    _UsernameLine(
+                      username: username,
+                      fallback: email.isEmpty ? 'User' : email,
+                      onNameTap: _onNameTap,
                     ),
                     if (email.isNotEmpty)
                       Text(
                         email,
-                        style: theme.textTheme.bodyMedium?.copyWith(
+                        style: theme.textTheme.bodySmall?.copyWith(
                           color: t.muted,
                         ),
                         maxLines: 1,
@@ -279,6 +269,23 @@ class _ProfileViewState extends State<ProfileView> {
           ),
         ),
       ),
+      if (owed > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Glass(
+            child: GlassRow(
+              leading: const IconTile(
+                Icons.receipt_long_rounded,
+                AppColors.fail,
+              ),
+              title: 'Owed',
+              badgeLabel: 'You owe money',
+              subtitle: 'Missed days and how they are charged',
+              value: formatMoney(owed, currency),
+              onTap: () => _push(const OwedView()),
+            ),
+          ),
+        ),
       const _AppearanceChoice(),
       GlassSection(
         title: 'Checking off',
@@ -302,17 +309,6 @@ class _ProfileViewState extends State<ProfileView> {
         title: 'Stakes',
         dividerIndent: 60,
         children: [
-          if (owed > 0)
-            GlassRow(
-              leading: const IconTile(
-                Icons.receipt_long_rounded,
-                AppColors.fail,
-              ),
-              title: 'Owed',
-              subtitle: 'Missed days and how they are charged',
-              value: formatMoney(owed, currency),
-              onTap: () => _push(const OwedView()),
-            ),
           GlassRow(
             leading: const IconTile(Icons.group_rounded, Color(0xFF0EA5E9)),
             title: 'Friends',
@@ -401,6 +397,228 @@ class _ProfileViewState extends State<ProfileView> {
       ),
     ];
   }
+}
+
+/// The @username on one line: the font shrinks from 22 to 14 px to fit, and
+/// only then ends with "…". The copy icon beside it is 1em of that size and
+/// copies the full username (without the @, which friend search doesn't
+/// take), then shows "Copied" above itself for a moment.
+class _UsernameLine extends StatefulWidget {
+  const _UsernameLine({
+    required this.username,
+    required this.fallback,
+    required this.onNameTap,
+  });
+
+  /// Empty when zinc has no username yet; [fallback] shows instead.
+  final String username;
+  final String fallback;
+  final VoidCallback onNameTap;
+
+  @override
+  State<_UsernameLine> createState() => _UsernameLineState();
+}
+
+class _UsernameLineState extends State<_UsernameLine> {
+  final _iconLink = LayerLink();
+  final _copied = OverlayPortalController();
+  Timer? _hideCopied;
+
+  @override
+  void dispose() {
+    _hideCopied?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.username));
+    if (!mounted) return;
+    _hideCopied?.cancel();
+    _copied.show();
+    _hideCopied = Timer(const Duration(milliseconds: 2200), _copied.hide);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
+    final copyable = widget.username.isNotEmpty;
+    final name = copyable ? '@${widget.username}' : widget.fallback;
+    final base = (theme.textTheme.titleLarge ?? const TextStyle()).copyWith(
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.4,
+      height: 1.22,
+    );
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The largest size, 22 down to 14, at which the name, the gap and
+        // the icon (0.36em + 1em) fit; below 14 the name ends with "…".
+        var size = 22.0;
+        for (; size > 14; size--) {
+          final em = scaler.scale(size);
+          final painter = TextPainter(
+            text: TextSpan(
+              text: name,
+              style: base.copyWith(fontSize: size),
+            ),
+            textDirection: direction,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          final width = painter.width + (copyable ? em * 1.36 : 0);
+          painter.dispose();
+          if (width <= constraints.maxWidth) break;
+        }
+        final em = scaler.scale(size);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 32),
+            child: Row(
+              children: [
+                Flexible(
+                  child: GestureDetector(
+                    onTap: widget.onNameTap,
+                    behavior: HitTestBehavior.opaque,
+                    child: Text(
+                      name,
+                      style: base.copyWith(fontSize: size),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                if (copyable)
+                  Semantics(
+                    button: true,
+                    label: 'Copy username',
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      onTap: _copy,
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        // The gap before the icon and the line's height
+                        // take taps too, so the target isn't just 1em.
+                        padding: EdgeInsets.only(left: em * 0.36),
+                        child: SizedBox(
+                          height: 32,
+                          child: Center(
+                            child: OverlayPortal(
+                              controller: _copied,
+                              overlayChildBuilder: (_) => _CopiedPill(
+                                link: _iconLink,
+                                color: t.accent,
+                                textColor: t.onAccent,
+                              ),
+                              child: CompositedTransformTarget(
+                                link: _iconLink,
+                                child: CustomPaint(
+                                  size: Size.square(em),
+                                  painter: _CopyIconPainter(t.accent),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// "Copied", in an accent pill 5 px above the copy icon and 8 px past its
+/// right edge. Drawn in the overlay so the profile card doesn't clip it.
+class _CopiedPill extends StatelessWidget {
+  const _CopiedPill({
+    required this.link,
+    required this.color,
+    required this.textColor,
+  });
+
+  final LayerLink link;
+  final Color color;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topLeft,
+    child: CompositedTransformFollower(
+      link: link,
+      showWhenUnlinked: false,
+      targetAnchor: Alignment.topRight,
+      followerAnchor: Alignment.bottomRight,
+      offset: const Offset(8, -5),
+      child: Semantics(
+        liveRegion: true,
+        child: Container(
+          height: 25,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: ShapeDecoration(
+            shape: const StadiumBorder(),
+            color: color,
+          ),
+          // widthFactor 1: the pill is as wide as its text, not the screen.
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              'Copied',
+              style: TextStyle(
+                color: textColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1,
+                decoration: TextDecoration.none,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Two overlapping rounded squares, the mockup's copy icon, drawn on a
+/// 24-unit grid with a 2-unit stroke so it scales with the name.
+class _CopyIconPainter extends CustomPainter {
+  const _CopyIconPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final u = size.width / 24;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2 * u
+      ..strokeCap = StrokeCap.round;
+    canvas.drawRRect(
+      RRect.fromLTRBR(8 * u, 8 * u, 21 * u, 21 * u, Radius.circular(3 * u)),
+      paint,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(4 * u, 16 * u)
+        ..quadraticBezierTo(3 * u, 16 * u, 3 * u, 14 * u)
+        ..lineTo(3 * u, 5 * u)
+        ..quadraticBezierTo(3 * u, 3 * u, 5 * u, 3 * u)
+        ..lineTo(14 * u, 3 * u)
+        ..quadraticBezierTo(16 * u, 3 * u, 16 * u, 5 * u),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CopyIconPainter old) => old.color != color;
 }
 
 /// System, Light or Dark for the app, applied at once and saved on this

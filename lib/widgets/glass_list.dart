@@ -106,6 +106,10 @@ class GlassRow extends StatelessWidget {
   /// trailing control".
   final bool? chevron;
 
+  /// When set, a small red dot after the title, the same as a tab's badge,
+  /// read to screen readers as this label.
+  final String? badgeLabel;
+
   const GlassRow({
     super.key,
     this.leading,
@@ -118,6 +122,7 @@ class GlassRow extends StatelessWidget {
     this.accent = false,
     this.centered = false,
     this.chevron,
+    this.badgeLabel,
   });
 
   @override
@@ -132,18 +137,29 @@ class GlassRow extends StatelessWidget {
     final showChevron =
         (chevron ?? (onTap != null && trailing == null)) &&
         isCupertino(context);
+    final titleText = Text(
+      title,
+      style: theme.textTheme.bodyLarge?.copyWith(color: color),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     final text = Column(
       crossAxisAlignment: centered
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          title,
-          style: theme.textTheme.bodyLarge?.copyWith(color: color),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        if (badgeLabel == null)
+          titleText
+        else
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: titleText),
+              const SizedBox(width: 7),
+              Semantics(label: badgeLabel, child: const BadgeDot()),
+            ],
+          ),
         if (subtitle != null) ...[
           const SizedBox(height: 2),
           Text(
@@ -202,6 +218,21 @@ class GlassRow extends StatelessWidget {
       child: Pressable(onTap: onTap, scale: 0.98, child: row),
     );
   }
+}
+
+/// The small red dot that says money is owed, on a tab or a row.
+class BadgeDot extends StatelessWidget {
+  const BadgeDot({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 8,
+    height: 8,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: Theme.of(context).colorScheme.error,
+    ),
+  );
 }
 
 /// A [Glass] card for Material list tiles, which paint on their own
