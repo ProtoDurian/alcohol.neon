@@ -77,11 +77,18 @@ class _ResultsViewState extends State<ResultsView> {
             height: 112,
             excludeFromSemantics: true,
           ),
-          Center(
+          // The headline reads the whole summary to screen readers.
+          Semantics(
+            header: true,
+            label: r.endedEarly
+                ? 'Ended early. ${resultsSummary(r, ch.task)}'
+                : resultsSummary(r, ch.task),
+            excludeSemantics: true,
             child: QuestTitle(
               r.endedEarly
                   ? 'Ended early'
                   : '${r.together} of ${r.scheduledDays} together',
+              align: TextAlign.center,
             ),
           ),
           QuestText('${ch.circleName} · ${ch.task}', align: TextAlign.center),
@@ -121,7 +128,6 @@ class _ResultsViewState extends State<ResultsView> {
               ),
             ),
           ]),
-          QuestText(resultsSummary(r, ch.task)),
           const QuestText(
             'Your challenge slot is free. Your circle stays together.',
           ),

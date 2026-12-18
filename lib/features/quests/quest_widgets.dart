@@ -40,7 +40,8 @@ class QuestColors {
 class QuestTitle extends StatelessWidget {
   final String text;
   final Widget? trailing;
-  const QuestTitle(this.text, {super.key, this.trailing});
+  final TextAlign? align;
+  const QuestTitle(this.text, {super.key, this.trailing, this.align});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -50,6 +51,7 @@ class QuestTitle extends StatelessWidget {
         Expanded(
           child: Text(
             text,
+            textAlign: align,
             style: Theme.of(context).textTheme.headlineLarge?.copyWith(
               fontSize: 33,
               height: 1.12,
