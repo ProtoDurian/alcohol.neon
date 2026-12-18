@@ -90,7 +90,11 @@ class _CircleViewState extends State<CircleView> {
           );
         }
 
-        final names = [for (final m in circle.members) m.user.username];
+        // The faces are the people I share the circle with.
+        final names = [
+          for (final m in circle.members)
+            if (m.user.userId != _api.userId) m.user.username,
+        ];
         final solo = circle.members.length <= 1;
         final noChallenges =
             circle.active.isEmpty &&
