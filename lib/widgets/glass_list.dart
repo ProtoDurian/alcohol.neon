@@ -53,7 +53,10 @@ class GlassSection extends StatelessWidget {
 /// The muted label above a glass group.
 class GlassHeading extends StatelessWidget {
   final String text;
-  const GlassHeading(this.text, {super.key});
+
+  /// 15 pt instead of 14, for screens set in large text (friend quests).
+  final bool large;
+  const GlassHeading(this.text, {super.key, this.large = false});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -62,6 +65,7 @@ class GlassHeading extends StatelessWidget {
       text,
       style: Theme.of(context).textTheme.labelLarge?.copyWith(
         color: GlassTokens.of(context).muted,
+        fontSize: large ? 15 : null,
         fontWeight: FontWeight.w600,
       ),
     ),
@@ -387,12 +391,17 @@ class GlassTextButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool muted;
   final bool destructive;
+
+  /// 16 pt instead of 15, the same as [GlassButton], for screens set in
+  /// large text (friend quests).
+  final bool large;
   const GlassTextButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.muted = false,
     this.destructive = false,
+    this.large = false,
   });
 
   @override
@@ -426,7 +435,7 @@ class GlassTextButton extends StatelessWidget {
                   maxLines: 1,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: color,
-                    fontSize: 15,
+                    fontSize: large ? 16 : 15,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

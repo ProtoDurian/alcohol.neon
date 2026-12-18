@@ -179,7 +179,11 @@ class _ChallengeViewState extends State<ChallengeView> {
               icon: Icons.cloud_off_rounded,
               title: e.displayMessage,
               error: true,
-              action: GlassTextButton(label: 'Retry', onPressed: _load),
+              action: GlassTextButton(
+                large: true,
+                label: 'Retry',
+                onPressed: _load,
+              ),
             )
           else
             const SizedBox(height: 320, child: AppLoader()),
@@ -255,13 +259,14 @@ class _ChallengeViewState extends State<ChallengeView> {
                   child: Text('Reminders muted for this challenge.'),
                 ),
                 GlassTextButton(
+                  large: true,
                   label: 'Unmute',
                   onPressed: () => _mute(ch, false),
                 ),
               ],
             ),
           ),
-        const GlassHeading('Your team'),
+        const GlassHeading('Your team', large: true),
         QuestCard([
           for (final m in meFirst(
             day?.members ?? const <TeamMemberRes>[],

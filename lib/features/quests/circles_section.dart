@@ -80,7 +80,11 @@ class CirclesSection extends StatelessWidget {
             icon: Icons.cloud_off_rounded,
             title: 'Could not load circles',
             error: true,
-            action: GlassTextButton(label: 'Retry', onPressed: c.load),
+            action: GlassTextButton(
+              large: true,
+              label: 'Retry',
+              onPressed: c.load,
+            ),
           )
         else if (mine == null)
           const SizedBox(

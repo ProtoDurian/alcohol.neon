@@ -170,6 +170,7 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
         plain: true,
         actions: [
           GlassTextButton(
+            large: true,
             label: 'Cancel',
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -202,7 +203,7 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
       maxLength: 28,
       onChanged: (_) => setState(() {}),
     ),
-    const GlassHeading('Repeat on'),
+    const GlassHeading('Repeat on', large: true),
     QuestSegments(
       labels: [for (var d = 1; d <= 7; d++) shortWeekday(d).substring(0, 2)],
       semantics: [for (var d = 1; d <= 7; d++) shortWeekday(d)],
@@ -260,7 +261,7 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
         ]),
       // Only the owner may include people who haven't joined the circle.
       if (circle?.isOwner ?? false) ...[
-        const GlassHeading('Friends not in the circle'),
+        const GlassHeading('Friends not in the circle', large: true),
         FriendPicker(
           picked: _team,
           exclude: {for (final m in circle!.members) m.user.userId},
@@ -301,7 +302,7 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
         'Today is ${shortDate(DateTime.now())}. Allow at least 48 hours in '
         'every time zone.',
       ),
-      const GlassHeading('Length in weeks'),
+      const GlassHeading('Length in weeks', large: true),
       QuestSegments(
         labels: [for (final w in _weekOptions) '$w'],
         semantics: [

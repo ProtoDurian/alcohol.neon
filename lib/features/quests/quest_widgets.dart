@@ -474,6 +474,7 @@ Widget textButton(
 }) => SizedBox(
   width: double.infinity,
   child: GlassTextButton(
+    large: true,
     label: label,
     onPressed: onTap,
     destructive: destructive,
@@ -587,7 +588,10 @@ class QuestStatus extends StatelessWidget {
           Icon(icon, size: 17, color: c),
           const SizedBox(width: 6),
         ],
-        Text(label, style: TextStyle(fontSize: 15, color: c)),
+        Text(
+          label,
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c),
+        ),
       ],
     );
   }
@@ -705,6 +709,7 @@ class _QuestLoadState<T> extends State<QuestLoad<T>> {
           title: e.displayMessage,
           error: true,
           action: GlassTextButton(
+            large: true,
             label: 'Retry',
             onPressed: () {
               setState(() => _error = null);

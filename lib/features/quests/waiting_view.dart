@@ -74,7 +74,7 @@ class _WaitingViewState extends State<WaitingView> {
               '${zonePlace(tz)}. No checks or charges until then.',
         ),
         if (ch.joinDeadline != null) QuestText(joinBy(ch.joinDeadline!, tz)),
-        const GlassHeading('Team · At least 2 needed'),
+        const GlassHeading('Team · At least 2 needed', large: true),
         QuestCard([
           for (final p in shown)
             personRow(

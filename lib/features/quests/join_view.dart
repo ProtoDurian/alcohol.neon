@@ -206,7 +206,11 @@ class _JoinViewState extends State<JoinView> {
               icon: Icons.cloud_off_rounded,
               title: e.displayMessage,
               error: true,
-              action: GlassTextButton(label: 'Retry', onPressed: _load),
+              action: GlassTextButton(
+                large: true,
+                label: 'Retry',
+                onPressed: _load,
+              ),
             )
           else
             MascotCard(
@@ -278,6 +282,7 @@ class _JoinViewState extends State<JoinView> {
           ),
         ],
         GlassTextButton(
+          large: true,
           label: 'Decline',
           onPressed: _busy != null ? null : _decline,
         ),
@@ -289,7 +294,7 @@ class _JoinViewState extends State<JoinView> {
       plain: true,
       dock: dock(),
       children: [
-        GlassHeading('$inviter invited you'),
+        GlassHeading('$inviter invited you', large: true),
         QuestTitle(p.circleName, trailing: AvatarStack(others)),
         if (full)
           QuestNotice(

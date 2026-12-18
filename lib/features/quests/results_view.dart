@@ -100,7 +100,8 @@ class _ResultsViewState extends State<ResultsView> {
             GlassRow(
               leading: IconTile(Icons.local_fire_department_rounded, c.amber),
               title: 'Best streak',
-              subtitle: '${r.bestStreak} days together',
+              subtitle:
+                  '${r.bestStreak} ${plural('day', r.bestStreak)} together',
               large: true,
             ),
             GlassRow(

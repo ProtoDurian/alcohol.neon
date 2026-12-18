@@ -111,7 +111,7 @@ class HabitSettingsSection extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const GlassHeading('Your habit'),
+          const GlassHeading('Your habit', large: true),
           QuestCard([
             GlassRow(
               leading: IconTile(Icons.schedule_rounded, c.green),

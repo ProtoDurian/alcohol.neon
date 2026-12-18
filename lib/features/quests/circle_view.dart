@@ -156,20 +156,20 @@ class _CircleViewState extends State<CircleView> {
               ]),
               primaryButton('+ Create challenge', host),
               if (circle.active.isNotEmpty) ...[
-                const GlassHeading('Active'),
+                const GlassHeading('Active', large: true),
                 QuestCard([
                   for (final ch in circle.active) challengeRow(ch, 'active'),
                 ]),
               ],
               if (circle.upcoming.isNotEmpty) ...[
-                const GlassHeading('Upcoming'),
+                const GlassHeading('Upcoming', large: true),
                 QuestCard([
                   for (final ch in circle.upcoming)
                     challengeRow(ch, 'upcoming'),
                 ]),
               ],
               if (circle.past.isNotEmpty) ...[
-                const GlassHeading('Past'),
+                const GlassHeading('Past', large: true),
                 QuestCard([
                   for (final ch in circle.past) challengeRow(ch, 'past'),
                 ]),
@@ -525,7 +525,7 @@ class _InviteViewState extends State<InviteView> {
       dock: GlassButton(label: 'Send invites', busy: _busy, onPressed: _send),
       children: [
         QuestTitle(widget.circle.name),
-        const GlassHeading('Direct invites'),
+        const GlassHeading('Direct invites', large: true),
         FriendPicker(
           picked: _picked,
           exclude: {for (final m in widget.circle.members) m.user.userId},
@@ -546,7 +546,7 @@ class _InviteViewState extends State<InviteView> {
           ),
         ),
         const QuestText('Send 1 invite for the circle and the challenge.'),
-        const GlassHeading('Not friends yet?'),
+        const GlassHeading('Not friends yet?', large: true),
         QuestCard([
           GlassRow(
             leading: IconTile(Icons.link_rounded, colors.green),
@@ -712,7 +712,7 @@ class _PendingInvitesViewState extends State<PendingInvitesView> {
         children: [
           if (_notice case final n?) QuestNotice(text: n),
           QuestTitle(circle.name),
-          const GlassHeading('Pending'),
+          const GlassHeading('Pending', large: true),
           if (circle.pendingInvites.isEmpty)
             const QuestText('No pending invites.')
           else

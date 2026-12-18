@@ -71,10 +71,10 @@ class _CreateCircleViewState extends State<CreateCircleView> {
     ),
     children: [
       const QuestTitle('Who’s in?'),
-      const GlassHeading('Circle name'),
+      const GlassHeading('Circle name', large: true),
       QuestField(controller: _name, label: 'Circle name'),
       const QuestText('Up to 10 people, including you.'),
-      const GlassHeading('Invite friends'),
+      const GlassHeading('Invite friends', large: true),
       FriendPicker(
         picked: _picked,
         onToggle: (id) => setState(

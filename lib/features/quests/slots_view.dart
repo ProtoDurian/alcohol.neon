@@ -45,9 +45,9 @@ class _SlotsViewState extends State<SlotsView> {
         plain: true,
         children: [
           const QuestTitle('Your plan'),
-          GlassHeading('${tierLabel(slots.tier)} plan'),
+          GlassHeading('${tierLabel(slots.tier)} plan', large: true),
           SlotCard(slots),
-          const GlassHeading('Challenges'),
+          const GlassHeading('Challenges', large: true),
           QuestCard([
             for (final c in mine.circles)
               for (final ch in c.challenges)
