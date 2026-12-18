@@ -232,7 +232,7 @@ class _Item extends StatelessWidget {
                           label: 'Accept',
                           compact: true,
                           onPressed: () =>
-                              c.answer(n, kind.fromUserId, accept: true),
+                              c.answer(n, kind.requestId, accept: true),
                         ),
                         const SizedBox(width: 8),
                         GlassButton(
@@ -240,7 +240,7 @@ class _Item extends StatelessWidget {
                           compact: true,
                           secondary: true,
                           onPressed: () =>
-                              c.answer(n, kind.fromUserId, accept: false),
+                              c.answer(n, kind.requestId, accept: false),
                         ),
                       ],
                     ),

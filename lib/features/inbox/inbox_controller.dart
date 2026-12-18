@@ -142,15 +142,17 @@ class InboxController extends ChangeNotifier {
   /// Accepts or declines the request behind notification [n].
   Future<void> answer(
     InboxNotificationRes n,
-    String fromUserId, {
+    String requestId, {
     required bool accept,
   }) async {
     _busy.add(n.id);
     _actionError = null;
     _notify();
-    final Result<Object?> res = accept
-        ? await _friends.accept(_userId, fromUserId)
-        : await _friends.deleteRequest(_userId, fromUserId);
+    final res = await _friends.resolve(
+      _userId,
+      requestId,
+      accept ? FriendDecision.accept : FriendDecision.decline,
+    );
     _busy.remove(n.id);
     switch (res) {
       case Ok():
@@ -158,8 +160,12 @@ class InboxController extends ChangeNotifier {
             ? RequestAnswer.accepted
             : RequestAnswer.declined;
         await markRead(n);
+      case Err(:final problem) when isRequestResolved(problem):
+        // Answered elsewhere or cancelled: zinc now lists it as resolved.
+        await load();
+        return;
       case Err(:final problem):
-        // 404: the request is gone (answered elsewhere or cancelled).
+        // 404: the request is gone.
         _actionError = problem.status == 404
             ? Problem.local('That request is no longer open.')
             : problem;
