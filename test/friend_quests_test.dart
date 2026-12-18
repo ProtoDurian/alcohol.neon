@@ -211,6 +211,35 @@ void main() {
     });
   });
 
+  test('the week strip runs Monday to Sunday around the current date', () {
+    HistoryDateRes h(int day, String result) =>
+        HistoryDateRes(date: DateTime(2027, 3, day), result: result);
+    // Fri 19 Mar; the week before it is outside the strip.
+    final week = weekMarks(DateTime(2027, 3, 19), [
+      h(19, 'waiting'),
+      h(17, 'everyone_finished'),
+      h(16, 'reset'),
+      h(15, 'held'),
+      h(12, 'everyone_finished'),
+    ]);
+    expect(week.first.date, DateTime(2027, 3, 15));
+    expect(week.last.date, DateTime(2027, 3, 21));
+    expect(week.map((d) => d.mark), [
+      WeekMark.held,
+      WeekMark.reset,
+      WeekMark.finished,
+      WeekMark.plain,
+      WeekMark.plain,
+      WeekMark.plain,
+      WeekMark.plain,
+    ]);
+    // A Sunday belongs to the week that started the Monday before.
+    expect(
+      weekMarks(DateTime(2027, 3, 21), []).first.date,
+      DateTime(2027, 3, 15),
+    );
+  });
+
   test('dead links map to their Back to Friends screens', () {
     Problem p(String id) =>
         Problem(type: 'https://zinc/problems/$id', title: 'x', status: 410);

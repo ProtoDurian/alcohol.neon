@@ -171,7 +171,8 @@ class QuestCard extends StatelessWidget {
 /// [IconTile] in a quest tint.
 Widget questTile(IconData icon, Color color) => IconTile(icon, color);
 
-/// Overlapping faces, such as a circle's members.
+/// Overlapping faces, such as a circle's members. Decoration only: screen
+/// readers skip it, since the text beside it names the people.
 class AvatarStack extends StatelessWidget {
   final List<String> names;
   final double size;
@@ -184,21 +185,26 @@ class AvatarStack extends StatelessWidget {
     final shown = names.take(4).toList();
     const overlap = 7.0;
     final face = size + 4;
-    return SizedBox(
-      width: shown.isEmpty ? 0 : face + (shown.length - 1) * (face - overlap),
-      height: face,
-      child: Stack(
-        children: [
-          for (final (i, n) in shown.indexed)
-            Positioned(
-              left: i * (face - overlap),
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(color: ring, shape: BoxShape.circle),
-                child: FriendAvatar(n, size: size),
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: shown.isEmpty ? 0 : face + (shown.length - 1) * (face - overlap),
+        height: face,
+        child: Stack(
+          children: [
+            for (final (i, n) in shown.indexed)
+              Positioned(
+                left: i * (face - overlap),
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: ring,
+                    shape: BoxShape.circle,
+                  ),
+                  child: FriendAvatar(n, size: size),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

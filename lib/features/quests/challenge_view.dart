@@ -90,6 +90,7 @@ class ChallengeView extends StatefulWidget {
 class _ChallengeViewState extends State<ChallengeView> {
   late final QuestApi _api = QuestApi.of(context);
   ChallengeRes? _ch;
+  List<HistoryDateRes> _dates = const [];
   Problem? _error;
   CheckState _check = CheckState.idle;
   String? _versionId;
@@ -102,9 +103,16 @@ class _ChallengeViewState extends State<ChallengeView> {
   }
 
   Future<void> _load() async {
+    final history = _api.challenges.history(_api.userId, widget.challengeId);
     final res = await _api.challenges.get(_api.userId, widget.challengeId);
+    // The week strip only; the page works without it.
+    final dates = switch (await history) {
+      Ok(:final value) => value,
+      Err() => _dates,
+    };
     if (!mounted) return;
     setState(() {
+      _dates = dates;
       switch (res) {
         case Ok(:final value):
           _ch = value;
@@ -235,7 +243,7 @@ class _ChallengeViewState extends State<ChallengeView> {
           ],
         ),
         QuestTitle(ch.task),
-        _StreakCard(ch: ch, done: done$, taking: taking),
+        _StreakCard(ch: ch, dates: _dates, done: done$, taking: taking),
         QuestHeadline(msg.title),
         QuestText(msg.body),
         action(),
@@ -443,13 +451,48 @@ class _ChallengeViewState extends State<ChallengeView> {
   }
 }
 
-/// The team streak, best streak and today's ring.
+/// How a day looks in the week strip under the team streak.
+enum WeekMark { plain, finished, held, reset }
+
+/// The Monday-to-Sunday week around the challenge's current date, each day
+/// marked from team history. Days outside the history stay plain.
+List<({DateTime date, WeekMark mark})> weekMarks(
+  DateTime focus,
+  List<HistoryDateRes> dates,
+) {
+  final day = DateTime(focus.year, focus.month, focus.day);
+  final monday = day.subtract(Duration(days: day.weekday - 1));
+  final result = {
+    for (final d in dates)
+      DateTime(d.date.year, d.date.month, d.date.day): d.result,
+  };
+  return [
+    for (var i = 0; i < 7; i++)
+      (
+        date: DateTime(monday.year, monday.month, monday.day + i),
+        mark: switch (result[DateTime(
+          monday.year,
+          monday.month,
+          monday.day + i,
+        )]) {
+          'everyone_finished' => WeekMark.finished,
+          'held' => WeekMark.held,
+          'reset' => WeekMark.reset,
+          _ => WeekMark.plain,
+        },
+      ),
+  ];
+}
+
+/// The team streak, best streak, today's ring and the week strip.
 class _StreakCard extends StatelessWidget {
   final ChallengeRes ch;
+  final List<HistoryDateRes> dates;
   final int done;
   final int taking;
   const _StreakCard({
     required this.ch,
+    required this.dates,
     required this.done,
     required this.taking,
   });
@@ -463,77 +506,178 @@ class _StreakCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Glass(
         padding: const EdgeInsets.all(17),
-        child: Row(
+        child: Column(
           children: [
-            Expanded(
-              child: Semantics(
-                label: 'Team streak ${s.current} days. Best ${s.best} days.',
-                excludeSemantics: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    label:
+                        'Team streak ${s.current} days. Best ${s.best} days.',
+                    excludeSemantics: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.local_fire_department_rounded,
-                          size: 22,
-                          color: c.amber,
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.local_fire_department_rounded,
+                              size: 22,
+                              color: c.amber,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Team streak',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                                color: c.amber,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 6),
                         Text(
-                          'Team streak',
-                          style: TextStyle(
+                          '${s.current} ${s.current == 1 ? 'day' : 'days'}',
+                          style: const TextStyle(
+                            fontSize: 28,
                             fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                            color: c.amber,
+                            letterSpacing: -1,
                           ),
+                        ),
+                        Text(
+                          'Best · ${s.best} ${s.best == 1 ? 'day' : 'days'}',
+                          style: TextStyle(fontSize: 15, color: t.muted),
                         ),
                       ],
                     ),
-                    Text(
-                      '${s.current} ${s.current == 1 ? 'day' : 'days'}',
-                      style: const TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -1,
-                      ),
-                    ),
-                    Text(
-                      'Best · ${s.best} ${s.best == 1 ? 'day' : 'days'}',
-                      style: TextStyle(fontSize: 15, color: t.muted),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+                Semantics(
+                  label: '$done of $taking done',
+                  excludeSemantics: true,
+                  child: ProgressRing(
+                    value: taking == 0 ? 0 : done / taking,
+                    size: 82,
+                    stroke: 6,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '$done / $taking',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'done',
+                          style: TextStyle(fontSize: 13, color: t.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-            Semantics(
-              label: '$done of $taking done',
-              excludeSemantics: true,
-              child: ProgressRing(
-                value: taking == 0 ? 0 : done / taking,
-                size: 82,
-                stroke: 6,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$done / $taking',
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      'done',
-                      style: TextStyle(fontSize: 13, color: t.muted),
-                    ),
-                  ],
-                ),
-              ),
+            _WeekStrip(
+              ch: ch,
+              dates: dates,
+              allDone: done > 0 && done == taking,
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Mon to Sun: ticks for finished days, a shield for held, a cross for a
+/// reset, and today filled green.
+class _WeekStrip extends StatelessWidget {
+  final ChallengeRes ch;
+  final List<HistoryDateRes> dates;
+  final bool allDone;
+  const _WeekStrip({
+    required this.ch,
+    required this.dates,
+    required this.allDone,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = GlassTokens.of(context);
+    final c = QuestColors.of(context);
+    final focus =
+        ch.day?.date ??
+        ch.me.today ??
+        (dates.isEmpty ? DateTime.now() : dates.first.date);
+    final today = DateTime(focus.year, focus.month, focus.day);
+    const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 13, bottom: 2),
+        child: Row(
+          children: [
+            for (final (i, d) in weekMarks(focus, dates).indexed)
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      letters[i],
+                      style: TextStyle(fontSize: 15, color: t.muted),
+                    ),
+                    const SizedBox(height: 5),
+                    _dayDot(context, d.date == today, d.mark, d.date.day, t, c),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dayDot(
+    BuildContext context,
+    bool isToday,
+    WeekMark mark,
+    int day,
+    GlassTokens t,
+    QuestColors c,
+  ) {
+    final onAccent = Theme.of(context).colorScheme.onPrimary;
+    final Color bg = isToday
+        ? t.accent
+        : switch (mark) {
+            WeekMark.finished ||
+            WeekMark.held => c.green.withValues(alpha: 0.15),
+            WeekMark.reset => c.red.withValues(alpha: 0.12),
+            WeekMark.plain => t.track,
+          };
+    final Color fg = isToday
+        ? onAccent
+        : switch (mark) {
+            WeekMark.finished || WeekMark.held => c.green,
+            WeekMark.reset => c.red,
+            WeekMark.plain => Theme.of(context).colorScheme.onSurface,
+          };
+    final Widget child = switch (mark) {
+      WeekMark.finished => Icon(Icons.check_rounded, size: 17, color: fg),
+      WeekMark.held => Icon(Icons.shield_outlined, size: 16, color: fg),
+      WeekMark.reset => Text('×', style: TextStyle(fontSize: 16, color: fg)),
+      WeekMark.plain when isToday && allDone => Icon(
+        Icons.check_rounded,
+        size: 16,
+        color: fg,
+      ),
+      WeekMark.plain => Text('$day', style: TextStyle(fontSize: 15, color: fg)),
+    };
+    return Container(
+      width: 31,
+      height: 31,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+      child: child,
     );
   }
 }
