@@ -61,7 +61,18 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
       _notice = 'Fresh invites. Nobody rejoins automatically.';
     }
     _api.circles.get(_api.userId, widget.circleId).then((res) {
-      if (mounted && res is Ok<CircleRes>) setState(() => _circle = res.value);
+      if (!mounted || res is! Ok<CircleRes>) return;
+      setState(() {
+        _circle = res.value;
+        // The whole circle is ticked to start with, unless the caller
+        // already picked people. Each person still has to accept.
+        if (widget.team.isEmpty && _team.isEmpty) {
+          _team.addAll([
+            for (final m in res.value.members)
+              if (m.user.userId != _api.userId) m.user.userId,
+          ]);
+        }
+      });
     });
   }
 
