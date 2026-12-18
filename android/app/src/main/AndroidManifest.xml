@@ -53,6 +53,8 @@
                     android:host="t.lazytax.club"
                     android:pathPrefix="/t/" />
                 <data android:pathPrefix="/f/" />
+                <!-- Circle owner links (friend quests), /c/{code}. -->
+                <data android:pathPrefix="/c/" />
             </intent-filter>
             <!-- A physical tag scan is dispatched as NDEF_DISCOVERED, not VIEW —
                  without this filter the tap opens the browser instead of the

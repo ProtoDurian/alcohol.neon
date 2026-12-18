@@ -47,5 +47,8 @@ capabilities:
     # NFC habit tags: in-app tag scan + /t/* Universal Links (PR #33).
     - nfc-tag-reading
     - associated-domains
+    # Friend quest push (FCM over APNs). Takes effect on `pls register`;
+    # the aps-environment entitlement follows once the profiles carry it.
+    - push-notification
   app.widget:
     - app-group
