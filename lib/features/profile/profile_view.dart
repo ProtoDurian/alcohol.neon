@@ -563,19 +563,22 @@ class _CopiedPill extends StatelessWidget {
         child: Container(
           height: 25,
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          alignment: Alignment.center,
           decoration: ShapeDecoration(
             shape: const StadiumBorder(),
             color: color,
           ),
-          child: Text(
-            'Copied',
-            style: TextStyle(
-              color: textColor,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              height: 1,
-              decoration: TextDecoration.none,
+          // widthFactor 1: the pill is as wide as its text, not the screen.
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              'Copied',
+              style: TextStyle(
+                color: textColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1,
+                decoration: TextDecoration.none,
+              ),
             ),
           ),
         ),
