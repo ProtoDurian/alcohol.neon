@@ -49,7 +49,15 @@ class HabitDraft {
   /// reminder is off or a fixed time from "Pick a time".
   int? reminderOffset;
   List<String> strava = const [];
-  bool nfc = false;
+
+  /// The sticker scanned on Check-in, linked at Create. [tagWritten] says
+  /// this scan set up a blank sticker; [tagMovesFrom] names the habit it
+  /// checks in now.
+  String? tagId;
+  bool tagWritten = false;
+  String? tagMovesFrom;
+
+  bool get nfc => tagId != null;
 
   /// The money stake per missed day; 0 is no money.
   int stakeCents = 0;
@@ -67,7 +75,8 @@ class HabitDraft {
       habitTime != null ||
       reminder != null ||
       strava.isNotEmpty ||
-      nfc ||
+      tagId != null ||
+      charityId != null ||
       staked ||
       friends.isNotEmpty;
 
@@ -80,10 +89,7 @@ class HabitDraft {
     if (time == null || minutesOf(time) < offset) {
       reminder = null;
       reminderOffset = null;
-      return time == null
-          ? 'Reminder cleared because the habit has no time.'
-          : 'Reminder cleared. ${offsetLabel(offset)} would be before '
-                'midnight.';
+      return 'Reminder cleared. Pick a time on the same day.';
     }
     reminder = fromMinutes(minutesOf(time) - offset);
     return null;
@@ -101,7 +107,7 @@ class HabitDraft {
 
   /// "Weekdays", "Every day", "Weekends" or "Mon, Wed".
   String get daysLabel {
-    if (days.length == 7) return 'Every day';
+    if (days.length == 7) return 'Daily';
     if (days.length == 5 && days.containsAll(_weekdays)) return 'Weekdays';
     if (days.length == 2 && days.containsAll(_weekends)) return 'Weekends';
     return [
@@ -110,22 +116,12 @@ class HabitDraft {
     ].join(', ');
   }
 
-  /// "Manual check-in or Strava Walk or NFC tag".
+  /// "Scan tag or Walk or Check in", as in Option A's review.
   String proofLabel(String Function(String) sportLabel) => [
-    'Manual check-in',
-    for (final s in strava) 'Strava ${sportLabel(s)}',
-    if (nfc) 'NFC tag',
+    if (nfc) 'Scan tag',
+    for (final s in strava) sportLabel(s),
+    'Check in',
   ].join(' or ');
-
-  /// "US$5 to Red Cross · Tell Jo, Alex", or null with no stake.
-  String? get stakeLabel {
-    final parts = [
-      if (staked) '${usd(stakeCents)} to ${charityName ?? 'a charity'}',
-      if (friends.isNotEmpty)
-        'Tell ${friends.map((f) => f.username).join(', ')}',
-    ];
-    return parts.isEmpty ? null : parts.join(' · ');
-  }
 
   /// The first day the habit runs, from [today] (the account zone's date):
   /// today when it is scheduled, since a new habit's day lasts to midnight.
@@ -147,10 +143,9 @@ List<int> offsetsFor(TimeOfDay habitTime) => [
     if (o <= minutesOf(habitTime)) o,
 ];
 
-/// "At habit time", "15 min before", "1 hour before".
+/// "At habit time", "15 min before", "60 min before".
 String offsetLabel(int offset) => switch (offset) {
   0 => 'At habit time',
-  60 => '1 hour before',
   _ => '$offset min before',
 };
 
@@ -171,18 +166,38 @@ String shortDate(DateTime d) =>
 /// "Singapore" for `Asia/Singapore`, "New York" for `America/New_York`.
 String zoneCity(String zone) => zone.split('/').last.replaceAll('_', ' ');
 
-/// "Today counts. 10 minutes left to check in." [now] is the account zone's
-/// wall clock; the day ends at its midnight.
-String todayCountsLine(DateTime now) {
+/// "US$5.00", "US$10,000.00": amounts as Option A shows them.
+String cash(int cents) {
+  final whole = (cents ~/ 100).toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  return 'US\$$whole.${(cents % 100).toString().padLeft(2, '0')}';
+}
+
+/// "Fri, Dec 18".
+String dayDate(DateTime d) =>
+    '${weekDays[d.weekday - 1].$2}, ${_months[d.month - 1]} ${d.day}';
+
+/// "3 h 12 min left to check in today." [now] is the account zone's wall
+/// clock; the day ends at its midnight.
+String leftToday(DateTime now) {
   final midnight = DateTime(now.year, now.month, now.day + 1);
-  final minutes = midnight.difference(now).inMinutes;
-  if (minutes >= 60) {
-    final h = minutes ~/ 60, m = minutes % 60;
-    final hours = '$h hour${h == 1 ? '' : 's'}';
-    return 'Today counts. '
-        '${m == 0 ? hours : '$hours $m minute${m == 1 ? '' : 's'}'} '
-        'left to check in.';
+  final minutes = (midnight.difference(now).inSeconds / 60).ceil();
+  final left = minutes < 60
+      ? '$minutes min'
+      : '${minutes ~/ 60} h ${minutes % 60} min';
+  return '$left left to check in today.';
+}
+
+/// Cents from typed dollars ("5", "10.5"), or null when it isn't up to 5
+/// digits and 2 decimals.
+int? centsOf(String text) {
+  if (!RegExp(r'^\d{1,5}(\.\d{0,2})?$|^\.\d{1,2}$').hasMatch(text)) {
+    return null;
   }
-  return 'Today counts. $minutes minute${minutes == 1 ? '' : 's'} left to '
-      'check in.';
+  final parts = text.split('.');
+  final whole = int.tryParse(parts[0].isEmpty ? '0' : parts[0]) ?? 0;
+  final frac = parts.length > 1 ? parts[1].padRight(2, '0') : '00';
+  return whole * 100 + int.parse(frac);
 }
