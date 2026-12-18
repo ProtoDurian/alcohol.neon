@@ -73,6 +73,16 @@ void main() {
     expect(dateRange(dates.first, dates.last), '8 Mar – 19 Mar');
   });
 
+  test('team lists put me first and keep everyone else in zinc order', () {
+    expect(meFirst(['mia', 'sam', 'me', 'jo'], (n) => n == 'me'), [
+      'me',
+      'mia',
+      'sam',
+      'jo',
+    ]);
+    expect(meFirst(['mia', 'sam'], (n) => n == 'me'), ['mia', 'sam']);
+  });
+
   test('copy matches the mockup', () {
     expect(nudgeText('Walk 20 min'), 'Want to walk today?');
     expect(nudgeText('Read 10 pages'), 'Want to read 10 pages today?');

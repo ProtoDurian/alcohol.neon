@@ -47,10 +47,10 @@ class _WaitingViewState extends State<WaitingView> {
     final c = QuestColors.of(context);
     final tz = ch.me.timezone ?? 'UTC';
     final host = ch.host.userId == _api.userId;
-    final shown = [
+    final shown = meFirst([
       for (final p in ch.participants)
         if (p.status == 'joined' || p.status == 'invited') p,
-    ];
+    ], (p) => p.user.userId == _api.userId);
     return GlassPage(
       title: 'Waiting to start',
       plain: true,
@@ -59,7 +59,10 @@ class _WaitingViewState extends State<WaitingView> {
         if (widget.notice case final n?) QuestNotice(text: n),
         QuestHero(
           tile: IconTile(Icons.schedule_rounded, c.green),
-          faces: [for (final p in shown) p.user.username],
+          faces: [
+            for (final p in shown)
+              if (p.user.userId != _api.userId) p.user.username,
+          ],
           title: ch.task,
           subtitle:
               '${dateRange(ch.startDate, ch.endDate)} · '

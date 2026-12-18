@@ -263,7 +263,10 @@ class _ChallengeViewState extends State<ChallengeView> {
           ),
         const GlassHeading('Your team'),
         QuestCard([
-          for (final m in day?.members ?? const <TeamMemberRes>[])
+          for (final m in meFirst(
+            day?.members ?? const <TeamMemberRes>[],
+            (m) => m.user.userId == _api.userId,
+          ))
             _TeamRow(
               member: m,
               me: m.user.userId == _api.userId,

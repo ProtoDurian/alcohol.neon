@@ -150,3 +150,9 @@ DateTime earliestStart(DateTime now, List<int> days) {
   }
   return d;
 }
+
+/// [people] with me first, everyone else in zinc's stable order.
+List<T> meFirst<T>(List<T> people, bool Function(T) isMe) => [
+  ...people.where(isMe),
+  ...people.where((p) => !isMe(p)),
+];
