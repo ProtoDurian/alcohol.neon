@@ -36,6 +36,7 @@ private struct StoredItem: Decodable {
     let done: Bool
     let deadline: String?
     let proof: String?
+    let time: String? // planned time "07:00", when the habit has one
 }
 private struct StoredSchedule: Decodable { let done: Int; let total: Int; let items: [StoredItem] }
 
@@ -44,6 +45,7 @@ struct WidgetHabit: Hashable {
     let name: String
     let deadline: Date?
     let nfc: Bool
+    var time: String? = nil
 }
 
 private func parseDate(_ s: String?) -> Date? {
@@ -61,7 +63,7 @@ private func loadSchedule() -> (done: Int, total: Int, open: [WidgetHabit])? {
           let data = raw.data(using: .utf8),
           let s = try? JSONDecoder().decode(StoredSchedule.self, from: data) else { return nil }
     let open = s.items.filter { !$0.done }.map {
-        WidgetHabit(id: $0.id, name: $0.name, deadline: parseDate($0.deadline), nfc: $0.proof == "nfc")
+        WidgetHabit(id: $0.id, name: $0.name, deadline: parseDate($0.deadline), nfc: $0.proof == "nfc", time: $0.time)
     }
     return (s.done, s.total, open)
 }
@@ -72,6 +74,19 @@ private let appScheme = appGroupId.hasPrefix("group.") ? String(appGroupId.dropF
 /// Opens the app and starts the scan for [versionId] (NfcDeepLinkService).
 private func scanURL(_ versionId: String?) -> URL {
     URL(string: "\(appScheme)://scan?v=\(versionId ?? "")") ?? URL(string: "\(appScheme)://scan")!
+}
+
+/// "07:00" → "7:00 AM" in the phone's clock style.
+private func planned(_ hhmm: String?) -> String? {
+    guard let hhmm else { return nil }
+    let p = hhmm.split(separator: ":").compactMap { Int($0) }
+    guard p.count >= 2, let d = Calendar.current.date(bySettingHour: p[0], minute: p[1], second: 0, of: Date()) else { return nil }
+    return DateFormatter.localizedString(from: d, dateStyle: .none, timeStyle: .short)
+}
+
+/// "8:00 AM · NFC tag", or "NFC tag" with no planned time (mockup v3).
+private func nfcLine(_ h: WidgetHabit) -> String {
+    [planned(h.time), "NFC tag"].compactMap { $0 }.joined(separator: " · ")
 }
 
 private func hm(_ d: Date) -> String {
@@ -216,7 +231,7 @@ private struct HabitRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(habit.name).font(.caption.weight(.semibold)).lineLimit(1)
                     Group {
-                        if let d = habit.deadline { Text("NFC tag · by \(hm(d))") } else { Text("NFC tag") }
+                        Text(nfcLine(habit))
                     }
                     .font(.caption2).foregroundStyle(wMuted).lineLimit(1)
                 }
@@ -282,7 +297,9 @@ struct NeonWidgetEntryView: View {
             Spacer(minLength: 4)
             if let n = entry.next {
                 Text(n.name).font(.headline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.85)
-                if let d = n.deadline {
+                if n.nfc {
+                    Text(nfcLine(n)).font(.caption2).foregroundStyle(wMuted).lineLimit(1)
+                } else if let d = n.deadline {
                     (Text(d, style: .relative) + Text(" left"))
                         .font(.caption2).foregroundStyle(wMuted).lineLimit(1)
                 }
@@ -325,7 +342,9 @@ struct NeonWidgetEntryView: View {
                         .font(.caption).foregroundStyle(wMuted).padding(.top, 6)
                 } else {
                     // An NFC habit's buttons take a row's height.
-                    ForEach(entry.open.prefix(entry.open.prefix(2).contains { $0.nfc } ? 2 : 3), id: \.self) { h in
+                    let shown = Array(entry.open.prefix(entry.open.prefix(2).contains { $0.nfc } ? 2 : 3))
+                    ForEach(Array(shown.enumerated()), id: \.element) { i, h in
+                        if i > 0 { Divider().overlay(wTrack) }
                         HabitRow(habit: h, pending: h.id != nil && h.id == entry.pendingId)
                     }
                 }

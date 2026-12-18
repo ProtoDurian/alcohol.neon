@@ -36,7 +36,7 @@ object TodayWidgets {
     private const val ACTION_COMPLETE = "cloud.atomi.alcohol_neon.widget.COMPLETE"
     private const val ACTION_REFRESH = "cloud.atomi.alcohol_neon.widget.REFRESH"
 
-    data class Habit(val id: String, val name: String, val deadline: Long, val nfc: Boolean)
+    data class Habit(val id: String, val name: String, val deadline: Long, val nfc: Boolean, val time: String? = null)
     data class Day(val done: Int, val total: Int, val open: List<Habit>)
 
     /** Today's plan, with habits whose check has already closed left out. */
@@ -57,6 +57,7 @@ object TodayWidgets {
                     name = it.optString("name", "Habit"),
                     deadline = deadline,
                     nfc = it.optString("proof") == "nfc",
+                    time = it.optString("time").takeIf { t -> t.isNotEmpty() },
                 )
             }
             Day(json.optInt("done"), json.optInt("total"), open.sortedBy { it.deadline })
@@ -89,7 +90,19 @@ object TodayWidgets {
     internal fun habitStatus(habit: Habit, pendingId: String?, failedId: String?) = when (habit.id) {
         pendingId -> "Saving…"
         failedId -> NextUpNotification.SAVE_FAILED
-        else -> "${proofLabel(habit)} · by ${hm(habit.deadline)}"
+        // An NFC habit shows its planned time, as in mockup v3: "8:00 AM · NFC tag".
+        else -> if (habit.nfc) listOfNotNull(planned(habit.time), "NFC tag").joinToString(" · ")
+        else "${proofLabel(habit)} · by ${hm(habit.deadline)}"
+    }
+
+    /** "07:00" → "7:00 AM" (or "07:00" with a 24-hour clock); null when unset. */
+    private fun planned(hhmm: String?): String? {
+        val parts = hhmm?.split(":")?.mapNotNull { it.toIntOrNull() } ?: return null
+        if (parts.size < 2) return null
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, parts[0]); set(java.util.Calendar.MINUTE, parts[1])
+        }
+        return java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(cal.time)
     }
 
     /** Redraws every placed widget of both sizes. */

@@ -71,7 +71,7 @@ class TodayWidgetsTest {
     @Test
     fun `the failure shows only on the habit that failed`() {
         val other = TodayWidgets.habitStatus(gym, pendingId = null, failedId = "v-read")
-        assertTrue(other, other.startsWith("NFC tag · by "))
+        assertEquals("NFC tag", other)
         val plain = TodayWidgets.habitStatus(read, pendingId = null, failedId = null)
         assertTrue(plain, plain.startsWith("Check-in · by "))
     }

@@ -164,6 +164,8 @@ Map<String, Object?> widgetSchedule(TodayPlan plan, DateTime now) => {
         'deadline': i.deadline!.toUtc().toIso8601String(),
         // Unknown proofs (e.g. a newer plugin) show as a plain check-in.
         'proof': i.habit.proof == 'nfc' ? 'nfc' : 'manual',
+        // The planned time ("07:00"), shown as "7:00 AM · NFC tag".
+        'time': ?sortTimeLabel(i.habit),
       },
     for (final i in plan.done)
       {'id': i.habit.version.id, 'name': i.habit.name ?? 'Habit', 'done': true},
