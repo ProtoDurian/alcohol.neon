@@ -20,11 +20,14 @@ import '../../theme/habit_colors.dart';
 import '../../theme/habit_icons.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
+import '../../widgets/glass_page.dart';
 import '../../widgets/glass_tab_bar.dart';
 import '../../widgets/app_loader.dart';
+import '../habit/create_habit_view.dart';
 import '../habit/habit_editor_view.dart';
 import '../friends/friends_view.dart';
 import '../inbox/inbox_bell.dart';
+import '../nfc/nfc_deep_links.dart';
 import '../nfc/nfc_service.dart';
 import '../nfc/tap_complete_view.dart';
 import '../profile/profile_view.dart';
@@ -50,7 +53,7 @@ Future<void> _openEditor(
   // New habit is a task to finish or cancel, so it opens as a modal; Edit
   // goes deeper into one habit, so it's pushed.
   final changed = habitId == null
-      ? await showGlassModal<bool>(context, (_) => const HabitEditorView())
+      ? await showGlassModal<bool>(context, (_) => const CreateHabitView())
       : await Navigator.of(context).push<bool>(
           MaterialPageRoute(
             builder: (_) =>
@@ -160,8 +163,8 @@ String skipConfirmMessage(int left, int total) {
       : 'This uses 1 skip. You’ll have $after of $total left this month.';
 }
 
-/// The one check action for every proof: an NFC habit scans its tag, any
-/// other habit checks in (a Strava habit can still be checked in by hand).
+/// Scan tag on an NFC habit; any other habit checks in (a Strava habit can
+/// still be checked in by hand). NFC habits also offer Check in by hand.
 Future<void> _check(
   BuildContext context,
   DashboardController c,
@@ -183,7 +186,10 @@ Future<void> _check(
         'That isn’t a LazyTax tag. Scan the tag for ${h.name ?? 'this habit'}.',
       );
     case Err(:final problem):
-      showGlassToast(context, problem.displayMessage);
+      showGlassToast(
+        context,
+        '${problem.displayMessage} You can still tap Check in.',
+      );
   }
 }
 
@@ -288,6 +294,30 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
       ..addListener(_reloadOnTimezoneChange);
     _timezone = _session.config?.timezone;
     WidgetsBinding.instance.addPostFrameCallback((_) => _showTimezoneNotice());
+    // A widget's Scan tag opens the app; scan once Today has the habit.
+    _links = context.read<NfcDeepLinkService?>()?..addListener(_scanFromWidget);
+    _dashboard = context.read<DashboardController>()
+      ..addListener(_scanFromWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scanFromWidget());
+  }
+
+  NfcDeepLinkService? _links;
+  late final DashboardController _dashboard;
+
+  void _scanFromWidget() {
+    final links = _links;
+    final v = links?.pendingScan;
+    if (!mounted || links == null || v == null) return;
+    if (_dashboard.overview == null) return; // wait for Today
+    links.consumeScan();
+    final item = _dashboard.plan.todo
+        .where((i) => i.habit.version.id == v)
+        .firstOrNull;
+    if (item == null) {
+      showGlassToast(context, 'That habit isn’t open today.');
+      return;
+    }
+    _check(context, _dashboard, item.habit);
   }
 
   String? _timezone;
@@ -348,6 +378,8 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     _session
       ..removeListener(_showTimezoneNotice)
       ..removeListener(_reloadOnTimezoneChange);
+    _links?.removeListener(_scanFromWidget);
+    _dashboard.removeListener(_scanFromWidget);
     routeObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -1810,6 +1842,8 @@ class _HabitRowState extends State<_HabitRow>
     final h = item.habit;
     final color = habitColor(h.id);
     final open = item.open && !readOnly;
+    // An NFC habit offers Scan tag and a manual Check in under its row.
+    final nfcOpen = open && h.proof == 'nfc';
     final done = item.state == TodayState.done;
     final busy = c.isBusy(h);
     final IconData? icon = switch (item.state) {
@@ -1847,57 +1881,68 @@ class _HabitRowState extends State<_HabitRow>
                 horizontal: _pad,
                 vertical: 12,
               ),
-              child: Row(
+              child: Column(
                 children: [
-                  _HabitIcon(habit: h, icon: icon),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          h.name ?? 'Habit',
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: item.open ? null : t.muted,
-                            decoration: done
-                                ? TextDecoration.lineThrough
-                                : null,
-                            decorationColor: t.muted.withValues(
-                              alpha: t.muted.a * v,
+                  Row(
+                    children: [
+                      _HabitIcon(habit: h, icon: icon),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              h.name ?? 'Habit',
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: item.open ? null : t.muted,
+                                decoration: done
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                                decorationColor: t.muted.withValues(
+                                  alpha: t.muted.a * v,
+                                ),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                            const SizedBox(height: 2),
+                            _meta(context, h),
+                          ],
                         ),
-                        const SizedBox(height: 2),
-                        _meta(context, h),
+                      ),
+                      const SizedBox(width: 8),
+                      if (streak > 0) ...[
+                        _RowStreak(streak),
+                        const SizedBox(width: 4),
                       ],
-                    ),
+                      if (open && !nfcOpen)
+                        _CheckButton(
+                          name: h.name ?? 'habit',
+                          nfc: h.proof == 'nfc',
+                          busy: busy,
+                          onTap: busy ? null : () => _check(context, c, h),
+                        )
+                      else if (done)
+                        _DoneCheck(
+                          name: h.name ?? 'habit',
+                          scale: _pop(v),
+                          busy: busy,
+                          onTap: undo && !busy
+                              ? () => _askUndo(context, c, h)
+                              : null,
+                        )
+                      else if (chip != null)
+                        _Chip(label: chip, color: chipColor),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  if (streak > 0) ...[
-                    _RowStreak(streak),
-                    const SizedBox(width: 4),
-                  ],
-                  if (open)
-                    _CheckButton(
+                  if (nfcOpen)
+                    _NfcActions(
                       name: h.name ?? 'habit',
-                      nfc: h.proof == 'nfc',
                       busy: busy,
-                      onTap: busy ? null : () => _check(context, c, h),
-                    )
-                  else if (done)
-                    _DoneCheck(
-                      name: h.name ?? 'habit',
-                      scale: _pop(v),
-                      busy: busy,
-                      onTap: undo && !busy
-                          ? () => _askUndo(context, c, h)
-                          : null,
-                    )
-                  else if (chip != null)
-                    _Chip(label: chip, color: chipColor),
+                      onScan: () => _check(context, c, h),
+                      onCheckIn: () => _complete(c, h),
+                    ),
                 ],
               ),
             ),
@@ -2050,7 +2095,79 @@ class _BurstPainter extends CustomPainter {
   bool shouldRepaint(_BurstPainter old) => old.t != t;
 }
 
-/// The round check button: one for every proof (NFC habits scan their tag).
+/// Scan tag and Check in under an open NFC habit, as in mockup v3. Scanning
+/// can fail or the tag can be away from home, so checking in by hand stays.
+class _NfcActions extends StatelessWidget {
+  final String name;
+  final bool busy;
+  final VoidCallback onScan;
+  final VoidCallback onCheckIn;
+  const _NfcActions({
+    required this.name,
+    required this.busy,
+    required this.onScan,
+    required this.onCheckIn,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = GlassTokens.of(context);
+    final theme = Theme.of(context);
+    Widget button(
+      String label,
+      String semantics,
+      bool primary,
+      VoidCallback tap,
+    ) => Expanded(
+      child: Semantics(
+        container: true,
+        button: true,
+        enabled: !busy,
+        label: semantics,
+        onTap: busy ? null : tap,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: busy ? null : tap,
+          child: AnimatedOpacity(
+            duration: GlassMotion.of(context, GlassMotion.fast),
+            opacity: busy ? 0.45 : 1,
+            child: Container(
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: primary ? t.accent : t.separator,
+                borderRadius: BorderRadius.circular(
+                  isCupertino(context) ? 17 : 30,
+                ),
+              ),
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: primary ? t.onAccent : theme.colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        children: [
+          button('Scan tag', 'Scan the tag for $name', true, onScan),
+          const SizedBox(width: 10),
+          button('Check in', 'Check in $name by hand', false, onCheckIn),
+        ],
+      ),
+    );
+  }
+}
+
+/// The round check button for every habit but an open NFC one.
 class _CheckButton extends StatelessWidget {
   final String name;
   final bool nfc;

@@ -50,6 +50,16 @@ class TodayWidgetsTest {
         assertEquals(2, TodayWidgets.rowsThatFit(0, 2))
     }
 
+    @Test
+    fun `an NFC habit's Scan tag and Check in take room from the rows below`() {
+        // 233dp: 189dp usable. Plain rows fit four; one NFC row (82dp) and two
+        // plain rows (80dp) fill 162dp, and a fourth would pass 189dp.
+        assertEquals(3, TodayWidgets.rowsThatFit(233, listOf(true, false, false)))
+        assertEquals(2, TodayWidgets.rowsThatFit(233, listOf(true, true, false)))
+        // Unsized: two rows when either of the first two has the pair.
+        assertEquals(2, TodayWidgets.rowsThatFit(0, listOf(false, true, false)))
+    }
+
     private val read = TodayWidgets.Habit("v-read", "Read", deadline = 0L, nfc = false)
     private val gym = TodayWidgets.Habit("v-gym", "Gym", deadline = 0L, nfc = true)
 
@@ -61,7 +71,7 @@ class TodayWidgetsTest {
     @Test
     fun `the failure shows only on the habit that failed`() {
         val other = TodayWidgets.habitStatus(gym, pendingId = null, failedId = "v-read")
-        assertTrue(other, other.startsWith("NFC tag · by "))
+        assertEquals("NFC tag", other)
         val plain = TodayWidgets.habitStatus(read, pendingId = null, failedId = null)
         assertTrue(plain, plain.startsWith("Check-in · by "))
     }

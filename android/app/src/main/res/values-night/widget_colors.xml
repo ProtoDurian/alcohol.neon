@@ -8,4 +8,5 @@
     <color name="widget_accent">#34D399</color>
     <color name="widget_accent_dim">#6634D399</color>
     <color name="widget_track">#1FFFFFFF</color>
+    <color name="widget_on_accent">#052E1B</color>
 </resources>

@@ -23,6 +23,7 @@ class NfcDeepLinkService extends ChangeNotifier {
   StreamSubscription<Uri>? _sub;
   String? _pendingTagId;
   String? _pendingInviteCode;
+  String? _pendingScan;
 
   NfcDeepLinkService({Stream<Uri> Function()? links})
     : _links = links ?? (() => AppLinks().uriLinkStream);
@@ -30,8 +31,16 @@ class NfcDeepLinkService extends ChangeNotifier {
   String? get pendingTagId => _pendingTagId;
   String? get pendingInviteCode => _pendingInviteCode;
 
+  /// The habit version whose Scan tag was tapped on a home screen widget.
+  String? get pendingScan => _pendingScan;
+
   void start(Uri nfcTagBase) {
     _sub ??= _links().listen((uri) {
+      if (scanVersionFromUri(uri) case final v?) {
+        _pendingScan = v;
+        notifyListeners();
+        return;
+      }
       final tagId = tagIdFromUri(uri, nfcTagBase);
       final code = tagId == null ? inviteCodeFromUri(uri, nfcTagBase) : null;
       if (tagId == null && code == null) return;
@@ -39,6 +48,21 @@ class NfcDeepLinkService extends ChangeNotifier {
       if (code != null) _pendingInviteCode = code;
       notifyListeners();
     });
+  }
+
+  String? consumeScan() {
+    final v = _pendingScan;
+    _pendingScan = null;
+    return v;
+  }
+
+  /// A widget's Scan tag, `<app scheme>://scan?v={versionId}` → versionId.
+  /// The OS only hands the app its own scheme, so any non-web scheme counts.
+  static String? scanVersionFromUri(Uri uri) {
+    if (uri.scheme == 'https' || uri.scheme == 'http') return null;
+    if (uri.host != 'scan') return null;
+    final v = uri.queryParameters['v'];
+    return v == null || v.isEmpty ? null : v;
   }
 
   String? consumeInvite() {

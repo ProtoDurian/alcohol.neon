@@ -88,4 +88,39 @@
             android:textColor="@color/widget_muted"
             android:textSize="13sp" />
     </LinearLayout>
+
+    <!-- An NFC habit's Scan tag and Check in (TodayWidgets); gone otherwise. -->
+    <LinearLayout
+        android:id="@+id/nfc_actions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/scan_button"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_accent"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:text="Scan tag"
+            android:textColor="@color/widget_on_accent"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/checkin_button"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_track"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:text="Check in"
+            android:textColor="@color/widget_text"
+            android:textSize="13sp" />
+    </LinearLayout>
 </LinearLayout>
