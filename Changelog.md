@@ -1,3 +1,15 @@
+## [1.42.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.41.1...v1.42.0) (2026-12-18)
+
+
+### ✨ Features ✨
+
+* show only the [@username](https://github.com/username) on Me and move Owed under it ([31be684](https://github.com/ProtoDurian/alcohol.neon/commit/31be684bfee86063a4c5774ee16b031fe3f80f85))
+
+
+### 🐛 Bug Fixes 🐛
+
+* size the Copied pill to its text ([cdbc3c8](https://github.com/ProtoDurian/alcohol.neon/commit/cdbc3c877e7b5ce878eb3b9a39221cc7faaedd46))
+
 ## [1.41.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.41.0...v1.41.1) (2026-12-18)
 
 
