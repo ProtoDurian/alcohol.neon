@@ -199,6 +199,7 @@ object TodayWidgets {
                 },
             )
             views.setViewVisibility(R.id.countdown_row, View.GONE)
+            views.setInt(R.id.name, "setMaxLines", 2)
             views.setTextViewText(R.id.proof, day?.let { "${it.done}/${it.total} done" } ?: "")
             views.setViewVisibility(R.id.proof_icon, View.GONE)
             nfcActions(context, views, null, null)
@@ -206,8 +207,11 @@ object TodayWidgets {
         }
         views.setTextViewText(R.id.label, "Next up")
         views.setTextViewText(R.id.name, next.name)
-        views.setViewVisibility(R.id.countdown_row, View.VISIBLE)
-        views.setChronometer(R.id.countdown, countdownBase(next.deadline), "%s left", true)
+        // An NFC habit's Scan tag and Check in need the room: like mockup v3, it
+        // shows its planned time instead of a countdown, and a 1-line name.
+        views.setViewVisibility(R.id.countdown_row, if (next.nfc) View.GONE else View.VISIBLE)
+        views.setInt(R.id.name, "setMaxLines", if (next.nfc) 1 else 2)
+        views.setChronometer(R.id.countdown, countdownBase(next.deadline), "%s left", !next.nfc)
         views.setChronometerCountDown(R.id.countdown, true)
         views.setViewVisibility(R.id.proof_icon, View.VISIBLE)
         views.setImageViewResource(
