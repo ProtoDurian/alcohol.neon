@@ -1,3 +1,10 @@
+## [1.41.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.41.0...v1.41.1) (2026-12-18)
+
+
+### 🐛 Bug Fixes 🐛
+
+* answer friend requests by request ID ([f840f3c](https://github.com/ProtoDurian/alcohol.neon/commit/f840f3c09f2af8d16389c2b7912bb6712ae9cb5d))
+
 ## [1.41.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.40.0...v1.41.0) (2026-12-18)
 
 
