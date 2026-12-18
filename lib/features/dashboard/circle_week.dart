@@ -97,7 +97,7 @@ class CircleCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Your circle today',
+            'Friends today',
             style: theme.textTheme.labelLarge?.copyWith(
               color: t.muted,
               fontWeight: FontWeight.w600,
@@ -503,7 +503,7 @@ class CircleFaces extends StatelessWidget {
     return _Tap(
       label: friends.isEmpty
           ? 'Invite a friend'
-          : 'Your circle: ${friends.length} '
+          : 'Friends today: ${friends.length} '
                 'friend${friends.length == 1 ? '' : 's'}',
       onTap: onTap,
       child: _Faces(friends),

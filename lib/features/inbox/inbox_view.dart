@@ -10,6 +10,8 @@ import '../../widgets/app_loader.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_page.dart';
 import '../friends/friends_view.dart';
+import '../quests/quest_navigation.dart';
+import '../quests/quest_target.dart';
 import 'inbox_controller.dart';
 import 'inbox_kind.dart';
 
@@ -67,7 +69,7 @@ class _InboxScaffold extends StatelessWidget {
   List<Widget> _list(BuildContext context, InboxController c) {
     final now = DateTime.now();
     bool isToday(InboxNotificationRes n) {
-      final at = n.createdAtUtc?.toLocal();
+      final at = n.shownAtUtc?.toLocal();
       return at != null && DateUtils.isSameDay(at, now);
     }
 
@@ -166,6 +168,18 @@ class _Item extends StatelessWidget {
       FriendAcceptedNotice() => (Icons.group_rounded, const Color(0xFF0EA5E9)),
       FriendMissedNotice() => (Icons.campaign_rounded, const Color(0xFFF59E0B)),
       FreezePolicyNotice() => (Icons.ac_unit_rounded, AppColors.freeze),
+      QuestInboxNotice(:final target) => switch (target) {
+        JoinInviteTarget() || JoinChallengeTarget() => (
+          Icons.mail_outline_rounded,
+          const Color(0xFF0EA5E9),
+        ),
+        ResultsTarget() => (Icons.event_available_rounded, AppColors.streak),
+        ChallengeTarget() || HistoryTarget() => (
+          Icons.directions_walk_rounded,
+          t.accent,
+        ),
+        _ => (Icons.group_rounded, t.accent),
+      },
       PlainNotice() => (Icons.notifications_rounded, t.muted),
     };
     final answer = c.answerFor(n.id);
@@ -204,10 +218,10 @@ class _Item extends StatelessWidget {
                     style: theme.textTheme.bodyMedium?.copyWith(color: t.muted),
                   ),
                 ],
-                if (n.createdAtUtc != null) ...[
+                if (n.shownAtUtc != null) ...[
                   const SizedBox(height: 4),
                   Text(
-                    _ago(n.createdAtUtc!, DateTime.now().toUtc(), context),
+                    _ago(n.shownAtUtc!, DateTime.now().toUtc(), context),
                     style: theme.textTheme.bodySmall?.copyWith(color: t.muted),
                   ),
                 ],
@@ -271,6 +285,15 @@ class _Item extends StatelessWidget {
             Navigator.of(
               context,
             ).push(MaterialPageRoute(builder: (_) => const FriendsView()));
+          } else if (kind is QuestInboxNotice) {
+            final target = kind.target;
+            if (target is FriendsTarget) {
+              Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const FriendsView()));
+            } else {
+              openQuestTarget(context, target).then((_) => c.load());
+            }
           }
         },
         child: content,

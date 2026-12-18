@@ -110,6 +110,10 @@ class GlassRow extends StatelessWidget {
   /// read to screen readers as this label.
   final String? badgeLabel;
 
+  /// A semibold title over a full-size subtitle that may wrap, for rows
+  /// that carry a sentence, such as a challenge and its team's progress.
+  final bool large;
+
   const GlassRow({
     super.key,
     this.leading,
@@ -123,6 +127,7 @@ class GlassRow extends StatelessWidget {
     this.centered = false,
     this.chevron,
     this.badgeLabel,
+    this.large = false,
   });
 
   @override
@@ -139,8 +144,11 @@ class GlassRow extends StatelessWidget {
         isCupertino(context);
     final titleText = Text(
       title,
-      style: theme.textTheme.bodyLarge?.copyWith(color: color),
-      maxLines: 1,
+      style: theme.textTheme.bodyLarge?.copyWith(
+        color: color,
+        fontWeight: large ? FontWeight.w600 : null,
+      ),
+      maxLines: large ? 2 : 1,
       overflow: TextOverflow.ellipsis,
     );
     final text = Column(
@@ -161,10 +169,16 @@ class GlassRow extends StatelessWidget {
             ],
           ),
         if (subtitle != null) ...[
-          const SizedBox(height: 2),
+          SizedBox(height: large ? 3 : 2),
           Text(
             subtitle!,
-            style: theme.textTheme.bodySmall?.copyWith(color: t.muted),
+            style: large
+                ? theme.textTheme.bodyMedium?.copyWith(
+                    color: t.muted,
+                    fontSize: 15,
+                    height: 1.35,
+                  )
+                : theme.textTheme.bodySmall?.copyWith(color: t.muted),
           ),
         ],
       ],

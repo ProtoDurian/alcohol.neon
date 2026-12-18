@@ -1126,7 +1126,7 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Perfect week')), findsNothing);
     await tester.tap(find.bySemanticsLabel('Invite a friend'));
     await tester.pumpAndSettle();
-    expect(find.text('Your circle today'), findsOneWidget);
+    expect(find.text('Friends today'), findsOneWidget);
     expect(find.bySemanticsLabel('You, 0 percent done today'), findsOneWidget);
     // The sheet's own Invite circle, beside the summary's.
     expect(find.bySemanticsLabel('Invite a friend'), findsNWidgets(2));

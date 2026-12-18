@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../data/inbox_repository.dart';
+import '../quests/quest_target.dart';
 
 /// What a notification lets the user do, decoded from its `kind` and its
 /// `data` JSON text. Unknown kinds or unreadable data are [PlainNotice].
@@ -32,6 +33,12 @@ class FriendMissedNotice extends InboxKind {
 /// `freeze_policy`: a server notice about freezes. Title and body only.
 class FreezePolicyNotice extends InboxKind {
   const FreezePolicyNotice();
+}
+
+/// A friend quest item (circle and challenge kinds); taps open [target].
+class QuestInboxNotice extends InboxKind {
+  final QuestTarget target;
+  const QuestInboxNotice(this.target);
 }
 
 class PlainNotice extends InboxKind {
@@ -72,6 +79,11 @@ InboxKind inboxKindOf(InboxNotificationRes n) {
     case 'freeze_policy':
       return const FreezePolicyNotice();
     default:
-      return const PlainNotice();
+      final target = questTarget(
+        n.kind,
+        questData(data),
+        title: n.title,
+      );
+      return target == null ? const PlainNotice() : QuestInboxNotice(target);
   }
 }

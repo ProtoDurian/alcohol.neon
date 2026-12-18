@@ -11,6 +11,11 @@ import '../../widgets/app_loader.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
+import '../../data/circle_repository.dart';
+import '../inbox/inbox_bell.dart';
+import '../quests/circles_controller.dart';
+import '../quests/circles_section.dart';
+import '../quests/quest_api.dart';
 import 'friend_relation.dart';
 import 'friends_controller.dart';
 
@@ -27,18 +32,32 @@ class FriendsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (ctx) {
-        final session = ctx.read<SessionController>();
-        return FriendsController(
-          FriendRepository(session.auth.makeApiClient()),
-          session.userId ?? '',
-        )..load();
-      },
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (ctx) {
+            final session = ctx.read<SessionController>();
+            return FriendsController(
+              FriendRepository(session.auth.makeApiClient()),
+              session.userId ?? '',
+            )..load();
+          },
+        ),
+        ChangeNotifierProvider(
+          create: (ctx) => CirclesController(QuestApi.of(ctx))..load(),
+        ),
+      ],
       child: _FriendsScaffold(inviteCode: inviteCode, tab: tab),
     );
   }
 }
+
+/// The unfriend confirmation. Unfriending never changes circle membership.
+String unfriendMessage(List<String> sharedCircles) => sharedCircles.isEmpty
+    ? 'You stop being friends. Your circles don’t change. Friend-only miss '
+          'alerts will stop.'
+    : 'You’ll both stay in ${sharedCircles.join(', ')}. You’ll still see '
+          'each other’s progress. Friend-only miss alerts will stop.';
 
 /// The toast after accepting an invite code.
 String inviteResultMessage(Result<String> res) => switch (res) {
@@ -76,10 +95,14 @@ class _FriendsScaffoldState extends State<_FriendsScaffold> {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<FriendsController>();
+    final circles = context.read<CirclesController>();
     return GlassPage(
       title: 'Friends',
       tab: widget.tab,
-      onRefresh: c.phase == FriendsPhase.ready ? c.load : null,
+      trailing: widget.tab ? const InboxBell() : null,
+      onRefresh: c.phase == FriendsPhase.ready
+          ? () => Future.wait([c.load(), circles.load()])
+          : null,
       children: switch (c.phase) {
         FriendsPhase.loading => const [
           SizedBox(height: 320, child: AppLoader()),
@@ -144,6 +167,7 @@ class _FriendsScaffoldState extends State<_FriendsScaffold> {
                 ),
             ],
           ),
+        const CirclesSection(),
         const GlassHeading('Invite'),
         _InviteCard(c: c),
         if (c.friends.isEmpty) ...[
@@ -200,15 +224,23 @@ class _MoreButton extends StatelessWidget {
   const _MoreButton({required this.friend, required this.c});
 
   Future<void> _remove(BuildContext context) async {
+    final shared = [
+      for (final circle
+          in context.read<CirclesController>().mine?.circles ??
+              const <CircleCardRes>[])
+        if (circle.members.any((m) => m.userId == friend.userId)) circle.name,
+    ];
     final ok = await showGlassConfirm(
       context,
-      title: 'Remove ${friend.username}?',
-      message:
-          'You stop being friends. They won’t be told when you miss a habit '
-          'any more.',
+      title: 'Remove ${friend.username} as a friend?',
+      message: unfriendMessage(shared),
       confirmLabel: 'Remove friend',
     );
-    if (ok) await c.remove(friend.userId);
+    if (!ok) return;
+    final removed = await c.remove(friend.userId);
+    if (removed && context.mounted) {
+      showGlassToast(context, 'Friend removed. Your circles haven’t changed.');
+    }
   }
 
   @override
