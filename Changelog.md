@@ -1,3 +1,11 @@
+## [1.46.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.45.1...v1.46.0) (2026-12-19)
+
+
+### ✨ Features ✨
+
+* add habits from a sliding pill on Today ([9435530](https://github.com/ProtoDurian/alcohol.neon/commit/94355301a62d82756438a6f683faca1acf574b2b))
+* add habits from a sliding pill on Today ([347b678](https://github.com/ProtoDurian/alcohol.neon/commit/347b67871a5e59756269d073beba195562f00edf))
+
 ## [1.45.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.45.0...v1.45.1) (2026-12-19)
 
 
