@@ -1,3 +1,10 @@
+## [1.43.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.43.0...v1.43.1) (2026-12-19)
+
+
+### 🐛 Bug Fixes 🐛
+
+* hide a habit on past days before it was created ([3405baf](https://github.com/ProtoDurian/alcohol.neon/commit/3405baffa3e7f604e8ba87f96d3857b6c52330e4))
+
 ## [1.43.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.42.0...v1.43.0) (2026-12-19)
 
 
