@@ -1,3 +1,11 @@
+## [1.45.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.45.0...v1.45.1) (2026-12-19)
+
+
+### 🐛 Bug Fixes 🐛
+
+* open the iPhone tag scan straight from the tick ([88be4aa](https://github.com/ProtoDurian/alcohol.neon/commit/88be4aaed00b17d600ba9f51b243f4cafcc4565e))
+* open the iPhone tag scan straight from the tick ([3c490ae](https://github.com/ProtoDurian/alcohol.neon/commit/3c490aed61ae0c6e3295861eaa0be56f0e0eacc2))
+
 ## [1.45.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.44.0...v1.45.0) (2026-12-19)
 
 
