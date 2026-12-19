@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -790,7 +791,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
 
   // ---- Build ---------------------------------------------------------------
 
-  bool get _special => _discard || _limit != null;
+  bool get _special => _limit != null;
 
   @override
   Widget build(BuildContext context) {
@@ -798,47 +799,42 @@ class _CreateHabitViewState extends State<CreateHabitView>
     final cupertino = isCupertino(context);
     final w = MediaQuery.sizeOf(context).width;
     final pad = w <= 360 ? 13.0 : 18.0;
-    final untouched = _step == 0 && !_editing && !_draft.dirty && !_special;
+    final untouched =
+        _step == 0 && !_editing && !_draft.dirty && !_special && !_discard;
     return PopScope(
       // iOS: swiping the sheet down asks to discard once there are answers.
       // Android: Back goes back 1 step, and asks on step 1.
       canPop: _step == _done || (cupertino ? !_draft.dirty : untouched),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        cupertino && _step != _done && !_special ? _close() : _back();
+        cupertino && _step != _done && !_special && !_discard
+            ? _close()
+            : _back();
       },
       child: AmbientBackdrop(
         child: Scaffold(
           backgroundColor: Colors.transparent,
           body: DefaultTextStyle.merge(
             style: const TextStyle(letterSpacing: -0.2),
-            child: Column(
+            child: Stack(
               children: [
-                _header(cupertino),
-                if (!_special && _step < _review && !_editing)
-                  StepBar(count: _labels.length, at: _step),
-                Expanded(
-                  child: ListView(
-                    controller: _scroll,
-                    padding: EdgeInsets.fromLTRB(pad, 12, pad, 28),
-                    children: [
-                      if (!_special && _step < _review)
-                        Text(
-                          _editing
-                              ? 'Edit ${_labels[_step]}'
-                              : '${_step + 1} of ${_labels.length} · '
-                                    '${_labels[_step]}',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: FlowInk.of(context).muted,
-                          ),
-                        ),
-                      ..._page(),
-                    ],
+                // The draft stays in view under the discard panel, but
+                // nothing behind it takes a tap, focus or a screen reader.
+                ExcludeFocus(
+                  excluding: _discard,
+                  child: ExcludeSemantics(
+                    excluding: _discard,
+                    child: AbsorbPointer(
+                      absorbing: _discard,
+                      child: _form(cupertino, pad),
+                    ),
                   ),
                 ),
-                _footer(),
+                AnimatedSwitcher(
+                  duration: GlassMotion.of(context, GlassMotion.fast),
+                  switchInCurve: GlassMotion.curve,
+                  child: _discard ? _discardPanel() : null,
+                ),
               ],
             ),
           ),
@@ -846,6 +842,36 @@ class _CreateHabitViewState extends State<CreateHabitView>
       ),
     );
   }
+
+  Widget _form(bool cupertino, double pad) => Column(
+    children: [
+      _header(cupertino),
+      if (!_special && _step < _review && !_editing)
+        StepBar(count: _labels.length, at: _step),
+      Expanded(
+        child: ListView(
+          controller: _scroll,
+          padding: EdgeInsets.fromLTRB(pad, 12, pad, 28),
+          children: [
+            if (!_special && _step < _review)
+              Text(
+                _editing
+                    ? 'Edit ${_labels[_step]}'
+                    : '${_step + 1} of ${_labels.length} · '
+                          '${_labels[_step]}',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: FlowInk.of(context).muted,
+                ),
+              ),
+            ..._page(),
+          ],
+        ),
+      ),
+      _footer(),
+    ],
+  );
 
   Widget _header(bool cupertino) {
     final ink = FlowInk.of(context);
@@ -1009,7 +1035,6 @@ class _CreateHabitViewState extends State<CreateHabitView>
   }
 
   List<Widget> _page() {
-    if (_discard) return _discardPage();
     if (_limit case final l?) return _limitPage(l.$1, l.$2);
     return switch (_step) {
       0 => _namePage(),
@@ -1022,19 +1047,132 @@ class _CreateHabitViewState extends State<CreateHabitView>
     };
   }
 
-  List<Widget> _discardPage() => [
-    const GuidedTitle('Discard this habit?'),
-    GuidedText(
-      'Your answers will be lost.'
-      '${_draft.tagWritten ? ' Your sticker will stay set up for LazyTax.' : ''}',
-    ),
-    HeroButton('Keep editing', onTap: () => setState(() => _discard = false)),
-    LinkButton(
-      'Discard',
-      danger: true,
-      onTap: () => Navigator.of(context).pop(),
-    ),
-  ];
+  /// Option A: a dim layer over the draft and a glass panel at the bottom.
+  /// Keep editing comes first; Discard is the red one below it.
+  Widget _discardPanel() {
+    final ink = FlowInk.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Stack(
+      key: const ValueKey('discard'),
+      children: [
+        Positioned.fill(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
+            child: const ModalBarrier(
+              color: Color(0x55101018),
+              dismissible: false,
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: SafeArea(
+            minimum: const EdgeInsets.all(10),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 1, end: 0),
+              duration: GlassMotion.of(context, GlassMotion.fast),
+              curve: GlassMotion.curve,
+              builder: (context, t, child) => Opacity(
+                opacity: 1 - t * 0.7,
+                child: Transform.translate(
+                  offset: Offset(0, 12 * t),
+                  child: child,
+                ),
+              ),
+              child: Semantics(
+                scopesRoute: true,
+                namesRoute: true,
+                explicitChildNodes: true,
+                label: 'Discard this habit?',
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(26),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: dark
+                            ? const Color(0xF5242427)
+                            : const Color(0xDCFFFFFF),
+                        borderRadius: BorderRadius.circular(26),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x11000000),
+                            blurRadius: 32,
+                            offset: Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: const Text(
+                              'Discard this habit?',
+                              style: TextStyle(
+                                fontSize: 24,
+                                height: 1.2,
+                                letterSpacing: -0.4,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(0, 12, 0, 16),
+                            child: Text(
+                              'Your answers will be lost.'
+                              '${_draft.tagWritten ? ' Your sticker stays set '
+                                        'up. You can link it to another '
+                                        'habit later.' : ''}',
+                              style: TextStyle(
+                                fontSize: 15,
+                                height: 1.42,
+                                color: ink.muted,
+                              ),
+                            ),
+                          ),
+                          CtaButton(
+                            'Keep editing',
+                            onTap: () => setState(() => _discard = false),
+                          ),
+                          const SizedBox(height: 9),
+                          Semantics(
+                            button: true,
+                            label: 'Discard',
+                            excludeSemantics: true,
+                            child: Pressable(
+                              onTap: () => Navigator.of(context).pop(),
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  'Discard',
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w600,
+                                    color: ink.red,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   List<Widget> _limitPage(int active, int max) => [
     const Stamp(Icons.lock_outline_rounded),

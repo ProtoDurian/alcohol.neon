@@ -326,7 +326,32 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Drink water');
     await tapLabel(tester, 'Close');
     expect(find.text('Discard this habit?'), findsOneWidget);
+    expect(find.text('Your answers will be lost.'), findsOneWidget);
+    // The draft stays in view under the panel, but nothing behind it takes
+    // a tap or a screen reader.
+    expect(find.text('What do you want to do?'), findsOneWidget);
+    expect(find.semantics.byLabel('Close'), findsNothing);
+    final back = find.byWidgetPredicate(
+      (w) =>
+          w is Icon &&
+          (w.icon == Icons.arrow_back_rounded ||
+              w.icon == Icons.chevron_left_rounded),
+    );
+    await tester.tap(back, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Discard this habit?'), findsOneWidget);
+    // Keep editing comes first, then the red Discard.
+    expect(
+      tester.getCenter(find.text('Keep editing')).dy,
+      lessThan(tester.getCenter(find.text('Discard')).dy),
+    );
+    // Back closes the panel, not the flow.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard this habit?'), findsNothing);
+    await tapLabel(tester, 'Close');
     await tapLabel(tester, 'Keep editing');
+    expect(find.text('Discard this habit?'), findsNothing);
     expect(find.text('What do you want to do?'), findsOneWidget);
     // Android Back on step 1 asks too.
     await tapLabel(tester, 'Back');
@@ -444,6 +469,17 @@ void main() {
       );
       expect(tags.overwrites, [false]);
       expect(calls(h, 'PUT', ''), isEmpty, reason: 'no link before Create');
+
+      // Discarding now leaves the sticker set up, and says so.
+      await tapLabel(tester, 'Close');
+      expect(
+        find.text(
+          'Your answers will be lost. Your sticker stays set up. You can '
+          'link it to another habit later.',
+        ),
+        findsOneWidget,
+      );
+      await tapLabel(tester, 'Keep editing');
 
       await next(tester, 3);
       expect(find.text('Scan tag or Check in'), findsOneWidget);
