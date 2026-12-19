@@ -1,3 +1,10 @@
+## [1.44.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.43.1...v1.44.0) (2026-12-19)
+
+
+### ✨ Features ✨
+
+* habit pictures and colour choice ([ca3ba2a](https://github.com/ProtoDurian/alcohol.neon/commit/ca3ba2ab1c6038dce06e6d01d6850e892f5459c1)), closes [#122](https://github.com/ProtoDurian/alcohol.neon/issues/122)
+
 ## [1.43.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.43.0...v1.43.1) (2026-12-19)
 
 
