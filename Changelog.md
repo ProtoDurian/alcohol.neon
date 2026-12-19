@@ -1,3 +1,10 @@
+## [1.43.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.42.0...v1.43.0) (2026-12-19)
+
+
+### ✨ Features ✨
+
+* guided New habit (Option A) ([184d15b](https://github.com/ProtoDurian/alcohol.neon/commit/184d15b043565460f32fcb24b894622fb98e865b))
+
 ## [1.42.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.41.1...v1.42.0) (2026-12-18)
 
 
