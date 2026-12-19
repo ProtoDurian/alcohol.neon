@@ -91,11 +91,8 @@ void main() {
     test('labels sport types', () {
       expect(sportTypeLabel('Run'), 'Run');
       expect(sportTypeLabel('TrailRun'), 'Trail run');
-      expect(sportTypeLabel('EBikeRide'), 'E bike ride');
-      expect(
-        sportTypeLabel('HighIntensityIntervalTraining'),
-        'High intensity interval training',
-      );
+      expect(sportTypeLabel('EBikeRide'), 'E-bike ride');
+      expect(sportTypeLabel('HighIntensityIntervalTraining'), 'HIIT workout');
     });
   });
 
