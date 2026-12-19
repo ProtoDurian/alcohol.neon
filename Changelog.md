@@ -1,3 +1,20 @@
+## [1.45.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.44.0...v1.45.0) (2026-12-19)
+
+
+### ✨ Features ✨
+
+* find a charity on the Charity step ([75b71d0](https://github.com/ProtoDurian/alcohol.neon/commit/75b71d0ab3002cf2e2b7e04a35bc88d8dc35b01b))
+* habit cards round 2 ([37cba1f](https://github.com/ProtoDurian/alcohol.neon/commit/37cba1ffe3ef58a2ebf1ad082305027ae90b35be))
+* name and picture every Strava activity ([718a7cb](https://github.com/ProtoDurian/alcohol.neon/commit/718a7cb1f00c607aefad4eb8e746e637483645f7))
+* one tick for tag habits on Today ([6406ece](https://github.com/ProtoDurian/alcohol.neon/commit/6406ece917e7bb72f55e2975bc508443de469de2))
+* put the habit picture beside its name ([cfdec5a](https://github.com/ProtoDurian/alcohol.neon/commit/cfdec5aa6b5d77005645c7fb18faeeb16eddfb42))
+* search and tick Strava activities ([ec2fb12](https://github.com/ProtoDurian/alcohol.neon/commit/ec2fb12254a0a3580f447de226246d6921dea3fb))
+
+
+### 🐛 Bug Fixes 🐛
+
+* fit Edit's Strava sheet to its rows and keep search on errors ([ca9deba](https://github.com/ProtoDurian/alcohol.neon/commit/ca9debaeae5734ee8315dacfde789d0575255635))
+
 ## [1.44.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.43.1...v1.44.0) (2026-12-19)
 
 
