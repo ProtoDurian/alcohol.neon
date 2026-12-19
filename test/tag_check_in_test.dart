@@ -1,6 +1,7 @@
-// Option J on Today: a tag habit has one row and one tick. The tick opens a
-// sheet that scans in place or checks in without the tag; with NFC off or
-// no reader it offers only the hand check-in.
+// Option J on Today: a tag habit has one row and one tick. On iPhone the
+// tick opens Apple's scanner at once; our sheet appears only when that scan
+// ends without a tag. On Android the tick opens our sheet, already scanning.
+// With NFC off or no reader the sheet offers only the hand check-in.
 import 'dart:async';
 
 import 'package:alcohol_neon/core/problem.dart';
@@ -42,7 +43,7 @@ class FakeReader extends TagReader {
   }
 
   @override
-  bool get needsStart => ios;
+  bool get systemSheet => ios;
 }
 
 SessionHarness tagHabit() => SessionHarness(
@@ -151,43 +152,95 @@ void main() {
     h.dispose();
   });
 
-  testWidgets('iPhone waits for Start before opening Apple’s scanner', (
-    tester,
-  ) async {
+  testWidgets('iPhone: the tick opens Apple’s scanner at once, with no sheet '
+      'or Start button; a read tag opens the tag result', (tester) async {
     final reader = TagCheckInSheet.reader = FakeReader(NfcState.on, ios: true);
     final h = tagHabit();
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
     await openSheet(tester);
-    expect(reader.scans, isEmpty);
-    await tester.tap(find.text('Start iPhone scan'));
+    expect(reader.scans, hasLength(1), reason: 'scans on the tick');
+    expect(find.text('Hold your phone near the tag'), findsNothing);
+    expect(find.text('Check in without the tag'), findsNothing);
+    expect(find.textContaining('Start'), findsNothing);
+
+    reader.scans.last.complete(
+      const Ok(NfcScanResult(NfcTagKind.lazytax, tagId: 'tag-1')),
+    );
     await tester.pump();
-    expect(reader.scans, hasLength(1));
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(TapCompleteView), findsOneWidget);
+    expect(posts(h), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });
 
-  for (final (nfc, text) in [
-    (NfcState.off, 'NFC is off. Turn it on in Settings to scan.'),
-    (NfcState.none, 'This phone has no tag reader.'),
+  for (final (result, text) in [
+    (
+      Err<NfcScanResult>(Problem.local('Scan cancelled', type: 'neon:nfc')),
+      'Scan cancelled.',
+    ),
+    (
+      Err<NfcScanResult>(
+        Problem.local('Tag read failed', type: 'neon:nfc', detail: 'x'),
+      ),
+      'Tag read failed.',
+    ),
+    (
+      const Ok<NfcScanResult>(NfcScanResult(NfcTagKind.unusable)),
+      'That isn’t a LazyTax tag.',
+    ),
   ]) {
-    testWidgets('${nfc.name}: the sheet says so and offers only the hand '
-        'check-in', (tester) async {
-      final reader = TagCheckInSheet.reader = FakeReader(nfc);
+    testWidgets('iPhone: after "$text" our sheet says so and offers the '
+        'hand check-in without scanning again', (tester) async {
+      final reader = TagCheckInSheet.reader = FakeReader(
+        NfcState.on,
+        ios: true,
+      );
       final h = tagHabit();
       await h.start();
       await pumpScreen(tester, h, const DashboardView());
       await openSheet(tester);
+      reader.scans.last.complete(result);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text(text), findsOneWidget);
       expect(find.text('Hold your phone near the tag'), findsNothing);
-      expect(reader.scans, isEmpty);
+      expect(reader.scans, hasLength(1));
       await tester.tap(find.text('Check in without the tag'));
       await tester.pumpAndSettle();
       expect(posts(h), hasLength(1));
       await tester.pumpWidget(const SizedBox.shrink());
       h.dispose();
     });
+  }
+
+  for (final ios in [false, true]) {
+    for (final (nfc, text) in [
+      (NfcState.off, 'NFC is off. Turn it on in Settings to scan.'),
+      (NfcState.none, 'This phone has no tag reader.'),
+    ]) {
+      testWidgets(
+        '${ios ? 'iPhone' : 'Android'} ${nfc.name}: the sheet says so '
+        'and offers only the hand check-in',
+        (tester) async {
+          final reader = TagCheckInSheet.reader = FakeReader(nfc, ios: ios);
+          final h = tagHabit();
+          await h.start();
+          await pumpScreen(tester, h, const DashboardView());
+          await openSheet(tester);
+          expect(find.text(text), findsOneWidget);
+          expect(find.text('Hold your phone near the tag'), findsNothing);
+          expect(reader.scans, isEmpty);
+          await tester.tap(find.text('Check in without the tag'));
+          await tester.pumpAndSettle();
+          expect(posts(h), hasLength(1));
+          await tester.pumpWidget(const SizedBox.shrink());
+          h.dispose();
+        },
+      );
+    }
   }
 }
