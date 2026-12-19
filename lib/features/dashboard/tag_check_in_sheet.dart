@@ -8,7 +8,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../config/app_config.dart';
 import '../../core/problem.dart';
 import '../../theme/glass.dart';
-import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../nfc/nfc_service.dart';
 import '../nfc/tag_scanner.dart';
@@ -32,24 +31,50 @@ class TagReader {
 
   Future<void> cancel() => NfcService.cancel();
 
-  /// iPhone needs a tap to open Apple's scanner; Android listens at once.
-  bool get needsStart => Platform.isIOS;
+  /// iPhone shows Apple's own scan sheet; Android has none.
+  bool get systemSheet => Platform.isIOS;
 }
 
-/// Option J: a tag habit's tick opens this sheet. It scans for the tag right
-/// in the sheet ("Hold your phone near the tag"), and "Check in without the
-/// tag" checks in by hand. With NFC off or no reader it says so and offers
-/// only the hand check-in. Pops a [TagCheckIn], or null on Cancel.
-Future<TagCheckIn?> showTagCheckInSheet(BuildContext context, String name) =>
-    showGlassSheet<TagCheckIn>(
-      context,
-      (_) => TagCheckInSheet(name: name),
-      radius: 30,
-    );
+/// Option J: a tag habit's tick. On iPhone it opens Apple's scanner at once
+/// and shows our sheet only when the scan is cancelled or fails, or NFC is
+/// off or missing. On Android our sheet opens already scanning ("Hold your
+/// phone near the tag"). "Check in without the tag" checks in by hand.
+/// Returns a [TagCheckIn], or null on Cancel.
+Future<TagCheckIn?> showTagCheckInSheet(
+  BuildContext context,
+  String name,
+) async {
+  final reader = TagCheckInSheet.reader;
+  String? message;
+  if (reader.systemSheet && await reader.state() == NfcState.on) {
+    final res = await reader.scan();
+    switch (res) {
+      case Ok(value: NfcScanResult(kind: NfcTagKind.lazytax, :final tagId?)):
+        HapticFeedback.mediumImpact();
+        return TagCheckIn.tag(tagId);
+      case Ok():
+        message = 'That isn’t a LazyTax tag.';
+      case Err(:final problem):
+        // Short enough for the sheet title: "Scan cancelled.",
+        // "Tag read failed.", "No tag detected."
+        message = '${problem.title}.';
+    }
+  }
+  if (!context.mounted) return null;
+  return showGlassSheet<TagCheckIn>(
+    context,
+    (_) => TagCheckInSheet(name: name, message: message),
+    radius: 30,
+  );
+}
 
 class TagCheckInSheet extends StatefulWidget {
   final String name;
-  const TagCheckInSheet({super.key, required this.name});
+
+  /// Why Apple's scan ended without a tag; the sheet then only offers the
+  /// hand check-in.
+  final String? message;
+  const TagCheckInSheet({super.key, required this.name, this.message});
 
   /// Swapped in tests.
   static TagReader reader = const TagReader();
@@ -69,10 +94,14 @@ class _TagCheckInSheetState extends State<TagCheckInSheet> {
   @override
   void initState() {
     super.initState();
+    if (widget.message != null) {
+      _nfc = NfcState.on;
+      return;
+    }
     _reader.state().then((s) {
       if (!mounted) return;
       setState(() => _nfc = s);
-      if (s == NfcState.on && !_reader.needsStart) _scan();
+      if (s == NfcState.on) _scan();
     });
   }
 
@@ -116,8 +145,7 @@ class _TagCheckInSheetState extends State<TagCheckInSheet> {
               : problem.displayMessage,
         );
     }
-    // Android keeps listening; iPhone waits for another Start.
-    if (!_reader.needsStart) unawaited(_scan());
+    unawaited(_scan());
   }
 
   void _close([TagCheckIn? result]) {
@@ -130,11 +158,13 @@ class _TagCheckInSheetState extends State<TagCheckInSheet> {
     final t = GlassTokens.of(context);
     final theme = Theme.of(context);
     final nfc = _nfc;
-    final unavailable = switch (nfc) {
-      NfcState.off => 'NFC is off. Turn it on in Settings to scan.',
-      NfcState.none => 'This phone has no tag reader.',
-      _ => null,
-    };
+    final unavailable =
+        widget.message ??
+        switch (nfc) {
+          NfcState.off => 'NFC is off. Turn it on in Settings to scan.',
+          NfcState.none => 'This phone has no tag reader.',
+          _ => null,
+        };
     final small = TextStyle(fontSize: 13, height: 18 / 13, color: t.muted);
     Widget title(String text) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -179,14 +209,6 @@ class _TagCheckInSheetState extends State<TagCheckInSheet> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(error, textAlign: TextAlign.center, style: small),
-                ),
-              if (_reader.needsStart)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: GlassButton(
-                    label: 'Start iPhone scan',
-                    onPressed: _scanning ? null : _scan,
-                  ),
                 ),
             ],
             _SheetLink(
