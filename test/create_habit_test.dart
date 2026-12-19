@@ -621,10 +621,10 @@ void main() {
     await tapLabel(tester, '9:00 AM');
     await tapLabel(tester, '15 min before');
     expect(find.text('Reminder at 8:45 AM · Singapore time'), findsOneWidget);
-    // Anytime has no time to follow, so the reminder clears, saying why.
+    // Anytime has no time to follow, so the reminder turns off, saying why.
     await tapLabel(tester, 'Anytime');
     expect(
-      find.text('Reminder cleared. Pick a time on the same day.'),
+      find.text('Reminder off. You can set a fixed time.'),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox.shrink());

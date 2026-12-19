@@ -5,6 +5,7 @@ import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/features/habit/create_habit_view.dart';
 import 'package:alcohol_neon/features/habit/flow_widgets.dart';
 import 'package:alcohol_neon/features/habit/habit_editor_view.dart';
+import 'package:alcohol_neon/features/habit/time_panel.dart';
 import 'package:alcohol_neon/features/nfc/nfc_deep_links.dart';
 import 'package:alcohol_neon/features/root/authed_gate.dart';
 import 'package:alcohol_neon/features/strava/strava_proof_tile.dart';
@@ -191,21 +192,24 @@ void main() {
       await finish(tester, h);
     });
 
-    testWidgets('${platform.name}: the reminder opens '
-        '${ios ? 'a time wheel' : 'the Material time picker'}', (tester) async {
+    testWidgets('${platform.name}: Reminder time opens the reminder panel', (
+      tester,
+    ) async {
       final h = SessionHarness();
       await h.start();
       await pumpApp(tester, h, const HabitEditorView(), platform: platform);
-      await tester.tap(find.text('Remind me at'));
+      await tester.tap(find.text('Reminder time'));
       await tester.pumpAndSettle();
-      expect(
-        find.byType(CupertinoDatePicker),
-        ios ? findsOneWidget : findsNothing,
+      expect(find.byType(ReminderPanel), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ReminderPanel),
+          matching: find.text('Cancel'),
+        ),
       );
-      expect(
-        find.byType(TimePickerDialog),
-        ios ? findsNothing : findsOneWidget,
-      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ReminderPanel), findsNothing);
+      expect(find.text('Off'), findsOneWidget);
       await finish(tester, h);
     });
   }
@@ -220,22 +224,28 @@ void main() {
       platform: TargetPlatform.android,
     );
     expect(find.textContaining('Mon · at '), findsOneWidget);
-    // An edit loads the saved reminder; the habit time stays unset.
-    expect(find.text('None'), findsOneWidget);
+    // An edit loads the saved reminder; the habit time stays unset, so the
+    // reminder is a fixed time.
+    expect(find.text('Anytime'), findsOneWidget);
+    expect(find.text('Fixed · 10:00 PM'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Wednesday'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Mon, Wed · at '), findsOneWidget);
 
-    // Clearing the reminder leaves the habit with no time at all.
+    // Turning the reminder off leaves the habit with no time at all.
     await tester.scrollUntilVisible(
-      find.byIcon(Icons.cancel_rounded),
+      find.text('Reminder time'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.bySemanticsLabel('Clear Remind me at'));
+    await tester.tap(find.text('Reminder time'));
     await tester.pumpAndSettle();
-    expect(find.text('None'), findsNWidgets(2));
+    await tester.tap(find.text('Remind me'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Off'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Pause this habit'),
@@ -259,6 +269,131 @@ void main() {
     expect(body['habitTime'], isNull);
     expect(body.containsKey('deadlineTime'), isFalse);
     await finish(tester, h);
+  });
+
+  group('Edit: habit time and a reminder before it', () {
+    /// zinc's habit h1 saved with these two clocks.
+    SessionHarness saved(String? habitTime, String? notificationTime) =>
+        SessionHarness(
+          respond: (r) async =>
+              r.method == 'GET' && r.url.path.endsWith('/Habit/user-1/h1')
+              ? jsonResponse({
+                  ...habitVersion,
+                  'habitTime': habitTime,
+                  'notificationTime': notificationTime,
+                })
+              : null,
+        );
+
+    Future<void> open(WidgetTester tester, SessionHarness h) async {
+      await h.start();
+      await pumpApp(
+        tester,
+        h,
+        const HabitEditorView(habitId: 'h1'),
+        platform: TargetPlatform.android,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Reminder time'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
+
+    /// Opens Habit time, moves the hour wheel by [hours] and taps Done.
+    Future<void> moveHabit(WidgetTester tester, int hours) async {
+      await tester.tap(find.text('Habit time'));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < hours; i++) {
+        tester.semantics.increase(find.semantics.byLabel('Hour'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<Map<String, Object?>> save(
+      WidgetTester tester,
+      SessionHarness h,
+    ) async {
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      final put = h.requests.singleWhere(
+        (r) => r.method == 'PUT' && r.url.path.contains('/Habit/'),
+      );
+      return jsonDecode(put.body) as Map<String, Object?>;
+    }
+
+    testWidgets('a 15-minute gap is a lead that follows the habit to 8:00', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final h = saved('07:00', '06:45:00');
+      await open(tester, h);
+      expect(find.text('7:00 AM'), findsOneWidget);
+      expect(find.text('15 min before · 6:45 AM'), findsOneWidget);
+
+      await moveHabit(tester, 1);
+      expect(find.text('8:00 AM'), findsOneWidget);
+      expect(find.text('15 min before · 7:45 AM'), findsOneWidget);
+
+      // Reopening the reminder still shows the lead.
+      await tester.tap(find.text('Reminder time'));
+      await tester.pumpAndSettle();
+      expect(
+        find.semantics.byLabel('Minutes before').evaluate().single.value,
+        '15 min before',
+      );
+      expect(find.text('Reminder at 7:45 AM'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      final body = await save(tester, h);
+      expect(body['habitTime'], '08:00');
+      expect(body['notificationTime'], '07:45:00');
+      await finish(tester, h);
+      semantics.dispose();
+    });
+
+    testWidgets('a 20-minute gap stays a fixed time when the habit moves', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final h = saved('07:00', '06:40:00');
+      await open(tester, h);
+      expect(find.text('Fixed · 6:40 AM'), findsOneWidget);
+
+      await moveHabit(tester, 1);
+      expect(find.text('8:00 AM'), findsOneWidget);
+      expect(find.text('Fixed · 6:40 AM'), findsOneWidget);
+
+      final body = await save(tester, h);
+      expect(body['habitTime'], '08:00');
+      expect(body['notificationTime'], '06:40:00');
+      await finish(tester, h);
+      semantics.dispose();
+    });
+
+    testWidgets('Anytime turns a lead off and says so', (tester) async {
+      final h = saved('07:00', '06:45:00');
+      await open(tester, h);
+      await tester.tap(find.text('Habit time'));
+      await tester.pumpAndSettle();
+      expect(find.text('Anytime turns off the lead reminder.'), findsOneWidget);
+      await tester.tap(find.text('Anytime'));
+      await tester.pumpAndSettle();
+      expect(find.text('Anytime'), findsOneWidget);
+      expect(find.text('Off'), findsOneWidget);
+      expect(
+        find.text('Reminder off. You can set a fixed time.'),
+        findsOneWidget,
+      );
+
+      final body = await save(tester, h);
+      expect(body['habitTime'], isNull);
+      expect(body['notificationTime'], isNull);
+      await finish(tester, h);
+    });
   });
 
   testWidgets('iOS: Delete habit asks with an action sheet first', (
