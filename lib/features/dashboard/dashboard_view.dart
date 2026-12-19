@@ -2416,14 +2416,11 @@ class _RowPanel extends StatelessWidget {
     final big = Container(
       width: 64,
       height: 64,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: t.accent, width: 2),
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: t.accent),
       alignment: Alignment.center,
       child: CustomPaint(
         size: const Size.square(34),
-        painter: _TickMark(t.accent),
+        painter: _TickMark(t.onAccent),
       ),
     );
     final actions = [
