@@ -12,8 +12,8 @@ class HabitPictureChoice {
   /// The picture shown, and marked in the grid.
   final String shown;
 
-  /// "Chosen: Gym", "Suggested: Run", "Picture: Default", or empty while
-  /// the name is empty.
+  /// "Chosen: Gym", "Suggested: Run", "Using default picture", or empty
+  /// while the name is empty.
   final String caption;
 
   /// Picked by hand (or saved): "Use suggestion" brings back the name's match.
@@ -35,30 +35,36 @@ class HabitPictureChoice {
     final label = pictureByKey(shown)!.label;
     final caption = picked != null && !suggested && !unknown
         ? 'Chosen: $label'
+        : unknown || (name.trim().isNotEmpty && shown == defaultPictureKey)
+        ? 'Using default picture'
         : name.trim().isEmpty
         ? ''
-        : shown == defaultPictureKey
-        ? 'Picture: Default'
         : 'Suggested: $label';
     return HabitPictureChoice._(shown, caption, picked != null);
   }
 }
 
-/// The picture control under a habit's name: the picture with "Change
-/// picture" and its caption; tapping it opens a grid of the 17 pictures on
-/// the same screen. Picking one closes the grid. [glass] gives the control
-/// its own glass (New habit); in Edit it sits inside the name's card.
+/// A habit's name row: a 52 picture button with a pencil badge left of
+/// [field], centred on it, then the lines under the name: [error], the
+/// picture caption and [summary]. Tapping the picture hides the keyboard and
+/// opens the 17 pictures below; picking one or Close folds them and puts
+/// focus back on the picture. The button sits outside the field's
+/// semantics, so a screen reader reads "Change picture, Run", then the field.
 class HabitPicturePicker extends StatefulWidget {
   final HabitPictureChoice choice;
   final ValueChanged<String> onPick;
   final VoidCallback onUseSuggestion;
-  final bool glass;
+  final Widget field;
+  final String? error;
+  final String? summary;
   const HabitPicturePicker({
     super.key,
     required this.choice,
     required this.onPick,
     required this.onUseSuggestion,
-    this.glass = false,
+    required this.field,
+    this.error,
+    this.summary,
   });
 
   @override
@@ -79,8 +85,8 @@ class _HabitPicturePickerState extends State<HabitPicturePicker> {
   void _toggle() {
     FocusManager.instance.primaryFocus?.unfocus();
     HapticFeedback.selectionClick();
-    setState(() => _open = !_open);
-    if (!_open) return;
+    if (_open) return _close();
+    setState(() => _open = true);
     // Bring the whole grid into view, as far as the screen allows.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final grid = _gridKey.currentContext;
@@ -94,9 +100,21 @@ class _HabitPicturePickerState extends State<HabitPicturePicker> {
     });
   }
 
+  /// Folds the grid and brings the name row back into view with focus on
+  /// the picture.
   void _close() {
     setState(() => _open = false);
     _focus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final button = _focus.context;
+      if (button == null || !mounted) return;
+      Scrollable.ensureVisible(
+        button,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        duration: GlassMotion.of(context, GlassMotion.fast),
+        curve: GlassMotion.curve,
+      );
+    });
   }
 
   @override
@@ -104,56 +122,44 @@ class _HabitPicturePickerState extends State<HabitPicturePicker> {
     final ink = FlowInk.of(context);
     final choice = widget.choice;
     final label = pictureByKey(choice.shown)!.label;
-    final control = Focus(
+    final base = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF0A0A0A)
+        : const Color(0xFFF2F2F7);
+    const line = TextStyle(fontSize: 13, height: 18 / 13);
+    final button = Focus(
       focusNode: _focus,
       child: Semantics(
+        container: true,
         button: true,
         expanded: _open,
         label: 'Change picture, $label',
         excludeSemantics: true,
         child: Pressable(
-          scale: 0.98,
+          scale: 0.96,
           onTap: _toggle,
-          child: Padding(
-            padding: widget.glass
-                ? const EdgeInsets.all(12)
-                : const EdgeInsets.only(top: 12),
-            child: Row(
+          child: SizedBox.square(
+            dimension: 52,
+            child: Stack(
+              clipBehavior: Clip.none,
               children: [
                 HabitArt(choice.shown),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Change picture',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          choice.caption,
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 18 / 13,
-                            color: ink.muted,
-                          ),
-                        ),
-                      ),
-                    ],
+                Positioned(
+                  right: -3,
+                  bottom: -3,
+                  child: Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: ink.accent,
+                      border: Border.all(color: base),
+                    ),
+                    child: Icon(
+                      Icons.edit_rounded,
+                      size: 12,
+                      color: ink.onAccent,
+                    ),
                   ),
-                ),
-                Icon(
-                  _open
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  size: 20,
-                  color: ink.muted,
                 ),
               ],
             ),
@@ -161,35 +167,43 @@ class _HabitPicturePickerState extends State<HabitPicturePicker> {
         ),
       ),
     );
+    final lines = [
+      if (widget.error case final error? when error.isNotEmpty)
+        Text(error, style: line.copyWith(color: ink.red)),
+      if (choice.caption.isNotEmpty)
+        Semantics(
+          liveRegion: true,
+          child: Text(choice.caption, style: line.copyWith(color: ink.muted)),
+        ),
+      if (widget.summary case final summary? when summary.isNotEmpty)
+        Text(summary, style: line.copyWith(color: ink.muted)),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.glass)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: ink.glass,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: GlassTokens.of(context).edge,
-                width: 0.5,
-              ),
+        Row(
+          children: [
+            button,
+            const SizedBox(width: 12),
+            Expanded(child: widget.field),
+          ],
+        ),
+        if (lines.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 64, top: 5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: lines,
             ),
-            child: control,
-          )
-        else
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: ink.line, width: 0.5)),
-            ),
-            child: control,
           ),
         if (_open) ...[
+          const SizedBox(height: 10),
           Row(
             children: [
               const Expanded(
                 child: Text(
                   'Habit picture',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
               ),
               _TextLink('Close', onTap: _close),
@@ -204,18 +218,16 @@ class _HabitPicturePickerState extends State<HabitPicturePicker> {
               _close();
             },
           ),
-        ],
-        if (choice.canUseSuggestion)
-          Align(
-            alignment: Alignment.centerLeft,
+          Center(
             child: _TextLink(
               'Use suggestion',
               onTap: () {
                 widget.onUseSuggestion();
-                if (_open) _close();
+                _close();
               },
             ),
           ),
+        ],
       ],
     );
   }

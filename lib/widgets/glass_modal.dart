@@ -119,11 +119,13 @@ void showGlassToast(
 /// the theme while open, so a switch to dark or light mode repaints it.
 /// With [dismissible] false it stays until the app pops it, such as the NFC
 /// "hold near the tag" sheet; [routeSettings] names it for that pop.
+/// [radius] rounds its top corners.
 Future<T?> showGlassSheet<T>(
   BuildContext context,
   WidgetBuilder builder, {
   bool dismissible = true,
   RouteSettings? routeSettings,
+  double radius = 28,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -133,14 +135,23 @@ Future<T?> showGlassSheet<T>(
     routeSettings: routeSettings,
     elevation: 0,
     backgroundColor: Colors.transparent,
-    builder: (ctx) => _SheetSurface(grabber: dismissible, child: builder(ctx)),
+    builder: (ctx) => _SheetSurface(
+      grabber: dismissible,
+      radius: radius,
+      child: builder(ctx),
+    ),
   );
 }
 
 class _SheetSurface extends StatelessWidget {
   final Widget child;
   final bool grabber;
-  const _SheetSurface({required this.child, required this.grabber});
+  final double radius;
+  const _SheetSurface({
+    required this.child,
+    required this.grabber,
+    required this.radius,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -149,7 +160,7 @@ class _SheetSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: dark ? const Color(0xF51C1C1E) : const Color(0xF7F2F2F7),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

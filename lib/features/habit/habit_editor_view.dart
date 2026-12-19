@@ -781,44 +781,43 @@ class _HabitEditorViewState extends State<HabitEditorView> {
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Glass(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  controller: _task,
-                  maxLength: 256,
-                  autofocus: !widget.isEdit,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => setState(() {}),
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.45,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: 'Name your habit',
-                    hintStyle: TextStyle(color: t.muted),
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _summary(context),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: t.muted),
-                ),
-                const SizedBox(height: 12),
                 HabitPicturePicker(
                   choice: _pictureChoice,
                   onPick: _setPicture,
                   onUseSuggestion: () => _setPicture(null),
+                  summary: _summary(context),
+                  field: MergeSemantics(
+                    child: Semantics(
+                      label: 'Habit name',
+                      child: TextField(
+                        controller: _task,
+                        maxLength: 256,
+                        autofocus: !widget.isEdit,
+                        textCapitalization: TextCapitalization.sentences,
+                        onChanged: (_) => setState(() {}),
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.45,
+                            ),
+                        decoration: InputDecoration(
+                          hintText: 'Name your habit',
+                          hintStyle: TextStyle(color: t.muted),
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                          counterText: '',
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

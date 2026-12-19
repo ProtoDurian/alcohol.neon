@@ -222,12 +222,20 @@ void main() {
     await openCreate(tester, h);
     final field = find.byType(TextField).first;
 
-    // Neutral art and no caption while the name is empty.
-    expect(find.text('Change picture'), findsOneWidget);
+    // Neutral art and no caption while the name is empty. The picture is
+    // its own 48+ button left of the field, centred on it.
+    final button = find.bySemanticsLabel('Change picture, Default');
+    expect(button, findsOneWidget);
+    final art = tester.getRect(button);
+    final box = tester.getRect(field);
+    expect(art.width, greaterThanOrEqualTo(48));
+    expect(art.height, greaterThanOrEqualTo(48));
+    expect(art.right, lessThan(box.left));
+    expect(art.center.dy, closeTo(box.center.dy, 1));
     expect(find.textContaining('Suggested'), findsNothing);
     await tester.enterText(field, 'Plan brunch');
     await tester.pump();
-    expect(find.text('Picture: Default'), findsOneWidget);
+    expect(find.text('Using default picture'), findsOneWidget);
     await tester.enterText(field, 'Evening run');
     await tester.pump();
     expect(find.text('Suggested: Run'), findsOneWidget);
@@ -267,7 +275,15 @@ void main() {
     await tapLabel(tester, 'Change picture, Dog walk');
     await tapLabel(tester, 'Default');
     expect(find.text('Chosen: Default'), findsOneWidget);
-    await tapText(tester, 'Use suggestion');
+    // Use suggestion lives in the grid.
+    expect(find.text('Use suggestion'), findsNothing);
+    await tapLabel(tester, 'Change picture, Default');
+    // Centre it: the edge of the screen sits under the Next bar.
+    final use = find.text('Use suggestion');
+    await Scrollable.ensureVisible(tester.element(use), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(use);
+    await tester.pumpAndSettle();
     expect(find.text('Suggested: Dog walk'), findsOneWidget);
     await next(tester, 5);
     await tapText(tester, 'Create habit');
@@ -323,11 +339,43 @@ void main() {
 
   testWidgets('money: the saved charity first, US\$0.01 to US\$10,000 with 2 '
       'decimals, and the stake reaches Create', (tester) async {
-    final h = harness();
+    final base = harness();
+    final h = SessionHarness(
+      respond: (r) async => r.url.path.endsWith('/Charity')
+          ? jsonResponse([
+              {
+                'id': 'c2',
+                'name': 'Zoo Fund',
+                'countries': ['SG'],
+              },
+              {
+                'id': 'ch1',
+                'name': 'Red Cross',
+                'countries': ['US', 'GB'],
+              },
+              {
+                'id': 'c3',
+                'name': 'animal aid',
+                'countries': ['XX'],
+              },
+            ])
+          : base.respond!(r),
+    );
     await h.start();
     await openCreate(tester, h);
     await toStep(tester, 3);
-    expect(find.text('Next skips this. No charge.'), findsOneWidget);
+    // The saved charity first, the rest by name, countries by name.
+    final ys = [
+      for (final n in ['Red Cross', 'animal aid', 'Zoo Fund'])
+        tester.getCenter(find.text(n)).dy,
+    ];
+    expect(ys, orderedEquals([...ys]..sort()));
+    expect(find.text('United States, United Kingdom'), findsOneWidget);
+    expect(find.text('XX'), findsOneWidget);
+    expect(
+      calls(h, 'GET', '/Charity').first.url.queryParameters['Limit'],
+      '51',
+    );
     await tapText(tester, 'Red Cross');
     final amount = find.bySemanticsLabel(RegExp('^Amount in US dollars'));
     expect(amount, findsOneWidget);
@@ -617,4 +665,122 @@ void main() {
       expect(cash(maxStakeCents), 'US\$10,000.00');
     });
   });
+
+  testWidgets('Check-in lists Strava activities on the step: search keeps '
+      'hidden picks, Done folds them and Create binds them', (tester) async {
+    final h = stravaHarness(['Yoga', 'Run', 'TrailRun', 'VirtualRun', 'Golf']);
+    await h.start();
+    await openCreate(tester, h);
+    await toStep(tester, 2);
+    expect(find.text('Activities that count'), findsOneWidget);
+    expect(find.text('0 selected'), findsOneWidget);
+    // Popular first, then by name.
+    final names = ['Run', 'Trail run', 'Yoga', 'Golf', 'Virtual run'];
+    final ys = [for (final n in names) tester.getCenter(find.text(n)).dy];
+    expect(ys, orderedEquals([...ys]..sort()));
+
+    await tapLabel(tester, 'Golf');
+    final search = find.widgetWithText(TextField, 'Search activities');
+    await tester.enterText(search, 'run');
+    await tester.pump();
+    expect(find.text('Golf'), findsNothing);
+    expect(find.text('Virtual run'), findsOneWidget);
+    await tapLabel(tester, 'Trail run');
+    expect(find.text('2 selected'), findsOneWidget);
+
+    await tester.enterText(search, 'chess');
+    await tester.pump();
+    expect(find.text('No activities match “chess”.'), findsOneWidget);
+    await tapText(tester, 'Clear search');
+    expect(find.text('Golf'), findsOneWidget);
+
+    // The count shows only the picks.
+    await tapText(tester, '2 selected');
+    expect(find.text('Run'), findsNothing);
+    expect(find.text('Golf'), findsOneWidget);
+    await tapText(tester, 'All activities');
+
+    await tapText(tester, 'Done');
+    expect(find.text('Trail run, Golf'), findsOneWidget);
+
+    await next(tester, 3);
+    await tapText(tester, 'Create habit');
+    final bind = calls(h, 'PUT', '/Proof/user-1/h9').single;
+    expect(
+      jsonDecode(bind.body)['settings'],
+      '{"sportTypes":["TrailRun","Golf"]}',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
+  testWidgets('Charity: Cancel folds the finder and keeps the charity and '
+      'amount', (tester) async {
+    final base = harness();
+    final h = SessionHarness(
+      respond: (r) async => r.url.path.endsWith('/Charity')
+          ? jsonResponse([
+              {'id': 'ch1', 'name': 'Red Cross'},
+              {'id': 'ch2', 'name': 'Furkids'},
+            ])
+          : base.respond!(r),
+    );
+    await h.start();
+    await openCreate(tester, h);
+    await toStep(tester, 3);
+    // No charity yet: Cancel folds to a Find a charity button.
+    await tapText(tester, 'Cancel');
+    expect(find.text('Search charities'), findsNothing);
+    await tapText(tester, 'Find a charity');
+    await tapText(tester, 'Red Cross');
+    await tapText(tester, '\$5');
+    await tapText(tester, 'Change');
+    await tapText(tester, 'Furkids');
+    expect(find.text('Furkids'), findsOneWidget);
+    await tapText(tester, 'Change');
+    await tapText(tester, 'Cancel');
+    await next(tester, 2);
+    await tapText(tester, 'Create habit');
+    final body =
+        jsonDecode(calls(h, 'POST', '/Habit/user-1').single.body)
+            as Map<String, Object?>;
+    expect(body['charityId'], 'ch2');
+    expect(body['stake'], '5.00');
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+}
+
+/// zinc with Strava connected and its manifest allowing [types].
+SessionHarness stravaHarness(List<String> types) {
+  final base = harness();
+  return SessionHarness(
+    respond: (r) async {
+      final p = r.url.path;
+      if (p.endsWith('/Proof/plugins')) {
+        return jsonResponse([
+          {
+            'key': 'strava',
+            'name': 'Strava',
+            'version': 1,
+            'alwaysBound': false,
+            'settingsSchema': jsonEncode({
+              'properties': {
+                'sportTypes': {
+                  'items': {'enum': types},
+                },
+              },
+            }),
+          },
+        ]);
+      }
+      if (p.endsWith('/Strava/user-1')) {
+        return jsonResponse({'connected': true});
+      }
+      if (r.method == 'PUT' && p.contains('/Proof/')) {
+        return jsonResponse({'pluginKey': 'strava'});
+      }
+      return base.respond!(r);
+    },
+  );
 }
