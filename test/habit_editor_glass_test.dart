@@ -321,6 +321,9 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      // Clear of the docked Create button.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add a stake'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(kind));
@@ -531,5 +534,89 @@ void main() {
         await finish(tester, h);
       });
     }
+  });
+
+  group('picture', () {
+    /// Opens Edit on habit h1 ("Read a chapter") saved with [pictureKey].
+    Future<SessionHarness> openEdit(
+      WidgetTester tester,
+      String? pictureKey,
+    ) async {
+      final h = SessionHarness(
+        respond: (r) async => r.url.path.endsWith('/h1')
+            ? jsonResponse({...habitVersion, 'pictureKey': pictureKey})
+            : null,
+      );
+      await h.start();
+      await pumpApp(
+        tester,
+        h,
+        const HabitEditorView(habitId: 'h1'),
+        platform: TargetPlatform.iOS,
+      );
+      return h;
+    }
+
+    Future<Map<String, Object?>> save(
+      WidgetTester tester,
+      SessionHarness h,
+    ) async {
+      await tester.tap(find.text('Save changes'));
+      await settle(tester);
+      final put = h.requests.where(
+        (r) => r.method == 'PUT' && r.url.path.endsWith('/Habit/user-1/h1'),
+      );
+      return jsonDecode(put.single.body) as Map<String, Object?>;
+    }
+
+    testWidgets('a saved picture survives a rename', (tester) async {
+      final h = await openEdit(tester, 'gym');
+      expect(find.text('Chosen: Gym'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'Morning run');
+      await settle(tester);
+      expect(find.text('Chosen: Gym'), findsOneWidget);
+      expect((await save(tester, h))['pictureKey'], 'gym');
+      await finish(tester, h);
+    });
+
+    testWidgets('an older habit shows its name match, saved by Save changes', (
+      tester,
+    ) async {
+      final h = await openEdit(tester, null);
+      expect(find.text('Suggested: Read'), findsOneWidget);
+      expect(
+        h.requests.where((r) => r.method == 'PUT'),
+        isEmpty,
+        reason: 'opening Edit saves nothing',
+      );
+      expect((await save(tester, h))['pictureKey'], 'read');
+      await finish(tester, h);
+    });
+
+    testWidgets('an unknown key shows Default and is kept on other edits', (
+      tester,
+    ) async {
+      final h = await openEdit(tester, 'surfing');
+      expect(find.text('Picture: Default'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'Morning run');
+      await settle(tester);
+      expect(find.text('Picture: Default'), findsOneWidget);
+      // Null keeps the saved key.
+      expect((await save(tester, h))['pictureKey'], isNull);
+      await finish(tester, h);
+    });
+
+    testWidgets('picking a picture replaces an unknown key', (tester) async {
+      final h = await openEdit(tester, 'surfing');
+      await tester.tap(find.bySemanticsLabel('Change picture, Default'));
+      await settle(tester);
+      final walk = find.bySemanticsLabel('Walk');
+      await tester.ensureVisible(walk);
+      await tester.tap(walk);
+      await settle(tester);
+      expect(find.text('Chosen: Walk'), findsOneWidget);
+      expect((await save(tester, h))['pictureKey'], 'walk');
+      await finish(tester, h);
+    });
   });
 }

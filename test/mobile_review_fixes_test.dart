@@ -277,10 +277,16 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Save changes'));
           await tester.pumpAndSettle();
+          expect(find.text('Choose a charity'), findsOneWidget);
+          // The save error sits at the top of the page.
+          await tester.drag(
+            find.byType(Scrollable).first,
+            const Offset(0, 3000),
+          );
+          await tester.pumpAndSettle();
           expect(
-            find.text('Choose a charity'),
-            findsNWidgets(2),
-            reason: 'the charity row and the save error',
+            find.widgetWithText(GlassBanner, 'Choose a charity'),
+            findsOneWidget,
           );
           expect(h.requests.where((r) => r.method == 'PUT'), isEmpty);
         }
@@ -288,7 +294,7 @@ void main() {
         final charityRow = find.byIcon(Icons.volunteer_activism);
         await tester.scrollUntilVisible(
           charityRow,
-          -200,
+          200,
           scrollable: find.byType(Scrollable).first,
         );
         // Centred, so the pinned title bar doesn't cover it.

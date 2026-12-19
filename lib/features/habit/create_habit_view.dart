@@ -34,6 +34,8 @@ import '../subscription/subscription_view.dart';
 import '../subscription/tier.dart';
 import 'flow_widgets.dart';
 import 'habit_draft.dart';
+import 'habit_picture.dart';
+import 'habit_picture_picker.dart';
 import 'habit_editor_view.dart';
 
 const _labels = ['Habit', 'Schedule', 'Check-in', 'Charity', 'Friends'];
@@ -142,8 +144,12 @@ class _CreateHabitViewState extends State<CreateHabitView>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _name.addListener(() {
-      _draft.name = _name.text;
-      if (_nameError != null) setState(() => _nameError = null);
+      if (_draft.name == _name.text) return;
+      // The picture's suggestion follows the name as it's typed.
+      setState(() {
+        _draft.name = _name.text;
+        _nameError = null;
+      });
     });
     _loadStrava();
     _loadNfc();
@@ -683,6 +689,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
             : '0',
         charityId: _draft.staked ? _draft.charityId : null,
         timezone: _zone,
+        pictureKey: _picture.shown,
       ),
     );
     if (!mounted) return;
@@ -1087,8 +1094,18 @@ class _CreateHabitViewState extends State<CreateHabitView>
             style: TextStyle(fontSize: 15, color: ink.red),
           ),
         ),
+      const SizedBox(height: 12),
+      HabitPicturePicker(
+        glass: true,
+        choice: _picture,
+        onPick: (key) => setState(() => _draft.picture = key),
+        onUseSuggestion: () => setState(() => _draft.picture = null),
+      ),
     ];
   }
+
+  HabitPictureChoice get _picture =>
+      HabitPictureChoice(name: _name.text, picked: _draft.picture);
 
   List<Widget> _schedulePage() {
     final ink = FlowInk.of(context);
@@ -1655,6 +1672,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
               if (i > 0) Divider(height: 1, thickness: 1, color: ink.line),
               _ReviewRow(
                 icon: icon,
+                picture: i == 0 ? _picture.shown : null,
                 text: text,
                 small: small,
                 semanticsLabel:
@@ -1964,12 +1982,16 @@ class _Face extends StatelessWidget {
 /// One answer on the review; tapping it edits that step.
 class _ReviewRow extends StatelessWidget {
   final IconData icon;
+
+  /// The habit's picture, in place of [icon] (the name's row).
+  final String? picture;
   final String text;
   final String? small;
   final String semanticsLabel;
   final VoidCallback onTap;
   const _ReviewRow({
     required this.icon,
+    this.picture,
     required this.text,
     required this.small,
     required this.semanticsLabel,
@@ -1990,8 +2012,11 @@ class _ReviewRow extends StatelessWidget {
           padding: const EdgeInsets.all(11),
           child: Row(
             children: [
-              Icon(icon, size: 21, color: ink.icon),
-              const SizedBox(width: 10),
+              if (picture case final key?)
+                HabitArt(key)
+              else
+                Icon(icon, size: 21, color: ink.icon),
+              SizedBox(width: picture == null ? 10 : 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
