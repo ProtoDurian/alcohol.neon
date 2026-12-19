@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'colour_setting.dart';
+
 /// Semantic accent colours extracted from alcohol.argon's components (Tailwind
 /// classes, not the neutral theme tokens). argon has no single "brand" colour —
 /// it's a neutral base plus this semantic map + playful card gradients.
@@ -49,17 +51,19 @@ class AppColors {
 /// `themeMode: system` follows the device. Values converted from argon's
 /// globals.css `oklch(...)` tokens.
 class AppTheme {
-  // Brand emerald — used ONLY as an accent (success / positive), like argon.
-  static const _accent = Color(0xFF059669); // emerald-600
-  static const _accentDark = Color(0xFF34D399); // emerald-400
   // Logo teal (sign-in / launcher), distinct from UI colours.
   static const brandTeal = Color(0xFF1B5453);
 
   static const _cardRadius = 14.0;
   static const _ctrlRadius = 12.0;
 
-  static ThemeData get light {
-    const scheme = ColorScheme(
+  static ThemeData get light => lightFor(AppColour.mint);
+  static ThemeData get dark => darkFor(AppColour.mint);
+
+  /// The light theme with [colour] as its accent (`tertiary`), which
+  /// [GlassTokens] and the New habit flow read.
+  static ThemeData lightFor(AppColour colour) {
+    final scheme = ColorScheme(
       brightness: Brightness.light,
       primary: Color(0xFF171717), // argon --primary oklch(0.205)
       onPrimary: Color(0xFFFAFAFA), // --primary-foreground oklch(0.985)
@@ -67,8 +71,8 @@ class AppTheme {
       onPrimaryContainer: Color(0xFF171717),
       secondary: Color(0xFFF5F5F5), // --secondary oklch(0.97)
       onSecondary: Color(0xFF171717),
-      tertiary: _accent, // brand accent
-      onTertiary: Colors.white,
+      tertiary: colour.light, // the chosen accent
+      onTertiary: colour.onAccent(Brightness.light),
       tertiaryContainer: Color(0xFFD1FAE5),
       onTertiaryContainer: Color(0xFF064E3B),
       error: Color(0xFFDC2626), // --destructive
@@ -90,8 +94,8 @@ class AppTheme {
     return _base(scheme, scaffold: const Color(0xFFF4F4F5));
   }
 
-  static ThemeData get dark {
-    const scheme = ColorScheme(
+  static ThemeData darkFor(AppColour colour) {
+    final scheme = ColorScheme(
       brightness: Brightness.dark,
       primary: Color(0xFFE5E5E5), // argon dark --primary oklch(0.922)
       onPrimary: Color(0xFF171717),
@@ -99,8 +103,8 @@ class AppTheme {
       onPrimaryContainer: Color(0xFFFAFAFA),
       secondary: Color(0xFF262626), // --secondary oklch(0.269)
       onSecondary: Color(0xFFFAFAFA),
-      tertiary: _accentDark,
-      onTertiary: Color(0xFF052E1B),
+      tertiary: colour.dark,
+      onTertiary: colour.onAccent(Brightness.dark),
       tertiaryContainer: Color(0xFF064E3B),
       onTertiaryContainer: Color(0xFFD1FAE5),
       error: Color(0xFFF87171), // dark --destructive oklch(0.704)
@@ -149,8 +153,8 @@ class AppTheme {
     // Android's dialogs, time picker and menus share the glass sheet's
     // surface and the emerald accent (iOS uses sheets and action sheets).
     final sheet = isLight ? const Color(0xF7F2F2F7) : const Color(0xF51C1C1E);
-    final accent = isLight ? _accent : _accentDark;
-    final onAccent = isLight ? Colors.white : const Color(0xFF052E1B);
+    final accent = scheme.tertiary;
+    final onAccent = scheme.onTertiary;
     final track = isLight ? const Color(0x14000000) : const Color(0x1FFFFFFF);
     final muted = isLight ? const Color(0x9E3C3C43) : const Color(0x9EEBEBF5);
     Color selected(Color on, Color off) => WidgetStateColor.resolveWith(

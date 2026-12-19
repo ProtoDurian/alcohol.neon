@@ -55,13 +55,31 @@ class GlassTokens {
     edge: Color(0x0F000000),
     separator: Color(0x243C3C43),
     muted: Color(0x9E3C3C43),
-    accent: Color(0xFF059669),
+    accent: Color(0xFF006B4C),
     onAccent: Colors.white,
     track: Color(0x14000000),
   );
 
-  static GlassTokens of(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? _dark : _light;
+  /// The tokens for the current theme, with its accent: the colour the user
+  /// chose on Me (`tertiary`).
+  static GlassTokens of(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final base = scheme.brightness == Brightness.dark ? _dark : _light;
+    if (scheme.tertiary == base.accent && scheme.onTertiary == base.onAccent) {
+      return base;
+    }
+    return GlassTokens._(
+      fill: base.fill,
+      strongFill: base.strongFill,
+      highlight: base.highlight,
+      edge: base.edge,
+      separator: base.separator,
+      muted: base.muted,
+      accent: scheme.tertiary,
+      onAccent: scheme.onTertiary,
+      track: base.track,
+    );
+  }
 }
 
 /// Shared motion: one spring-like curve and two durations, so every
@@ -76,8 +94,8 @@ class GlassMotion {
       MediaQuery.of(context).disableAnimations ? Duration.zero : d;
 }
 
-/// Soft emerald, teal and violet glows behind the glass, taken from the brand.
-/// Painted with radial gradients, so it costs no blur pass. The glows drift
+/// Two soft glows in the chosen accent and a faint violet one behind the
+/// glass, as the Cover spec sets them. Painted with radial gradients, so it costs no blur pass. The glows drift
 /// and breathe once every 40 seconds; they hold still under Reduce Motion.
 class AmbientBackdrop extends StatefulWidget {
   final Widget child;
@@ -138,7 +156,11 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
         children: [
           RepaintBoundary(
             child: CustomPaint(
-              painter: _GlowPainter(dark: dark, drift: _phase),
+              painter: _GlowPainter(
+                dark: dark,
+                accent: Theme.of(context).colorScheme.tertiary,
+                drift: _phase,
+              ),
             ),
           ),
           widget.child,
@@ -150,15 +172,16 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
 
 class _GlowPainter extends CustomPainter {
   final bool dark;
+  final Color accent;
   final ValueListenable<double> drift;
-  _GlowPainter({required this.dark, required this.drift})
+  _GlowPainter({required this.dark, required this.accent, required this.drift})
     : super(repaint: drift);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final o = dark ? 1.0 : 0.45;
     final w = size.width, h = size.height;
     // Each glow wanders a little around its spot, out of step with the others.
+    // It fades from [a] at its centre to nothing at radius [r].
     void glow(Offset at, double r, Color color, double a, int i) {
       final k = drift.value * 2 * math.pi + i * 1.7;
       final c = at.translate(
@@ -169,28 +192,21 @@ class _GlowPainter extends CustomPainter {
       final paint = Paint()
         ..shader = RadialGradient(
           colors: [
-            color.withValues(alpha: a * o),
+            color.withValues(alpha: a),
             color.withValues(alpha: 0),
           ],
         ).createShader(Rect.fromCircle(center: c, radius: r));
       canvas.drawCircle(c, r, paint);
     }
 
-    glow(
-      Offset(w * 0.15, h * 0.18),
-      w * 0.85,
-      const Color(0xFF059669),
-      0.75,
-      0,
-    );
-    glow(Offset(w * 0.95, h * 0.5), w * 0.8, const Color(0xFF1B5453), 0.9, 1);
-    glow(Offset(w * 0.3, h * 1.0), w * 0.8, const Color(0xFF7C3AED), 0.45, 2);
-    glow(Offset(w * 0.9, h * 0.02), w * 0.5, const Color(0xFF2DD4BF), 0.4, 3);
+    glow(Offset(w * 0.15, h * 0.13), 330, accent, dark ? 0.16 : 0.12, 0);
+    glow(Offset(w * 0.95, h * 0.53), 300, accent, dark ? 0.09 : 0.06, 1);
+    glow(Offset(w * 0.3, h), 300, const Color(0xFF7C3AED), 0.05, 2);
   }
 
   @override
   bool shouldRepaint(_GlowPainter old) =>
-      old.dark != dark || old.drift != drift;
+      old.dark != dark || old.accent != accent || old.drift != drift;
 }
 
 /// A rounded glass surface. See [GlassTokens] for when to pass `blur: true`.
