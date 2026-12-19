@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/features/habit/create_habit_view.dart';
+import 'package:alcohol_neon/features/habit/flow_widgets.dart';
 import 'package:alcohol_neon/features/habit/habit_editor_view.dart';
 import 'package:alcohol_neon/features/nfc/nfc_deep_links.dart';
 import 'package:alcohol_neon/features/root/authed_gate.dart';
@@ -376,7 +377,7 @@ void main() {
       await addStake(tester, 'Tell my friends');
       await tester.tap(find.text('mei'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(GlassButton, 'Save'));
+      await tester.tap(find.widgetWithText(CtaButton, 'Done'));
       await tester.pumpAndSettle();
       expect(find.textContaining('friends told if you miss'), findsOneWidget);
       await tester.tap(find.text('Create habit'));
@@ -484,7 +485,7 @@ void main() {
         await addStake(tester, 'Tell my friends');
         await tester.tap(find.text('mei'));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(GlassButton, 'Save'));
+        await tester.tap(find.widgetWithText(CtaButton, 'Done'));
         await tester.pumpAndSettle();
 
         expect(find.text('USD 5.00'), findsOneWidget);
