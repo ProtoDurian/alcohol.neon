@@ -12,6 +12,7 @@ import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -62,6 +63,19 @@ Future<void> finish(WidgetTester tester, SessionHarness h) async {
   await tester.pumpWidget(const SizedBox.shrink());
   h.dispose();
 }
+
+/// 15 open habits; [done15] marks the last one checked in, and undoable.
+List<Map<String, Object?>> longList({bool done15 = false}) => [
+  for (var i = 1; i <= 15; i++)
+    {
+      ...overviewHabit(
+        'h$i',
+        'Habit $i',
+        status: done15 && i == 15 ? 'succeeded' : 'pending',
+      ),
+      'canUndo': done15 && i == 15,
+    },
+];
 
 ModalRoute<dynamic> editorRoute(WidgetTester tester) =>
     ModalRoute.of(tester.element(find.byType(HabitEditorView)))!;
@@ -132,7 +146,7 @@ void main() {
       final h = SessionHarness();
       await pumpApp(tester, h, const AuthedGate(), platform: platform);
 
-      await tester.tap(find.bySemanticsLabel(RegExp('^New habit')));
+      await tester.tap(find.bySemanticsLabel(RegExp('^Add habit')));
       await settle(tester);
       final create = ModalRoute.of(
         tester.element(find.byType(CreateHabitView)),
@@ -155,24 +169,19 @@ void main() {
       await finish(tester, h);
     });
 
-    testWidgets('${platform.name}: New habit stays above a long list', (
+    testWidgets('${platform.name}: Add habit stays above a long list', (
       tester,
     ) async {
-      final h = SessionHarness(
-        habits: [
-          for (var i = 1; i <= 15; i++)
-            overviewHabit('h$i', 'Habit $i', status: 'pending'),
-        ],
-      );
+      final h = SessionHarness(habits: longList());
       await pumpApp(tester, h, const AuthedGate(), platform: platform);
-      final dock = find.bySemanticsLabel(RegExp('^New habit'));
-      expect(dock, findsOneWidget);
+      final add = find.bySemanticsLabel(RegExp('^Add habit'));
+      expect(add, findsOneWidget);
 
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -4000));
       await settle(tester);
-      // Still there at the bottom, and nothing ends under it.
-      expect(dock, findsOneWidget);
-      final top = tester.getRect(dock).top;
+      // Back at the end, and nothing ends under it.
+      expect(add, findsOneWidget);
+      final top = tester.getRect(add).top;
       expect(tester.getRect(find.text('Habit 15')).bottom, lessThan(top));
       expect(tester.getRect(find.text('Vacation')).bottom, lessThan(top));
       await finish(tester, h);
@@ -708,5 +717,107 @@ void main() {
       findsOneWidget,
     );
     await finish(tester, h);
+  });
+
+  group('Add habit pill', () {
+    ScrollPosition today(WidgetTester tester) => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(CustomScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    Finder add() => find.bySemanticsLabel(RegExp('^Add habit'));
+    // What a screen reader can reach: the hidden pill leaves this tree.
+    FinderBase<SemanticsNode> read() =>
+        find.semantics.byLabel(RegExp('^Add habit'));
+    Future<void> to(WidgetTester tester, double y) async {
+      today(tester).jumpTo(y);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets('hides after 20 down, comes back after 12 up or at the end', (
+      tester,
+    ) async {
+      final h = SessionHarness(habits: longList());
+      await pumpApp(tester, h, const AuthedGate(), platform: platforms.first);
+      await to(tester, 15);
+      expect(read(), findsOneWidget, reason: '15 down is not enough');
+      await to(tester, 25);
+      expect(read(), findsNothing, reason: 'hidden and not read out');
+      await to(tester, 17);
+      expect(read(), findsNothing, reason: '8 up is not enough');
+      await to(tester, 12);
+      expect(read(), findsOneWidget, reason: '13 up');
+      await to(tester, 200);
+      expect(read(), findsNothing);
+      await to(tester, today(tester).maxScrollExtent);
+      expect(read(), findsOneWidget, reason: 'at the end');
+      await to(tester, 100);
+      expect(read(), findsOneWidget, reason: 'scrolled up');
+      await to(tester, 300);
+      expect(read(), findsNothing);
+      await to(tester, 0);
+      expect(read(), findsOneWidget, reason: 'at the top');
+      await finish(tester, h);
+    });
+
+    testWidgets('stays with a screen reader on', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final h = SessionHarness(habits: longList());
+      await pumpApp(tester, h, const AuthedGate(), platform: platforms.first);
+      await to(tester, 300);
+      expect(read(), findsOneWidget);
+      await finish(tester, h);
+    });
+
+    testWidgets('Undo sits 12 above it and the list makes room at the end', (
+      tester,
+    ) async {
+      var done = false;
+      final h = SessionHarness(
+        respond: (r) async {
+          if (r.url.path.endsWith('/overview')) {
+            return jsonResponse({
+              ...overviewBody(),
+              'habits': longList(done15: done),
+            });
+          }
+          if (r.url.path.endsWith('/v1/executions') && r.method == 'POST') {
+            done = true;
+          }
+          return null;
+        },
+      );
+      await pumpApp(tester, h, const AuthedGate(), platform: platforms.first);
+      await to(tester, today(tester).maxScrollExtent);
+      tester.semantics.tap(find.semantics.byLabel('Check in Habit 15'));
+      // Not settle: the bar's 5 second countdown would run out.
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final undo = find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_UndoBar',
+      );
+      expect(undo, findsOneWidget);
+      expect(
+        tester.getRect(add()).top - tester.getRect(undo).bottom,
+        moreOrLessEquals(12, epsilon: 0.5),
+      );
+      // Still at the end, with the last section above the bar.
+      expect(
+        tester.getRect(find.text('Vacation')).bottom,
+        lessThan(tester.getRect(undo).top),
+      );
+      await finish(tester, h);
+    });
   });
 }

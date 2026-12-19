@@ -5,6 +5,7 @@ import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/core/problem.dart';
 import 'package:alcohol_neon/features/auth/sign_in_view.dart';
 import 'package:alcohol_neon/features/dev/dev_config_view.dart';
+import 'package:alcohol_neon/features/habit/create_habit_view.dart';
 import 'package:alcohol_neon/features/nfc/link_tag_flow.dart';
 import 'package:alcohol_neon/features/nfc/nfc_deep_links.dart';
 import 'package:alcohol_neon/features/nfc/tag_inspector_view.dart';
@@ -273,9 +274,8 @@ void main() {
   });
 
   group('Today', () {
-    testWidgets('with no habits, Create a habit is the glass button', (
-      tester,
-    ) async {
+    testWidgets('with no habits, the header plus and the card add one, and '
+        'there is no pill', (tester) async {
       final h = SessionHarness(
         respond: (r) async => r.url.path.endsWith('/overview')
             ? jsonResponse({...overviewBody(), 'habits': <Object>[]})
@@ -283,12 +283,15 @@ void main() {
       );
       await pump(tester, h, const AuthedGate());
 
-      expect(
-        find.widgetWithText(GlassMessage, 'Make your first habit'),
-        findsOneWidget,
-      );
-      expect(find.widgetWithText(GlassButton, 'Create a habit'), findsOne);
+      expect(find.text('Make your first habit'), findsOneWidget);
+      // The card's text row; the pill is not shown.
+      expect(find.text('Add a habit'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Add habit')), findsNWidgets(2));
+      expect(find.byType(GlassButton), findsNothing);
       expect(find.byType(FilledButton), findsNothing);
+      await tester.tap(find.bySemanticsLabel(RegExp('^Add habit')).first);
+      await settle(tester);
+      expect(find.byType(CreateHabitView), findsOneWidget);
     });
 
     testWidgets('a failed load shows a glass card whose Retry reloads', (
