@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/glass.dart';
 import '../../widgets/glass_page.dart';
+import 'habit_draft.dart';
 
 /// The pieces of New habit, Option A (Guided). Everything you can tap has an
 /// edge and a fill (a chip, a wide button) or an underline (a text link);
@@ -76,7 +77,6 @@ class Pick extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
   final Widget? leading;
-  final bool round;
   final bool expand;
   final String? semanticsLabel;
 
@@ -88,7 +88,6 @@ class Pick extends StatelessWidget {
     required this.selected,
     this.onTap,
     this.leading,
-    this.round = false,
     this.expand = false,
     this.semanticsLabel,
     this.tick = true,
@@ -98,12 +97,9 @@ class Pick extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = FlowInk.of(context);
     final android = !isCupertino(context);
-    final fill = round && selected
-        ? ink.accent
-        : selected
+    final fill = selected
         ? Color.alphaBlend(ink.accent.withValues(alpha: 0.2), ink.solid)
         : ink.solid;
-    final fg = round && selected ? ink.onAccent : null;
     return Semantics(
       button: true,
       selected: selected,
@@ -113,22 +109,18 @@ class Pick extends StatelessWidget {
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-          padding: EdgeInsets.symmetric(horizontal: round ? 0 : 9),
+          padding: const EdgeInsets.symmetric(horizontal: 9),
           decoration: BoxDecoration(
             color: fill,
-            borderRadius: BorderRadius.circular(
-              round ? 30 : (android ? 22 : 16),
-            ),
-            border: Border.all(
-              color: selected && !round ? ink.accent : ink.line,
-            ),
+            borderRadius: BorderRadius.circular(android ? 22 : 16),
+            border: Border.all(color: selected ? ink.accent : ink.line),
             boxShadow: _shadow,
           ),
           child: Row(
             mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (selected && !round && tick) ...[
+              if (selected && tick) ...[
                 Text('✓', style: TextStyle(color: ink.accent, fontSize: 14)),
                 const SizedBox(width: 4),
               ],
@@ -139,12 +131,9 @@ class Pick extends StatelessWidget {
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.fade,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 14,
-                    fontWeight: round && selected
-                        ? FontWeight.w800
-                        : FontWeight.w600,
-                    color: fg,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -152,6 +141,78 @@ class Pick extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The 7 day buttons in 2 rows, 4 then 3, with short names: Mon to Sun.
+/// The same grid is on New habit and Edit habit.
+class WeekdayGrid extends StatelessWidget {
+  final Set<String> days;
+  final ValueChanged<String> onTap;
+  const WeekdayGrid({super.key, required this.days, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    final fg = DefaultTextStyle.of(context).style.color;
+    Widget day(int i) {
+      final (key, short) = weekDays[i];
+      final on = days.contains(key);
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          label: key,
+          excludeSemantics: true,
+          child: Pressable(
+            onTap: () => onTap(key),
+            child: AnimatedContainer(
+              duration: GlassMotion.of(context, GlassMotion.fast),
+              curve: GlassMotion.curve,
+              constraints: const BoxConstraints(minHeight: 48),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: on ? ink.accent : ink.glass,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  short,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: on ? ink.onAccent : fg,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget row(List<int> at) => Row(
+      children: [
+        for (final (n, i) in at.indexed) ...[
+          if (n > 0) const SizedBox(width: 8),
+          day(i),
+        ],
+        // The second row keeps the first row's column widths.
+        if (at.length < 4) ...[
+          const SizedBox(width: 8),
+          const Expanded(child: SizedBox()),
+        ],
+      ],
+    );
+    return Column(
+      children: [
+        row(const [0, 1, 2, 3]),
+        const SizedBox(height: 10),
+        row(const [4, 5, 6]),
+      ],
     );
   }
 }

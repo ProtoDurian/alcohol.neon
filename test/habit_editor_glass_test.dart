@@ -219,7 +219,7 @@ void main() {
     // An edit loads the saved reminder; the habit time stays unset.
     expect(find.text('None'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Wed'));
+    await tester.tap(find.bySemanticsLabel('Wednesday'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Mon, Wed · at '), findsOneWidget);
 

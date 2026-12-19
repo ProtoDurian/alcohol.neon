@@ -638,7 +638,8 @@ void main() {
     h.dispose();
   });
 
-  testWidgets('every target is at least 44pt on a 320pt phone', (tester) async {
+  testWidgets('the days sit 4 + 3 and every target is at least 44pt on a '
+      '320pt phone', (tester) async {
     final h = harness();
     await h.start();
     await openCreate(tester, h, size: const Size(320, 640));
@@ -646,7 +647,21 @@ void main() {
     for (final day in weekDays) {
       final r = tester.getRect(find.bySemanticsLabel(day.$1));
       expect(r.width, greaterThanOrEqualTo(44), reason: day.$1);
-      expect(r.height, greaterThanOrEqualTo(44), reason: day.$1);
+      expect(r.height, greaterThanOrEqualTo(48), reason: day.$1);
+    }
+    // 2 rows, Mon to Thu then Fri to Sun, in the same 4 columns.
+    Rect at(int i) => tester.getRect(find.bySemanticsLabel(weekDays[i].$1));
+    for (final i in [1, 2, 3]) {
+      expect(at(i).top, at(0).top);
+      expect(at(i).left, greaterThan(at(i - 1).right));
+    }
+    expect(at(4).top, greaterThan(at(0).bottom));
+    for (final i in [5, 6]) {
+      expect(at(i).top, at(4).top);
+    }
+    for (final i in [4, 5, 6]) {
+      expect(at(i).left, at(i - 4).left);
+      expect(at(i).width, at(i - 4).width);
     }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

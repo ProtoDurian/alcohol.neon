@@ -1244,14 +1244,17 @@ class _CreateHabitViewState extends State<CreateHabitView>
             }),
           ),
       ]),
-      _Week(
-        days: _draft.days,
-        onTap: (day) => setState(() {
-          _draft.days = _draft.days.contains(day)
-              ? ({..._draft.days}..remove(day))
-              : {..._draft.days, day};
-          _notice = null;
-        }),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(0, 14, 0, 8),
+        child: WeekdayGrid(
+          days: _draft.days,
+          onTap: (day) => setState(() {
+            _draft.days = _draft.days.contains(day)
+                ? ({..._draft.days}..remove(day))
+                : {..._draft.days, day};
+            _notice = null;
+          }),
+        ),
       ),
       const GuidedLabel('Habit time'),
       PickRow([
@@ -1877,52 +1880,6 @@ class _CreateHabitViewState extends State<CreateHabitView>
     if (t == null) return null;
     String two(int v) => v.toString().padLeft(2, '0');
     return '${two(t.hour)}:${two(t.minute)}${seconds ? ':00' : ''}';
-  }
-}
-
-/// The 7 days as circles, 44pt each. On a 320pt phone the row reaches into
-/// the side margins so no circle shrinks below 44pt.
-class _Week extends StatelessWidget {
-  final Set<String> days;
-  final ValueChanged<String> onTap;
-  const _Week({required this.days, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    const minWidth = 7 * 44.0 + 6;
-    return LayoutBuilder(
-      builder: (context, c) {
-        final row = Row(
-          children: [
-            for (final (i, (key, short)) in weekDays.indexed) ...[
-              if (i > 0) const SizedBox(width: 1),
-              Expanded(
-                child: Pick(
-                  short[0],
-                  round: true,
-                  semanticsLabel: key,
-                  selected: days.contains(key),
-                  onTap: () => onTap(key),
-                ),
-              ),
-            ],
-          ],
-        );
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: c.maxWidth >= minWidth
-              ? row
-              : SizedBox(
-                  height: 44,
-                  child: OverflowBox(
-                    minWidth: minWidth,
-                    maxWidth: minWidth,
-                    child: row,
-                  ),
-                ),
-        );
-      },
-    );
   }
 }
 

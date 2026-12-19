@@ -22,6 +22,7 @@ import '../nfc/link_tag_flow.dart';
 import '../payment/consent_service.dart';
 import '../strava/strava_proof_tile.dart';
 import '../strava/strava_settings.dart';
+import 'flow_widgets.dart';
 import 'habit_picture.dart';
 import 'habit_picture_picker.dart';
 import 'stake_sheet.dart';
@@ -826,20 +827,11 @@ class _HabitEditorViewState extends State<HabitEditorView> {
         const GlassHeading('Days'),
         Glass(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final (key, label) in _weekDays)
-                _DayToggle(
-                  label: label,
-                  on: _days.contains(key),
-                  onTap: () => setState(
-                    () => _days.contains(key)
-                        ? _days.remove(key)
-                        : _days.add(key),
-                  ),
-                ),
-            ],
+          child: WeekdayGrid(
+            days: _days,
+            onTap: (key) => setState(
+              () => _days.contains(key) ? _days.remove(key) : _days.add(key),
+            ),
           ),
         ),
         GlassSection(
@@ -1102,50 +1094,4 @@ class _RemoveButton extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// One round day toggle in the Days row.
-class _DayToggle extends StatelessWidget {
-  final String label;
-  final bool on;
-  final VoidCallback onTap;
-  const _DayToggle({
-    required this.label,
-    required this.on,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    return Semantics(
-      button: true,
-      selected: on,
-      label: label,
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: onTap,
-        scale: 0.9,
-        child: AnimatedContainer(
-          duration: GlassMotion.of(context, GlassMotion.fast),
-          curve: GlassMotion.curve,
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: on ? t.accent : Colors.transparent,
-            border: on ? null : Border.all(color: t.separator, width: 1),
-          ),
-          child: Text(
-            label.substring(0, 1),
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: on ? t.onAccent : t.muted,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
