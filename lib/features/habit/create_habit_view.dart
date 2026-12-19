@@ -28,6 +28,8 @@ import '../friends/friend_relation.dart';
 import '../nfc/link_tag_flow.dart';
 import '../nfc/tag_scanner.dart';
 import '../payment/consent_service.dart';
+import '../strava/activity_chooser.dart';
+import '../strava/strava_activities.dart';
 import '../strava/strava_settings.dart';
 import '../strava/strava_view.dart';
 import '../subscription/subscription_view.dart';
@@ -114,6 +116,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
   String? _tier;
   String? _stravaMinTier;
   bool _stravaConnected = false;
+  bool _activitiesOpen = true; // Activities that count, on Check-in
   List<String> _sportOptions = const [];
   bool _plansOpen = false;
 
@@ -1421,22 +1424,52 @@ class _CreateHabitViewState extends State<CreateHabitView>
         ),
       ];
     }
-    return [
-      PickWrap([
+    if (!_activitiesOpen) {
+      final picked = [
         for (final s in _sportOptions)
-          Pick(
-            sportTypeLabel(s),
-            selected: _draft.strava.contains(s),
-            onTap: () => setState(() {
-              _draft.strava = _draft.strava.contains(s)
-                  ? [..._draft.strava.where((x) => x != s)]
-                  : [..._draft.strava, s];
-            }),
-          ),
-      ]),
-      const GuidedText('Connected · Any length counts.'),
+          if (_draft.strava.contains(s)) s,
+      ];
+      return [
+        _FoldedChoice(
+          title: 'Activities that count',
+          subtitle: picked.isEmpty
+              ? 'None'
+              : picked.map(activityLabel).join(', '),
+          onTap: () => setState(() => _activitiesOpen = true),
+        ),
+        const _Footnote(_stravaFootnote),
+      ];
+    }
+    return [
+      const Padding(
+        padding: EdgeInsets.only(top: 16, bottom: 12),
+        child: Text(
+          'Activities that count',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+      ),
+      ActivityChooser(
+        options: _sportOptions,
+        selected: _draft.strava.toSet(),
+        onRetry: _loadStrava,
+        onChanged: (picked) => setState(() {
+          _draft.strava = [
+            for (final s in _sportOptions)
+              if (picked.contains(s)) s,
+          ];
+        }),
+        action: ChooserLink(
+          'Done',
+          onTap: () => setState(() => _activitiesOpen = false),
+        ),
+      ),
+      const _Footnote(_stravaFootnote),
     ];
   }
+
+  static const _stravaFootnote =
+      'Any recorded length counts. Manual Strava entries don’t. You can '
+      'still check in here.';
 
   List<Widget> _charityPage() {
     final chosen = _draft.charityId != null;
@@ -2095,5 +2128,87 @@ class _ActiveHabitsPageState extends State<_ActiveHabitsPage> {
           ],
         ),
     ],
+  );
+}
+
+/// A folded list on a step: its title, what's chosen, and a chevron.
+class _FoldedChoice extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  const _FoldedChoice({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Semantics(
+        button: true,
+        child: Pressable(
+          onTap: onTap,
+          scale: 0.98,
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            constraints: const BoxConstraints(minHeight: 58),
+            decoration: BoxDecoration(
+              color: ink.glass,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: GlassTokens.of(context).edge,
+                width: 0.5,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 16)),
+                      if (subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 18 / 13,
+                            color: ink.muted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: ink.muted),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A small muted note under a step's choices.
+class _Footnote extends StatelessWidget {
+  final String text;
+  const _Footnote(this.text);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 14, 2, 0),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 13,
+        height: 18 / 13,
+        color: FlowInk.of(context).muted,
+      ),
+    ),
   );
 }

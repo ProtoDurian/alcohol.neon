@@ -6,6 +6,7 @@ import 'package:alcohol_neon/features/habit/create_habit_view.dart';
 import 'package:alcohol_neon/features/habit/habit_editor_view.dart';
 import 'package:alcohol_neon/features/nfc/nfc_deep_links.dart';
 import 'package:alcohol_neon/features/root/authed_gate.dart';
+import 'package:alcohol_neon/features/strava/strava_proof_tile.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
@@ -618,5 +619,94 @@ void main() {
       expect((await save(tester, h))['pictureKey'], 'walk');
       await finish(tester, h);
     });
+  });
+
+  testWidgets('Edit picks Strava activities in a sheet: Cancel keeps the '
+      'saved ones, Use Strava saves at once', (tester) async {
+    final h = SessionHarness(
+      respond: (r) async {
+        final p = r.url.path;
+        if (p.endsWith('/Proof/plugins')) {
+          return jsonResponse([
+            {
+              'key': 'strava',
+              'version': 1,
+              'alwaysBound': false,
+              'settingsSchema': jsonEncode({
+                'properties': {
+                  'sportTypes': {
+                    'items': {
+                      'enum': ['Ride', 'Run', 'Snowboard', 'SnowKite'],
+                    },
+                  },
+                },
+              }),
+            },
+          ]);
+        }
+        if (p.endsWith('/Strava/user-1')) {
+          return jsonResponse({'connected': true});
+        }
+        if (p.endsWith('/Proof/user-1/h1')) {
+          return jsonResponse({
+            'habitId': 'h1',
+            'pluginVersion': 1,
+            'pluginKey': 'strava',
+            'settings': r.method == 'PUT'
+                ? jsonDecode(r.body)['settings']
+                : '{"sportTypes":["Run"]}',
+          });
+        }
+        return null;
+      },
+    );
+    await h.start();
+    await pumpApp(
+      tester,
+      h,
+      const Scaffold(body: StravaProofTile(habitId: 'h1')),
+      platform: TargetPlatform.iOS,
+    );
+    expect(
+      find.textContaining('Checks off when you record: Run'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Complete with Strava'));
+    await settle(tester);
+    // A new type gets a readable name and the plain sports icon.
+    expect(find.text('Snow kite'), findsOneWidget);
+    expect(find.byIcon(Icons.sports), findsOneWidget);
+    expect(find.text('1 selected'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Snowboarding'));
+    await settle(tester);
+    expect(find.text('2 selected'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(h.requests.where((r) => r.method == 'PUT'), isEmpty);
+
+    await tester.tap(find.text('Complete with Strava'));
+    await settle(tester);
+    expect(find.text('1 selected'), findsOneWidget, reason: 'Cancel kept Run');
+    await tester.tap(find.bySemanticsLabel('Run'));
+    await settle(tester);
+    final use = find.widgetWithText(GlassButton, 'Use Strava');
+    expect(tester.widget<GlassButton>(use).onPressed, isNull);
+    await tester.tap(find.bySemanticsLabel('Ride'));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Snowboarding'));
+    await settle(tester);
+    await tester.tap(use);
+    await settle(tester);
+    final put = h.requests.singleWhere((r) => r.method == 'PUT');
+    expect(
+      jsonDecode(put.body)['settings'],
+      '{"sportTypes":["Ride","Snowboard"]}',
+    );
+    expect(
+      find.textContaining('Checks off when you record: Ride, Snowboarding'),
+      findsOneWidget,
+    );
+    await finish(tester, h);
   });
 }

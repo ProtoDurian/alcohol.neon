@@ -633,4 +633,86 @@ void main() {
       expect(cash(maxStakeCents), 'US\$10,000.00');
     });
   });
+
+  testWidgets('Check-in lists Strava activities on the step: search keeps '
+      'hidden picks, Done folds them and Create binds them', (tester) async {
+    final h = stravaHarness(['Yoga', 'Run', 'TrailRun', 'VirtualRun', 'Golf']);
+    await h.start();
+    await openCreate(tester, h);
+    await toStep(tester, 2);
+    expect(find.text('Activities that count'), findsOneWidget);
+    expect(find.text('0 selected'), findsOneWidget);
+    // Popular first, then by name.
+    final names = ['Run', 'Trail run', 'Yoga', 'Golf', 'Virtual run'];
+    final ys = [for (final n in names) tester.getCenter(find.text(n)).dy];
+    expect(ys, orderedEquals([...ys]..sort()));
+
+    await tapLabel(tester, 'Golf');
+    final search = find.widgetWithText(TextField, 'Search activities');
+    await tester.enterText(search, 'run');
+    await tester.pump();
+    expect(find.text('Golf'), findsNothing);
+    expect(find.text('Virtual run'), findsOneWidget);
+    await tapLabel(tester, 'Trail run');
+    expect(find.text('2 selected'), findsOneWidget);
+
+    await tester.enterText(search, 'chess');
+    await tester.pump();
+    expect(find.text('No activities match “chess”.'), findsOneWidget);
+    await tapText(tester, 'Clear search');
+    expect(find.text('Golf'), findsOneWidget);
+
+    // The count shows only the picks.
+    await tapText(tester, '2 selected');
+    expect(find.text('Run'), findsNothing);
+    expect(find.text('Golf'), findsOneWidget);
+    await tapText(tester, 'All activities');
+
+    await tapText(tester, 'Done');
+    expect(find.text('Trail run, Golf'), findsOneWidget);
+
+    await next(tester, 3);
+    await tapText(tester, 'Create habit');
+    final bind = calls(h, 'PUT', '/Proof/user-1/h9').single;
+    expect(
+      jsonDecode(bind.body)['settings'],
+      '{"sportTypes":["TrailRun","Golf"]}',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+}
+
+/// zinc with Strava connected and its manifest allowing [types].
+SessionHarness stravaHarness(List<String> types) {
+  final base = harness();
+  return SessionHarness(
+    respond: (r) async {
+      final p = r.url.path;
+      if (p.endsWith('/Proof/plugins')) {
+        return jsonResponse([
+          {
+            'key': 'strava',
+            'name': 'Strava',
+            'version': 1,
+            'alwaysBound': false,
+            'settingsSchema': jsonEncode({
+              'properties': {
+                'sportTypes': {
+                  'items': {'enum': types},
+                },
+              },
+            }),
+          },
+        ]);
+      }
+      if (p.endsWith('/Strava/user-1')) {
+        return jsonResponse({'connected': true});
+      }
+      if (r.method == 'PUT' && p.contains('/Proof/')) {
+        return jsonResponse({'pluginKey': 'strava'});
+      }
+      return base.respond!(r);
+    },
+  );
 }
