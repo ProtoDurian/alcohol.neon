@@ -522,6 +522,12 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      // Centre it: the screen's edge sits under the Create bar.
+      await Scrollable.ensureVisible(
+        tester.element(find.text('NFC tag')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('NFC tag'));
       await tester.pumpAndSettle();
       expect(find.text('Scan it after Create'), findsOneWidget);

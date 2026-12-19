@@ -816,13 +816,14 @@ class _HabitEditorViewState extends State<HabitEditorView> {
             GlassRow(
               leading: const Icon(Icons.schedule_rounded),
               title: 'Habit time',
-              value: _habitTime?.format(context) ?? 'Anytime',
+              subtitle: _habitTime?.format(context) ?? 'Anytime',
               onTap: _editHabitTime,
             ),
             GlassRow(
               leading: const Icon(Icons.notifications_none_rounded),
               title: 'Reminder time',
-              value: reminderSummary(
+              // Under the title, so "15 min before · 6:45 AM" fits.
+              subtitle: reminderSummary(
                 habitTime: _habitTime,
                 reminder: _reminder,
                 lead: _lead,
