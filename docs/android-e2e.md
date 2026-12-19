@@ -86,6 +86,6 @@ printf '%s' "$LAZYTAX_QA1_PASSWORD" | gh secret set LAZYTAX_QA1_PASSWORD -R Prot
 
 ## Speed
 
-- The AVD snapshot is cached (`~/.android/avd`, key `avd-35-x86_64-google_apis`), so the emulator boots from it in about 20 seconds. Delete the cache in the Actions tab to rebuild it.
+- The AVD snapshot is cached (`~/.android/avd`, key `avd-35-x86_64-google_apis-pixel_6`), so the emulator boots from it in about 20 seconds. Delete the cache in the Actions tab to rebuild it.
 - Flutter, pub and Gradle are cached.
 - The APK builds in the background while the emulator starts.

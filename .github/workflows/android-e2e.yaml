@@ -33,6 +33,7 @@ env:
   API_LEVEL: 35
   ARCH: x86_64
   TARGET: google_apis
+  PROFILE: pixel_6 # 1080 x 2400; the default device is a 320 x 640 screen
   EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
 
 jobs:
@@ -139,7 +140,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ env.API_LEVEL }}-${{ env.ARCH }}-${{ env.TARGET }}
+          key: avd-${{ env.API_LEVEL }}-${{ env.ARCH }}-${{ env.TARGET }}-${{ env.PROFILE }}
 
       - name: Create AVD snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -148,6 +149,9 @@ jobs:
           api-level: ${{ env.API_LEVEL }}
           arch: ${{ env.ARCH }}
           target: ${{ env.TARGET }}
+          profile: ${{ env.PROFILE }}
+          cores: 4
+          ram-size: 4096M
           force-avd-creation: false
           emulator-options: ${{ env.EMULATOR_OPTIONS }}
           disable-animations: false
@@ -162,6 +166,9 @@ jobs:
           api-level: ${{ env.API_LEVEL }}
           arch: ${{ env.ARCH }}
           target: ${{ env.TARGET }}
+          profile: ${{ env.PROFILE }}
+          cores: 4
+          ram-size: 4096M
           force-avd-creation: false
           emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
           disable-animations: true
