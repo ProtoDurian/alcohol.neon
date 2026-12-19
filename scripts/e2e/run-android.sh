@@ -5,7 +5,7 @@ set -euo pipefail
 # laptop: triggers .github/workflows/android-e2e.yaml, waits for it, and
 # downloads its screenshots, recording and logs. See docs/android-e2e.md.
 #
-# Usage: scripts/e2e/run-android.sh [test file] [--account qa1|qa2|qa3]
+# Usage: scripts/e2e/run-android.sh [test file] [--account qa1|qa2|qa3|none]
 #          [--peer none|qa1|qa2|qa3] [--ref branch] [--out dir]
 # Defaults: integration_test/smoke_test.dart, qa1, no peer, the current
 # branch (it must be pushed), out = build/e2e-runs/<run id>.

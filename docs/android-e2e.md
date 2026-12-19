@@ -14,6 +14,7 @@ From an orb or a laptop with `gh` signed in, push your branch, then:
 scripts/e2e/run-android.sh integration_test/smoke_test.dart --account qa1
 ```
 
+- `--account none` runs a test that never signs in (for example one with a fake zinc); it needs no secrets.
 - `--peer qa3` adds a second account for friend tests (`QaAccount.peer`).
 - `--ref <branch>` tests another branch. The default is your current branch; the runner tests what is pushed.
 - It prints the run link, each step's time and the downloaded files, and exits non-zero when the test fails.

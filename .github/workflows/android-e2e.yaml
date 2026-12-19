@@ -14,9 +14,9 @@ on:
         type: string
         default: integration_test/smoke_test.dart
       account:
-        description: pichu QA account to sign in as
+        description: pichu QA account to sign in as (none for tests that never sign in)
         type: choice
-        options: [qa1, qa2, qa3]
+        options: [qa1, qa2, qa3, none]
         default: qa1
       peer_account:
         description: Second QA account for friend tests (QaAccount.peer)
@@ -100,7 +100,12 @@ jobs:
           QA_PEER_EMAIL: ${{ inputs.peer_account != 'none' && secrets[format('LAZYTAX_{0}_EMAIL', inputs.peer_account)] || '' }}
           QA_PEER_PASSWORD: ${{ inputs.peer_account != 'none' && secrets[format('LAZYTAX_{0}_PASSWORD', inputs.peer_account)] || '' }}
         run: |
-          [ -n "$QA_EMAIL" ] && [ -n "$QA_PASSWORD" ] || { echo "::error::Secrets LAZYTAX_${QA_ACCOUNT^^}_EMAIL / _PASSWORD are not set"; exit 1; }
+          # none: the test never signs in (launchSignedIn fails), so no secrets.
+          if [ "$QA_ACCOUNT" != none ]; then
+            [ -n "$QA_EMAIL" ] && [ -n "$QA_PASSWORD" ] || { echo "::error::Secrets LAZYTAX_${QA_ACCOUNT^^}_EMAIL / _PASSWORD are not set"; exit 1; }
+          else
+            QA_ACCOUNT=''
+          fi
           if [ "$QA_PEER_ACCOUNT" != none ]; then
             [ -n "$QA_PEER_EMAIL" ] && [ -n "$QA_PEER_PASSWORD" ] || { echo "::error::Secrets for $QA_PEER_ACCOUNT are not set"; exit 1; }
           else
@@ -131,9 +136,11 @@ jobs:
 
       # Boot from a saved snapshot (about 20 s) instead of a cold boot (2+ min).
       # See the AVD snapshot caching section of the emulator runner's README.
+      # restore + save instead of actions/cache, which saves only when the
+      # whole job succeeds: a failing test would never cache the snapshot.
       - name: Restore AVD
         id: avd-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.android/avd/*
@@ -154,6 +161,15 @@ jobs:
           emulator-options: ${{ env.EMULATOR_OPTIONS }}
           disable-animations: false
           script: echo "Saved the AVD snapshot."
+
+      - name: Save AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: ${{ steps.avd-cache.outputs.cache-primary-key }}
 
       - name: Run test on emulator
         uses: reactivecircus/android-emulator-runner@v2
