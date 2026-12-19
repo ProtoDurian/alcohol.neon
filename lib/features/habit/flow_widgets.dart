@@ -47,8 +47,22 @@ class FlowInk {
     Color(0xFF036343),
   );
 
-  static FlowInk of(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? _dark : _light;
+  /// The ink for the current theme, with the accent the user chose on Me.
+  static FlowInk of(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final b = scheme.brightness == Brightness.dark ? _dark : _light;
+    return FlowInk._(
+      scheme.tertiary,
+      scheme.onTertiary,
+      b.solid,
+      b.glass,
+      b.line,
+      b.muted,
+      b.red,
+      b.gold,
+      scheme.tertiary,
+    );
+  }
 }
 
 const _shadow = [

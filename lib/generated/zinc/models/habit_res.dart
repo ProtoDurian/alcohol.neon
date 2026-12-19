@@ -16,6 +16,7 @@ class HabitRes {
     required this.paused,
     this.userId,
     this.routineId,
+    this.pictureKey,
   });
 
   factory HabitRes.fromJson(Map<String, Object?> json) =>
@@ -28,6 +29,7 @@ class HabitRes {
   final String? routineId;
   final int sortOrder;
   final bool paused;
+  final String? pictureKey;
 
   Map<String, Object?> toJson() => _$HabitResToJson(this);
 }

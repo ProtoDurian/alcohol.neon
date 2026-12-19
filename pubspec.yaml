@@ -76,6 +76,9 @@ dependencies:
   app_links: ^7.0.0
   # System share sheet for friend invite links (WhatsApp, Messages, …).
   share_plus: ^12.0.2
+  # Habit pictures (assets/habit_art/*.svg): plain shapes with attribute fills,
+  # so they render correctly (unlike the CSS-styled brand logo).
+  flutter_svg: ^2.2.1
 
 # Pin path_provider_foundation below the version that adopted Flutter's experimental
 # native-assets/FFI (objective_c), which doesn't build cleanly under the nixpkgs Flutter
@@ -161,6 +164,7 @@ flutter:
   assets:
     - assets/brand/
     - assets/animations/
+    - assets/habit_art/
     - config/base.yaml
     - config/pichu.yaml
     - config/pikachu.yaml

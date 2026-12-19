@@ -11,12 +11,17 @@ import 'features/root/root_view.dart';
 import 'session/session_controller.dart';
 import 'theme/app_theme.dart';
 import 'theme/appearance_setting.dart';
+import 'theme/colour_setting.dart';
 
 void main() async {
   LaunchTimeline.start();
   WidgetsFlutterBinding.ensureInitialized();
   // Independent local reads; run them together.
-  await Future.wait([AppConfig.load(), AppearanceSetting.instance.load()]);
+  await Future.wait([
+    AppConfig.load(),
+    AppearanceSetting.instance.load(),
+    ColourSetting.instance.load(),
+  ]);
   LaunchTimeline.mark('config-loaded');
   runApp(
     MultiProvider(
@@ -82,16 +87,18 @@ class _AlcoholNeonAppState extends State<AlcoholNeonApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: AppearanceSetting.instance,
-      builder: (_, themeMode, _) => MaterialApp(
+    final appearance = AppearanceSetting.instance;
+    final colour = ColourSetting.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([appearance, colour]),
+      builder: (_, _) => MaterialApp(
         title: 'LazyTax',
         debugShowCheckedModeBanner: false,
         navigatorKey: _navigatorKey,
         navigatorObservers: [routeObserver],
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: themeMode,
+        theme: AppTheme.lightFor(colour.value),
+        darkTheme: AppTheme.darkFor(colour.value),
+        themeMode: appearance.value,
         // Status bar icons follow the app's theme, not the phone's, so a
         // Light choice on a dark phone doesn't get white icons on white.
         builder: (context, child) {

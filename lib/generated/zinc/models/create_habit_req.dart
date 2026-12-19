@@ -18,6 +18,7 @@ class CreateHabitReq {
     this.deadlineTime,
     this.routineId,
     this.habitTime,
+    this.pictureKey,
   });
 
   factory CreateHabitReq.fromJson(Map<String, Object?> json) =>
@@ -32,6 +33,7 @@ class CreateHabitReq {
   final String? deadlineTime;
   final String? routineId;
   final String? habitTime;
+  final String? pictureKey;
 
   Map<String, Object?> toJson() => _$CreateHabitReqToJson(this);
 }

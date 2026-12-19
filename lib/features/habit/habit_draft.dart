@@ -37,10 +37,13 @@ const maxStakeCents = 1000000;
 /// How long before the habit time a reminder can go off, in minutes.
 const reminderOffsets = [0, 5, 15, 30, 60];
 
-/// Everything New habit asks before Create. Icons and colours are automatic,
-/// so the draft has neither.
+/// Everything New habit asks before Create.
 class HabitDraft {
   String name = '';
+
+  /// The picture picked by hand, kept through renames; null follows the
+  /// name's suggestion.
+  String? picture;
   Set<String> days = {..._weekdays};
   TimeOfDay? habitTime;
   TimeOfDay? reminder;
@@ -70,6 +73,7 @@ class HabitDraft {
   /// Whether anything differs from a fresh draft, so Close asks first.
   bool get dirty =>
       name.trim().isNotEmpty ||
+      picture != null ||
       days.length != _weekdays.length ||
       !days.containsAll(_weekdays) ||
       habitTime != null ||

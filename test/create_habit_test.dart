@@ -215,6 +215,70 @@ void main() {
     h.dispose();
   });
 
+  testWidgets('the picture follows the name until one is picked, then a '
+      'rename keeps it and Create saves it', (tester) async {
+    final h = harness();
+    await h.start();
+    await openCreate(tester, h);
+    final field = find.byType(TextField).first;
+
+    // Neutral art and no caption while the name is empty.
+    expect(find.text('Change picture'), findsOneWidget);
+    expect(find.textContaining('Suggested'), findsNothing);
+    await tester.enterText(field, 'Plan brunch');
+    await tester.pump();
+    expect(find.text('Picture: Default'), findsOneWidget);
+    await tester.enterText(field, 'Evening run');
+    await tester.pump();
+    expect(find.text('Suggested: Run'), findsOneWidget);
+    expect(find.text('Use suggestion'), findsNothing);
+
+    // Pick Gym in the grid: it closes and the choice sticks.
+    await tapLabel(tester, 'Change picture, Run');
+    expect(find.text('Habit picture'), findsOneWidget);
+    expect(find.bySemanticsLabel('Run, selected'), findsOneWidget);
+    await tapLabel(tester, 'Gym');
+    expect(find.text('Habit picture'), findsNothing);
+    expect(find.text('Chosen: Gym'), findsOneWidget);
+
+    // A rename keeps the hand-picked picture.
+    await tester.enterText(field, 'Read 10 pages');
+    await tester.pump();
+    expect(find.text('Chosen: Gym'), findsOneWidget);
+
+    await next(tester, 5);
+    expect(find.text('Review your habit'), findsOneWidget);
+    await tapText(tester, 'Create habit');
+    final body =
+        jsonDecode(calls(h, 'POST', '/Habit/user-1').single.body)
+            as Map<String, Object?>;
+    expect(body['pictureKey'], 'gym');
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
+  testWidgets('Use suggestion goes back to matching the name', (tester) async {
+    final h = harness();
+    await h.start();
+    await openCreate(tester, h);
+    await tester.enterText(find.byType(TextField).first, 'Walk the dog');
+    await tester.pump();
+    expect(find.text('Suggested: Dog walk'), findsOneWidget);
+    await tapLabel(tester, 'Change picture, Dog walk');
+    await tapLabel(tester, 'Default');
+    expect(find.text('Chosen: Default'), findsOneWidget);
+    await tapText(tester, 'Use suggestion');
+    expect(find.text('Suggested: Dog walk'), findsOneWidget);
+    await next(tester, 5);
+    await tapText(tester, 'Create habit');
+    final body =
+        jsonDecode(calls(h, 'POST', '/Habit/user-1').single.body)
+            as Map<String, Object?>;
+    expect(body['pictureKey'], 'dog');
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
   testWidgets('a step opened from the review returns straight to it, '
       'keeping the last valid name', (tester) async {
     final h = harness();

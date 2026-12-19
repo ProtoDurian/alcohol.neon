@@ -22,6 +22,8 @@ import '../nfc/link_tag_flow.dart';
 import '../payment/consent_service.dart';
 import '../strava/strava_proof_tile.dart';
 import '../strava/strava_settings.dart';
+import 'habit_picture.dart';
+import 'habit_picture_picker.dart';
 import 'stake_sheet.dart';
 
 /// M3 — create / edit a habit. Field contract mirrors argon (verified against
@@ -88,6 +90,31 @@ class _HabitEditorViewState extends State<HabitEditorView> {
   Problem? _friendsError; // Edit: loading the friends failed
   bool _friendsSaving = false;
 
+  // The picture: picked by hand or saved (null follows the name). An older
+  // habit with no saved key starts on its name's match, [_pictureSuggested],
+  // saved only by Save changes. A saved key this app doesn't know shows
+  // Default and is kept unless another picture is picked.
+  String? _picture;
+  bool _pictureSuggested = false;
+  bool _pictureUnknown = false;
+
+  HabitPictureChoice get _pictureChoice => HabitPictureChoice(
+    name: _task.text,
+    picked: _picture,
+    suggested: _pictureSuggested,
+    unknown: _pictureUnknown,
+  );
+
+  /// What Save sends: null keeps an unknown saved key; otherwise the
+  /// picture on screen.
+  String? get _pictureWire => _pictureUnknown ? null : _pictureChoice.shown;
+
+  void _setPicture(String? key) => setState(() {
+    _picture = key;
+    _pictureSuggested = false;
+    _pictureUnknown = false;
+  });
+
   bool _enabled = true;
   bool _loading = false; // loading an existing habit (edit)
   bool _saving = false;
@@ -126,6 +153,14 @@ class _HabitEditorViewState extends State<HabitEditorView> {
         final h = value;
         _task.text = h.task ?? '';
         _stake.text = h.stake ?? '0';
+        final key = h.pictureKey;
+        if (key == null || key.isEmpty) {
+          _picture = suggestPicture(_task.text);
+          _pictureSuggested = true;
+        } else {
+          _picture = key;
+          _pictureUnknown = pictureByKey(key) == null;
+        }
         _habitTime = _parseTime(h.habitTime);
         _reminder = _parseTime(h.notificationTime);
         _existingTimezone = h.timezone;
@@ -404,6 +439,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
           charityId: charityId,
           enabled: _enabled,
           timezone: tz,
+          pictureKey: _pictureWire,
         ),
       );
     } else {
@@ -417,6 +453,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
           stake: _stakeWire,
           charityId: charityId,
           timezone: tz,
+          pictureKey: _pictureWire,
         ),
       );
     }
@@ -755,7 +792,9 @@ class _HabitEditorViewState extends State<HabitEditorView> {
                   textCapitalization: TextCapitalization.sentences,
                   onChanged: (_) => setState(() {}),
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
+                    letterSpacing: -0.45,
                   ),
                   decoration: InputDecoration(
                     hintText: 'Name your habit',
@@ -774,6 +813,12 @@ class _HabitEditorViewState extends State<HabitEditorView> {
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: t.muted),
+                ),
+                const SizedBox(height: 12),
+                HabitPicturePicker(
+                  choice: _pictureChoice,
+                  onPick: _setPicture,
+                  onUseSuggestion: () => _setPicture(null),
                 ),
               ],
             ),
