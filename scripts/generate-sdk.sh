@@ -30,9 +30,13 @@ fi
 # alcohol.zinc#97 (still on some landscapes) doesn't send it, and every neon
 # release ships to all three. Keep it optional so those overviews still decode;
 # Today turns reorder off when it's missing. canUndo (alcohol.zinc#118) is the
-# same: an older zinc sends none, and Today then offers no undo.
-echo "==> Making HabitOverviewHabitRes.sortOrder and canUndo optional"
-jq '.components.schemas.HabitOverviewHabitRes.required |= map(select(. != "sortOrder" and . != "canUndo"))' \
+# same: an older zinc sends none, and Today then offers no undo. firstDay
+# (alcohol.zinc#132) too: without it, past days list every habit as before.
+# paused (habits) and suspendedByPlan (proof bindings) are newer than the
+# zinc 1.51.0 on pikachu and raichu, which send neither.
+echo "==> Making fields an older zinc doesn't send optional"
+jq '.components.schemas.HabitOverviewHabitRes.required |= map(select(. != "sortOrder" and . != "canUndo" and . != "firstDay" and . != "paused"))
+  | .components.schemas.ProofBindingRes.required |= map(select(. != "suspendedByPlan"))' \
   "$SPEC_FILE" >"$SPEC_FILE.tmp"
 mv "$SPEC_FILE.tmp" "$SPEC_FILE"
 

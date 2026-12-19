@@ -16,6 +16,7 @@ HabitOverviewHabitRes habit(
   String? habitTime,
   String? reminder,
   String? proof,
+  String? firstDay,
 }) => HabitOverviewHabitRes.fromJson({
   'id': id,
   'name': name ?? id,
@@ -30,6 +31,7 @@ HabitOverviewHabitRes habit(
   'version': {'id': 'v-$id', 'version': 1, 'isActive': true},
   'timeLeftToEodMinutes': minutesLeft,
   'todayDeadlineUtc': deadlineUtc,
+  'firstDay': ?firstDay,
   'status': {
     'currentStreak': 0,
     'maxStreak': 0,
@@ -187,6 +189,22 @@ void main() {
       },
     );
     expect(ids(items), ['missed', 'done', 'none']);
+  });
+
+  test('a past day leaves off habits created after it', () {
+    // Tuesday 10 Nov 2026; these habits run every day but Monday.
+    final items = pastItems(
+      [
+        habit('later', scheduledToday: false, firstDay: '11-11-2026'),
+        habit('that-day', scheduledToday: false, firstDay: '10-11-2026'),
+        habit('older', scheduledToday: false, firstDay: '01-10-2026'),
+        // An older zinc sends no first day: the habit stays.
+        habit('no-first-day', scheduledToday: false),
+      ],
+      DateTime(2026, 11, 10),
+      const [],
+    );
+    expect(ids(items), ['that-day', 'older', 'no-first-day']);
   });
 
   test('row labels: proof, time and a short stake', () {

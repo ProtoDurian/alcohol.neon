@@ -13,6 +13,7 @@ class ProofBindingRes {
     required this.pluginVersion,
     this.pluginKey,
     this.settings,
+    this.suspendedByPlan,
   });
 
   factory ProofBindingRes.fromJson(Map<String, Object?> json) =>
@@ -22,6 +23,7 @@ class ProofBindingRes {
   final String? pluginKey;
   final int pluginVersion;
   final String? settings;
+  final bool? suspendedByPlan;
 
   Map<String, Object?> toJson() => _$ProofBindingResToJson(this);
 }

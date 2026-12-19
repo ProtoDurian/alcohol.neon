@@ -185,7 +185,8 @@ TodayPlan buildTodayPlan(
 /// A past day's list, read only, in time order: the habits on that weekday's
 /// schedule plus any with a result that day, each with its result from
 /// zinc's executions (matched by habit version). No result shows as
-/// [TodayState.unknown].
+/// [TodayState.unknown]. A habit is left off days before its first day
+/// (the day it was created); a zinc that doesn't send one keeps every habit.
 List<TodayItem> pastItems(
   List<HabitOverviewHabitRes> habits,
   DateTime day,
@@ -193,14 +194,20 @@ List<TodayItem> pastItems(
 ) {
   final results = {for (final e in executions) e.habitVersionId: e.status};
   final index = day.weekday % 7;
+  final date = DateTime(day.year, day.month, day.day);
   bool onSchedule(HabitOverviewHabitRes h) {
     final days = h.days ?? const <bool>[];
     return index < days.length && days[index];
   }
 
+  bool started(HabitOverviewHabitRes h) {
+    final first = tryParseStandardDate(h.firstDay);
+    return first == null || !date.isBefore(first);
+  }
+
   return [
     for (final h in [...habits]..sort(timeOrder(habits)))
-      if (results.containsKey(h.version.id) || onSchedule(h))
+      if (started(h) && (results.containsKey(h.version.id) || onSchedule(h)))
         TodayItem(h, switch (results[h.version.id]) {
           'succeeded' => TodayState.done,
           'failed' => TodayState.settled,
