@@ -1,0 +1,203 @@
+name: Android E2E
+
+# Runs one integration_test/ file on an Android emulator (API 35, x86_64,
+# google_apis) against pichu, signed in as a QA account, and uploads
+# screenshots, a screen recording and logs. Manual only: QA passwords are
+# repo secrets, and no pull_request event may reach them.
+# Trigger it from an orb with scripts/e2e/run-android.sh; see docs/android-e2e.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Test file, such as integration_test/smoke_test.dart
+        type: string
+        default: integration_test/smoke_test.dart
+      account:
+        description: pichu QA account to sign in as
+        type: choice
+        options: [qa1, qa2, qa3]
+        default: qa1
+      peer_account:
+        description: Second QA account for friend tests (QaAccount.peer)
+        type: choice
+        options: [none, qa1, qa2, qa3]
+        default: none
+
+permissions:
+  contents: read
+
+env:
+  API_LEVEL: 35
+  ARCH: x86_64
+  TARGET: google_apis
+  PROFILE: pixel_6 # 1080 x 2400; the default device is a 320 x 640 screen
+  EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+
+jobs:
+  e2e:
+    name: ${{ inputs.test }} as ${{ inputs.account }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check inputs
+        env:
+          TEST: ${{ inputs.test }}
+        run: |
+          [[ "$TEST" =~ ^integration_test/[A-Za-z0-9_/]+_test\.dart$ ]] || { echo "::error::test must be integration_test/<name>_test.dart"; exit 1; }
+          [ -f "$TEST" ] || { echo "::error::$TEST is not on ${GITHUB_REF_NAME}; push it first"; exit 1; }
+
+      # The emulator needs /dev/kvm (GitHub's changelog, 2024-04-02).
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Gradle 8.14 (android/gradle/wrapper) can't run on the runner's default
+      # JDK 25; the dev shells use 17 too.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.4 # matches nix/packages.nix (flutter347)
+          channel: stable
+          cache: true
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # Branch runs save their caches too, so a Builder's second run is warm.
+          cache-read-only: false
+          # Never cache build outputs: this build holds the QA password.
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      # Same Gradle settings as the release build (scripts/ci/cd-android.sh):
+      # in-process Kotlin avoids the KT-69929 daemon race, and a 4 GB heap
+      # leaves room for the emulator.
+      - name: Configure Gradle
+        run: |
+          mkdir -p ~/.gradle
+          cat >>~/.gradle/gradle.properties <<'EOF'
+          kotlin.compiler.execution.strategy=in-process
+          org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=320m
+          org.gradle.caching=false
+          EOF
+
+      # Written straight from the secrets (jq reads them from its environment,
+      # never from a command line) into a file only this user can read;
+      # scripts/e2e/emulator-run.sh deletes it once the build is done.
+      - name: Write QA defines
+        env:
+          QA_ACCOUNT: ${{ inputs.account }}
+          QA_EMAIL: ${{ secrets[format('LAZYTAX_{0}_EMAIL', inputs.account)] }}
+          QA_PASSWORD: ${{ secrets[format('LAZYTAX_{0}_PASSWORD', inputs.account)] }}
+          QA_PEER_ACCOUNT: ${{ inputs.peer_account }}
+          QA_PEER_EMAIL: ${{ inputs.peer_account != 'none' && secrets[format('LAZYTAX_{0}_EMAIL', inputs.peer_account)] || '' }}
+          QA_PEER_PASSWORD: ${{ inputs.peer_account != 'none' && secrets[format('LAZYTAX_{0}_PASSWORD', inputs.peer_account)] || '' }}
+        run: |
+          [ -n "$QA_EMAIL" ] && [ -n "$QA_PASSWORD" ] || { echo "::error::Secrets LAZYTAX_${QA_ACCOUNT^^}_EMAIL / _PASSWORD are not set"; exit 1; }
+          if [ "$QA_PEER_ACCOUNT" != none ]; then
+            [ -n "$QA_PEER_EMAIL" ] && [ -n "$QA_PEER_PASSWORD" ] || { echo "::error::Secrets for $QA_PEER_ACCOUNT are not set"; exit 1; }
+          else
+            QA_PEER_ACCOUNT=''
+          fi
+          umask 077
+          jq -n '{QA_ACCOUNT: env.QA_ACCOUNT, QA_EMAIL: env.QA_EMAIL, QA_PASSWORD: env.QA_PASSWORD,
+                  QA_PEER_ACCOUNT: env.QA_PEER_ACCOUNT, QA_PEER_EMAIL: env.QA_PEER_EMAIL,
+                  QA_PEER_PASSWORD: env.QA_PEER_PASSWORD}' >"$RUNNER_TEMP/qa-defines.json"
+
+      # Builds while the next steps start the emulator; emulator-run.sh waits
+      # for it. A background process outlives its step until the job ends.
+      - name: Start APK build
+        env:
+          TEST: ${{ inputs.test }}
+        run: |
+          flutter pub get
+          mkdir -p build/e2e/logs
+          # set -e would end the subshell before it records a failed build.
+          (
+            set +e
+            flutter build apk --debug --flavor pichu --target-platform android-x64 \
+              -t "$TEST" --dart-define-from-file="$RUNNER_TEMP/qa-defines.json" \
+              >build/e2e/logs/build.log 2>&1
+            echo $? >build/e2e/build.exit
+          ) &
+          echo $! >build/e2e/build.pid
+
+      # Boot from a saved snapshot (about 20 s) instead of a cold boot (2+ min).
+      # See the AVD snapshot caching section of the emulator runner's README.
+      - name: Restore AVD
+        id: avd-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ env.API_LEVEL }}-${{ env.ARCH }}-${{ env.TARGET }}-${{ env.PROFILE }}
+
+      - name: Create AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          arch: ${{ env.ARCH }}
+          target: ${{ env.TARGET }}
+          profile: ${{ env.PROFILE }}
+          cores: 4
+          ram-size: 4096M
+          force-avd-creation: false
+          emulator-options: ${{ env.EMULATOR_OPTIONS }}
+          disable-animations: false
+          script: echo "Saved the AVD snapshot."
+
+      - name: Run test on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TEST: ${{ inputs.test }}
+          QA_DEFINES: ${{ runner.temp }}/qa-defines.json
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          arch: ${{ env.ARCH }}
+          target: ${{ env.TARGET }}
+          profile: ${{ env.PROFILE }}
+          cores: 4
+          ram-size: 4096M
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
+          disable-animations: true
+          script: bash scripts/e2e/emulator-run.sh
+
+      # Run logs and artifacts are public: fail and upload nothing if a
+      # password reached any output file.
+      - name: Check outputs for passwords
+        if: always()
+        env:
+          QA_PASSWORD: ${{ secrets[format('LAZYTAX_{0}_PASSWORD', inputs.account)] }}
+          QA_PEER_PASSWORD: ${{ inputs.peer_account != 'none' && secrets[format('LAZYTAX_{0}_PASSWORD', inputs.peer_account)] || '' }}
+        run: |
+          rm -f "$RUNNER_TEMP/qa-defines.json"
+          [ -d build/e2e ] || exit 0
+          for v in QA_PASSWORD QA_PEER_PASSWORD; do
+            [ -n "${!v}" ] || continue
+            if grep -rlaF -f <(printf '%s\n' "${!v}") build/e2e; then
+              rm -rf build/e2e
+              echo "::error::A QA password reached the outputs; deleted them."
+              exit 1
+            fi
+          done
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-e2e
+          path: |
+            build/e2e/screenshots
+            build/e2e/video
+            build/e2e/logs
+          if-no-files-found: ignore
+          retention-days: 1

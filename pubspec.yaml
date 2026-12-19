@@ -89,6 +89,11 @@ dependency_overrides:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # On-device tests (integration_test/, run by scripts/e2e/run-android.sh).
+  integration_test:
+    sdk: flutter
+  flutter_driver:
+    sdk: flutter
   # Pins flutter_local_notifications' future-date check in reminder tests.
   clock: ^1.1.2
 
