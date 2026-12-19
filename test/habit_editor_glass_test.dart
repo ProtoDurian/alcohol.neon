@@ -161,7 +161,10 @@ void main() {
       await settle(tester);
       expect(find.byType(CreateHabitView), findsNothing);
 
+      // An open habit's name opens its actions; Edit pushes the habit.
       await tester.tap(find.text('Read a chapter').first);
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel('Edit'));
       await settle(tester);
       final edit = editorRoute(tester);
       expect(edit, isA<MaterialPageRoute<bool>>());
