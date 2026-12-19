@@ -1,3 +1,28 @@
+## [1.47.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.46.0...v1.47.0) (2026-12-19)
+
+
+### ✨ Features ✨
+
+* a fixed reminder becomes a lead when the habit time fits it ([bd01a2b](https://github.com/ProtoDurian/alcohol.neon/commit/bd01a2bb160016708534903c9c569a41d4029d1c))
+* add summary rows and in-page panels for New habit ([c5c3a42](https://github.com/ProtoDurian/alcohol.neon/commit/c5c3a42cc5703e6576cf034b08ca49c1ab745ab5))
+* ask to discard a new habit in a panel over the draft ([bf8dda8](https://github.com/ProtoDurian/alcohol.neon/commit/bf8dda82f399a4ae6f2652a6e300a1738e07ad85))
+* habit cards round 3: row actions, week tile, 4-step New habit with panels, time wheels ([8b41cbd](https://github.com/ProtoDurian/alcohol.neon/commit/8b41cbd85f3de4606e36a8355d89b0781d771e73))
+* lay out the day buttons in 2 rows, 4 then 3 ([7eaac1b](https://github.com/ProtoDurian/alcohol.neon/commit/7eaac1be49adf7e39f2450cb71764521dbe367a1))
+* mark the picked day with an ink tile on the week strip ([dc12ecf](https://github.com/ProtoDurian/alcohol.neon/commit/dc12ecfd83fdfdc8ce5b1b01a24062ffb1b3f93f))
+* New habit in 4 steps, editing each choice in a panel ([b917920](https://github.com/ProtoDurian/alcohol.neon/commit/b917920a2aff847f0de09123281a83d384844980))
+* one Friends picker for New habit and Edit habit ([0aa5109](https://github.com/ProtoDurian/alcohol.neon/commit/0aa5109b8f29dd674aa20314e095d03cd296ca2a))
+* open a habit's actions from its name, and swipe both ways ([0ec9285](https://github.com/ProtoDurian/alcohol.neon/commit/0ec9285c64b0f8a5bf0b5c26066da57a788e06de))
+* pick habit and reminder times on wheels, with a lead reminder ([c62e12c](https://github.com/ProtoDurian/alcohol.neon/commit/c62e12c9a7855bac35a735c382f74438bdd85e5e))
+* use the calm title on New habit ([5fb801d](https://github.com/ProtoDurian/alcohol.neon/commit/5fb801dc3b56544dd46b872ce65ff082434c9ff0))
+* use the final study and sloth pictures ([7c7d7dd](https://github.com/ProtoDurian/alcohol.neon/commit/7c7d7dd79d550d5dbe7730c52b6ecb550a741a7e))
+
+
+### 🐛 Bug Fixes 🐛
+
+* fill the Complete tick in a habit's action panel ([c0c8735](https://github.com/ProtoDurian/alcohol.neon/commit/c0c8735a6f8b218611bf153f2e2f0e695d4648d8))
+* keep the schedule shortcuts on one line ([0575e24](https://github.com/ProtoDurian/alcohol.neon/commit/0575e24602de691a2e9f414dcaaf50f00baca71f))
+* show Edit's habit and reminder times under their titles ([60efdda](https://github.com/ProtoDurian/alcohol.neon/commit/60efdda6954a09308f08e0682002794796fc95c6))
+
 ## [1.46.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.45.1...v1.46.0) (2026-12-19)
 
 
