@@ -16,6 +16,7 @@ class PluginManifestRes {
     this.platforms,
     this.settingsSchema,
     this.minTier,
+    this.feature,
   });
 
   factory PluginManifestRes.fromJson(Map<String, Object?> json) =>
@@ -28,6 +29,7 @@ class PluginManifestRes {
   final String? settingsSchema;
   final String? minTier;
   final bool alwaysBound;
+  final String? feature;
 
   Map<String, Object?> toJson() => _$PluginManifestResToJson(this);
 }

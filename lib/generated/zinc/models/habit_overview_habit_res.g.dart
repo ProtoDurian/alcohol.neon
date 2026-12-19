@@ -34,6 +34,9 @@ HabitOverviewHabitRes _$HabitOverviewHabitResFromJson(
   sortOrder: (json['sortOrder'] as num?)?.toInt(),
   habitTime: json['habitTime'] as String?,
   canUndo: json['canUndo'] as bool?,
+  suspendedProof: json['suspendedProof'] as String?,
+  paused: json['paused'] as bool?,
+  firstDay: json['firstDay'] as String?,
 );
 
 Map<String, dynamic> _$HabitOverviewHabitResToJson(
@@ -58,4 +61,7 @@ Map<String, dynamic> _$HabitOverviewHabitResToJson(
   'sortOrder': instance.sortOrder,
   'habitTime': instance.habitTime,
   'canUndo': instance.canUndo,
+  'suspendedProof': instance.suspendedProof,
+  'paused': instance.paused,
+  'firstDay': instance.firstDay,
 };

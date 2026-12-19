@@ -12,6 +12,7 @@ ProofBindingRes _$ProofBindingResFromJson(Map<String, dynamic> json) =>
       pluginVersion: (json['pluginVersion'] as num).toInt(),
       pluginKey: json['pluginKey'] as String?,
       settings: json['settings'] as String?,
+      suspendedByPlan: json['suspendedByPlan'] as bool?,
     );
 
 Map<String, dynamic> _$ProofBindingResToJson(ProofBindingRes instance) =>
@@ -20,4 +21,5 @@ Map<String, dynamic> _$ProofBindingResToJson(ProofBindingRes instance) =>
       'pluginKey': instance.pluginKey,
       'pluginVersion': instance.pluginVersion,
       'settings': instance.settings,
+      'suspendedByPlan': instance.suspendedByPlan,
     };
