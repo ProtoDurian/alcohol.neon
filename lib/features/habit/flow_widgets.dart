@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -720,6 +721,338 @@ class ChooserLink extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A row that sums up one choice and opens its editor: Habit time, NFC tag,
+/// Charity. A glass block with the title, the current state below it and a
+/// chevron. [leading] and an accent title are for the Schedule rows.
+class SummaryRow extends StatelessWidget {
+  final String title;
+  final String value;
+  final IconData? leading;
+  final bool accent;
+  final VoidCallback? onTap;
+  const SummaryRow({
+    super.key,
+    required this.title,
+    required this.value,
+    this.leading,
+    this.accent = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Semantics(
+        button: true,
+        label: '$title, $value',
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            decoration: BoxDecoration(
+              color: ink.glass,
+              borderRadius: BorderRadius.circular(19),
+            ),
+            child: Row(
+              children: [
+                if (leading != null) ...[
+                  Icon(leading, size: 22, color: ink.accent),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: accent ? ink.accent : null,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        value,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: ink.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 24,
+                  color: accent ? ink.accent : null,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One editor's panel body: the title with Cancel, then [child], then Done
+/// and, once the choice was set up, a quiet red Remove below it. Used inside
+/// New habit's [PanelHost] and in Edit's sheets alike.
+class PanelFrame extends StatelessWidget {
+  final String title;
+  final VoidCallback onCancel;
+  final Widget child;
+
+  /// Above [child], outside its scroll: a count or a line that stays put.
+  final Widget? top;
+  final String doneLabel;
+  final VoidCallback? onDone;
+
+  /// Hidden when null.
+  final String? removeLabel;
+  final VoidCallback? onRemove;
+
+  /// Whether [child] scrolls inside the panel; false for a body that has
+  /// its own list, such as the charity finder.
+  final bool scroll;
+  const PanelFrame({
+    super.key,
+    required this.title,
+    required this.onCancel,
+    required this.child,
+    this.top,
+    this.doneLabel = 'Done',
+    this.onDone,
+    this.removeLabel,
+    this.onRemove,
+    this.scroll = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+              ),
+            ),
+            PanelTextButton('Cancel', onTap: onCancel),
+          ],
+        ),
+        ?top,
+        const SizedBox(height: 6),
+        Flexible(child: scroll ? SingleChildScrollView(child: child) : child),
+        const SizedBox(height: 12),
+        if (doneLabel.isNotEmpty) CtaButton(doneLabel, onTap: onDone),
+        if (removeLabel != null && onRemove != null)
+          Semantics(
+            button: true,
+            label: removeLabel,
+            excludeSemantics: true,
+            child: Pressable(
+              onTap: onRemove,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                alignment: Alignment.center,
+                child: Text(
+                  removeLabel!,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: ink.red,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A plain accent text button with a 48 tap area: Cancel, Anytime, Close.
+class PanelTextButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  const PanelTextButton(this.label, {super.key, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: label,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: ink.accent,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// New habit's panels: a dim layer over the page and one glass panel at
+/// the bottom, inside the same route. Nothing behind it takes a tap, focus
+/// or a screen reader. [panel] null shows the page alone.
+class PanelHost extends StatelessWidget {
+  final Widget page;
+  final Widget? panel;
+
+  /// Bottom-aligned with a 10 margin and round corners (the discard
+  /// question), or attached to the bottom edge (an editor).
+  final bool floating;
+  const PanelHost({
+    super.key,
+    required this.page,
+    required this.panel,
+    this.floating = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final on = panel != null;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final fill = dark ? const Color(0xF5242427) : const Color(0xF2F6F6FA);
+    final duration = GlassMotion.of(context, GlassMotion.fast);
+    final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final radius = floating
+        ? BorderRadius.circular(26)
+        : const BorderRadius.vertical(top: Radius.circular(28));
+    return Stack(
+      children: [
+        ExcludeFocus(
+          excluding: on,
+          child: ExcludeSemantics(
+            excluding: on,
+            child: AbsorbPointer(absorbing: on, child: page),
+          ),
+        ),
+        AnimatedSwitcher(
+          duration: duration,
+          switchInCurve: GlassMotion.curve,
+          child: !on
+              ? const SizedBox.shrink()
+              : Stack(
+                  key: ValueKey(panel!.key ?? panel.runtimeType),
+                  children: [
+                    Positioned.fill(
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
+                        child: const ModalBarrier(
+                          color: Color(0x55101018),
+                          dismissible: false,
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: bottom),
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 1, end: 0),
+                          duration: duration,
+                          curve: GlassMotion.curve,
+                          builder: (context, t, child) => Opacity(
+                            opacity: 1 - t * 0.7,
+                            child: Transform.translate(
+                              offset: Offset(0, 12 * t),
+                              child: child,
+                            ),
+                          ),
+                          child: SafeArea(
+                            top: false,
+                            minimum: EdgeInsets.all(floating ? 10 : 0),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight:
+                                    (MediaQuery.sizeOf(context).height -
+                                        bottom) *
+                                    0.92,
+                              ),
+                              child: Semantics(
+                                scopesRoute: true,
+                                explicitChildNodes: true,
+                                child: ClipRRect(
+                                  borderRadius: radius,
+                                  child: BackdropFilter(
+                                    filter: ImageFilter.blur(
+                                      sigmaX: 18,
+                                      sigmaY: 18,
+                                    ),
+                                    child: Container(
+                                      width: double.infinity,
+                                      padding: EdgeInsets.fromLTRB(
+                                        18,
+                                        16,
+                                        18,
+                                        floating
+                                            ? 18
+                                            : 16 +
+                                                  MediaQuery.paddingOf(
+                                                    context,
+                                                  ).bottom,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: fill,
+                                        borderRadius: radius,
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0x11000000),
+                                            blurRadius: 32,
+                                            offset: Offset(0, 8),
+                                          ),
+                                        ],
+                                      ),
+                                      child: panel,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ],
     );
   }
 }
