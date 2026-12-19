@@ -792,7 +792,9 @@ class _HabitEditorViewState extends State<HabitEditorView> {
                   textCapitalization: TextCapitalization.sentences,
                   onChanged: (_) => setState(() {}),
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
+                    letterSpacing: -0.45,
                   ),
                   decoration: InputDecoration(
                     hintText: 'Name your habit',

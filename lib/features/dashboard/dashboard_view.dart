@@ -193,40 +193,34 @@ Future<void> _check(
   }
 }
 
-/// A row's second line: the time (a clock for a habit time, a bell for a
-/// reminder time) or Anytime, then the proof and the stake.
+/// A row's second line, as the Cover mockup has it: the time in the phone's
+/// clock format, or Anytime, then the proof and the stake ("6:00 pm · $5").
 Widget _meta(
   BuildContext context,
   HabitOverviewHabitRes h, {
   TextStyle? style,
 }) {
   final t = GlassTokens.of(context);
-  final base = (style ?? Theme.of(context).textTheme.bodySmall)?.copyWith(
-    color: t.muted,
-  );
-  final time = sortTimeLabel(h);
-  final reminderOnly = time != null && parseClockMinutes(h.habitTime) == null;
-  return Text.rich(
-    TextSpan(
-      style: base,
-      children: [
-        if (time != null) ...[
-          WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: Icon(
-              reminderOnly
-                  ? Icons.notifications_none_rounded
-                  : Icons.schedule_rounded,
-              size: (base?.fontSize ?? 12) + 2,
-              color: t.muted,
-            ),
-          ),
-          TextSpan(text: ' $time'),
-        ] else
-          const TextSpan(text: 'Anytime'),
-        for (final part in [?proofLabel(h), ?stakeShort(h)])
-          TextSpan(text: ' · $part'),
-      ],
+  final minutes = sortTimeOf(h);
+  final time = minutes == null
+      ? 'Anytime'
+      : MaterialLocalizations.of(context).formatTimeOfDay(
+          TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+          alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+        );
+  final amount = h.stake.amount;
+  final stake = amount <= 0
+      ? null
+      : (h.stake.currency == null || h.stake.currency == 'USD'
+                ? '\$'
+                : '${h.stake.currency} ') +
+            (amount == amount.roundToDouble()
+                ? amount.toStringAsFixed(0)
+                : amount.toStringAsFixed(2));
+  return Text(
+    [time, ?proofLabel(h), ?stake].join(' · '),
+    style: (style ?? Theme.of(context).textTheme.bodySmall)?.copyWith(
+      color: t.muted,
     ),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
@@ -1344,43 +1338,34 @@ class _ConfettiPainter extends CustomPainter {
   bool shouldRepaint(_ConfettiPainter old) => old.t != t;
 }
 
-/// A title above a part of Today's list, with an action at its right end.
+/// A title above a part of Today's list: 18 bold, as in the Cover spec.
 class _ListHeader extends StatelessWidget {
   final String title;
   const _ListHeader({required this.title});
 
   @override
   Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: SizedBox(
-        height: 44,
-        child: Row(
-          children: [
-            const SizedBox(width: 4),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: t.muted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ],
+      padding: const EdgeInsets.fromLTRB(2, 16, 2, 6),
+      child: Semantics(
+        header: true,
+        child: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.45,
+          ),
         ),
       ),
     );
   }
 }
 
-/// "Done today · 3": one row that shows or hides the habits finished today.
+/// "Done today · 3": one row, under a thin line, that shows or hides the
+/// habits finished today.
 class _DoneHeader extends StatelessWidget {
   final String label;
   final bool open;
@@ -1395,8 +1380,9 @@ class _DoneHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = GlassTokens.of(context);
+    final fg = Theme.of(context).colorScheme.onSurface;
     return Padding(
-      padding: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.only(top: 8),
       child: Semantics(
         container: true,
         button: true,
@@ -1409,29 +1395,38 @@ class _DoneHeader extends StatelessWidget {
             HapticFeedback.selectionClick();
             onTap();
           },
-          child: SizedBox(
-            height: 44,
-            child: Row(
-              children: [
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: t.muted,
-                      fontWeight: FontWeight.w600,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: t.separator, width: 0.5)),
+            ),
+            child: SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                AnimatedRotation(
-                  turns: open ? 0.5 : 0,
-                  duration: GlassMotion.of(context, GlassMotion.fast),
-                  child: Icon(Icons.expand_more_rounded, color: t.muted),
-                ),
-                const SizedBox(width: 4),
-              ],
+                  AnimatedRotation(
+                    turns: open ? 0.5 : 0,
+                    duration: GlassMotion.of(context, GlassMotion.fast),
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: fg,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                ],
+              ),
             ),
           ),
         ),
