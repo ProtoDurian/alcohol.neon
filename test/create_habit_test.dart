@@ -339,11 +339,43 @@ void main() {
 
   testWidgets('money: the saved charity first, US\$0.01 to US\$10,000 with 2 '
       'decimals, and the stake reaches Create', (tester) async {
-    final h = harness();
+    final base = harness();
+    final h = SessionHarness(
+      respond: (r) async => r.url.path.endsWith('/Charity')
+          ? jsonResponse([
+              {
+                'id': 'c2',
+                'name': 'Zoo Fund',
+                'countries': ['SG'],
+              },
+              {
+                'id': 'ch1',
+                'name': 'Red Cross',
+                'countries': ['US', 'GB'],
+              },
+              {
+                'id': 'c3',
+                'name': 'animal aid',
+                'countries': ['XX'],
+              },
+            ])
+          : base.respond!(r),
+    );
     await h.start();
     await openCreate(tester, h);
     await toStep(tester, 3);
-    expect(find.text('Next skips this. No charge.'), findsOneWidget);
+    // The saved charity first, the rest by name, countries by name.
+    final ys = [
+      for (final n in ['Red Cross', 'animal aid', 'Zoo Fund'])
+        tester.getCenter(find.text(n)).dy,
+    ];
+    expect(ys, orderedEquals([...ys]..sort()));
+    expect(find.text('United States, United Kingdom'), findsOneWidget);
+    expect(find.text('XX'), findsOneWidget);
+    expect(
+      calls(h, 'GET', '/Charity').first.url.queryParameters['Limit'],
+      '51',
+    );
     await tapText(tester, 'Red Cross');
     final amount = find.bySemanticsLabel(RegExp('^Amount in US dollars'));
     expect(amount, findsOneWidget);
@@ -678,6 +710,42 @@ void main() {
       jsonDecode(bind.body)['settings'],
       '{"sportTypes":["TrailRun","Golf"]}',
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
+  testWidgets('Charity: Cancel folds the finder and keeps the charity and '
+      'amount', (tester) async {
+    final base = harness();
+    final h = SessionHarness(
+      respond: (r) async => r.url.path.endsWith('/Charity')
+          ? jsonResponse([
+              {'id': 'ch1', 'name': 'Red Cross'},
+              {'id': 'ch2', 'name': 'Furkids'},
+            ])
+          : base.respond!(r),
+    );
+    await h.start();
+    await openCreate(tester, h);
+    await toStep(tester, 3);
+    // No charity yet: Cancel folds to a Find a charity button.
+    await tapText(tester, 'Cancel');
+    expect(find.text('Search charities'), findsNothing);
+    await tapText(tester, 'Find a charity');
+    await tapText(tester, 'Red Cross');
+    await tapText(tester, '\$5');
+    await tapText(tester, 'Change');
+    await tapText(tester, 'Furkids');
+    expect(find.text('Furkids'), findsOneWidget);
+    await tapText(tester, 'Change');
+    await tapText(tester, 'Cancel');
+    await next(tester, 2);
+    await tapText(tester, 'Create habit');
+    final body =
+        jsonDecode(calls(h, 'POST', '/Habit/user-1').single.body)
+            as Map<String, Object?>;
+    expect(body['charityId'], 'ch2');
+    expect(body['stake'], '5.00');
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });

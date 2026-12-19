@@ -462,7 +462,7 @@ void main() {
           result: (r) => picked = r,
         );
 
-        expect(find.text('Selected · SG'), findsOneWidget);
+        expect(find.text('Selected · Singapore'), findsOneWidget);
         await tester.tap(find.byTooltip('About Furkids'));
         await tester.pumpAndSettle();
         expect(
@@ -478,26 +478,93 @@ void main() {
       });
     }
 
-    testWidgets('the Country pill opens a sheet that filters the search', (
-      tester,
-    ) async {
-      final h = SessionHarness(respond: charities);
+    testWidgets('filters open in place, Clear all resets them, and a '
+        'failed search keeps them for Retry', (tester) async {
+      var fail = false;
+      final h = SessionHarness(
+        respond: (r) async {
+          final path = r.url.path;
+          if (path.endsWith('/Causes')) {
+            return jsonResponse([
+              {'id': 'k1', 'key': '95', 'name': 'Society > Clean Water'},
+              {'id': 'k2', 'key': '69', 'name': 'Animals'},
+            ]);
+          }
+          if (path.endsWith('/Charity')) {
+            if (fail) return jsonResponse({'title': 'Down'}, 503);
+            // 51 back: there are more than 50.
+            return jsonResponse([
+              for (var i = 0; i < 51; i++)
+                {
+                  'id': 'c$i',
+                  'name': 'Charity ${i.toString().padLeft(2, '0')}',
+                  'countries': ['US'],
+                },
+            ]);
+          }
+          return charities(r);
+        },
+      );
       await h.start();
       await pumpPushed(
         tester,
-        (_) => CharityPicker(repository: h.session.charities),
+        (_) => CharityPicker(
+          repository: h.session.charities,
+          causeRepository: h.session.causes,
+        ),
         platform: TargetPlatform.android,
         harness: h,
       );
+      expect(find.text('Showing 50. Add a name or filter.'), findsOneWidget);
+      expect(find.text('Charity 49'), findsOneWidget);
+      expect(find.text('Charity 50'), findsNothing);
+
       await tester.tap(find.text('Country: Any'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('US'));
-      await tester.pumpAndSettle();
-      expect(find.text('Country: US'), findsOneWidget);
-      expect(
-        _calls(h, 'GET', '/Charity').last.url.queryParameters['Country'],
-        'US',
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search countries'),
+        'unit',
       );
+      await tester.pumpAndSettle();
+      expect(find.text('Singapore'), findsNothing);
+      await tester.tap(find.text('United States').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Country: United States'), findsOneWidget);
+
+      await tester.tap(find.text('Cause: Any'));
+      await tester.pumpAndSettle();
+      // The cause's parent sits under its name.
+      expect(find.text('Society'), findsOneWidget);
+      await tester.tap(find.text('Clean Water'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cause: Clean Water'), findsOneWidget);
+      final query = _calls(h, 'GET', '/Charity').last.url.queryParameters;
+      expect(query['Country'], 'US');
+      expect(query['CauseKey'], '95');
+      expect(query['Limit'], '51');
+
+      fail = true;
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search charities'),
+        'zzzz',
+      );
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      expect(find.text('Couldn’t load charities.'), findsOneWidget);
+      fail = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      final retried = _calls(h, 'GET', '/Charity').last.url.queryParameters;
+      expect(retried['Name'], 'zzzz');
+      expect(retried['Country'], 'US');
+
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
+      expect(find.text('Country: Any'), findsOneWidget);
+      expect(find.text('Cause: Any'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'zzzz'), findsNothing);
+      final cleared = _calls(h, 'GET', '/Charity').last.url.queryParameters;
+      expect(cleared.containsKey('Name'), isFalse);
+      expect(cleared.containsKey('Country'), isFalse);
       await tearDownHarness(tester, h);
     });
   });

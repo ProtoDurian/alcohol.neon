@@ -15,6 +15,7 @@ import '../../generated/zinc/models/proof_binding_res.dart';
 import '../../session/session_controller.dart';
 import '../subscription/subscription_view.dart';
 import '../subscription/tier.dart';
+import '../habit/flow_widgets.dart';
 import 'activity_chooser.dart';
 import 'strava_settings.dart';
 import 'strava_view.dart';

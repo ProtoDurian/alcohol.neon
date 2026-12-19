@@ -567,3 +567,100 @@ class GuidedField extends StatelessWidget {
     );
   }
 }
+
+/// A 48 high search box with a magnifier and a clear button, as in the
+/// Strava and charity lists.
+class ChooserSearch extends StatelessWidget {
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final bool autofocus;
+  const ChooserSearch({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    this.autofocus = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    OutlineInputBorder edge(Color c, [double w = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide(color: c, width: w),
+    );
+    return TextField(
+      controller: controller,
+      autofocus: autofocus,
+      onChanged: onChanged,
+      textInputAction: TextInputAction.search,
+      style: const TextStyle(fontSize: 16),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(color: ink.muted, fontSize: 16),
+        filled: true,
+        fillColor: ink.solid,
+        isDense: true,
+        constraints: const BoxConstraints(minHeight: 48),
+        contentPadding: const EdgeInsets.symmetric(vertical: 13),
+        prefixIcon: Icon(Icons.search_rounded, size: 20, color: ink.muted),
+        prefixIconConstraints: const BoxConstraints(minWidth: 38),
+        suffixIcon: ListenableBuilder(
+          listenable: controller,
+          builder: (_, _) => controller.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  tooltip: 'Clear search',
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: () {
+                    controller.clear();
+                    onChanged('');
+                  },
+                ),
+        ),
+        border: edge(ink.line),
+        enabledBorder: edge(ink.line),
+        focusedBorder: edge(ink.accent, 2),
+      ),
+    );
+  }
+}
+
+/// An underlined accent text link with a 48 tap height, such as "2 selected"
+/// or "Clear all".
+class ChooserLink extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const ChooserLink(this.label, {super.key, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = FlowInk.of(context).accent;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Align(
+            widthFactor: 1,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: accent,
+                decoration: TextDecoration.underline,
+                decorationColor: accent,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

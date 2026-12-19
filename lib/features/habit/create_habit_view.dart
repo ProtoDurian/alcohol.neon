@@ -28,6 +28,8 @@ import '../friends/friend_relation.dart';
 import '../nfc/link_tag_flow.dart';
 import '../nfc/tag_scanner.dart';
 import '../payment/consent_service.dart';
+import '../charity/charity_finder.dart';
+import '../charity/charity_search.dart';
 import '../strava/activity_chooser.dart';
 import '../strava/strava_activities.dart';
 import '../strava/strava_settings.dart';
@@ -82,7 +84,6 @@ class _CreateHabitViewState extends State<CreateHabitView>
   final _draft = HabitDraft();
   final _name = TextEditingController();
   final _nameFocus = FocusNode();
-  final _search = TextEditingController();
   final _amount = TextEditingController();
   final _scroll = ScrollController();
 
@@ -121,10 +122,12 @@ class _CreateHabitViewState extends State<CreateHabitView>
   bool _plansOpen = false;
 
   bool _changingCharity = false;
-  CharityPrincipalRes? _saved;
-  List<CharityPrincipalRes>? _charities;
-  Timer? _debounce;
-  int _searchGen = 0;
+  bool _charityFolded = false;
+  late final _charitySearch = CharitySearch(
+    charities: _session.charities,
+    causeRepository: _session.causes,
+    savedId: _session.config?.defaultCharityId,
+  );
 
   List<FriendRes>? _friends;
   bool _invited = false;
@@ -156,7 +159,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
     });
     _loadStrava();
     _loadNfc();
-    _loadCharities();
+    _charitySearch.start();
     _loadFriends();
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkLimit());
     // The review counts down to midnight when today counts.
@@ -169,10 +172,9 @@ class _CreateHabitViewState extends State<CreateHabitView>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
-    _debounce?.cancel();
+    _charitySearch.dispose();
     _name.dispose();
     _nameFocus.dispose();
-    _search.dispose();
     _amount.dispose();
     _scroll.dispose();
     super.dispose();
@@ -221,33 +223,6 @@ class _CreateHabitViewState extends State<CreateHabitView>
   }
 
   bool get _stravaAllowed => tierMeets(_tier, _stravaMinTier);
-
-  /// The saved charity comes first in the list.
-  Future<void> _loadCharities() async {
-    final id = _session.config?.defaultCharityId;
-    if (id != null && id.isNotEmpty) {
-      final res = await _session.charities.byId(id);
-      if (!mounted) return;
-      if (res case Ok(:final value)) setState(() => _saved = value.principal);
-    }
-    await _searchCharities('');
-  }
-
-  Future<void> _searchCharities(String q) async {
-    final gen = ++_searchGen;
-    final res = await _session.charities.list(
-      name: q.trim().isEmpty ? null : q.trim(),
-      limit: 8,
-      skip: 0,
-    );
-    if (!mounted || gen != _searchGen) return;
-    setState(() {
-      _charities = switch (res) {
-        Ok(:final value) => value,
-        Err() => const [],
-      };
-    });
-  }
 
   Future<void> _loadFriends() async {
     final uid = _session.userId;
@@ -562,9 +537,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
       _draft.charityId = c.id;
       _draft.charityName = c.name;
       _changingCharity = false;
-      _search.clear();
     });
-    _searchCharities('');
   }
 
   void _typedAmount(String text) {
@@ -1473,21 +1446,14 @@ class _CreateHabitViewState extends State<CreateHabitView>
 
   List<Widget> _charityPage() {
     final chosen = _draft.charityId != null;
-    final q = _search.text.trim().toLowerCase();
-    final saved = _saved;
-    final list = [
-      if (saved != null &&
-          (q.isEmpty || (saved.name ?? '').toLowerCase().contains(q)))
-        saved,
-      for (final c in _charities ?? const <CharityPrincipalRes>[])
-        if (c.id != saved?.id) c,
-    ];
+    // With no charity, the finder starts open; Cancel folds it.
+    final finding = chosen ? _changingCharity : !_charityFolded;
     return [
       const GuidedTitle('Give to charity if you miss?'),
       const GuidedText(
         'If you haven’t checked in by midnight, the day counts as missed.',
       ),
-      if (chosen)
+      if (chosen && !finding)
         Row(
           children: [
             Expanded(
@@ -1501,43 +1467,41 @@ class _CreateHabitViewState extends State<CreateHabitView>
             ),
             LinkButton(
               'Change',
-              onTap: () => setState(() => _changingCharity = !_changingCharity),
+              onTap: () => setState(() => _changingCharity = true),
             ),
           ],
         ),
-      if (!chosen || _changingCharity) ...[
-        const SizedBox(height: 6),
-        GuidedField(
-          controller: _search,
-          label: 'Find a charity',
-          hint: 'Find a charity',
-          size: 15,
-          action: TextInputAction.search,
-          onChanged: (v) {
-            setState(() {});
-            _debounce?.cancel();
-            _debounce = Timer(
-              const Duration(milliseconds: 300),
-              () => _searchCharities(v),
-            );
-          },
+      if (!chosen && !finding)
+        _FoldedChoice(
+          icon: Icons.favorite_border_rounded,
+          title: 'Find a charity',
+          subtitle: '',
+          onTap: () => setState(() => _charityFolded = false),
         ),
-        if (_charities == null)
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
-          )
-        else if (list.isEmpty)
-          const GuidedText('No matches. Try another name.')
-        else
-          PickWrap([
-            for (final c in list)
-              Pick(
-                c.name ?? 'Unnamed charity',
-                selected: c.id == _draft.charityId,
-                onTap: c.id == null ? null : () => _pickCharity(c),
+      if (finding) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Find a charity',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
               ),
-          ]),
+              // Keeps the charity and amount chosen before.
+              ChooserLink(
+                'Cancel',
+                onTap: () => setState(() {
+                  _changingCharity = false;
+                  _charityFolded = true;
+                }),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        CharityFinder(search: _charitySearch, onPick: _pickCharity),
       ],
       if (chosen) ...[
         const GuidedLabel('Amount per missed day'),
@@ -1572,7 +1536,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
         const GuidedText('US\$0.01 to US\$10,000'),
         LinkButton('Remove money', onTap: _removeMoney),
       ] else
-        const GuidedText('Next skips this. No charge.'),
+        const _Footnote('Next skips this. No charge.'),
     ];
   }
 
@@ -2135,11 +2099,13 @@ class _ActiveHabitsPageState extends State<_ActiveHabitsPage> {
 class _FoldedChoice extends StatelessWidget {
   final String title;
   final String subtitle;
+  final IconData? icon;
   final VoidCallback onTap;
   const _FoldedChoice({
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.icon,
   });
 
   @override
@@ -2165,6 +2131,10 @@ class _FoldedChoice extends StatelessWidget {
             ),
             child: Row(
               children: [
+                if (icon case final icon?) ...[
+                  Icon(icon, size: 20, color: ink.muted),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
