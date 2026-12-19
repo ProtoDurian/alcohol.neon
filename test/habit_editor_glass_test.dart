@@ -618,7 +618,7 @@ void main() {
 
     testWidgets('picking a picture replaces an unknown key', (tester) async {
       final h = await openEdit(tester, 'surfing');
-      await tester.tap(find.bySemanticsLabel('Change picture, Default'));
+      await tester.tap(find.bySemanticsLabel('Change picture, Sloth'));
       await settle(tester);
       final walk = find.bySemanticsLabel('Walk');
       await tester.ensureVisible(walk);

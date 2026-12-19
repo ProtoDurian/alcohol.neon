@@ -224,7 +224,7 @@ void main() {
 
     // Neutral art and no caption while the name is empty. The picture is
     // its own 48+ button left of the field, centred on it.
-    final button = find.bySemanticsLabel('Change picture, Default');
+    final button = find.bySemanticsLabel('Change picture, Sloth');
     expect(button, findsOneWidget);
     final art = tester.getRect(button);
     final box = tester.getRect(field);
@@ -273,11 +273,11 @@ void main() {
     await tester.pump();
     expect(find.text('Suggested: Dog walk'), findsOneWidget);
     await tapLabel(tester, 'Change picture, Dog walk');
-    await tapLabel(tester, 'Default');
-    expect(find.text('Chosen: Default'), findsOneWidget);
+    await tapLabel(tester, 'Sloth');
+    expect(find.text('Chosen: Sloth'), findsOneWidget);
     // Use suggestion lives in the grid.
     expect(find.text('Use suggestion'), findsNothing);
-    await tapLabel(tester, 'Change picture, Default');
+    await tapLabel(tester, 'Change picture, Sloth');
     // Centre it: the edge of the screen sits under the Next bar.
     final use = find.text('Use suggestion');
     await Scrollable.ensureVisible(tester.element(use), alignment: 0.5);
