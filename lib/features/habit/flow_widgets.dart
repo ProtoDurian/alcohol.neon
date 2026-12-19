@@ -354,32 +354,30 @@ class LinkButton extends StatelessWidget {
   }
 }
 
-/// The page heading.
+/// The page heading, the Calm title: 24, semibold, on every step and on
+/// Review, Habit created and Habit limit.
 class GuidedTitle extends StatelessWidget {
   final String text;
   final bool center;
   const GuidedTitle(this.text, {super.key, this.center = false});
 
   @override
-  Widget build(BuildContext context) {
-    final w = MediaQuery.sizeOf(context).width;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 10, 0, 15),
-      child: Semantics(
-        header: true,
-        child: Text(
-          text,
-          textAlign: center ? TextAlign.center : TextAlign.start,
-          style: TextStyle(
-            fontSize: (w * 0.077).clamp(25, 31),
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.9,
-            height: 1.1,
-          ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 22, 0, 12),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        textAlign: center ? TextAlign.center : TextAlign.start,
+        style: const TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.4,
+          height: 1.2,
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// A section label: Habit time, NFC tag, Accepted friends.
