@@ -222,12 +222,20 @@ void main() {
     await openCreate(tester, h);
     final field = find.byType(TextField).first;
 
-    // Neutral art and no caption while the name is empty.
-    expect(find.text('Change picture'), findsOneWidget);
+    // Neutral art and no caption while the name is empty. The picture is
+    // its own 48+ button left of the field, centred on it.
+    final button = find.bySemanticsLabel('Change picture, Default');
+    expect(button, findsOneWidget);
+    final art = tester.getRect(button);
+    final box = tester.getRect(field);
+    expect(art.width, greaterThanOrEqualTo(48));
+    expect(art.height, greaterThanOrEqualTo(48));
+    expect(art.right, lessThan(box.left));
+    expect(art.center.dy, closeTo(box.center.dy, 1));
     expect(find.textContaining('Suggested'), findsNothing);
     await tester.enterText(field, 'Plan brunch');
     await tester.pump();
-    expect(find.text('Picture: Default'), findsOneWidget);
+    expect(find.text('Using default picture'), findsOneWidget);
     await tester.enterText(field, 'Evening run');
     await tester.pump();
     expect(find.text('Suggested: Run'), findsOneWidget);
@@ -267,7 +275,15 @@ void main() {
     await tapLabel(tester, 'Change picture, Dog walk');
     await tapLabel(tester, 'Default');
     expect(find.text('Chosen: Default'), findsOneWidget);
-    await tapText(tester, 'Use suggestion');
+    // Use suggestion lives in the grid.
+    expect(find.text('Use suggestion'), findsNothing);
+    await tapLabel(tester, 'Change picture, Default');
+    // Centre it: the edge of the screen sits under the Next bar.
+    final use = find.text('Use suggestion');
+    await Scrollable.ensureVisible(tester.element(use), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(use);
+    await tester.pumpAndSettle();
     expect(find.text('Suggested: Dog walk'), findsOneWidget);
     await next(tester, 5);
     await tapText(tester, 'Create habit');

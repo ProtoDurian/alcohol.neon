@@ -597,10 +597,10 @@ void main() {
       tester,
     ) async {
       final h = await openEdit(tester, 'surfing');
-      expect(find.text('Picture: Default'), findsOneWidget);
+      expect(find.text('Using default picture'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, 'Morning run');
       await settle(tester);
-      expect(find.text('Picture: Default'), findsOneWidget);
+      expect(find.text('Using default picture'), findsOneWidget);
       // Null keeps the saved key.
       expect((await save(tester, h))['pictureKey'], isNull);
       await finish(tester, h);

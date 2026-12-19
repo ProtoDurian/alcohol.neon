@@ -1071,35 +1071,25 @@ class _CreateHabitViewState extends State<CreateHabitView>
   ];
 
   List<Widget> _namePage() {
-    final ink = FlowInk.of(context);
     return [
       if (!_editing) const Stamp(Icons.task_alt_rounded),
       const GuidedTitle('What do you want to do?'),
-      GuidedField(
-        controller: _name,
-        focusNode: _nameFocus,
-        autofocus: true,
-        label: 'Habit name',
-        hint: 'Walk for 10 minutes',
-        maxLength: 256,
-        capitalization: TextCapitalization.sentences,
-        action: TextInputAction.next,
-        onSubmitted: (_) => _next(),
-      ),
-      if (_nameError != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            _nameError!,
-            style: TextStyle(fontSize: 15, color: ink.red),
-          ),
-        ),
-      const SizedBox(height: 12),
       HabitPicturePicker(
-        glass: true,
         choice: _picture,
+        error: _nameError,
         onPick: (key) => setState(() => _draft.picture = key),
         onUseSuggestion: () => setState(() => _draft.picture = null),
+        field: GuidedField(
+          controller: _name,
+          focusNode: _nameFocus,
+          autofocus: true,
+          label: 'Habit name',
+          hint: 'Walk for 10 minutes',
+          maxLength: 256,
+          capitalization: TextCapitalization.sentences,
+          action: TextInputAction.next,
+          onSubmitted: (_) => _next(),
+        ),
       ),
     ];
   }
