@@ -85,18 +85,21 @@ class HabitDraft {
       friends.isNotEmpty;
 
   /// Sets the habit time and moves a reminder that follows it. Returns why
-  /// the reminder was cleared when its offset no longer fits the day.
-  String? setHabitTime(TimeOfDay? time) {
+  /// the reminder was turned off when its offset no longer fits the day.
+  String? setHabitTime(
+    TimeOfDay? time, {
+    String Function(TimeOfDay) clock = _hm,
+  }) {
     habitTime = time;
-    final offset = reminderOffset;
-    if (offset == null) return null;
-    if (time == null || minutesOf(time) < offset) {
-      reminder = null;
-      reminderOffset = null;
-      return 'Reminder cleared. Pick a time on the same day.';
-    }
-    reminder = fromMinutes(minutesOf(time) - offset);
-    return null;
+    final moved = followHabitTime(
+      time,
+      reminder: reminder,
+      lead: reminderOffset,
+      clock: clock,
+    );
+    reminder = moved.reminder;
+    reminderOffset = moved.lead;
+    return moved.notice;
   }
 
   void setReminderOffset(int offset) {
@@ -152,6 +155,87 @@ String offsetLabel(int offset) => switch (offset) {
   0 => 'At habit time',
   _ => '$offset min before',
 };
+
+/// Why a lead reminder turned off when the habit became Anytime.
+const anytimeReminderNotice = 'Reminder off. You can set a fixed time.';
+
+/// Why a lead reminder turned off when it would fall on the day before.
+const sameDayReminderNotice =
+    'Reminder off. Choose a shorter lead time to stay on the same day.';
+
+/// Why a fixed reminder stayed put when the habit time moved.
+const fixedReminderNotice =
+    'Your existing reminder stays fixed. Tap Reminder time to replace it.';
+
+String _hm(TimeOfDay t) => '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+
+/// The reminder after the habit time moves to [time]. A [lead] reminder
+/// follows it, and turns off with a notice when [time] is Anytime or the
+/// lead would fall before midnight. A fixed reminder becomes a lead, saying
+/// so, when its gap to [time] is exactly one; else it stays fixed.
+({TimeOfDay? reminder, int? lead, String? notice}) followHabitTime(
+  TimeOfDay? time, {
+  required TimeOfDay? reminder,
+  required int? lead,
+  String Function(TimeOfDay) clock = _hm,
+}) {
+  if (lead == null) {
+    if (time == null || reminder == null) {
+      return (reminder: reminder, lead: null, notice: null);
+    }
+    final gap = leadFromClocks(time, reminder);
+    if (gap == null) {
+      return (reminder: reminder, lead: null, notice: fixedReminderNotice);
+    }
+    final summary = reminderSummary(
+      habitTime: time,
+      reminder: reminder,
+      lead: gap,
+      clock: clock,
+    );
+    return (
+      reminder: reminder,
+      lead: gap,
+      notice: 'Reminder now follows your habit: $summary',
+    );
+  }
+  if (time == null) {
+    return (reminder: null, lead: null, notice: anytimeReminderNotice);
+  }
+  if (minutesOf(time) < lead) {
+    return (reminder: null, lead: null, notice: sameDayReminderNotice);
+  }
+  return (
+    reminder: fromMinutes(minutesOf(time) - lead),
+    lead: lead,
+    notice: null,
+  );
+}
+
+/// The lead two saved clocks imply: their gap when it is exactly one of
+/// [reminderOffsets], else null (a fixed reminder). Never rounds a gap,
+/// never wraps past midnight, and never guesses when a clock is missing.
+int? leadFromClocks(TimeOfDay? habit, TimeOfDay? reminder) {
+  if (habit == null || reminder == null) return null;
+  final gap = minutesOf(habit) - minutesOf(reminder);
+  return reminderOffsets.contains(gap) ? gap : null;
+}
+
+/// The Reminder time row's value: "Off", "At habit time · 7:00 AM",
+/// "15 min before · 6:45 AM" or "Fixed · 6:30 AM".
+String reminderSummary({
+  required TimeOfDay? habitTime,
+  required TimeOfDay? reminder,
+  required int? lead,
+  required String Function(TimeOfDay) clock,
+}) {
+  if (lead != null && habitTime != null && lead <= minutesOf(habitTime)) {
+    final at = fromMinutes(minutesOf(habitTime) - lead);
+    return '${offsetLabel(lead)} · ${clock(at)}';
+  }
+  if (reminder == null) return 'Off';
+  return 'Fixed · ${clock(reminder)}';
+}
 
 /// "US$5", "US$10.50", "US$10,000".
 String usd(int cents) {

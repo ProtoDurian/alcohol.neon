@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/app_loader.dart';
 import 'package:provider/provider.dart';
@@ -22,9 +21,12 @@ import '../nfc/link_tag_flow.dart';
 import '../payment/consent_service.dart';
 import '../strava/strava_proof_tile.dart';
 import '../strava/strava_settings.dart';
+import 'flow_widgets.dart';
+import 'habit_draft.dart';
 import 'habit_picture.dart';
 import 'habit_picture_picker.dart';
 import 'stake_sheet.dart';
+import 'time_panel.dart';
 
 /// M3 — create / edit a habit. Field contract mirrors argon (verified against
 /// zinc's HabitValidator): day names are PascalCase (e.g. "Monday"),
@@ -75,6 +77,10 @@ class _HabitEditorViewState extends State<HabitEditorView> {
   // new habits start with neither.
   TimeOfDay? _habitTime;
   TimeOfDay? _reminder;
+  // Minutes before the habit time when the reminder follows it; null when
+  // it is off or a fixed time. [_timeNotice] says why a lead turned off.
+  int? _lead;
+  String? _timeNotice;
   String? _charityId;
   String? _charityName;
   String? _existingTimezone;
@@ -163,6 +169,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
         }
         _habitTime = _parseTime(h.habitTime);
         _reminder = _parseTime(h.notificationTime);
+        _lead = leadFromClocks(_habitTime, _reminder);
         _existingTimezone = h.timezone;
         _days
           ..clear()
@@ -249,95 +256,61 @@ class _HabitEditorViewState extends State<HabitEditorView> {
 
   bool get _hasCharity => _charityId?.isNotEmpty ?? false;
 
-  /// A wheel in a sheet on iOS, the Material time picker on Android. Null
-  /// when dismissed.
-  Future<TimeOfDay?> _pickTime(String title, TimeOfDay? current) async {
-    final initial = current ?? const TimeOfDay(hour: 9, minute: 0);
-    if (!isCupertino(context)) {
-      return showTimePicker(context: context, initialTime: initial);
-    }
-    var picked = initial;
-    final done = await showGlassSheet<bool>(
-      context,
-      (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                style: Theme.of(
-                  ctx,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              SizedBox(
-                height: 200,
-                child: CupertinoDatePicker(
-                  mode: CupertinoDatePickerMode.time,
-                  use24hFormat: MediaQuery.alwaysUse24HourFormatOf(ctx),
-                  initialDateTime: DateTime(
-                    2000,
-                    1,
-                    1,
-                    initial.hour,
-                    initial.minute,
-                  ),
-                  onDateTimeChanged: (d) =>
-                      picked = TimeOfDay(hour: d.hour, minute: d.minute),
-                ),
-              ),
-              GlassButton(
-                label: 'Done',
-                onPressed: () => Navigator.pop(ctx, true),
-              ),
-            ],
+  /// A time panel in a glass sheet; its Done and Cancel close the sheet.
+  Future<void> _showTimePanel(Widget Function(VoidCallback close) panel) =>
+      showGlassSheet<void>(
+        context,
+        (ctx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+            child: panel(() => Navigator.pop(ctx)),
           ),
         ),
-      ),
-    );
-    return done == true ? picked : null;
-  }
+      );
 
-  /// A time row: tap to pick, the x clears it.
-  Widget _timeRow({
-    required IconData icon,
-    required String title,
-    required String sheetTitle,
-    required TimeOfDay? value,
-    required ValueChanged<TimeOfDay?> onChanged,
-  }) {
-    return GlassRow(
-      leading: Icon(icon),
-      title: title,
-      value: value?.format(context) ?? 'None',
-      trailing: value == null
-          ? null
-          : Semantics(
-              // Its own node, so VoiceOver reaches it apart from the row.
-              container: true,
-              button: true,
-              label: 'Clear $title',
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(null),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    Icons.cancel_rounded,
-                    size: 20,
-                    color: GlassTokens.of(context).muted,
-                  ),
-                ),
-              ),
-            ),
-      onTap: () async {
-        final picked = await _pickTime(sheetTitle, value);
-        if (picked != null && mounted) onChanged(picked);
+  /// Habit time: a lead reminder follows it, or turns off with a notice.
+  Future<void> _editHabitTime() => _showTimePanel(
+    (close) => HabitTimePanel(
+      value: _habitTime,
+      hasLead: _lead != null,
+      onCancel: close,
+      onDone: (time) {
+        close();
+        final moved = followHabitTime(
+          time,
+          reminder: _reminder,
+          lead: _lead,
+          clock: (t) => t.format(context),
+        );
+        setState(() {
+          _habitTime = time;
+          _reminder = moved.reminder;
+          _lead = moved.lead;
+          _timeNotice = moved.notice;
+        });
       },
-    );
-  }
+    ),
+  );
+
+  /// Reminder time: off, a lead before the habit time, or a fixed time.
+  Future<void> _editReminder() => _showTimePanel(
+    (close) => ReminderPanel(
+      habitTime: _habitTime,
+      reminder: _reminder,
+      lead: _lead,
+      onCancel: close,
+      onDone: ({int? lead, TimeOfDay? at}) {
+        close();
+        setState(() {
+          _lead = lead;
+          _reminder = lead == null
+              ? at
+              : fromMinutes(minutesOf(_habitTime!) - lead);
+          _timeNotice = null;
+        });
+      },
+    ),
+  );
 
   Future<void> _pickCharity() async {
     final picked = await Navigator.of(context).push<CharityPrincipalRes>(
@@ -826,41 +799,37 @@ class _HabitEditorViewState extends State<HabitEditorView> {
         const GlassHeading('Days'),
         Glass(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final (key, label) in _weekDays)
-                _DayToggle(
-                  label: label,
-                  on: _days.contains(key),
-                  onTap: () => setState(
-                    () => _days.contains(key)
-                        ? _days.remove(key)
-                        : _days.add(key),
-                  ),
-                ),
-            ],
+          child: WeekdayGrid(
+            days: _days,
+            onTap: (key) => setState(
+              () => _days.contains(key) ? _days.remove(key) : _days.add(key),
+            ),
           ),
         ),
         GlassSection(
           title: 'Time',
           footer:
+              _timeNotice ??
               'Habit time places it in Morning, Afternoon or Evening on '
-              'Today. The day still ends at midnight.',
+                  'Today. The day still ends at midnight.',
           children: [
-            _timeRow(
-              icon: Icons.schedule_rounded,
+            GlassRow(
+              leading: const Icon(Icons.schedule_rounded),
               title: 'Habit time',
-              sheetTitle: 'I plan to do it at',
-              value: _habitTime,
-              onChanged: (t) => setState(() => _habitTime = t),
+              subtitle: _habitTime?.format(context) ?? 'Anytime',
+              onTap: _editHabitTime,
             ),
-            _timeRow(
-              icon: Icons.notifications_none_rounded,
-              title: 'Remind me at',
-              sheetTitle: 'Remind me at',
-              value: _reminder,
-              onChanged: (t) => setState(() => _reminder = t),
+            GlassRow(
+              leading: const Icon(Icons.notifications_none_rounded),
+              title: 'Reminder time',
+              // Under the title, so "15 min before · 6:45 AM" fits.
+              subtitle: reminderSummary(
+                habitTime: _habitTime,
+                reminder: _reminder,
+                lead: _lead,
+                clock: (t) => t.format(context),
+              ),
+              onTap: _editReminder,
             ),
           ],
         ),
@@ -1102,50 +1071,4 @@ class _RemoveButton extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// One round day toggle in the Days row.
-class _DayToggle extends StatelessWidget {
-  final String label;
-  final bool on;
-  final VoidCallback onTap;
-  const _DayToggle({
-    required this.label,
-    required this.on,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    return Semantics(
-      button: true,
-      selected: on,
-      label: label,
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: onTap,
-        scale: 0.9,
-        child: AnimatedContainer(
-          duration: GlassMotion.of(context, GlassMotion.fast),
-          curve: GlassMotion.curve,
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: on ? t.accent : Colors.transparent,
-            border: on ? null : Border.all(color: t.separator, width: 1),
-          ),
-          child: Text(
-            label.substring(0, 1),
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: on ? t.onAccent : t.muted,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

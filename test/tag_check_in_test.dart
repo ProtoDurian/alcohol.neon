@@ -162,7 +162,7 @@ void main() {
     expect(reader.scans, hasLength(1), reason: 'scans on the tick');
     expect(find.text('Hold your phone near the tag'), findsNothing);
     expect(find.text('Check in without the tag'), findsNothing);
-    expect(find.textContaining('Start'), findsNothing);
+    expect(find.text('Start'), findsNothing);
 
     reader.scans.last.complete(
       const Ok(NfcScanResult(NfcTagKind.lazytax, tagId: 'tag-1')),

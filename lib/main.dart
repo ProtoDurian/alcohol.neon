@@ -7,6 +7,7 @@ import 'config/app_config.dart';
 import 'core/launch_timeline.dart';
 import 'core/navigation.dart';
 import 'features/nfc/nfc_deep_links.dart';
+import 'features/dashboard/row_hint.dart';
 import 'features/root/root_view.dart';
 import 'session/session_controller.dart';
 import 'theme/app_theme.dart';
@@ -21,6 +22,7 @@ void main() async {
     AppConfig.load(),
     AppearanceSetting.instance.load(),
     ColourSetting.instance.load(),
+    RowHint.instance.load(),
   ]);
   LaunchTimeline.mark('config-loaded');
   runApp(

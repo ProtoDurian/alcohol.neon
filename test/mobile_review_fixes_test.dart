@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Tristate;
 
 import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
+import 'package:alcohol_neon/features/dashboard/row_hint.dart';
 import 'package:alcohol_neon/features/habit/habit_editor_view.dart';
 import 'package:alcohol_neon/features/nfc/nfc_deep_links.dart';
 import 'package:alcohol_neon/features/root/authed_gate.dart';
@@ -11,6 +13,7 @@ import 'package:alcohol_neon/features/settings/timezone_picker.dart';
 import 'package:alcohol_neon/features/settings/settings_view.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
+import 'package:alcohol_neon/theme/glass.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -80,9 +83,12 @@ Future<void> pumpScreen(
   await tester.pumpAndSettle();
 }
 
-/// Swipes Today's only habit left to skip it, as a thumb would.
+/// Swipes the row right to reveal Skip, then taps it: the swipe alone
+/// never acts.
 Future<void> swipeSkip(WidgetTester tester) async {
-  await tester.drag(find.text('Read a chapter').last, const Offset(-500, 0));
+  await tester.drag(find.text('Read a chapter').last, const Offset(120, 0));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Skip'));
   await tester.pumpAndSettle();
 }
 
@@ -516,6 +522,12 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      // Centre it: the screen's edge sits under the Create bar.
+      await Scrollable.ensureVisible(
+        tester.element(find.text('NFC tag')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('NFC tag'));
       await tester.pumpAndSettle();
       expect(find.text('Scan it after Create'), findsOneWidget);
@@ -911,6 +923,251 @@ void main() {
     expect(
       tester.getRect(find.text('Perfect week')).bottom,
       lessThan(tester.view.physicalSize.height),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
+  group('row actions', () {
+    const hint = 'Start on the name. Swipe right for Skip, left for Edit.';
+    setUp(() => RowHint.instance.value = true);
+
+    SessionHarness twoHabits({String proof = 'manual'}) => SessionHarness(
+      habits: [
+        {...overviewHabit('h1', 'Read a chapter'), 'proof': proof},
+        {...overviewHabit('h2', 'Walk the dog'), 'proof': 'manual'},
+        overviewHabit('h3', 'Drink water', status: 'succeeded'),
+      ],
+    );
+    List<http.Request> posts(SessionHarness h) =>
+        h.requests.where((r) => r.method != 'GET').toList();
+    Future<void> drag(WidgetTester tester, String name, double dx) async {
+      await tester.drag(find.text(name).last, Offset(dx, 0));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('an open habit\'s name opens Skip, Complete and Edit; Skip '
+        'still asks first; a done habit goes straight to Edit', (tester) async {
+      final h = twoHabits();
+      await h.start();
+      await pumpScreen(tester, h, const DashboardView());
+      await tester.tap(find.text('Read a chapter'));
+      await tester.pumpAndSettle();
+      for (final label in ['Skip', 'Complete', 'Edit', 'Close']) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      // Skip closes the panel, then asks with the skips left.
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      expect(find.text('Complete'), findsNothing);
+      expect(
+        find.text('This uses 1 skip. You’ll have 2 of 3 left this month.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(posts(h), isEmpty);
+
+      // A done habit has no panel: its name opens Edit.
+      await tester.tap(find.textContaining('Done today'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Drink water'));
+      await tester.tap(find.text('Drink water'));
+      await tester.pumpAndSettle();
+      expect(find.text('Complete'), findsNothing);
+      expect(find.byType(HabitEditorView), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets('a tag habit\'s panel offers Scan tag', (tester) async {
+      final h = twoHabits(proof: 'nfc');
+      await h.start();
+      await pumpScreen(tester, h, const DashboardView());
+      await tester.tap(find.text('Read a chapter'));
+      await tester.pumpAndSettle();
+      expect(find.text('Scan tag'), findsOneWidget);
+      expect(find.text('Complete'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets('a swipe only reveals: right Skip, left Edit, one row at a '
+        'time, closed by a short drag or a tap elsewhere', (tester) async {
+      final h = twoHabits();
+      await h.start();
+      await pumpScreen(tester, h, const DashboardView());
+      expect(find.text(hint), findsOneWidget);
+
+      // Under the 32 threshold it springs back.
+      await drag(tester, 'Read a chapter', 25);
+      expect(find.text('Skip'), findsNothing);
+      expect(find.text(hint), findsOneWidget);
+
+      await drag(tester, 'Read a chapter', 120);
+      expect(find.text('Skip'), findsOneWidget);
+      // Nothing acted on release, and the first reveal retires the hint.
+      expect(find.textContaining('left this month'), findsNothing);
+      expect(posts(h), isEmpty);
+      expect(find.text(hint), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Read a chapter')).dx -
+            tester.getTopLeft(find.text('Walk the dog')).dx,
+        84,
+      );
+
+      // Opening another row closes the first.
+      await drag(tester, 'Walk the dog', -120);
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Skip'), findsNothing);
+
+      // A tap elsewhere closes it without acting.
+      await tester.tap(find.text('To do'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit'), findsNothing);
+      expect(find.byType(HabitEditorView), findsNothing);
+
+      // Edit, once revealed, opens the habit.
+      await drag(tester, 'Walk the dog', -120);
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HabitEditorView), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets('a drag from the system back-gesture edge is left to the '
+        'system', (tester) async {
+      final h = twoHabits();
+      await h.start();
+      await pumpScreen(tester, h, const DashboardView());
+      tester.view.systemGestureInsets = const FakeViewPadding(left: 30);
+      addTearDown(tester.view.resetSystemGestureInsets);
+      await tester.pump();
+      final y = tester.getCenter(find.text('Read a chapter')).dy;
+      await tester.dragFrom(Offset(20, y), const Offset(140, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Skip'), findsNothing);
+      // The same drag from inside the row reveals Skip.
+      await tester.dragFrom(Offset(40, y), const Offset(140, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Skip'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets('Got it retires the hint', (tester) async {
+      final h = twoHabits();
+      await h.start();
+      await pumpScreen(tester, h, const DashboardView());
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+      expect(find.text(hint), findsNothing);
+      expect(RowHint.instance.value, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+  });
+
+  testWidgets('week strip: the picked day gets the ink tile, today keeps its '
+      'accent, and each day reads its full date', (tester) async {
+    final h = SessionHarness(
+      respond: (r) async {
+        if (r.url.path.endsWith('/perfect-week')) {
+          // Today is d3; d0 and d2 are perfect, d1 is not.
+          const states = ['perfect', 'not_perfect', 'perfect', 'pending'];
+          return jsonResponse({
+            'today': 'd3',
+            'earnsThisWeek': false,
+            'eligible': true,
+            'balance': 1,
+            'cap': 3,
+            'days': [
+              for (final (i, st) in [
+                ...states,
+                'pending',
+                'pending',
+                'rest',
+              ].indexed)
+                {'date': 'd$i', 'state': st},
+            ],
+          });
+        }
+        return null;
+      },
+    );
+    await h.start();
+    await pumpScreen(tester, h, const DashboardView());
+    final theme = Theme.of(tester.element(find.byType(DashboardView)));
+    final ink = theme.colorScheme.onSurface;
+    final accent = GlassTokens.of(
+      tester.element(find.byType(DashboardView)),
+    ).accent;
+    Finder day(Pattern label) => find.bySemanticsLabel(label);
+    BoxDecoration tile(Finder cell) =>
+        tester
+                .widget<AnimatedContainer>(
+                  find.descendant(
+                    of: cell,
+                    matching: find.byType(AnimatedContainer),
+                  ),
+                )
+                .decoration!
+            as BoxDecoration;
+    final today = day(RegExp(r'^Today, \w+day, \d+ \w+$'));
+    final perfect = day(RegExp(r'^\w+day, \d+ \w+, a perfect day$'));
+    expect(today, findsOneWidget);
+    // Yesterday and 3 days ago, not 2 days ago.
+    expect(perfect, findsNWidgets(2));
+    expect(
+      tester.getSemantics(today).flagsCollection.isSelected,
+      Tristate.isTrue,
+    );
+    expect(tile(today).color, ink);
+    expect(
+      tester.getSize(
+        find.descendant(of: today, matching: find.byType(AnimatedContainer)),
+      ),
+      const Size(32, 32),
+    );
+    expect(tile(today).borderRadius, BorderRadius.circular(10));
+    expect(tester.getSize(today).height, greaterThanOrEqualTo(56));
+
+    // Pick yesterday: it takes the tile; Today keeps its accent label.
+    final yesterday = perfect.last;
+    await tester.tap(yesterday);
+    await tester.pumpAndSettle();
+    final picked = day(RegExp(r'a perfect day$')).last;
+    expect(
+      tester.getSemantics(picked).flagsCollection.isSelected,
+      Tristate.isTrue,
+    );
+    expect(tile(picked).color, ink);
+    expect(
+      tester.getSemantics(today).flagsCollection.isSelected,
+      Tristate.isFalse,
+    );
+    expect(tile(today).color!.a, 0);
+    final label = tester.widget<Text>(
+      find.descendant(of: today, matching: find.text('Today')),
+    );
+    expect(label.style!.color, accent);
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
+  testWidgets('week strip: the tile grows to 36 at 130% text', (tester) async {
+    final h = SessionHarness();
+    await h.start();
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, h, const DashboardView());
+    final today = find.bySemanticsLabel(RegExp(r'^Today, '));
+    expect(
+      tester.getSize(
+        find.descendant(of: today, matching: find.byType(AnimatedContainer)),
+      ),
+      const Size(36, 36),
     );
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();

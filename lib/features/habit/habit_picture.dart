@@ -142,7 +142,7 @@ const habitPictureKeys = [
 
 final Map<String, HabitPicture> _byKey = {
   for (final p in _rules) p.key: p,
-  defaultPictureKey: const HabitPicture(defaultPictureKey, 'Default'),
+  defaultPictureKey: const HabitPicture(defaultPictureKey, 'Sloth'),
 };
 
 /// The picture for [key], or null when this app doesn't know the key.

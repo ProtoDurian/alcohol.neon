@@ -40,6 +40,7 @@ import 'circle_week.dart';
 import 'circle_week_controller.dart';
 import 'dashboard_controller.dart';
 import 'owed.dart';
+import 'row_hint.dart';
 import 'tag_check_in_sheet.dart';
 import 'today_plan.dart';
 
@@ -181,6 +182,32 @@ Future<void> _check(
   await Navigator.of(
     context,
   ).push(MaterialPageRoute(builder: (_) => TapCompleteView(tagId: tagId)));
+}
+
+enum _RowAction { skip, complete, edit }
+
+/// Tapping an open habit's name: a panel with Skip, a big Complete tick
+/// (Scan tag on a tag habit) and Edit. The panel closes before anything
+/// opens, so the tag sheet never stacks on it.
+Future<void> _rowActions(
+  BuildContext context,
+  DashboardController c,
+  TodayItem item,
+) async {
+  final h = item.habit;
+  final pick = await showGlassSheet<_RowAction>(
+    context,
+    (ctx) => _RowPanel(name: h.name ?? 'Habit', nfc: h.proof == 'nfc'),
+  );
+  if (pick == null || !context.mounted) return;
+  switch (pick) {
+    case _RowAction.skip:
+      await _skip(context, c, h);
+    case _RowAction.complete:
+      await _check(context, c, h);
+    case _RowAction.edit:
+      _openHabit(context, c, item);
+  }
 }
 
 /// A widget's Scan tag: scans at once, straight to the tag result screen.
@@ -517,6 +544,15 @@ class _TodayState extends State<_Today> {
 
   /// Whether the rows under "Done today" show.
   bool _showDone = false;
+
+  /// The habit whose row is swiped open, if any: one at a time.
+  final _openRow = ValueNotifier<String?>(null);
+
+  /// The first swipe that opens a row also retires the hint.
+  void _revealed() {
+    if (_openRow.value != null) RowHint.instance.dismiss();
+  }
+
   final _doneKey = GlobalKey();
 
   /// Opens or closes "Done today". It is often the last thing on screen, so
@@ -549,11 +585,13 @@ class _TodayState extends State<_Today> {
       if (mounted) setState(() {});
     });
     widget.c.addListener(_watchChecks);
+    _openRow.addListener(_revealed);
   }
 
   @override
   void dispose() {
     widget.c.removeListener(_watchChecks);
+    _openRow.dispose();
     _tick.cancel();
     _offerTimer?.cancel();
     _beat?.cancel();
@@ -622,6 +660,8 @@ class _TodayState extends State<_Today> {
 
   bool _onScroll(ScrollUpdateNotification n) {
     if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    // A scroll closes a row that was swiped open.
+    if (n.dragDetails != null) _openRow.value = null;
     _position = Scrollable.maybeOf(n.context!)?.position;
     final m = n.metrics, y = m.pixels;
     final atEnd = _atEnd = y > 0 && m.maxScrollExtent - y < 3;
@@ -859,6 +899,16 @@ class _TodayState extends State<_Today> {
                   : 'Nothing left today',
             ),
           ),
+        if (day == null && first.any((i) => i.open))
+          (
+            'hint',
+            ValueListenableBuilder<bool>(
+              valueListenable: RowHint.instance,
+              builder: (_, show, _) => show
+                  ? _RowHintLine(onDismiss: RowHint.instance.dismiss)
+                  : const SizedBox.shrink(),
+            ),
+          ),
         if (first.isNotEmpty)
           (
             'todo',
@@ -957,7 +1007,7 @@ class _TodayState extends State<_Today> {
         Positioned.fill(
           child: NotificationListener<ScrollUpdateNotification>(
             onNotification: _onScroll,
-            child: scroll,
+            child: _OpenRow(open: _openRow, child: scroll),
           ),
         ),
         if (pill)
@@ -1863,8 +1913,9 @@ Future<void> _askUndo(
 /// One habit as a Cover row, with no card: its picture, name (2 lines) and
 /// time · proof · stake, its streak, then the outlined tick while it's open,
 /// a filled tick once done, or a word for how the day went. The picture is
-/// the same in every state. Swipe an open habit left to skip it. Completing
-/// it plays a short celebration.
+/// the same in every state. Tap an open habit's name for Skip, Complete and
+/// Edit, or swipe it right for Skip and left for Edit. Completing it plays a
+/// short celebration.
 class _HabitRow extends StatefulWidget {
   final TodayItem item;
   final DashboardController c;
@@ -2034,40 +2085,6 @@ class _HabitRowState extends State<_HabitRow>
       ),
     );
 
-    final Widget body = !open || h.id == null
-        ? content
-        : Dismissible(
-            key: ValueKey('skip-${h.id}'),
-            // With none left, the swipe offers the upgrade instead.
-            direction: busy
-                ? DismissDirection.none
-                : DismissDirection.endToStart,
-            // The row stays; the reload marks it skipped once the skip lands.
-            confirmDismiss: (_) async {
-              unawaited(_skip(context, c, h));
-              return false;
-            },
-            background: Container(
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.only(right: 20),
-              decoration: BoxDecoration(
-                color: t.track,
-                borderRadius: const BorderRadius.all(Radius.circular(12)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.fast_forward_rounded, size: 18, color: t.muted),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Skip · ${c.skipsLeft} left',
-                    style: theme.textTheme.labelLarge?.copyWith(color: t.muted),
-                  ),
-                ],
-              ),
-            ),
-            child: content,
-          );
     // Screen readers can't swipe: the same skip as an action.
     final actions = {
       ...widget.moves,
@@ -2076,15 +2093,34 @@ class _HabitRowState extends State<_HabitRow>
             unawaited(_skip(context, c, h)),
     };
 
+    final rows = _OpenRow.of(context);
+    // An open habit's name opens its actions; any other row opens Edit. A
+    // tap on a swiped-open row only closes it. Past days are read only.
+    void tap() {
+      if (rows != null && rows.value == h.id) {
+        rows.value = null;
+      } else if (open) {
+        _rowActions(context, c, item);
+      } else {
+        _openHabit(context, c, item);
+      }
+    }
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Semantics(
-          customSemanticsActions: actions.isEmpty ? null : actions,
-          child: Pressable(
-            onTap: readOnly ? null : () => _openHabit(context, c, item),
-            scale: 0.99,
-            child: body,
+        _SwipeRow(
+          id: h.id ?? name,
+          enabled: open && h.id != null && !busy,
+          onSkip: () => _skip(context, c, h),
+          onEdit: () => _openHabit(context, c, item),
+          child: Semantics(
+            customSemanticsActions: actions.isEmpty ? null : actions,
+            child: Pressable(
+              onTap: readOnly ? null : tap,
+              scale: 0.99,
+              child: content,
+            ),
           ),
         ),
         // Dots burst out of the tick, in the accent.
@@ -2106,6 +2142,405 @@ class _HabitRowState extends State<_HabitRow>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Today's open row, shared by its rows so one opens at a time.
+class _OpenRow extends InheritedNotifier<ValueNotifier<String?>> {
+  const _OpenRow({required ValueNotifier<String?> open, required super.child})
+    : super(notifier: open);
+
+  static ValueNotifier<String?>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OpenRow>()?.notifier;
+}
+
+/// Swipe an open habit right for Skip or left for Edit. A swipe only
+/// reveals the button: past 32 the row stays 84 open, and a tap on the
+/// button acts. A tap elsewhere or a scroll closes it. Drags that start in
+/// the system's gesture edges are left to the system.
+class _SwipeRow extends StatefulWidget {
+  final String id;
+  final bool enabled;
+  final VoidCallback onSkip, onEdit;
+  final Widget child;
+  const _SwipeRow({
+    required this.id,
+    required this.enabled,
+    required this.onSkip,
+    required this.onEdit,
+    required this.child,
+  });
+
+  @override
+  State<_SwipeRow> createState() => _SwipeRowState();
+}
+
+class _SwipeRowState extends State<_SwipeRow>
+    with SingleTickerProviderStateMixin {
+  static const _reveal = 84.0, _threshold = 32.0;
+  late final _x = AnimationController.unbounded(vsync: this);
+  ValueNotifier<String?>? _open;
+  bool _ignore = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final open = _OpenRow.of(context);
+    if (open == _open) return;
+    _open?.removeListener(_follow);
+    _open = open?..addListener(_follow);
+  }
+
+  @override
+  void didUpdateWidget(_SwipeRow old) {
+    super.didUpdateWidget(old);
+    // Checked in, skipped or saving: the row closes.
+    if (!widget.enabled && _x.value != 0) {
+      _x.value = 0;
+      final open = _open;
+      if (open?.value == widget.id) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (open!.value == widget.id) open.value = null;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _open?.removeListener(_follow);
+    _x.dispose();
+    super.dispose();
+  }
+
+  void _follow() {
+    if (_open?.value != widget.id && _x.value != 0) _settle(0);
+  }
+
+  void _settle(double to) => _x.animateTo(
+    to,
+    duration: GlassMotion.of(context, GlassMotion.fast),
+    curve: GlassMotion.curve,
+  );
+
+  void _close() {
+    if (_open?.value == widget.id) _open!.value = null;
+    _settle(0);
+  }
+
+  void _down(DragDownDetails d) {
+    final edges = MediaQuery.systemGestureInsetsOf(context);
+    final x = d.globalPosition.dx;
+    _ignore =
+        x < edges.left || x > MediaQuery.sizeOf(context).width - edges.right;
+  }
+
+  void _start(DragStartDetails _) {
+    if (_ignore) return;
+    _x.stop();
+    // Another open row closes as this one moves.
+    if (_open?.value != widget.id) _open?.value = null;
+  }
+
+  void _update(DragUpdateDetails d) {
+    if (_ignore) return;
+    _x.value = (_x.value + d.delta.dx).clamp(-_reveal, _reveal);
+  }
+
+  void _end([DragEndDetails? _]) {
+    if (_ignore) return;
+    final v = _x.value;
+    if (v.abs() > _threshold) {
+      _settle(_reveal * v.sign);
+      _open?.value = widget.id;
+    } else {
+      _close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = widget.enabled;
+    final base = Theme.of(context).scaffoldBackgroundColor;
+    return TapRegion(
+      onTapOutside: (_) {
+        if (_open?.value == widget.id) _close();
+      },
+      child: GestureDetector(
+        onHorizontalDragDown: on ? _down : null,
+        onHorizontalDragStart: on ? _start : null,
+        onHorizontalDragUpdate: on ? _update : null,
+        onHorizontalDragEnd: on ? _end : null,
+        onHorizontalDragCancel: on ? _end : null,
+        child: ClipRect(
+          child: AnimatedBuilder(
+            animation: _x,
+            child: widget.child,
+            builder: (context, child) {
+              final x = _x.value;
+              return Stack(
+                children: [
+                  if (x > 0)
+                    Positioned(
+                      left: 0,
+                      top: 4,
+                      bottom: 4,
+                      width: 78,
+                      child: _Reveal(
+                        icon: Icons.skip_next_rounded,
+                        label: 'Skip',
+                        onTap: () {
+                          _close();
+                          widget.onSkip();
+                        },
+                      ),
+                    ),
+                  if (x < 0)
+                    Positioned(
+                      right: 0,
+                      top: 4,
+                      bottom: 4,
+                      width: 78,
+                      child: _Reveal(
+                        icon: Icons.edit_rounded,
+                        label: 'Edit',
+                        onTap: () {
+                          _close();
+                          widget.onEdit();
+                        },
+                      ),
+                    ),
+                  Transform.translate(
+                    offset: Offset(x, 0),
+                    child: ColoredBox(
+                      color: x == 0 ? Colors.transparent : base,
+                      child: child,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The button a swipe reveals beside a row: Skip or Edit.
+class _Reveal extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _Reveal({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = GlassTokens.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: t.accent.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 23, color: t.accent),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: t.accent,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The panel an open habit's name opens: its name with Close, then Skip,
+/// the big Complete tick (Scan tag on a tag habit) and Edit. Large text
+/// stacks them.
+class _RowPanel extends StatelessWidget {
+  final String name;
+  final bool nfc;
+  const _RowPanel({required this.name, required this.nfc});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
+    final stack = MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
+    void pick(_RowAction a) => Navigator.of(context).pop(a);
+    Widget action(_RowAction a, Widget mark, String label) => Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: () => pick(a),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 64),
+          child: Flex(
+            direction: stack ? Axis.horizontal : Axis.vertical,
+            mainAxisSize: stack ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              mark,
+              SizedBox(width: stack ? 8 : 0, height: stack ? 0 : 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: t.accent,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final big = Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: t.accent),
+      alignment: Alignment.center,
+      child: CustomPaint(
+        size: const Size.square(34),
+        painter: _TickMark(t.onAccent),
+      ),
+    );
+    final actions = [
+      action(
+        _RowAction.skip,
+        Icon(Icons.skip_next_rounded, size: 23, color: t.accent),
+        'Skip',
+      ),
+      action(_RowAction.complete, big, nfc ? 'Scan tag' : 'Complete'),
+      action(
+        _RowAction.edit,
+        Icon(Icons.edit_rounded, size: 23, color: t.accent),
+        'Edit',
+      ),
+    ];
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 18),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                Semantics(
+                  button: true,
+                  label: 'Close',
+                  excludeSemantics: true,
+                  child: Pressable(
+                    onTap: () => Navigator.of(context).pop(),
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        minHeight: 48,
+                        minWidth: 48,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Close',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: t.accent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (stack)
+              ...actions
+            else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: actions,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The one-time line above the list for people who knew the old swipe.
+class _RowHintLine extends StatelessWidget {
+  final VoidCallback onDismiss;
+  const _RowHintLine({required this.onDismiss});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = GlassTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Start on the name. Swipe right for Skip, left for Edit.',
+              style: TextStyle(fontSize: 13, height: 18 / 13, color: t.muted),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Semantics(
+            button: true,
+            label: 'Got it',
+            excludeSemantics: true,
+            child: Pressable(
+              onTap: onDismiss,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                alignment: Alignment.center,
+                child: Text(
+                  'Got it',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: t.accent,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -2205,16 +2640,16 @@ class _Tick extends StatelessWidget {
                   key: ValueKey(filled),
                   scale: scale,
                   child: Container(
-                    width: 32,
-                    height: 32,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: filled ? t.accent : null,
-                      border: Border.all(color: t.accent, width: 1.6),
+                      border: Border.all(color: t.accent, width: 2),
                     ),
                     alignment: Alignment.center,
                     child: CustomPaint(
-                      size: const Size.square(18),
+                      size: const Size.square(23),
                       painter: _TickMark(filled ? t.onAccent : t.accent),
                     ),
                   ),
@@ -2603,10 +3038,16 @@ class _WeekStrip extends StatelessWidget {
   }) {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
-    final fg = theme.colorScheme.onSurface;
-    final bg = theme.colorScheme.surface;
+    final ink = theme.colorScheme.onSurface;
+    final base = theme.colorScheme.surface;
     final on = isToday ? selected == null : selected == day;
-    final name = isToday ? 'Today' : _dateCaption(day);
+    // Today keeps its accent while a past day is picked.
+    final mark = on ? ink : (isToday ? t.accent : null);
+    final tile = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.3
+        ? 36.0
+        : 32.0;
+    final date = _dateCaption(day);
+    final name = isToday ? 'Today, $date' : date;
     return Semantics(
       button: true,
       selected: on,
@@ -2614,36 +3055,58 @@ class _WeekStrip extends StatelessWidget {
       excludeSemantics: true,
       child: Pressable(
         onTap: () => onPick(day, isToday: isToday),
-        child: AnimatedContainer(
-          duration: GlassMotion.of(context, GlassMotion.fast),
-          height: 50,
-          decoration: ShapeDecoration(
-            shape: const StadiumBorder(),
-            color: on ? fg : Colors.transparent,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          // One line each, shrunk to fit narrow cells or large text.
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  isToday
-                      ? 'Today'
-                      : _weekdayNames[day.weekday - 1].substring(0, 3),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 10,
-                    color: on ? bg.withValues(alpha: 0.7) : t.muted,
+                // One line each, shrunk to fit narrow cells or large text.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    isToday
+                        ? 'Today'
+                        : _weekdayNames[day.weekday - 1].substring(0, 3),
+                    maxLines: 1,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      height: 1.2,
+                      fontWeight: mark == null
+                          ? FontWeight.w600
+                          : FontWeight.w800,
+                      color: mark ?? t.muted,
+                    ),
                   ),
                 ),
-                Text(
-                  '${day.day}',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: on ? bg : fg,
+                const SizedBox(height: 2),
+                AnimatedContainer(
+                  duration: GlassMotion.of(context, GlassMotion.fast),
+                  curve: GlassMotion.curve,
+                  width: tile,
+                  height: tile,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: on ? ink : ink.withValues(alpha: 0),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${day.day}',
+                      maxLines: 1,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontSize: 14,
+                        height: 1,
+                        fontWeight: on ? FontWeight.w700 : FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: on ? base : (isToday ? t.accent : ink),
+                      ),
+                    ),
                   ),
                 ),
+                const SizedBox(height: 2),
                 Container(
                   width: 5,
                   height: 5,
@@ -2688,9 +3151,9 @@ void _showSafetyNets(BuildContext context, BuffersController buffers) {
               Icons.fast_forward_rounded,
               null,
               'Skips',
-              'You choose these. Swipe a habit left when you '
-                  'know you won’t do it today — it won’t break your streak or '
-                  'charge you. Limited to a monthly allowance.',
+              'You choose these. Swipe a habit right, or tap its name, when '
+                  'you know you won’t do it today — it won’t break your streak '
+                  'or charge you. Limited to a monthly allowance.',
             ),
             _infoRow(
               ctx,
