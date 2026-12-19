@@ -277,7 +277,8 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Save changes'));
           await tester.pumpAndSettle();
-          expect(find.text('Choose a charity'), findsOneWidget);
+          // The charity row, and the save error if it's built yet.
+          expect(find.text('Choose a charity'), findsWidgets);
           // The save error sits at the top of the page.
           await tester.drag(
             find.byType(Scrollable).first,

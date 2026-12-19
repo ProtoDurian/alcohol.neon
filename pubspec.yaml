@@ -170,6 +170,7 @@ flutter:
     - assets/brand/
     - assets/animations/
     - assets/habit_art/
+    - assets/sport_art/
     - config/base.yaml
     - config/pichu.yaml
     - config/pikachu.yaml

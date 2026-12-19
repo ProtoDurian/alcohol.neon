@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../widgets/glass_modal.dart';
 
@@ -13,6 +15,8 @@ import '../../generated/zinc/models/proof_binding_res.dart';
 import '../../session/session_controller.dart';
 import '../subscription/subscription_view.dart';
 import '../subscription/tier.dart';
+import '../habit/flow_widgets.dart';
+import 'activity_chooser.dart';
 import 'strava_settings.dart';
 import 'strava_view.dart';
 
@@ -135,7 +139,8 @@ class _StravaProofTileState extends State<StravaProofTile> {
     final options = sportTypesFromSchema(_manifest?.settingsSchema);
     final picked = await showGlassSheet<List<String>>(
       context,
-      (_) => _SportTypeSheet(options: options, initial: _bound),
+      (_) => _SportTypeSheet(options: options, initial: _bound, onRetry: _load),
+      radius: 24,
     );
     if (picked == null || !mounted) return;
     await _save(picked);
@@ -315,73 +320,92 @@ class _Spinner extends StatelessWidget {
   );
 }
 
-/// Multi-select of Strava sport types; pops the picked list (in [options]
-/// order), or null when dismissed.
+/// Edit's Strava sheet: the activities list with search and the count
+/// pinned above it and Use Strava below. It fits its rows, up to 80% of the
+/// screen and never taller than the space above the keyboard. Use Strava pops the
+/// picks (in [options] order); Cancel or a swipe pops null.
 class _SportTypeSheet extends StatefulWidget {
   final List<String> options;
   final List<String> initial;
-  const _SportTypeSheet({required this.options, required this.initial});
+  final VoidCallback onRetry;
+  const _SportTypeSheet({
+    required this.options,
+    required this.initial,
+    required this.onRetry,
+  });
 
   @override
   State<_SportTypeSheet> createState() => _SportTypeSheetState();
 }
 
 class _SportTypeSheetState extends State<_SportTypeSheet> {
-  late final Set<String> _picked = {...widget.initial};
+  late Set<String> _picked = {...widget.initial};
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SafeArea(
+    final mq = MediaQuery.of(context);
+    final keyboard = mq.viewInsets.bottom;
+    // The sheet's grabber takes 48 above this.
+    final height =
+        math.min(
+          mq.size.height * 0.8,
+          mq.size.height - keyboard - mq.padding.top,
+        ) -
+        48;
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-        ),
+        constraints: BoxConstraints(maxHeight: math.max(height, 160)),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          padding: EdgeInsets.fromLTRB(
+            14,
+            0,
+            14,
+            12 + (keyboard > 0 ? 0 : mq.padding.bottom),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Activities that count',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Activities that count',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  ChooserLink(
+                    'Cancel',
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                ],
               ),
               const SizedBox(height: 4),
-              Text(
-                'A recorded Strava activity of any of these types, of any '
-                'length, completes the habit for the day. You can still check '
-                'in by hand.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: GlassTokens.of(context).muted,
+              Flexible(
+                child: ActivityChooser(
+                  expand: true,
+                  options: widget.options,
+                  selected: _picked,
+                  onRetry: () {
+                    Navigator.of(context).pop();
+                    widget.onRetry();
+                  },
+                  onChanged: (picked) => setState(() => _picked = picked),
+                  // Lets the keyboard go without clearing the search.
+                  action: keyboard > 0
+                      ? ChooserLink(
+                          'Hide keys',
+                          onTap: () =>
+                              FocusManager.instance.primaryFocus?.unfocus(),
+                        )
+                      : null,
                 ),
               ),
-              const SizedBox(height: 16),
-              Flexible(
-                child: widget.options.isEmpty
-                    ? const Text('Could not read Strava’s activity types.')
-                    : SingleChildScrollView(
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final t in widget.options)
-                              GlassPill(
-                                label: sportTypeLabel(t),
-                                on: _picked.contains(t),
-                                onTap: () => setState(
-                                  () => _picked.contains(t)
-                                      ? _picked.remove(t)
-                                      : _picked.add(t),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               GlassButton(
                 label: 'Use Strava',
                 onPressed: _picked.isEmpty

@@ -58,6 +58,10 @@ class NfcService {
     return NfcManager.instance.isAvailable();
   }
 
+  /// Ends the running [scan], if any, as cancelled, and stops its session.
+  static Future<void> cancel() async => _cancel?.call();
+  static Future<void> Function()? _cancel;
+
   /// Runs one NFC session until a tag is tapped (or [timeout] passes — iOS
   /// shows its own system sheet with a cancel button; Android polls silently).
   ///
@@ -129,6 +133,14 @@ class NfcService {
       }
       completer.complete(result);
     }
+
+    final cancel = _cancel = () =>
+        finish(Err(Problem.local('Scan cancelled', type: 'neon:nfc')));
+    unawaited(
+      completer.future.whenComplete(() {
+        if (_cancel == cancel) _cancel = null;
+      }),
+    );
 
     try {
       await NfcManager.instance.startSession(
