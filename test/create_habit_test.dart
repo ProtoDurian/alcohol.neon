@@ -4,23 +4,47 @@ import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/features/habit/create_habit_view.dart';
 import 'package:alcohol_neon/features/habit/habit_draft.dart';
+import 'package:alcohol_neon/features/nfc/tag_scanner.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import 'support/session_harness.dart';
+
+/// A scanner that answers from [scans] in turn, with no NFC hardware.
+class FakeTags extends TagScanner {
+  FakeTags(this.scans, {this.nfc = NfcState.on});
+  final List<TagScan> scans;
+  NfcState nfc;
+  final overwrites = <bool>[];
+  var settingsOpened = 0;
+
+  @override
+  Future<NfcState> state() async => nfc;
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
+
+  @override
+  Future<TagScan> scan(SessionController session, {bool overwrite = false}) {
+    overwrites.add(overwrite);
+    return Future.value(scans.removeAt(0));
+  }
+}
 
 /// Opens New habit from a page, so Close and Create can pop it.
 Future<void> openCreate(
   WidgetTester tester,
   SessionHarness h, {
   TargetPlatform platform = TargetPlatform.iOS,
+  Size size = const Size(390, 844),
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -54,9 +78,60 @@ Future<void> openCreate(
 }
 
 Future<void> tapText(WidgetTester tester, String text) async {
-  await tester.tap(find.text(text).last);
+  final f = find.text(text).last;
+  await tester.ensureVisible(f);
+  await tester.tap(f);
   await tester.pumpAndSettle();
 }
+
+Future<void> tapLabel(WidgetTester tester, Pattern label) async {
+  final f = find.bySemanticsLabel(label).last;
+  await tester.ensureVisible(f);
+  await tester.tap(f);
+  await tester.pumpAndSettle();
+}
+
+/// Names the habit and goes to step [step] (0-based) with Next.
+Future<void> toStep(
+  WidgetTester tester,
+  int step, {
+  String name = 'Walk',
+}) async {
+  await tester.enterText(find.byType(TextField).first, name);
+  for (var i = 0; i < step; i++) {
+    await tapText(tester, 'Next');
+  }
+}
+
+/// Taps Next [n] times from the current step.
+Future<void> next(WidgetTester tester, int n) async {
+  for (var i = 0; i < n; i++) {
+    await tapText(tester, 'Next');
+  }
+}
+
+Iterable<http.Request> calls(SessionHarness h, String method, String path) =>
+    h.requests.where((r) => r.method == method && r.url.path.endsWith(path));
+
+/// zinc that creates habit "h9" (version "v9"), with a saved card; [link]
+/// answers the sticker link.
+SessionHarness harness({int link = 200}) => SessionHarness(
+  respond: (r) async {
+    final p = r.url.path;
+    if (r.method == 'POST' && p.endsWith('/Habit/user-1')) {
+      return jsonResponse({...habitVersion, 'id': 'v9', 'habitId': 'h9'});
+    }
+    if (p.endsWith('/consent')) {
+      return jsonResponse({'hasPaymentConsent': true});
+    }
+    if (r.method == 'PUT' && p.contains('/NfcTag/')) {
+      return link == 200
+          ? jsonResponse({'id': 'n1', 'habitId': 'h9', 'userId': 'user-1'})
+          : jsonResponse({'title': 'Conflict', 'status': link}, link);
+    }
+    return null;
+  },
+);
 
 void main() {
   final messenger =
@@ -77,57 +152,45 @@ void main() {
     });
     // Wednesday 16 Dec 2026, 10:00 in Singapore (02:00 UTC).
     CreateHabitView.clock = () => DateTime.utc(2026, 12, 16, 2);
+    CreateHabitView.tags = FakeTags([], nfc: NfcState.none);
+    CreateHabitView.askNotifications = () async => true;
   });
   tearDown(() {
     messenger.setMockMethodCallHandler(timezoneChannel, null);
     CreateHabitView.clock = DateTime.now;
+    CreateHabitView.tags = const TagScanner();
   });
 
-  testWidgets('the default path creates a weekday habit with no stake, '
-      'only from the review', (tester) async {
-    final h = SessionHarness(
-      respond: (r) async {
-        if (r.method == 'POST' && r.url.path.endsWith('/Habit/user-1')) {
-          return jsonResponse({...habitVersion, 'habitId': 'h9'});
-        }
-        return null;
-      },
-    );
+  testWidgets('the name-only path creates a weekday habit with no stake, '
+      'only from the review, then shows Habit created', (tester) async {
+    final h = harness();
     await h.start();
     await openCreate(tester, h);
-    expect(find.text('1 of 4 · Habit'), findsOneWidget);
+    expect(find.text('1 of 5 · Habit'), findsOneWidget);
 
-    // An empty name stays on step 1 and says why.
-    await tapText(tester, 'Continue');
+    // An empty name stays on step 1 and says why beside the field.
+    await tapText(tester, 'Next');
     expect(find.text('Give your habit a name.'), findsOneWidget);
-    expect(find.text('1 of 4 · Habit'), findsOneWidget);
+    expect(find.text('1 of 5 · Habit'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '  Walk for 10 minutes  ');
-    await tapText(tester, 'Continue');
-    expect(find.text('2 of 4 · Time'), findsOneWidget);
-    expect(find.text('Weekdays'), findsOneWidget);
-    await tapText(tester, 'Continue');
-    expect(find.text('3 of 4 · Proof'), findsOneWidget);
-    await tapText(tester, 'Continue');
-    expect(find.text('4 of 4 · Stake'), findsOneWidget);
-    await tapText(tester, 'Review habit');
+    for (final step in ['Schedule', 'Check-in', 'Charity', 'Friends']) {
+      await tapText(tester, 'Next');
+      expect(find.textContaining('· $step'), findsOneWidget);
+    }
+    await tapText(tester, 'Next');
 
     expect(find.text('Review your habit'), findsOneWidget);
-    expect(find.text('No stake'), findsOneWidget);
-    // Wednesday is a weekday, so today counts.
-    expect(find.textContaining('Starts today, Wed 16 Dec'), findsOneWidget);
-    expect(
-      h.requests.where(
-        (r) => r.method == 'POST' && r.url.path.contains('/Habit/'),
-      ),
-      isEmpty,
-    );
+    expect(find.text('No charge'), findsOneWidget);
+    // Wednesday is a weekday, so today counts, to Singapore's midnight.
+    expect(find.textContaining('Today counts · Wed, Dec 16'), findsOneWidget);
+    expect(find.textContaining('midnight in Singapore'), findsOneWidget);
+    expect(calls(h, 'POST', '/Habit/user-1'), isEmpty);
 
     await tapText(tester, 'Create habit');
-    final post = h.requests.singleWhere(
-      (r) => r.method == 'POST' && r.url.path.endsWith('/Habit/user-1'),
-    );
-    final body = jsonDecode(post.body) as Map<String, Object?>;
+    final body =
+        jsonDecode(calls(h, 'POST', '/Habit/user-1').single.body)
+            as Map<String, Object?>;
     expect(body['task'], 'Walk for 10 minutes');
     expect(body['daysOfWeek'], [
       'Monday',
@@ -139,6 +202,14 @@ void main() {
     expect(body['stake'], '0');
     expect(body['charityId'], isNull);
     expect(body['timezone'], 'Asia/Singapore');
+    expect(find.text('Habit created'), findsOneWidget);
+    expect(calls(h, 'PUT', ''), isEmpty, reason: 'no sticker, no link');
+
+    // Today counts, so Check in works on the spot.
+    await tapLabel(tester, 'Check in');
+    expect(calls(h, 'POST', '/user-1/v9/executions'), hasLength(1));
+    expect(find.text('✓ Checked in for today'), findsOneWidget);
+    await tapText(tester, 'Done');
     expect(find.byType(CreateHabitView), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
@@ -146,70 +217,290 @@ void main() {
 
   testWidgets('a step opened from the review returns straight to it, '
       'keeping the last valid name', (tester) async {
-    final h = SessionHarness();
+    final h = harness();
     await h.start();
     await openCreate(tester, h, platform: TargetPlatform.android);
-    await tester.enterText(find.byType(TextField), 'Read 10 pages');
-    for (final label in ['Continue', 'Continue', 'Continue', 'Review habit']) {
-      await tapText(tester, label);
-    }
-    await tester.tap(find.bySemanticsLabel(RegExp('^Change habit')));
-    await tester.pumpAndSettle();
+    await toStep(tester, 5, name: 'Read 10 pages');
+    await tapLabel(tester, RegExp('^Edit Habit'));
     expect(find.text('Back to review'), findsOneWidget);
 
     // An emptied name is incomplete: Back keeps the old one.
     await tester.enterText(find.byType(TextField), '');
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle();
+    await tapLabel(tester, 'Back');
     expect(find.text('Review your habit'), findsOneWidget);
     expect(find.text('Read 10 pages'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });
 
-  testWidgets('Close leaves an untouched flow, and asks once something '
-      'changed', (tester) async {
-    final h = SessionHarness();
+  testWidgets('Close leaves an untouched flow, and asks on the page once '
+      'something changed', (tester) async {
+    final h = harness();
     await h.start();
     await openCreate(tester, h);
-    await tapText(tester, 'Close');
+    await tapLabel(tester, 'Close');
     expect(find.byType(CreateHabitView), findsNothing);
 
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Drink water');
-    await tapText(tester, 'Close');
+    await tapLabel(tester, 'Close');
     expect(find.text('Discard this habit?'), findsOneWidget);
-    await tapText(tester, 'Keep editing');
-    expect(find.byType(CreateHabitView), findsOneWidget);
-    await tapText(tester, 'Close');
-    await tapText(tester, 'Discard');
+    await tapLabel(tester, 'Keep editing');
+    expect(find.text('What do you want to do?'), findsOneWidget);
+    // Android Back on step 1 asks too.
+    await tapLabel(tester, 'Back');
+    expect(find.text('Discard this habit?'), findsOneWidget);
+    await tapLabel(tester, 'Discard');
     expect(find.byType(CreateHabitView), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });
 
-  testWidgets('Give to charity opens the amount at once; the pad stops at '
-      'US\$10,000', (tester) async {
-    final h = SessionHarness();
+  testWidgets('money: the saved charity first, US\$0.01 to US\$10,000 with 2 '
+      'decimals, and the stake reaches Create', (tester) async {
+    final h = harness();
     await h.start();
     await openCreate(tester, h);
-    await tester.enterText(find.byType(TextField), 'Walk');
-    for (final label in ['Continue', 'Continue', 'Continue']) {
-      await tapText(tester, label);
-    }
-    await tapText(tester, 'Give to charity');
-    expect(find.text('Amount per missed day'), findsOneWidget);
-    expect(find.text('US\$ —'), findsOneWidget);
-    for (final k in '1000000'.split('')) {
-      await tester.tap(find.bySemanticsLabel(k).last);
-      await tester.pump();
-    }
-    expect(find.text('US\$10,000'), findsOneWidget);
-    // One more digit would pass the cap, so nothing changes.
-    await tester.tap(find.bySemanticsLabel('5').last);
+    await toStep(tester, 3);
+    expect(find.text('Next skips this. No charge.'), findsOneWidget);
+    await tapText(tester, 'Red Cross');
+    final amount = find.bySemanticsLabel(RegExp('^Amount in US dollars'));
+    expect(amount, findsOneWidget);
+
+    // A charity with no amount can't go on.
+    await tapText(tester, 'Next');
+    expect(find.text('Enter US\$0.01 to US\$10,000.'), findsOneWidget);
+
+    final field = find.byType(TextField).last;
+    await tester.enterText(field, '10000.5');
     await tester.pump();
-    expect(find.text('US\$10,000'), findsOneWidget);
+    expect(find.text('US\$10,000.50'), findsNothing);
+    await tester.enterText(field, '10001');
+    await tester.pump();
+    expect(
+      find.text('Use up to US\$10,000 and 2 decimal places.'),
+      findsOneWidget,
+    );
+    await tester.enterText(field, '7.255');
+    await tester.pump();
+    expect(
+      find.text('Use up to US\$10,000 and 2 decimal places.'),
+      findsOneWidget,
+    );
+    await tester.enterText(field, '7.25');
+    await tester.pump();
+    await tapText(tester, 'Next');
+    await tapText(tester, 'Next');
+    expect(find.text('US\$7.25 to Red Cross'), findsOneWidget);
+    expect(find.text('US\$7.25 to Red Cross per miss'), findsOneWidget);
+    // Money and today counts: the time left to midnight, 14 h.
+    expect(find.text('14 h 0 min left to check in today.'), findsOneWidget);
+
+    await tapText(tester, 'Create habit');
+    final body =
+        jsonDecode(calls(h, 'POST', '/Habit/user-1').single.body)
+            as Map<String, Object?>;
+    expect(body['stake'], '7.25');
+    expect(body['charityId'], 'ch1');
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
+  group('NFC', () {
+    testWidgets('a blank sticker is set up on the step and linked at '
+        'Create', (tester) async {
+      final tags = FakeTags([
+        const TagScan(TagScanKind.found, tagId: 'tag-new', written: true),
+      ]);
+      CreateHabitView.tags = tags;
+      final h = harness();
+      await h.start();
+      await openCreate(tester, h);
+      await toStep(tester, 2);
+      expect(
+        find.text(
+          'Blank stickers are set up permanently. This can’t be undone.',
+        ),
+        findsOneWidget,
+      );
+      await tapLabel(tester, 'Scan your tag now');
+      expect(find.text('Tag found'), findsOneWidget);
+      expect(
+        find.text('Sticker set up. We’ll link it when you create this habit.'),
+        findsOneWidget,
+      );
+      expect(tags.overwrites, [false]);
+      expect(calls(h, 'PUT', ''), isEmpty, reason: 'no link before Create');
+
+      await next(tester, 3);
+      expect(find.text('Scan tag or Check in'), findsOneWidget);
+      await tapText(tester, 'Create habit');
+      final put = calls(h, 'PUT', '/NfcTag/user-1/tag-new').single;
+      expect(jsonDecode(put.body), {'habitId': 'h9'});
+      expect(find.text('✓ Tag linked'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets('another account\'s sticker: the habit is still made, says '
+        'so, and check in by hand still works', (tester) async {
+      CreateHabitView.tags = FakeTags([
+        const TagScan(TagScanKind.found, tagId: 'tag-theirs'),
+      ]);
+      final h = harness(link: 409);
+      await h.start();
+      await openCreate(tester, h);
+      await toStep(tester, 2);
+      await tapLabel(tester, 'Scan your tag now');
+      await next(tester, 3);
+      await tapText(tester, 'Create habit');
+
+      expect(calls(h, 'POST', '/Habit/user-1'), hasLength(1));
+      expect(
+        find.textContaining('This sticker belongs to another account.'),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Use another sticker'), findsOneWidget);
+      await tapLabel(tester, 'Check in');
+      expect(calls(h, 'POST', '/user-1/v9/executions'), hasLength(1));
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets('a sticker on another habit moves here; other data asks, '
+        'then erases on a second scan', (tester) async {
+      final tags = FakeTags([
+        const TagScan(TagScanKind.data),
+        const TagScan(TagScanKind.used, tagId: 'tag-read', usedBy: 'Read'),
+      ]);
+      CreateHabitView.tags = tags;
+      final h = harness();
+      await h.start();
+      await openCreate(tester, h);
+      await toStep(tester, 2);
+      await tapLabel(tester, 'Scan your tag now');
+      expect(find.textContaining('This sticker has other data.'), findsOne);
+      await tapLabel(tester, 'Erase and scan again');
+      expect(tags.overwrites, [false, true]);
+
+      expect(find.textContaining('This sticker checks in “Read”.'), findsOne);
+      await tapLabel(tester, 'Move here');
+      expect(
+        find.text('It will move from “Read” when you create this habit.'),
+        findsOneWidget,
+      );
+      await next(tester, 3);
+      await tapText(tester, 'Create habit');
+      expect(calls(h, 'PUT', '/NfcTag/user-1/tag-read'), hasLength(1));
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+
+    testWidgets('no reader hides the section; NFC off offers its settings', (
+      tester,
+    ) async {
+      final h = harness();
+      await h.start();
+      await openCreate(tester, h, platform: TargetPlatform.android);
+      await toStep(tester, 2);
+      expect(find.text('NFC tag'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      final tags = FakeTags([], nfc: NfcState.off);
+      CreateHabitView.tags = tags;
+      await openCreate(tester, h, platform: TargetPlatform.android);
+      await toStep(tester, 2);
+      expect(
+        find.text('NFC is off. Turn it on in Settings to scan.'),
+        findsOneWidget,
+      );
+      await tapLabel(tester, 'Open NFC settings');
+      expect(tags.settingsOpened, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
+    });
+  });
+
+  testWidgets('the habit limit shows on entry and keeps the draft', (
+    tester,
+  ) async {
+    final h = SessionHarness(
+      habits: [
+        overviewHabit('a', 'One', status: 'pending'),
+        overviewHabit('b', 'Two', status: 'pending'),
+      ],
+      respond: (r) async {
+        if (r.url.path.endsWith('/Subscription/user-1')) {
+          return jsonResponse({'tier': 'free', 'cancelAtPeriodEnd': false});
+        }
+        if (r.url.path.endsWith('/Subscription/plans')) {
+          return jsonResponse([
+            {
+              'key': 'free',
+              'priceCents': 0,
+              'habitsMax': 2,
+              'habitsUnlimited': false,
+              'skipsMonthly': 2,
+              'vacationWindowsYearly': 1,
+              'freezeBase': 0,
+            },
+          ]);
+        }
+        return null;
+      },
+    );
+    await h.start();
+    await openCreate(tester, h);
+    expect(find.text('Habit limit'), findsOneWidget);
+    expect(
+      find.text('You have 2 of 2 active habits. Pause one or upgrade.'),
+      findsOneWidget,
+    );
+    await tapLabel(tester, 'Back to draft');
+    expect(find.text('What do you want to do?'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
+  testWidgets('a reminder follows the habit time and the phone\'s 24-hour '
+      'clock', (tester) async {
+    final h = harness();
+    await h.start();
+    await openCreate(tester, h);
+    await toStep(tester, 1);
+    expect(find.text('9:00 AM'), findsOneWidget);
+    await tapLabel(tester, '9:00 AM');
+    await tapLabel(tester, '15 min before');
+    expect(find.text('Reminder at 8:45 AM · Singapore time'), findsOneWidget);
+    // Anytime has no time to follow, so the reminder clears, saying why.
+    await tapLabel(tester, 'Anytime');
+    expect(
+      find.text('Reminder cleared. Pick a time on the same day.'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
+    await openCreate(tester, h);
+    await toStep(tester, 1);
+    expect(find.text('09:00'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
+  testWidgets('every target is at least 44pt on a 320pt phone', (tester) async {
+    final h = harness();
+    await h.start();
+    await openCreate(tester, h, size: const Size(320, 640));
+    await toStep(tester, 1);
+    for (final day in weekDays) {
+      final r = tester.getRect(find.bySemanticsLabel(day.$1));
+      expect(r.width, greaterThanOrEqualTo(44), reason: day.$1);
+      expect(r.height, greaterThanOrEqualTo(44), reason: day.$1);
+    }
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });
@@ -241,21 +532,25 @@ void main() {
       expect(d.firstDay(DateTime(2026, 12, 16, 23)), DateTime(2026, 12, 19));
     });
 
-    test('time left counts to midnight', () {
+    test('time left counts up to midnight', () {
       expect(
-        todayCountsLine(DateTime(2026, 12, 16, 23, 50)),
-        'Today counts. 10 minutes left to check in.',
+        leftToday(DateTime(2026, 12, 16, 23, 50)),
+        '10 min left to check in today.',
       );
       expect(
-        todayCountsLine(DateTime(2026, 12, 16, 22, 59)),
-        'Today counts. 1 hour 1 minute left to check in.',
+        leftToday(DateTime(2026, 12, 16, 22, 59, 30)),
+        '1 h 1 min left to check in today.',
       );
     });
 
-    test('amounts read as US dollars', () {
-      expect(usd(500), 'US\$5');
-      expect(usd(1050), 'US\$10.50');
-      expect(usd(maxStakeCents), 'US\$10,000');
+    test('typed dollars become cents, up to 2 decimals', () {
+      expect(centsOf('5'), 500);
+      expect(centsOf('0.01'), 1);
+      expect(centsOf('10.5'), 1050);
+      expect(centsOf('10000'), maxStakeCents);
+      expect(centsOf('1.234'), isNull);
+      expect(centsOf('123456'), isNull);
+      expect(cash(maxStakeCents), 'US\$10,000.00');
     });
   });
 }

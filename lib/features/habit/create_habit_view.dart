@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
@@ -16,33 +18,41 @@ import '../../data/proof_repository.dart';
 import '../../data/strava_repository.dart';
 import '../../generated/zinc/models/charity_principal_res.dart';
 import '../../generated/zinc/models/create_habit_req.dart';
+import '../../generated/zinc/models/habit_overview_habit_res.dart';
 import '../../services/notification_service.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
-import '../../theme/habit_icons.dart';
 import '../../widgets/glass_list.dart';
-import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
-import '../charity/charity_picker.dart';
+import '../friends/friend_relation.dart';
 import '../nfc/link_tag_flow.dart';
+import '../nfc/tag_scanner.dart';
 import '../payment/consent_service.dart';
 import '../strava/strava_settings.dart';
 import '../strava/strava_view.dart';
 import '../subscription/subscription_view.dart';
 import '../subscription/tier.dart';
-import 'create_habit_sheets.dart';
 import 'flow_widgets.dart';
 import 'habit_draft.dart';
 import 'habit_editor_view.dart';
 
-const _steps = ['Habit', 'Time', 'Proof', 'Stake'];
-const _review = 4;
+const _labels = ['Habit', 'Schedule', 'Check-in', 'Charity', 'Friends'];
+const _review = 5;
+const _done = 6;
+const _presetTime = TimeOfDay(hour: 9, minute: 0);
 
 enum _Strava { loading, hidden, ready, error }
 
-/// New habit: 4 steps (habit, time, proof, stake), then a review, as in the
-/// approved mockup. Edit stays in [HabitEditorView]. Pops `true` once the
-/// habit exists, so Today reloads.
+/// What the NFC section shows besides a found sticker.
+enum _Tag { start, later, used, locked, data, error }
+
+/// How the sticker link went at Create.
+enum _Link { none, linked, failed, otherAccount }
+
+/// New habit, Option A (Guided): 5 steps (habit, schedule, check-in, charity,
+/// friends), a review and Habit created. Every choice is made on its step;
+/// only system sheets open (NFC, card, Strava, plans, share). Edit stays in
+/// [HabitEditorView]. Pops `true` once the habit exists, so Today reloads.
 class CreateHabitView extends StatefulWidget {
   const CreateHabitView({super.key});
 
@@ -55,30 +65,70 @@ class CreateHabitView extends StatefulWidget {
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
 
+  /// The NFC reader.
+  @visibleForTesting
+  static TagScanner tags = const TagScanner();
+
   @override
   State<CreateHabitView> createState() => _CreateHabitViewState();
 }
 
-class _CreateHabitViewState extends State<CreateHabitView> {
+class _CreateHabitViewState extends State<CreateHabitView>
+    with WidgetsBindingObserver {
   final _draft = HabitDraft();
   final _name = TextEditingController();
   final _nameFocus = FocusNode();
+  final _search = TextEditingController();
+  final _amount = TextEditingController();
+  final _scroll = ScrollController();
 
   int _step = 0;
 
   /// Opened from the review: Back and the button return straight there.
-  bool _fromReview = false;
+  bool _editing = false;
   String _nameBefore = '';
-  String? _error;
-  Problem? _problem;
+  String? _nameError;
+
+  /// The red line above the button.
+  String? _notice;
+  bool _discard = false;
+  (int, int)? _limit;
   bool _creating = false;
+  bool _saveError = false;
   Timer? _tick;
+
+  bool _customTime = false;
+  bool _customReminder = false;
+  bool _blocked = false;
+  bool _badTime = false;
+
+  NfcState? _nfc;
+  _Tag _tag = _Tag.start;
+  bool _scanning = false;
+  int _scanGen = 0;
+  TagScan? _pending;
 
   _Strava _strava = _Strava.loading;
   String? _tier;
   String? _stravaMinTier;
   bool _stravaConnected = false;
   List<String> _sportOptions = const [];
+  bool _plansOpen = false;
+
+  bool _changingCharity = false;
+  CharityPrincipalRes? _saved;
+  List<CharityPrincipalRes>? _charities;
+  Timer? _debounce;
+  int _searchGen = 0;
+
+  List<FriendRes>? _friends;
+  bool _invited = false;
+
+  String? _habitId;
+  String? _versionId;
+  _Link _link = _Link.none;
+  final _setupFailed = <String>[];
+  bool _checkedIn = false;
 
   /// Active habits seen at the last limit check, so an unknown create
   /// result can find the habit it made.
@@ -90,12 +140,15 @@ class _CreateHabitViewState extends State<CreateHabitView> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _name.addListener(() {
       _draft.name = _name.text;
-      if (_error != null && _step == 0) setState(() => _error = null);
+      if (_nameError != null) setState(() => _nameError = null);
     });
-    _prefillCharity();
     _loadStrava();
+    _loadNfc();
+    _loadCharities();
+    _loadFriends();
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkLimit());
     // The review counts down to midnight when today counts.
     _tick = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -105,21 +158,26 @@ class _CreateHabitViewState extends State<CreateHabitView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
+    _debounce?.cancel();
     _name.dispose();
     _nameFocus.dispose();
+    _search.dispose();
+    _amount.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _prefillCharity() async {
-    final id = _session.config?.defaultCharityId;
-    if (id == null || id.isEmpty) return;
-    _draft.charityId = id;
-    final res = await _session.charities.byId(id);
-    if (!mounted) return;
-    if (res case Ok(:final value)) {
-      setState(() => _draft.charityName = value.principal.name);
-    }
+  /// Back from Settings: NFC may be on now.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadNfc();
+  }
+
+  Future<void> _loadNfc() async {
+    final s = await CreateHabitView.tags.state();
+    if (mounted) setState(() => _nfc = s);
   }
 
   Future<void> _loadStrava() async {
@@ -155,6 +213,48 @@ class _CreateHabitViewState extends State<CreateHabitView> {
 
   bool get _stravaAllowed => tierMeets(_tier, _stravaMinTier);
 
+  /// The saved charity comes first in the list.
+  Future<void> _loadCharities() async {
+    final id = _session.config?.defaultCharityId;
+    if (id != null && id.isNotEmpty) {
+      final res = await _session.charities.byId(id);
+      if (!mounted) return;
+      if (res case Ok(:final value)) setState(() => _saved = value.principal);
+    }
+    await _searchCharities('');
+  }
+
+  Future<void> _searchCharities(String q) async {
+    final gen = ++_searchGen;
+    final res = await _session.charities.list(
+      name: q.trim().isEmpty ? null : q.trim(),
+      limit: 8,
+      skip: 0,
+    );
+    if (!mounted || gen != _searchGen) return;
+    setState(() {
+      _charities = switch (res) {
+        Ok(:final value) => value,
+        Err() => const [],
+      };
+    });
+  }
+
+  Future<void> _loadFriends() async {
+    final uid = _session.userId;
+    if (uid == null) return;
+    final res = await FriendRepository(
+      _session.auth.makeApiClient(),
+    ).friends(uid);
+    if (!mounted) return;
+    setState(() {
+      _friends = switch (res) {
+        Ok(:final value) => value,
+        Err() => const [],
+      };
+    });
+  }
+
   /// The account zone's wall clock.
   DateTime _now() {
     final now = CreateHabitView.clock();
@@ -167,11 +267,25 @@ class _CreateHabitViewState extends State<CreateHabitView> {
     }
   }
 
+  bool get _todayCounts {
+    final now = _now();
+    final first = _draft.firstDay(now);
+    return first.year == now.year &&
+        first.month == now.month &&
+        first.day == now.day;
+  }
+
+  String _clock(TimeOfDay t) =>
+      MaterialLocalizations.of(context).formatTimeOfDay(
+        t,
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      );
+
   // ---- Limits --------------------------------------------------------------
 
   /// Checks the plan's active habit limit with live values. False, after
-  /// explaining, when the user is at it. Unknown counts never block: zinc
-  /// still enforces the limit on create.
+  /// showing the limit page, when the user is at it. Unknown counts never
+  /// block: zinc still enforces the limit on create.
   Future<bool> _checkLimit() async {
     final uid = _session.userId;
     if (uid == null) return true;
@@ -207,157 +321,147 @@ class _CreateHabitViewState extends State<CreateHabitView> {
     final max = plan?.habitsMax;
     if (plan == null || plan.habitsUnlimited || max == null) return true;
     if (active.length < max) return true;
-    await _showLimit(active.length, max);
+    setState(() => _limit = (active.length, max));
     return false;
   }
 
-  Future<void> _showLimit(int active, int max) async {
-    final pick = await showHabitLimit(context, active: active, max: max);
-    if (!mounted || pick == null) return;
+  Future<void> _openLimit(bool plans) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => pick == 'plans'
-            ? const SubscriptionView()
-            : const _ActiveHabitsPage(),
+        builder: (_) =>
+            plans ? const SubscriptionView() : const _ActiveHabitsPage(),
       ),
     );
-    if (mounted) _loadStrava();
+    if (!mounted) return;
+    setState(() => _limit = null);
+    _loadStrava();
+    await _checkLimit();
   }
 
   // ---- Navigation ----------------------------------------------------------
 
-  bool _validate() {
-    if (_name.text.trim().isEmpty) {
-      setState(() {
-        _error = 'Give your habit a name.';
-        _step = 0;
-      });
-      _nameFocus.requestFocus();
-      return false;
-    }
-    if (_draft.days.isEmpty) {
-      setState(() {
-        _error = 'Pick at least 1 day.';
-        _step = 1;
-      });
-      return false;
-    }
-    return true;
+  /// The current step's problem, or null.
+  String? _invalid() => switch (_step) {
+    0 when _name.text.trim().isEmpty => 'Give your habit a name.',
+    1 when _draft.days.isEmpty => 'Pick at least 1 day.',
+    1 when _badTime => 'Enter a valid hour and minute.',
+    2 when _scanning => 'Wait for the tag.',
+    3 when _draft.charityId != null && !_draft.staked =>
+      'Enter US\$0.01 to US\$10,000.',
+    _ => null,
+  };
+
+  void _go(int step) {
+    setState(() {
+      _step = step;
+      _editing = false;
+      _notice = null;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  void _go(int step) => setState(() {
-    _step = step;
-    _fromReview = false;
-    _error = null;
-    _problem = null;
-  });
-
   void _next() {
+    if (_step == _done) {
+      Navigator.of(context).pop(true);
+      return;
+    }
     if (_step == _review) {
       _submit();
       return;
     }
-    if (!_validate()) return;
+    final issue = _invalid();
+    if (issue != null) {
+      if (_step == 0) {
+        setState(() => _nameError = issue);
+        _nameFocus.requestFocus();
+        SemanticsService.sendAnnouncement(
+          View.of(context),
+          issue,
+          Directionality.of(context),
+        );
+      } else {
+        setState(() => _notice = issue);
+      }
+      return;
+    }
     _name.text = _name.text.trim();
     FocusScope.of(context).unfocus();
-    _go(_fromReview ? _review : _step + 1);
+    _go(_editing ? _review : _step + 1);
   }
 
   void _edit(int step) {
     _nameBefore = _name.text;
     setState(() {
       _step = step;
-      _fromReview = true;
-      _problem = null;
+      _editing = true;
+      _notice = null;
+      _saveError = false;
     });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   void _back() {
-    if (_fromReview) {
+    if (_creating) return;
+    if (_discard) return setState(() => _discard = false);
+    if (_limit != null) return setState(() => _limit = null);
+    if (_step == _done) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    if (_scanning) _cancelScan();
+    FocusScope.of(context).unfocus();
+    if (_editing) {
       // An incomplete change keeps the last valid answer.
       if (_name.text.trim().isEmpty) _name.text = _nameBefore;
-      FocusScope.of(context).unfocus();
+      if (_draft.charityId != null && !_draft.staked) _removeMoney();
       _go(_review);
     } else if (_step > 0) {
-      _go(_step == _review ? 3 : _step - 1);
+      _go(_step - 1);
     } else {
       _close();
     }
   }
 
-  Future<void> _close() async {
+  void _close() {
     if (_creating) return;
-    if (_draft.dirty && !await confirmDiscard(context)) return;
-    if (mounted) Navigator.of(context).pop();
-  }
-
-  // ---- Step 2: time --------------------------------------------------------
-
-  Future<void> _pickRepeat() async {
-    final days = await pickRepeat(context, _draft.days);
-    if (days != null && mounted) setState(() => _draft.days = days);
-  }
-
-  Future<void> _pickHabitTime() async {
-    final pick = await pickFlowTime(
-      context,
-      title: 'Habit time',
-      current: _draft.habitTime,
-      zone: _zone,
-    );
-    if (pick == null || !mounted) return;
-    setState(() => _error = _draft.setHabitTime(pick.time));
-  }
-
-  Future<void> _pickReminder() async {
-    final localizations = MaterialLocalizations.of(context);
-    final h24 = MediaQuery.alwaysUse24HourFormatOf(context);
-    while (true) {
-      if (!mounted) return;
-      final pick = await pickReminder(
-        context,
-        draft: _draft,
-        format: (t) =>
-            localizations.formatTimeOfDay(t, alwaysUse24HourFormat: h24),
-      );
-      if (pick == null || !mounted) return;
-      if (pick == 'off') {
-        setState(() => _draft.setCustomReminder(null));
-        return;
-      }
-      if (pick == 'custom') {
-        final time = await pickFlowTime(
-          context,
-          title: 'Reminder time',
-          current: _draft.reminder,
-          zone: _zone,
-        );
-        if (!mounted) return;
-        // Cancel goes back to the quick picks.
-        if (time == null) continue;
-        if (time.time == null || await _allowReminders()) {
-          setState(() => _draft.setCustomReminder(time.time));
-        }
-        return;
-      }
-      final offset = int.parse(pick.split(':').last);
-      if (await _allowReminders()) {
-        setState(() {
-          _error = null;
-          _draft.setReminderOffset(offset);
-        });
-      }
+    if (_step == _done) {
+      Navigator.of(context).pop(true);
       return;
+    }
+    if (!_draft.dirty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _discard = true);
+  }
+
+  // ---- Schedule ------------------------------------------------------------
+
+  void _setHabitTime(TimeOfDay? time) {
+    final cleared = _draft.setHabitTime(time);
+    setState(() => _notice = cleared);
+  }
+
+  /// Reminders ask for notification access; blocked shows Open settings.
+  Future<void> _setReminder({int? offset, TimeOfDay? at}) async {
+    setState(() {
+      if (offset != null) {
+        _customReminder = false;
+        _draft.setReminderOffset(offset);
+      } else {
+        _customReminder = true;
+        _draft.setCustomReminder(at);
+      }
+      _notice = null;
+    });
+    if (!await CreateHabitView.askNotifications() && mounted) {
+      setState(() => _blocked = true);
     }
   }
 
-  /// Asks for notification access only when setting a reminder. Open
-  /// settings keeps the reminder; Continue without reminders drops it.
-  Future<bool> _allowReminders() async {
-    if (await CreateHabitView.askNotifications()) return true;
-    if (!mounted) return false;
-    final open = await askRemindersOff(context);
-    if (open != true) return false;
+  Future<void> _openNotificationSettings() async {
+    setState(() => _blocked = false);
     if (Platform.isIOS) {
       await launchUrl(Uri.parse('app-settings:'));
     } else {
@@ -369,113 +473,181 @@ class _CreateHabitViewState extends State<CreateHabitView> {
         // No settings screen to open: the reminder is still saved.
       }
     }
-    return true;
   }
 
-  // ---- Step 3: proof -------------------------------------------------------
+  // ---- Check-in ------------------------------------------------------------
 
-  Future<void> _pickStrava() async {
-    if (_strava == _Strava.error) return _loadStrava();
-    if (!_stravaAllowed) {
-      if (await askPlans(context) != true || !mounted) return;
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionView()));
-      if (!mounted) return;
-      await _loadStrava();
-      if (!mounted || !_stravaAllowed) return;
-    }
-    if (!_stravaConnected) {
-      if (await askConnectStrava(context) != true || !mounted) return;
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const StravaView()));
-      if (!mounted) return;
-      await _loadStrava();
-      if (!mounted) return;
-      if (!_stravaConnected) {
-        showGlassToast(
-          context,
-          'Strava didn’t connect. You can still check in by hand.',
-        );
-        return;
-      }
-    }
-    final sports = await pickSports(
-      context,
-      options: _sportOptions,
-      current: _draft.strava,
+  Future<void> _scan({bool overwrite = false}) async {
+    final gen = ++_scanGen;
+    setState(() {
+      _scanning = true;
+      _notice = null;
+      _pending = null;
+    });
+    final scan = await CreateHabitView.tags.scan(
+      _session,
+      overwrite: overwrite,
     );
-    if (sports != null && mounted) setState(() => _draft.strava = sports);
-  }
-
-  Future<void> _pickNfc() async {
-    final on = await askNfcTag(context, on: _draft.nfc);
-    if (on != null && mounted) setState(() => _draft.nfc = on);
-  }
-
-  // ---- Step 4: stake -------------------------------------------------------
-
-  /// Give to charity: the amount first, then the charity. Cancelling the
-  /// charity returns to the amount.
-  Future<void> _pickMoney() async {
-    var cents = _draft.stakeCents;
-    while (mounted) {
-      final picked = await pickStakeAmount(
-        context,
-        current: cents,
-        hasMoney: _draft.staked,
-      );
-      if (picked == null || !mounted) return;
-      if (picked == 0) {
-        setState(() {
-          _draft.stakeCents = 0;
-          _draft.charityId = _session.config?.defaultCharityId;
-        });
-        return;
+    if (!mounted || gen != _scanGen) return;
+    setState(() {
+      _scanning = false;
+      switch (scan.kind) {
+        case TagScanKind.found:
+          _draft.tagId = scan.tagId;
+          _draft.tagWritten = _draft.tagWritten || scan.written;
+          _draft.tagMovesFrom = null;
+          _tag = _Tag.start;
+        case TagScanKind.used:
+          _pending = scan;
+          _tag = _Tag.used;
+        case TagScanKind.locked:
+          _tag = _Tag.locked;
+        case TagScanKind.data:
+          _tag = _Tag.data;
+        case TagScanKind.error:
+          _tag = _Tag.error;
       }
-      cents = picked;
-      final charity = await Navigator.of(context).push<CharityPrincipalRes>(
-        MaterialPageRoute(
-          builder: (_) => CharityPicker(
-            repository: _session.charities,
-            causeRepository: _session.causes,
-            selectedId: _draft.charityId,
-          ),
-        ),
-      );
-      if (!mounted) return;
-      if (charity == null) continue;
+    });
+  }
+
+  void _cancelScan() {
+    _scanGen++;
+    setState(() {
+      _scanning = false;
+      _tag = _Tag.later;
+    });
+  }
+
+  void _moveHere() => setState(() {
+    _draft.tagId = _pending?.tagId;
+    _draft.tagMovesFrom = _pending?.usedBy;
+    _pending = null;
+    _tag = _Tag.start;
+  });
+
+  void _removeTag() => setState(() {
+    _draft.tagId = null;
+    _draft.tagMovesFrom = null;
+    _tag = _Tag.later;
+  });
+
+  Future<void> _connectStrava() async {
+    if (_strava == _Strava.error) return _loadStrava();
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const StravaView()));
+    if (mounted) await _loadStrava();
+  }
+
+  Future<void> _openPlans() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionView()));
+    if (mounted) await _loadStrava();
+  }
+
+  // ---- Charity -------------------------------------------------------------
+
+  void _pickCharity(CharityPrincipalRes c) {
+    setState(() {
+      _draft.charityId = c.id;
+      _draft.charityName = c.name;
+      _changingCharity = false;
+      _search.clear();
+    });
+    _searchCharities('');
+  }
+
+  void _typedAmount(String text) {
+    if (text.isEmpty) {
       setState(() {
-        _draft.stakeCents = cents;
-        _draft.charityId = charity.id;
-        _draft.charityName = charity.name;
+        _draft.stakeCents = 0;
+        _notice = null;
       });
       return;
     }
+    final cents = centsOf(text);
+    if (cents == null || cents > maxStakeCents) {
+      final keep = _draft.stakeCents == 0 ? '' : _amountText(_draft.stakeCents);
+      _amount.value = TextEditingValue(
+        text: keep,
+        selection: TextSelection.collapsed(offset: keep.length),
+      );
+      setState(() => _notice = 'Use up to US\$10,000 and 2 decimal places.');
+      return;
+    }
+    setState(() {
+      _draft.stakeCents = cents;
+      _notice = null;
+    });
   }
 
-  Future<void> _pickFriends() async {
+  static String _amountText(int cents) => cents % 100 == 0
+      ? '${cents ~/ 100}'
+      : '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}';
+
+  void _setAmount(int dollars) {
+    _amount.text = '$dollars';
+    setState(() {
+      _draft.stakeCents = dollars * 100;
+      _notice = null;
+    });
+  }
+
+  void _removeMoney() => setState(() {
+    _draft.charityId = null;
+    _draft.charityName = null;
+    _draft.stakeCents = 0;
+    _amount.clear();
+    _notice = null;
+  });
+
+  // ---- Friends -------------------------------------------------------------
+
+  void _toggleFriend(FriendRes f) {
+    final on = _draft.friends.any((x) => x.userId == f.userId);
+    if (!on && _draft.friends.length >= FriendStakeRepository.maxWatchers) {
+      setState(
+        () => _notice =
+            'Pick up to ${FriendStakeRepository.maxWatchers} friends.',
+      );
+      return;
+    }
+    setState(() {
+      _draft.friends = on
+          ? [..._draft.friends.where((x) => x.userId != f.userId)]
+          : [..._draft.friends, f];
+      _notice = null;
+    });
+  }
+
+  Future<void> _invite() async {
     final uid = _session.userId;
     if (uid == null) return;
-    final picked = await pickStakeFriends(
-      context,
-      repository: FriendRepository(_session.auth.makeApiClient()),
-      userId: uid,
-      current: _draft.friends,
-    );
-    if (picked != null && mounted) setState(() => _draft.friends = picked);
+    final res = await FriendRepository(
+      _session.auth.makeApiClient(),
+    ).createInvite(uid);
+    if (!mounted) return;
+    switch (res) {
+      case Ok(:final value):
+        setState(() => _invited = true);
+        await SharePlus.instance.share(
+          ShareParams(text: 'Be my LazyTax friend: ${inviteLink(value.code)}'),
+        );
+      case Err(:final problem):
+        setState(() => _notice = problem.displayMessage);
+    }
   }
 
   // ---- Create --------------------------------------------------------------
 
   Future<void> _submit() async {
-    if (_creating || !_validate()) return;
+    if (_creating) return;
     final uid = _session.userId;
     if (uid == null) return;
     setState(() {
       _creating = true;
-      _problem = null;
+      _notice = null;
     });
     if (!await _checkLimit()) {
       if (mounted) setState(() => _creating = false);
@@ -491,7 +663,7 @@ class _CreateHabitViewState extends State<CreateHabitView> {
       if (res case Err(
         :final problem,
       ) when !identical(problem, ConsentService.cancelled)) {
-        await _cardFailed(problem);
+        setState(() => _notice = problem.displayMessage);
       }
       return;
     }
@@ -516,6 +688,7 @@ class _CreateHabitViewState extends State<CreateHabitView> {
     if (!mounted) return;
     switch (res) {
       case Ok(:final value):
+        _versionId = value.id;
         return _finish(uid, value.habitId);
       case Err(:final problem) when isTierProblem(problem):
         setState(() => _creating = false);
@@ -526,64 +699,43 @@ class _CreateHabitViewState extends State<CreateHabitView> {
         if (problem.status == 0 || problem.status >= 500) {
           final made = await _findCreated(uid, name);
           if (!mounted) return;
-          if (made != null) return _finish(uid, made);
+          if (made != null) return _finish(uid, made.$1, version: made.$2);
         }
         setState(() {
           _creating = false;
-          _problem = problem;
+          _saveError = true;
+          _notice = 'Couldn’t create your habit. Your answers are safe.';
         });
     }
   }
 
-  Future<String?> _findCreated(String uid, String name) async {
+  Future<(String, String?)?> _findCreated(String uid, String name) async {
     final res = await _session.habits.overview(uid);
     if (res case Ok(:final value)) {
-      for (final h in value.habits ?? const []) {
+      for (final h in value.habits ?? const <HabitOverviewHabitRes>[]) {
         if (h.name == name && h.id != null && !_activeIds.contains(h.id)) {
-          return h.id;
+          return (h.id!, h.version.id);
         }
       }
     }
     return null;
   }
 
-  Future<void> _cardFailed(Problem problem) async {
-    final pick = await showFlowSheet<bool>(
-      context,
-      title: 'Card setup didn’t finish',
-      children: (sheet) => [
-        FlowText(problem.displayMessage),
-        const SizedBox(height: 16),
-        FlowButton(
-          label: 'Try again',
-          onPressed: () => Navigator.of(sheet).pop(true),
-        ),
-        sheetGap,
-        FlowButton(
-          label: 'Remove money',
-          remove: true,
-          onPressed: () => Navigator.of(sheet).pop(false),
-        ),
-      ],
-    );
-    if (!mounted || pick == null) return;
-    if (pick) return _submit();
-    setState(() => _draft.stakeCents = 0);
-  }
-
-  /// After Create: friends, Strava and the tag finish setup. A failure names
-  /// what isn't set up and what is already active; the habit stays.
-  Future<void> _finish(String uid, String habitId) async {
+  /// After Create: friends, Strava and the sticker. A failure is named on
+  /// Habit created; the habit, manual check-in and the stake still work.
+  Future<void> _finish(String uid, String habitId, {String? version}) async {
+    _versionId ??= version;
     if (_draft.staked && _draft.charityId != null) {
       await _session.rememberFirstCharity(_draft.charityId!);
     }
     final api = _session.auth.makeApiClient();
-    final failed = <String>[];
     if (_draft.friends.isNotEmpty) {
       final res = await FriendStakeRepository(
         api,
       ).set(uid, habitId, [for (final f in _draft.friends) f.userId]);
-      if (res case Err()) failed.add('Your friends weren’t added.');
+      if (res case Err()) {
+        _setupFailed.add('Your friends weren’t added. Add them in Edit.');
+      }
     }
     if (_draft.strava.isNotEmpty) {
       final res = await ProofRepository(api).bind(
@@ -592,223 +744,203 @@ class _CreateHabitViewState extends State<CreateHabitView> {
         pluginKey: stravaPluginKey,
         settings: encodeStravaSettings(_draft.strava),
       );
-      if (res case Err()) failed.add('Strava didn’t connect.');
-    }
-    if (!mounted) return;
-    final name = _name.text.trim();
-    if (_draft.nfc && await _askToScan(name) && mounted) {
-      if (!await runLinkTagFlow(context, habitId: habitId, habitName: name)) {
-        failed.add('The NFC tag isn’t linked.');
+      if (res case Err()) {
+        _setupFailed.add('Strava didn’t connect. Connect it in Edit.');
       }
     }
+    var link = _Link.none;
+    if (_draft.tagId case final tag?) {
+      link = switch (await _session.nfcTags.link(uid, tag, habitId)) {
+        Ok() => _Link.linked,
+        Err(:final problem) when problem.status == 409 => _Link.otherAccount,
+        Err() => _Link.failed,
+      };
+    }
     if (!mounted) return;
-    final navigator = Navigator.of(context);
-    if (failed.isEmpty) {
-      final first = _draft.firstDay(_now());
-      final today = _now();
-      showGlassToast(
-        context,
-        first.day == today.day && first.month == today.month
-            ? 'Habit created. It starts today.'
-            : 'Habit created. It starts ${shortDate(first)}.',
-      );
-      navigator.pop(true);
-      return;
-    }
-    final message = [
-      'Habit created.',
-      ...failed,
-      'Check in by hand.',
-      if (_draft.staked) 'Your ${usd(_draft.stakeCents)} stake still applies.',
-    ].join(' ');
-    final finish = await showGlassSheet<bool>(
-      context,
-      dismissible: false,
-      (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              FlowText(message, top: 0, bold: true),
-              const SizedBox(height: 16),
-              FlowButton(
-                label: 'Finish setup',
-                onPressed: () => Navigator.of(sheet).pop(true),
-              ),
-              sheetGap,
-              FlowButton(
-                label: 'Done',
-                alt: true,
-                onPressed: () => Navigator.of(sheet).pop(false),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (finish == true) {
-      navigator.pushReplacement(
-        MaterialPageRoute<bool>(
-          builder: (_) => HabitEditorView(habitId: habitId),
-        ),
-        result: true,
-      );
-    } else {
-      navigator.pop(true);
-    }
+    setState(() {
+      _creating = false;
+      _habitId = habitId;
+      _link = link;
+      _step = _done;
+      _editing = false;
+      _notice = null;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  /// Link the tag now, or Later in Edit.
-  Future<bool> _askToScan(String name) async =>
-      await showFlowSheet<bool>(
-        context,
-        title: 'Link your NFC tag',
-        cancelLabel: 'Later',
-        children: (sheet) => [
-          FlowText('Hold your phone near the sticker for “$name”.'),
-          const SizedBox(height: 16),
-          FlowButton(
-            label: 'Scan tag',
-            onPressed: () => Navigator.of(sheet).pop(true),
-          ),
-        ],
-      ) ??
-      false;
+  Future<void> _relink() async {
+    final id = _habitId;
+    if (id == null) return;
+    final ok = await runLinkTagFlow(
+      context,
+      habitId: id,
+      habitName: _name.text.trim(),
+    );
+    if (mounted && ok) setState(() => _link = _Link.linked);
+  }
 
-  static String? _wire(TimeOfDay? t, {bool seconds = false}) {
-    if (t == null) return null;
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${two(t.hour)}:${two(t.minute)}${seconds ? ':00' : ''}';
+  Future<void> _checkIn({bool tag = false}) async {
+    final uid = _session.userId;
+    final version = _versionId;
+    if (uid == null || version == null) return;
+    if (tag) {
+      final read = await CreateHabitView.tags.read();
+      if (!mounted) return;
+      if (read != _draft.tagId) {
+        setState(() => _notice = 'That isn’t this habit’s sticker.');
+        return;
+      }
+    }
+    HapticFeedback.mediumImpact();
+    final res = await _session.executions.complete(uid, version);
+    if (!mounted) return;
+    setState(() {
+      switch (res) {
+        case Ok():
+          _checkedIn = true;
+          _notice = null;
+        case Err(:final problem):
+          _notice = problem.displayMessage;
+      }
+    });
   }
 
   // ---- Build ---------------------------------------------------------------
+
+  bool get _special => _discard || _limit != null;
 
   @override
   Widget build(BuildContext context) {
     context.watch<SessionController>();
     final cupertino = isCupertino(context);
-    final review = _step == _review;
-    final atRoot = _step == 0 && !_fromReview && !_draft.dirty;
+    final w = MediaQuery.sizeOf(context).width;
+    final pad = w <= 360 ? 13.0 : 18.0;
+    final untouched = _step == 0 && !_editing && !_draft.dirty && !_special;
     return PopScope(
-      // iOS: swipe down closes an untouched flow; the header's drag asks
-      // first otherwise. Android: Back goes back 1 step.
-      canPop: cupertino ? !_draft.dirty : atRoot,
+      // iOS: swiping the sheet down asks to discard once there are answers.
+      // Android: Back goes back 1 step, and asks on step 1.
+      canPop: _step == _done || (cupertino ? !_draft.dirty : untouched),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        cupertino ? _close() : _back();
+        cupertino && _step != _done && !_special ? _close() : _back();
       },
       child: AmbientBackdrop(
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          body: Column(
-            children: [
-              _header(cupertino, review),
-              if (!review) _ProgressBar(step: _step),
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    21,
-                    (MediaQuery.sizeOf(context).height * 0.04).clamp(22, 42),
-                    21,
-                    24,
-                  ),
-                  children: [
-                    ..._page(review),
-                    if (_error != null)
-                      FlowText(
-                        _error!,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xFFFDA4AF)
-                            : const Color(0xFFB91C1C),
-                      ),
-                    if (_problem != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: GlassBanner(
-                          icon: Icons.error_outline_rounded,
-                          title: _problem!.displayMessage,
-                          error: true,
+          body: DefaultTextStyle.merge(
+            style: const TextStyle(letterSpacing: -0.2),
+            child: Column(
+              children: [
+                _header(cupertino),
+                if (!_special && _step < _review && !_editing)
+                  StepBar(count: _labels.length, at: _step),
+                Expanded(
+                  child: ListView(
+                    controller: _scroll,
+                    padding: EdgeInsets.fromLTRB(pad, 12, pad, 28),
+                    children: [
+                      if (!_special && _step < _review)
+                        Text(
+                          _editing
+                              ? 'Edit ${_labels[_step]}'
+                              : '${_step + 1} of ${_labels.length} · '
+                                    '${_labels[_step]}',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: FlowInk.of(context).muted,
+                          ),
                         ),
-                      ),
-                  ],
+                      ..._page(),
+                    ],
+                  ),
                 ),
-              ),
-              _footer(review),
-            ],
+                _footer(),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _header(bool cupertino, bool review) {
-    final theme = Theme.of(context);
-    final title = review
-        ? 'New habit'
-        : _fromReview
-        ? _steps[_step]
-        : '${_step + 1} of 4 · ${_steps[_step]}';
-    final showBack = _step > 0 || _fromReview;
-    final back = !showBack
-        ? const SizedBox(width: 44)
-        : cupertino
-        ? Semantics(
+  Widget _header(bool cupertino) {
+    final ink = FlowInk.of(context);
+    final done = _step == _done;
+    final title = Text(
+      done ? 'Today' : 'New habit',
+      maxLines: 1,
+      style: TextStyle(
+        fontSize: cupertino ? 17 : 20,
+        fontWeight: cupertino ? FontWeight.w600 : FontWeight.w500,
+      ),
+    );
+    final back = done
+        ? const SizedBox(width: 44, height: 44)
+        : Semantics(
             button: true,
             label: 'Back',
+            excludeSemantics: true,
             child: Pressable(
               onTap: _back,
               child: Container(
                 width: 44,
                 height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: GlassTokens.of(context).fill,
-                  border: Border.all(color: GlassTokens.of(context).edge),
+                decoration: cupertino
+                    ? BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: ink.glass,
+                        border: Border.all(color: ink.line),
+                      )
+                    : null,
+                child: Icon(
+                  cupertino
+                      ? Icons.chevron_left_rounded
+                      : Icons.arrow_back_rounded,
+                  size: cupertino ? 26 : 24,
                 ),
-                child: const Icon(Icons.chevron_left_rounded, size: 26),
               ),
             ),
-          )
-        : IconButton(
-            tooltip: 'Back',
-            onPressed: _back,
-            icon: const Icon(Icons.arrow_back_rounded),
           );
-    final titleText = Text(
-      title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.titleMedium?.copyWith(
-        fontSize: cupertino ? 17 : 20,
-        fontWeight: cupertino ? FontWeight.w600 : FontWeight.w500,
-      ),
-    );
+    final close = done
+        ? const SizedBox(width: 44)
+        : Semantics(
+            button: true,
+            label: 'Close',
+            excludeSemantics: true,
+            child: Pressable(
+              onTap: _close,
+              child: const SizedBox(
+                width: 44,
+                height: 44,
+                child: Icon(Icons.close_rounded, size: 23),
+              ),
+            ),
+          );
     return GestureDetector(
       // Swipe down on the header closes, asking first when needed.
       onVerticalDragEnd: (d) {
-        if ((d.primaryVelocity ?? 0) > 300) _close();
+        if ((d.primaryVelocity ?? 0) > 300 && !done) _close();
       },
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: SizedBox(
             height: 44,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                if (cupertino) Center(child: titleText),
+                if (cupertino) title,
                 Row(
                   children: [
                     back,
                     if (!cupertino) ...[
-                      const SizedBox(width: 8),
-                      Expanded(child: titleText),
+                      const SizedBox(width: 10),
+                      Expanded(child: title),
                     ] else
                       const Spacer(),
-                    FlowTextButton('Close', onPressed: _close),
+                    close,
                   ],
                 ),
               ],
@@ -819,479 +951,1070 @@ class _CreateHabitViewState extends State<CreateHabitView> {
     );
   }
 
-  Widget _footer(bool review) {
-    final t = GlassTokens.of(context);
-    final theme = Theme.of(context);
+  Widget _footer() {
+    final ink = FlowInk.of(context);
+    final review = _step == _review && !_special;
     final needsCard = _draft.staked && !_session.hasPaymentConsent;
-    final label = review
-        ? _creating
-              ? 'Creating…'
+    final label = _step == _done
+        ? 'Done'
+        : review
+        ? _saveError
+              ? 'Try again'
               : needsCard
               ? 'Set up card'
               : 'Create habit'
-        : _fromReview
+        : _editing
         ? 'Back to review'
-        : _step == 3
-        ? 'Review habit'
-        : 'Continue';
-    final warn = review ? _todayWarning() : null;
-    final note = theme.textTheme.bodySmall?.copyWith(
-      fontSize: 13,
-      color: t.muted,
-    );
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: t.fill,
-            border: Border(top: BorderSide(color: t.edge)),
-          ),
-          child: SafeArea(
-            top: false,
-            minimum: const EdgeInsets.only(bottom: 18),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 11, 18, 0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (warn != null) _LateNotice(text: warn),
-                  if (review && _draft.staked)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 9),
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text:
-                                  '${usd(_draft.stakeCents)} to '
-                                  '${_draft.charityName ?? 'your charity'} '
-                                  'per miss.\n',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const TextSpan(text: 'Nothing is charged now.'),
-                          ],
-                        ),
-                        textAlign: TextAlign.center,
-                        style: note,
-                      ),
+        : 'Next';
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: ink.line)),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x0010101A), Color(0x0C10101A)],
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 15),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 9, 16, 0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_notice != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _notice!,
+                      style: TextStyle(fontSize: 14, color: ink.red),
                     ),
-                  FlowButton(label: label, busy: _creating, onPressed: _next),
-                ],
-              ),
-            ),
+                  ),
+                ),
+              if (review && _draft.staked) ...[
+                Text(
+                  '${cash(_draft.stakeCents)} to '
+                  '${_draft.charityName ?? 'your charity'} per miss',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 3, 0, 8),
+                  child: Text(
+                    'Nothing is charged now.',
+                    style: TextStyle(fontSize: 14, color: ink.muted),
+                  ),
+                ),
+              ],
+              if (!_special)
+                CtaButton(
+                  label,
+                  busy: _creating,
+                  onTap: _scanning || (_step == 1 && _badTime) ? null : _next,
+                ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  /// "Today counts. 10 minutes left to check in." when today counts and
-  /// money is at stake.
-  String? _todayWarning() {
-    if (!_draft.staked || !_todayCounts) return null;
-    return todayCountsLine(_now());
+  List<Widget> _page() {
+    if (_discard) return _discardPage();
+    if (_limit case final l?) return _limitPage(l.$1, l.$2);
+    return switch (_step) {
+      0 => _namePage(),
+      1 => _schedulePage(),
+      2 => _checkInPage(),
+      3 => _charityPage(),
+      4 => _friendsPage(),
+      _review => _reviewPage(),
+      _ => _donePage(),
+    };
   }
 
-  bool get _todayCounts {
-    final now = _now();
-    final first = _draft.firstDay(now);
-    return first.year == now.year &&
-        first.month == now.month &&
-        first.day == now.day;
-  }
-
-  Widget _h1(String text, {double size = 29}) => Padding(
-    padding: const EdgeInsets.only(bottom: 3),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-        fontSize: size,
-        height: 1.16,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -1,
-      ),
+  List<Widget> _discardPage() => [
+    const GuidedTitle('Discard this habit?'),
+    GuidedText(
+      'Your answers will be lost.'
+      '${_draft.tagWritten ? ' Your sticker will stay set up for LazyTax.' : ''}',
     ),
-  );
-
-  List<Widget> _page(bool review) => switch (_step) {
-    0 => _habitStep(),
-    1 => _timeStep(),
-    2 => _proofStep(),
-    3 => _stakeStep(),
-    _ => _reviewPage(),
-  };
-
-  List<Widget> _habitStep() {
-    final t = GlassTokens.of(context);
-    final theme = Theme.of(context);
-    return [
-      _h1('What do you want to do?'),
-      const FlowLabel('Habit name'),
-      FlowCard(
-        children: [
-          TextField(
-            controller: _name,
-            focusNode: _nameFocus,
-            autofocus: true,
-            maxLength: 256,
-            textCapitalization: TextCapitalization.sentences,
-            textInputAction: TextInputAction.next,
-            onSubmitted: (_) => _next(),
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontSize: 19,
-              fontWeight: FontWeight.w600,
-            ),
-            decoration: InputDecoration(
-              hintText: 'Walk for 10 minutes',
-              hintStyle: TextStyle(color: t.muted, fontWeight: FontWeight.w400),
-              filled: false,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              counterText: '',
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 19,
-              ),
-            ),
-          ),
-        ],
-      ),
-      Center(
-        child: Semantics(
-          button: true,
-          child: Pressable(
-            onTap: () async {
-              final idea = await pickHabitIdea(context);
-              if (idea == null || !mounted) return;
-              _name.text = idea;
-              setState(() => _error = null);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Show ideas',
-                    style: TextStyle(fontSize: 15, color: t.muted),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(Icons.chevron_right_rounded, size: 18, color: t.muted),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ];
-  }
-
-  List<Widget> _timeStep() {
-    final offset = _draft.reminderOffset;
-    return [
-      _h1('When will you do it?'),
-      const SizedBox(height: 25),
-      FlowCard(
-        children: [
-          FlowRow(
-            tile: const FlowTile(Icons.task_alt_rounded),
-            title: 'Repeat',
-            value: _draft.daysLabel,
-            onTap: _pickRepeat,
-          ),
-        ],
-      ),
-      const SizedBox(height: 17),
-      FlowCard(
-        children: [
-          FlowRow(
-            tile: const FlowTile(Icons.schedule_rounded),
-            title: 'Habit time',
-            value: _draft.habitTime?.format(context) ?? 'Anytime',
-            onTap: _pickHabitTime,
-          ),
-        ],
-      ),
-      const FlowText('You can check in any time that day, up to midnight.'),
-      const SizedBox(height: 17),
-      FlowCard(
-        children: [
-          FlowRow(
-            tile: const FlowTile(
-              Icons.notifications_none_rounded,
-              color: tileAmber,
-            ),
-            title: 'Reminder',
-            subtitle: offset != null && offset > 0 ? offsetLabel(offset) : null,
-            value: _draft.reminder?.format(context) ?? 'Off',
-            onTap: _pickReminder,
-          ),
-        ],
-      ),
-    ];
-  }
-
-  List<Widget> _proofStep() {
-    final t = GlassTokens.of(context);
-    final strava = _draft.strava;
-    Widget? stravaEnd;
-    String? stravaValue;
-    if (_strava == _Strava.loading) {
-      stravaEnd = SizedBox.square(
-        dimension: 18,
-        child: CircularProgressIndicator(strokeWidth: 2, color: t.muted),
-      );
-    } else if (_strava == _Strava.error) {
-      stravaValue = 'Try again';
-    } else if (!_stravaAllowed) {
-      stravaEnd = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.lock_outline_rounded, size: 18, color: t.muted),
-          const SizedBox(width: 4),
-          Text(
-            'Plans',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          ),
-        ],
-      );
-    } else {
-      stravaValue = strava.isNotEmpty
-          ? 'Change'
-          : _stravaConnected
-          ? 'Choose'
-          : 'Connect';
-    }
-    return [
-      _h1('How will you check in?'),
-      const FlowText('Proof shows you did your habit.'),
-      const SizedBox(height: 28),
-      const FlowCard(
-        children: [
-          FlowRow(
-            tile: FlowTile(Icons.task_alt_rounded),
-            title: 'Manual check-in',
-            subtitle: 'Tap Check in.',
-            value: 'Always on',
-          ),
-        ],
-      ),
-      const FlowLabel('More ways to check in · Optional'),
-      if (_strava != _Strava.hidden) ...[
-        FlowCard(
-          children: [
-            FlowRow(
-              tile: const FlowTile(
-                Icons.directions_run_rounded,
-                color: tileOrange,
-              ),
-              title: 'Strava',
-              subtitle: strava.isNotEmpty
-                  ? strava.map(sportTypeLabel).join(', ')
-                  : !_stravaAllowed && _strava == _Strava.ready
-                  ? 'Included with Pro and Ultimate.'
-                  : 'Auto check-in',
-              value: stravaValue,
-              trailing: stravaEnd,
-              semanticsLabel: !_stravaAllowed && _strava == _Strava.ready
-                  ? 'Strava, locked. View plans'
-                  : null,
-              onTap: _strava == _Strava.loading ? null : _pickStrava,
-            ),
-          ],
-        ),
-        const SizedBox(height: 17),
-      ],
-      FlowCard(
-        children: [
-          FlowRow(
-            tile: const FlowTile(Icons.nfc_rounded, color: tileViolet),
-            title: 'NFC tag',
-            subtitle: _draft.nfc
-                ? 'Scan it after you create.'
-                : 'Scan a sticker.',
-            value: _draft.nfc ? 'Change' : 'Add',
-            onTap: _pickNfc,
-          ),
-        ],
-      ),
-    ];
-  }
-
-  List<Widget> _stakeStep() => [
-    _h1('What if you miss a day?'),
-    const FlowText(
-      'A stake is what happens if you miss. Choose either, both or neither.',
-    ),
-    const SizedBox(height: 28),
-    FlowCard(
-      children: [
-        FlowRow(
-          tile: const FlowTile(Icons.favorite_border_rounded),
-          title: 'Give to charity',
-          subtitle: _draft.staked
-              ? '${usd(_draft.stakeCents)} to ${_draft.charityName ?? 'a charity'}'
-              : 'Pay per missed day.',
-          value: _draft.staked ? 'Change' : 'Add',
-          onTap: _pickMoney,
-        ),
-      ],
-    ),
-    const SizedBox(height: 17),
-    FlowCard(
-      children: [
-        FlowRow(
-          tile: const FlowTile(Icons.group_outlined, color: tileBlue),
-          title: 'Tell my friends',
-          subtitle: _draft.friends.isNotEmpty
-              ? _draft.friends.map((f) => f.username).join(', ')
-              : 'Send a missed day alert.',
-          value: _draft.friends.isNotEmpty ? 'Change' : 'Add',
-          onTap: _pickFriends,
-        ),
-      ],
-    ),
-    const FlowText(
-      'If you haven’t checked in by midnight, the day counts as missed.',
+    HeroButton('Keep editing', onTap: () => setState(() => _discard = false)),
+    LinkButton(
+      'Discard',
+      danger: true,
+      onTap: () => Navigator.of(context).pop(),
     ),
   ];
 
-  List<Widget> _reviewPage() {
-    final now = _now();
-    final first = _draft.firstDay(now);
-    final stake = _draft.stakeLabel;
-    final t = GlassTokens.of(context);
-    Widget edit(int step, Widget tile, String title, [String? subtitle]) =>
-        FlowRow(
-          compact: true,
-          tile: tile,
-          title: title,
-          subtitle: subtitle,
-          semanticsLabel: 'Change ${_steps[step].toLowerCase()}',
-          trailing: Icon(Icons.edit_outlined, size: 18, color: t.muted),
-          onTap: () => _edit(step),
-        );
+  List<Widget> _limitPage(int active, int max) => [
+    const Stamp(Icons.lock_outline_rounded),
+    const GuidedTitle('Habit limit'),
+    GuidedText('You have $active of $max active habits. Pause one or upgrade.'),
+    const GuidedText('Your draft is safe. Pausing ends that habit’s streak.'),
+    HeroButton('Manage habits', onTap: () => _openLimit(false)),
+    HeroButton('View plans', onTap: () => _openLimit(true)),
+    LinkButton('Back to draft', onTap: () => setState(() => _limit = null)),
+  ];
+
+  List<Widget> _namePage() {
+    final ink = FlowInk.of(context);
     return [
-      _h1('Review your habit', size: 25),
-      const SizedBox(height: 17),
-      FlowCard(
-        children: [
-          edit(
-            0,
-            FlowTile(habitIcon(_draft.name, _draft.nfc ? 'nfc' : null)),
-            _name.text.trim(),
-          ),
-          edit(
-            1,
-            const FlowTile(Icons.schedule_rounded),
-            '${_draft.daysLabel} · '
-            '${_draft.habitTime?.format(context) ?? 'Anytime'}',
-            _draft.reminder == null
-                ? 'No reminder'
-                : 'Reminder at ${_draft.reminder!.format(context)}',
-          ),
-          edit(
-            2,
-            const FlowTile(Icons.task_alt_rounded),
-            _draft.proofLabel(sportTypeLabel),
-          ),
-          edit(
-            3,
-            const FlowTile(Icons.favorite_border_rounded),
-            stake == null ? 'No stake' : 'If you miss',
-            stake ?? 'No charge or friend alerts.',
-          ),
-        ],
+      if (!_editing) const Stamp(Icons.task_alt_rounded),
+      const GuidedTitle('What do you want to do?'),
+      GuidedField(
+        controller: _name,
+        focusNode: _nameFocus,
+        autofocus: true,
+        label: 'Habit name',
+        hint: 'Walk for 10 minutes',
+        maxLength: 256,
+        capitalization: TextCapitalization.sentences,
+        action: TextInputAction.next,
+        onSubmitted: (_) => _next(),
       ),
-      FlowText(
-        'Starts ${_todayCounts ? 'today, ' : ''}${shortDate(first)} · '
-        'Midnight in ${zoneCity(_zone)}',
-      ),
-      if (_todayCounts && !_draft.staked)
-        const FlowText('Today counts, even if the planned time has passed.'),
+      if (_nameError != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            _nameError!,
+            style: TextStyle(fontSize: 15, color: ink.red),
+          ),
+        ),
     ];
   }
-}
 
-/// The late-night notice above Create habit when today counts and money is
-/// at stake: gold text in a gold-edged card, as in mockup v3.
-class _LateNotice extends StatelessWidget {
-  final String text;
-  const _LateNotice({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final gold = dark ? const Color(0xFFFBBF24) : const Color(0xFF854D0E);
-    final bg = dark ? const Color(0xFF0A0A0A) : const Color(0xFFF2F2F7);
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Color.alphaBlend(gold.withValues(alpha: 0.10), bg),
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: gold.withValues(alpha: 0.5)),
+  List<Widget> _schedulePage() {
+    final ink = FlowInk.of(context);
+    const sets = {
+      'Weekdays': {'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'},
+      'Weekends': {'Saturday', 'Sunday'},
+      'Daily': {
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday',
+        'Sunday',
+      },
+    };
+    bool same(Set<String> a) =>
+        a.length == _draft.days.length && _draft.days.containsAll(a);
+    final time = _draft.habitTime;
+    final reminderOff = _draft.reminder == null && !_customReminder;
+    return [
+      const GuidedTitle('When will you do it?'),
+      PickRow([
+        for (final MapEntry(:key, :value) in sets.entries)
+          Pick(
+            key,
+            expand: true,
+            selected: same(value),
+            onTap: () => setState(() {
+              _draft.days = {...value};
+              _notice = null;
+            }),
+          ),
+      ]),
+      _Week(
+        days: _draft.days,
+        onTap: (day) => setState(() {
+          _draft.days = _draft.days.contains(day)
+              ? ({..._draft.days}..remove(day))
+              : {..._draft.days, day};
+          _notice = null;
+        }),
+      ),
+      const GuidedLabel('Habit time'),
+      PickRow([
+        Pick(
+          'Anytime',
+          expand: true,
+          selected: time == null,
+          onTap: () {
+            setState(() => _customTime = false);
+            _setHabitTime(null);
+          },
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              text,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: gold,
+        Pick(
+          _clock(_presetTime),
+          expand: true,
+          selected: !_customTime && time == _presetTime,
+          onTap: () {
+            setState(() => _customTime = false);
+            _setHabitTime(_presetTime);
+          },
+        ),
+        Pick(
+          'Custom',
+          expand: true,
+          selected: _customTime,
+          onTap: () {
+            setState(() => _customTime = true);
+            _setHabitTime(time ?? _presetTime);
+          },
+        ),
+      ]),
+      if (_customTime)
+        _InlineTime(
+          key: const ValueKey('habit-time'),
+          title: 'Habit time',
+          value: time ?? _presetTime,
+          onChanged: _setHabitTime,
+          onValid: (ok) => setState(() => _badTime = !ok),
+        ),
+      const GuidedText('You can check in any time that day, up to midnight.'),
+      const GuidedLabel('Reminder time'),
+      if (_blocked) ...[
+        const GuidedText('Reminders are off. Allow notifications in Settings.'),
+        HeroButton('Open settings', onTap: _openNotificationSettings),
+        LinkButton(
+          'Continue without reminders',
+          onTap: () => setState(() {
+            _blocked = false;
+            _customReminder = false;
+            _draft.setCustomReminder(null);
+          }),
+        ),
+      ] else ...[
+        PickWrap([
+          Pick(
+            'Off',
+            selected: reminderOff,
+            onTap: () => setState(() {
+              _customReminder = false;
+              _draft.setCustomReminder(null);
+            }),
+          ),
+          if (time != null)
+            for (final o in offsetsFor(time))
+              Pick(
+                offsetLabel(o),
+                selected: !_customReminder && _draft.reminderOffset == o,
+                onTap: () => _setReminder(offset: o),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'If you haven’t checked in by midnight, the day counts as '
-              'missed.',
-              style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14),
-            ),
-          ],
+          Pick(
+            'Custom',
+            selected: _customReminder,
+            onTap: () => _setReminder(at: _draft.reminder ?? _presetTime),
+          ),
+        ]),
+        if (_customReminder)
+          _InlineTime(
+            key: const ValueKey('reminder-time'),
+            title: 'Reminder time',
+            value: _draft.reminder ?? _presetTime,
+            onChanged: (t) => setState(() => _draft.setCustomReminder(t)),
+            onValid: (ok) => setState(() => _badTime = !ok),
+          ),
+      ],
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          '${_draft.reminder == null || _blocked ? '' : 'Reminder at ${_clock(_draft.reminder!)} · '}'
+          '${zoneCity(_zone)} time',
+          style: TextStyle(fontSize: 14, color: ink.muted),
         ),
+      ),
+    ];
+  }
+
+  List<Widget> _checkInPage() => [
+    const GuidedTitle('How will you check in?'),
+    const GuidedText('You can always tap Check in on Today.'),
+    if (_nfc == NfcState.on || _nfc == NfcState.off) _tagBlock(),
+    if (_strava != _Strava.hidden) ...[
+      const GuidedLabel('Strava'),
+      const GuidedText('A recorded activity can check you in.'),
+      ..._stravaBlock(),
+    ],
+  ];
+
+  Widget _tagBlock() {
+    final ink = FlowInk.of(context);
+    const warning = GuidedText(
+      'Blank stickers are set up permanently. This can’t be undone.',
+    );
+    final scan = HeroButton(
+      'Scan your tag now',
+      icon: Icons.nfc_rounded,
+      onTap: _scan,
+    );
+    final another = HeroButton('Use another sticker', onTap: _scan);
+    final skip = LinkButton(
+      'Skip, link it later',
+      onTap: () => setState(() => _tag = _Tag.later),
+    );
+    final List<Widget> body;
+    if (_nfc == NfcState.off) {
+      body = [
+        const GuidedText('NFC is off. Turn it on in Settings to scan.'),
+        HeroButton(
+          'Open NFC settings',
+          onTap: CreateHabitView.tags.openSettings,
+        ),
+        skip,
+      ];
+    } else if (_scanning) {
+      body = [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: ink.accent,
+                  backgroundColor: ink.line,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Flexible(
+                child: Text(
+                  'Hold your phone near the sticker.',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+        LinkButton('Cancel scan', onTap: _cancelScan),
+      ];
+    } else if (_draft.tagId != null) {
+      body = [
+        const Padding(
+          padding: EdgeInsets.only(top: 18),
+          child: Text(
+            'Tag found',
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+          ),
+        ),
+        GuidedText(
+          '${_draft.tagWritten ? 'Sticker set up. ' : ''}'
+          '${_draft.tagMovesFrom != null ? 'It will move from “${_draft.tagMovesFrom}” when you create this habit.' : 'We’ll link it when you create this habit.'}',
+        ),
+        LinkButton('Remove tag', onTap: _removeTag),
+      ];
+    } else {
+      body = switch (_tag) {
+        _Tag.used => [
+          GuidedText(
+            'This sticker checks in “${_pending?.usedBy}”. Move it to this '
+            'habit when you save?',
+          ),
+          HeroButton('Move here', onTap: _moveHere),
+          another,
+        ],
+        _Tag.locked => [
+          const GuidedText(
+            'Another app locked this sticker. It can’t be changed.',
+          ),
+          another,
+        ],
+        _Tag.data => [
+          const GuidedText(
+            'This sticker has other data. Replacing it erases the data and '
+            'locks the sticker forever.',
+          ),
+          HeroButton(
+            'Erase and scan again',
+            danger: true,
+            onTap: () => _scan(overwrite: true),
+          ),
+          another,
+        ],
+        _Tag.error => [
+          const GuidedText(
+            'We couldn’t read that sticker. Hold your phone still and try '
+            'again.',
+          ),
+          HeroButton('Try again', onTap: _scan),
+        ],
+        _Tag.later => [
+          const GuidedText('You can link a sticker later in Edit.'),
+          scan,
+          warning,
+        ],
+        _Tag.start => [warning, scan, skip],
+      };
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 22),
+      padding: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: ink.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const GuidedLabel('NFC tag'),
+          const GuidedText('Tap your phone on a sticker to check in.'),
+          ...body,
+        ],
       ),
     );
   }
+
+  List<Widget> _stravaBlock() {
+    final ink = FlowInk.of(context);
+    switch (_strava) {
+      case _Strava.loading:
+        return [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Center(
+              child: SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: ink.muted,
+                ),
+              ),
+            ),
+          ),
+        ];
+      case _Strava.error:
+        return [HeroButton('Try again', onTap: _loadStrava)];
+      case _Strava.hidden:
+        return const [];
+      case _Strava.ready:
+    }
+    if (!_stravaAllowed) {
+      return _plansOpen
+          ? [
+              const GuidedText('Included with Pro and Ultimate.'),
+              HeroButton('See Pro and Ultimate', onTap: _openPlans),
+              LinkButton(
+                'Keep Free',
+                onTap: () => setState(() => _plansOpen = false),
+              ),
+            ]
+          : [
+              HeroButton(
+                'View plans',
+                icon: Icons.lock_outline_rounded,
+                onTap: () => setState(() => _plansOpen = true),
+              ),
+            ];
+    }
+    if (!_stravaConnected) {
+      return [
+        HeroButton(
+          'Connect Strava',
+          icon: Icons.directions_run_rounded,
+          onTap: _connectStrava,
+        ),
+      ];
+    }
+    return [
+      PickWrap([
+        for (final s in _sportOptions)
+          Pick(
+            sportTypeLabel(s),
+            selected: _draft.strava.contains(s),
+            onTap: () => setState(() {
+              _draft.strava = _draft.strava.contains(s)
+                  ? [..._draft.strava.where((x) => x != s)]
+                  : [..._draft.strava, s];
+            }),
+          ),
+      ]),
+      const GuidedText('Connected · Any length counts.'),
+    ];
+  }
+
+  List<Widget> _charityPage() {
+    final chosen = _draft.charityId != null;
+    final q = _search.text.trim().toLowerCase();
+    final saved = _saved;
+    final list = [
+      if (saved != null &&
+          (q.isEmpty || (saved.name ?? '').toLowerCase().contains(q)))
+        saved,
+      for (final c in _charities ?? const <CharityPrincipalRes>[])
+        if (c.id != saved?.id) c,
+    ];
+    return [
+      const GuidedTitle('Give to charity if you miss?'),
+      const GuidedText(
+        'If you haven’t checked in by midnight, the day counts as missed.',
+      ),
+      if (chosen)
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _draft.charityName ?? 'Your charity',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            LinkButton(
+              'Change',
+              onTap: () => setState(() => _changingCharity = !_changingCharity),
+            ),
+          ],
+        ),
+      if (!chosen || _changingCharity) ...[
+        const SizedBox(height: 6),
+        GuidedField(
+          controller: _search,
+          label: 'Find a charity',
+          hint: 'Find a charity',
+          size: 15,
+          action: TextInputAction.search,
+          onChanged: (v) {
+            setState(() {});
+            _debounce?.cancel();
+            _debounce = Timer(
+              const Duration(milliseconds: 300),
+              () => _searchCharities(v),
+            );
+          },
+        ),
+        if (_charities == null)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
+          )
+        else if (list.isEmpty)
+          const GuidedText('No matches. Try another name.')
+        else
+          PickWrap([
+            for (final c in list)
+              Pick(
+                c.name ?? 'Unnamed charity',
+                selected: c.id == _draft.charityId,
+                onTap: c.id == null ? null : () => _pickCharity(c),
+              ),
+          ]),
+      ],
+      if (chosen) ...[
+        const GuidedLabel('Amount per missed day'),
+        Row(
+          children: [
+            const Text(
+              'US\$',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: GuidedField(
+                controller: _amount,
+                label: 'Amount in US dollars',
+                hint: 'Enter amount',
+                size: 27,
+                keyboard: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: _typedAmount,
+              ),
+            ),
+          ],
+        ),
+        PickRow([
+          for (final d in const [1, 5, 10, 20])
+            Pick(
+              '\$$d',
+              expand: true,
+              selected: _draft.stakeCents == d * 100,
+              onTap: () => _setAmount(d),
+            ),
+        ]),
+        const GuidedText('US\$0.01 to US\$10,000'),
+        LinkButton('Remove money', onTap: _removeMoney),
+      ] else
+        const GuidedText('Next skips this. No charge.'),
+    ];
+  }
+
+  List<Widget> _friendsPage() {
+    final friends = _friends;
+    final picked = _draft.friends;
+    return [
+      const GuidedTitle('Tell friends if you miss?'),
+      const GuidedText(
+        'They’ll see the habit name and missed date in LazyTax. Your amount '
+        'and workouts stay private.',
+      ),
+      const GuidedLabel('Accepted friends'),
+      if (friends == null)
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
+        )
+      else if (friends.isEmpty)
+        const GuidedText('No friends yet. Add them in Edit once they accept.')
+      else
+        PickWrap(gap: 9, [
+          for (final f in friends)
+            Pick(
+              f.username,
+              selected: picked.any((x) => x.userId == f.userId),
+              leading: _Face(f.username),
+              onTap: () => _toggleFriend(f),
+            ),
+        ]),
+      HeroButton(
+        'Invite a friend',
+        icon: Icons.add_rounded,
+        soft: true,
+        onTap: _invite,
+      ),
+      if (_invited)
+        const GuidedText(
+          'Invite link ready to share. Add them in Edit once they accept.',
+        ),
+      GuidedText(
+        picked.isEmpty
+            ? 'Next skips this. No alerts.'
+            : 'Notify ${picked.map((f) => f.username).join(', ')} if you '
+                  'miss by midnight.',
+      ),
+    ];
+  }
+
+  Widget _deadline() {
+    final now = _now();
+    final today = _todayCounts;
+    final first = _draft.firstDay(now);
+    final ink = FlowInk.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GuidedText(
+          '${today ? 'Today counts' : 'Starts'} · ${dayDate(first)}\n'
+          'Check in by midnight in ${zoneCity(_zone)}.',
+        ),
+        if (today && _draft.staked)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              leftToday(now),
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: ink.gold,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  List<Widget> _reviewPage() {
+    final ink = FlowInk.of(context);
+    final time = _draft.habitTime;
+    final rows = <(IconData, String, String?)>[
+      (Icons.task_alt_rounded, _name.text.trim(), null),
+      (
+        Icons.schedule_rounded,
+        '${_draft.daysLabel} · ${time == null ? 'Anytime' : _clock(time)}',
+        _draft.reminder == null
+            ? 'Reminder off'
+            : 'Reminder at ${_clock(_draft.reminder!)}',
+      ),
+      (Icons.nfc_rounded, _draft.proofLabel(sportTypeLabel), null),
+      (
+        Icons.favorite_border_rounded,
+        _draft.staked
+            ? '${cash(_draft.stakeCents)} to ${_draft.charityName ?? 'your charity'}'
+            : 'No charge',
+        null,
+      ),
+      (
+        Icons.group_outlined,
+        _draft.friends.isEmpty
+            ? 'No friend alerts'
+            : 'Tell ${_draft.friends.map((f) => f.username).join(', ')} if missed',
+        null,
+      ),
+    ];
+    return [
+      const GuidedTitle('Review your habit'),
+      _deadline(),
+      Container(
+        margin: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: ink.glass,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: ink.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (final (i, (icon, text, small)) in rows.indexed) ...[
+              if (i > 0) Divider(height: 1, thickness: 1, color: ink.line),
+              _ReviewRow(
+                icon: icon,
+                text: text,
+                small: small,
+                semanticsLabel:
+                    'Edit ${_labels[i]}: $text${small == null ? '' : ' $small'}',
+                onTap: () => _edit(i),
+              ),
+            ],
+          ],
+        ),
+      ),
+      const GuidedText('A skip or freeze covers a missed day.'),
+      if (_draft.staked && !_session.hasPaymentConsent)
+        LinkButton('Remove money', onTap: _removeMoney),
+    ];
+  }
+
+  List<Widget> _donePage() {
+    final ink = FlowInk.of(context);
+    final now = _now();
+    final time = _draft.habitTime;
+    final stake = _draft.staked
+        ? ' Your ${cash(_draft.stakeCents)} stake still applies.'
+        : '';
+    return [
+      const Stamp(Icons.task_alt_rounded),
+      const GuidedTitle('Habit created', center: true),
+      Text(
+        _name.text.trim(),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
+      Center(
+        child: GuidedText(
+          '${_draft.daysLabel} · ${time == null ? 'Anytime' : _clock(time)}',
+        ),
+      ),
+      if (_link == _Link.linked)
+        Text(
+          '✓ Tag linked',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontWeight: FontWeight.w700, color: ink.icon),
+        ),
+      if (_link == _Link.failed) ...[
+        GuidedText('Your tag didn’t link. Check in by hand.$stake'),
+        HeroButton('Try linking again', onTap: _relink),
+      ],
+      if (_link == _Link.otherAccount) ...[
+        GuidedText(
+          'This sticker belongs to another account. Use another sticker in '
+          'Edit. Check in by hand for now.$stake',
+        ),
+        HeroButton('Use another sticker', onTap: _relink),
+      ],
+      for (final f in _setupFailed) GuidedText(f),
+      if (_todayCounts)
+        if (_checkedIn)
+          const GuidedText('✓ Checked in for today')
+        else ...[
+          if (_link == _Link.linked)
+            HeroButton(
+              'Scan tag',
+              icon: Icons.nfc_rounded,
+              onTap: () => _checkIn(tag: true),
+            ),
+          HeroButton(
+            'Check in',
+            icon: Icons.check_rounded,
+            onTap: () => _checkIn(),
+          ),
+        ]
+      else
+        GuidedText('First check-in: ${dayDate(_draft.firstDay(now))}'),
+    ];
+  }
+
+  static String? _wire(TimeOfDay? t, {bool seconds = false}) {
+    if (t == null) return null;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(t.hour)}:${two(t.minute)}${seconds ? ':00' : ''}';
+  }
 }
 
-/// The 4 segment progress bar under the header.
-class _ProgressBar extends StatelessWidget {
-  final int step;
-  const _ProgressBar({required this.step});
+/// The 7 days as circles, 44pt each. On a 320pt phone the row reaches into
+/// the side margins so no circle shrinks below 44pt.
+class _Week extends StatelessWidget {
+  final Set<String> days;
+  final ValueChanged<String> onTap;
+  const _Week({required this.days, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    return Semantics(
-      label: 'Step ${step + 1} of 4',
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-        child: Row(
+    const minWidth = 7 * 44.0 + 6;
+    return LayoutBuilder(
+      builder: (context, c) {
+        final row = Row(
           children: [
-            for (var i = 0; i < 4; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
+            for (final (i, (key, short)) in weekDays.indexed) ...[
+              if (i > 0) const SizedBox(width: 1),
               Expanded(
-                child: AnimatedContainer(
-                  duration: GlassMotion.of(context, GlassMotion.fast),
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: i <= step ? t.accent : t.separator,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
+                child: Pick(
+                  short[0],
+                  round: true,
+                  semanticsLabel: key,
+                  selected: days.contains(key),
+                  onTap: () => onTap(key),
                 ),
               ),
             ],
           ],
+        );
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: c.maxWidth >= minWidth
+              ? row
+              : SizedBox(
+                  height: 44,
+                  child: OverflowBox(
+                    minWidth: minWidth,
+                    maxWidth: minWidth,
+                    child: row,
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// A time on the page, in the phone's 12 or 24 hour clock: a wheel on iOS,
+/// typed hour and minute on Android.
+class _InlineTime extends StatefulWidget {
+  final String title;
+  final TimeOfDay value;
+  final ValueChanged<TimeOfDay> onChanged;
+  final ValueChanged<bool> onValid;
+  const _InlineTime({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    required this.onValid,
+  });
+
+  @override
+  State<_InlineTime> createState() => _InlineTimeState();
+}
+
+class _InlineTimeState extends State<_InlineTime> {
+  late final _hour = TextEditingController();
+  late final _minute = TextEditingController();
+  bool? _h24;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final h24 = MediaQuery.alwaysUse24HourFormatOf(context);
+    if (h24 != _h24) {
+      _h24 = h24;
+      _fill(widget.value);
+    }
+  }
+
+  void _fill(TimeOfDay t) {
+    final h = _h24! ? t.hour : (t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod);
+    _hour.text = h.toString().padLeft(2, '0');
+    _minute.text = t.minute.toString().padLeft(2, '0');
+  }
+
+  @override
+  void dispose() {
+    _hour.dispose();
+    _minute.dispose();
+    super.dispose();
+  }
+
+  void _typed({DayPeriod? period}) {
+    final h = int.tryParse(_hour.text);
+    final m = int.tryParse(_minute.text);
+    final h24 = _h24!;
+    final ok =
+        h != null && m != null && m < 60 && (h24 ? h < 24 : h >= 1 && h <= 12);
+    widget.onValid(ok);
+    if (!ok) return;
+    final pm = (period ?? widget.value.period) == DayPeriod.pm;
+    final hour = h24 ? h : (h % 12) + (pm ? 12 : 0);
+    widget.onChanged(TimeOfDay(hour: hour, minute: m));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    final h24 = _h24!;
+    if (isCupertino(context)) {
+      return Container(
+        height: 132,
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        decoration: BoxDecoration(
+          color: ink.glass,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Semantics(
+          label: widget.title,
+          child: CupertinoTheme(
+            data: CupertinoThemeData(brightness: Theme.of(context).brightness),
+            child: CupertinoDatePicker(
+              mode: CupertinoDatePickerMode.time,
+              use24hFormat: h24,
+              itemExtent: 44,
+              initialDateTime: DateTime(
+                2000,
+                1,
+                1,
+                widget.value.hour,
+                widget.value.minute,
+              ),
+              onDateTimeChanged: (d) =>
+                  widget.onChanged(TimeOfDay(hour: d.hour, minute: d.minute)),
+            ),
+          ),
+        ),
+      );
+    }
+    Widget field(TextEditingController c, String part) => SizedBox(
+      width: 82,
+      child: Semantics(
+        label: '${widget.title} $part',
+        child: TextField(
+          controller: c,
+          textAlign: TextAlign.center,
+          keyboardType: TextInputType.number,
+          maxLength: 2,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onTap: () => c.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: c.text.length,
+          ),
+          onChanged: (_) => _typed(),
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+          decoration: InputDecoration(
+            counterText: '',
+            filled: true,
+            fillColor: ink.solid,
+            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(color: ink.line),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(color: ink.line),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: ink.glass,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          field(_hour, 'hour'),
+          const Text(':', style: TextStyle(fontSize: 22)),
+          field(_minute, 'minute'),
+          if (!h24)
+            for (final p in DayPeriod.values)
+              Pick(
+                p == DayPeriod.am ? 'AM' : 'PM',
+                tick: false,
+                selected: widget.value.period == p,
+                onTap: () => _typed(period: p),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A friend's initial in a blue circle.
+class _Face extends StatelessWidget {
+  final String name;
+  const _Face(this.name);
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 30,
+    height: 30,
+    alignment: Alignment.center,
+    decoration: const BoxDecoration(
+      shape: BoxShape.circle,
+      color: Color(0x3360A5FA),
+    ),
+    child: Text(
+      name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+    ),
+  );
+}
+
+/// One answer on the review; tapping it edits that step.
+class _ReviewRow extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final String? small;
+  final String semanticsLabel;
+  final VoidCallback onTap;
+  const _ReviewRow({
+    required this.icon,
+    required this.text,
+    required this.small,
+    required this.semanticsLabel,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    return Semantics(
+      button: true,
+      label: semanticsLabel,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 54),
+          padding: const EdgeInsets.all(11),
+          child: Row(
+            children: [
+              Icon(icon, size: 21, color: ink.icon),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      text,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (small != null)
+                      Text(
+                        small!,
+                        style: TextStyle(fontSize: 13, color: ink.muted),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Icon(Icons.edit_outlined, size: 17, color: ink.muted),
+            ],
+          ),
         ),
       ),
     );

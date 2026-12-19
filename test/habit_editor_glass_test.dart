@@ -142,7 +142,7 @@ void main() {
         expect((create as MaterialPageRoute).fullscreenDialog, isTrue);
       }
       // An untouched flow closes without asking.
-      await tester.tap(find.text('Close'));
+      await tester.tap(find.bySemanticsLabel('Close').last);
       await settle(tester);
       expect(find.byType(CreateHabitView), findsNothing);
 

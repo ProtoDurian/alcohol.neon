@@ -1,397 +1,555 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../theme/glass.dart';
-import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
 
-/// The pieces of the New habit flow, sized as in the approved mockup: 21pt
-/// glass cards of 74pt rows with a tinted icon tile, a bold title, a muted
-/// line and a value on the right.
+/// The pieces of New habit, Option A (Guided). Everything you can tap has an
+/// edge and a fill (a chip, a wide button) or an underline (a text link);
+/// plain text has neither.
 
-/// Icon tile colours from the mockup.
-const tileAmber = Color(0xFFF59E0B);
-const tileOrange = Color(0xFFF97316);
-const tileViolet = Color(0xFFA78BFA);
-const tileBlue = Color(0xFF60A5FA);
-const tileTeal = Color(0xFF2DD4BF);
+/// Option A's colours for the current theme.
+class FlowInk {
+  final Color accent, onAccent, solid, glass, line, muted, red, gold, icon;
+  const FlowInk._(
+    this.accent,
+    this.onAccent,
+    this.solid,
+    this.glass,
+    this.line,
+    this.muted,
+    this.red,
+    this.gold,
+    this.icon,
+  );
 
-/// A rounded glass card holding [children] rows, with separators between.
-class FlowCard extends StatelessWidget {
-  final List<Widget> children;
-  const FlowCard({super.key, required this.children});
+  static const _dark = FlowInk._(
+    Color(0xFF34D399),
+    Color(0xFF052E1B),
+    Color(0xB81C1C1E),
+    Color(0x801C1C1E),
+    Color(0x20FFFFFF),
+    Color(0xFFD2D7DF),
+    Color(0xFFFDA4AF),
+    Color(0xFFFBBF24),
+    Color(0xFF34D399),
+  );
+  static const _light = FlowInk._(
+    Color(0xFF059669),
+    Colors.white,
+    Color(0xC7FFFFFF),
+    Color(0x8CFFFFFF),
+    Color(0x243C3C43),
+    Color(0xFF454954),
+    Color(0xFFB91C1C),
+    Color(0xFF854D0E),
+    Color(0xFF036343),
+  );
 
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: t.fill,
-        borderRadius: BorderRadius.circular(21),
-        border: Border.all(color: t.edge),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) Divider(height: 1, thickness: 1, color: t.separator),
-            children[i],
-          ],
-        ],
-      ),
-    );
-  }
+  static FlowInk of(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? _dark : _light;
 }
 
-/// A 38pt rounded square with [icon] in [color] over a 15% tint of it.
-class FlowTile extends StatelessWidget {
-  final IconData icon;
-  final Color? color;
-  final double size;
-  const FlowTile(this.icon, {super.key, this.color, this.size = 38});
+const _shadow = [
+  BoxShadow(color: Color(0x0A08172F), blurRadius: 14, offset: Offset(0, 4)),
+];
 
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    final c = color ?? t.accent;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    // Light mode darkens the tile, as the mockup's brightness(0.72) does.
-    final ink = dark ? c : Color.lerp(c, Colors.black, 0.28)!;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: ink.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(size == 38 ? 13 : 10),
-      ),
-      child: Icon(icon, color: ink, size: size == 38 ? 22 : 18),
-    );
-  }
-}
-
-/// One row of a [FlowCard]: tile, title, muted [subtitle], [value] on the
-/// right. A row with no value shows the iOS chevron when tappable.
-class FlowRow extends StatelessWidget {
-  final Widget? tile;
-  final String title;
-  final String? subtitle;
-  final String? value;
-
-  /// Replaces [value], such as the lock before "Plans" or a check mark.
-  final Widget? trailing;
+/// A chip that is on or off: an accent edge, tint and ✓ when on. [round]
+/// is a day of the week: a filled circle when on, no ✓.
+class Pick extends StatelessWidget {
+  final String label;
+  final bool selected;
   final VoidCallback? onTap;
-  final bool compact;
+  final Widget? leading;
+  final bool round;
+  final bool expand;
   final String? semanticsLabel;
 
-  const FlowRow({
+  /// False for a part of a value, such as AM or PM: no ✓ when on.
+  final bool tick;
+  const Pick(
+    this.label, {
     super.key,
-    this.tile,
-    required this.title,
-    this.subtitle,
-    this.value,
-    this.trailing,
+    required this.selected,
     this.onTap,
-    this.compact = false,
+    this.leading,
+    this.round = false,
+    this.expand = false,
     this.semanticsLabel,
+    this.tick = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final valueColor = dark
-        ? theme.colorScheme.onSurface
-        : const Color(0xFF065F46);
-    final end =
-        trailing ??
-        (value == null
-            ? null
-            : ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width * 0.38,
-                ),
+    final ink = FlowInk.of(context);
+    final android = !isCupertino(context);
+    final fill = round && selected
+        ? ink.accent
+        : selected
+        ? Color.alphaBlend(ink.accent.withValues(alpha: 0.2), ink.solid)
+        : ink.solid;
+    final fg = round && selected ? ink.onAccent : null;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: semanticsLabel ?? label,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          padding: EdgeInsets.symmetric(horizontal: round ? 0 : 9),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(
+              round ? 30 : (android ? 22 : 16),
+            ),
+            border: Border.all(
+              color: selected && !round ? ink.accent : ink.line,
+            ),
+            boxShadow: _shadow,
+          ),
+          child: Row(
+            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (selected && !round && tick) ...[
+                Text('✓', style: TextStyle(color: ink.accent, fontSize: 14)),
+                const SizedBox(width: 4),
+              ],
+              if (leading != null) ...[leading!, const SizedBox(width: 4)],
+              Flexible(
                 child: Text(
-                  value!,
-                  textAlign: TextAlign.right,
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                  style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: valueColor,
+                    fontWeight: round && selected
+                        ? FontWeight.w800
+                        : FontWeight.w600,
+                    color: fg,
                   ),
                 ),
-              ));
-    final chevron = onTap != null && end == null && isCupertino(context);
-    final row = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: compact ? 65 : 74),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Chips that wrap onto more lines.
+class PickWrap extends StatelessWidget {
+  final List<Widget> children;
+  final double gap;
+  const PickWrap(this.children, {super.key, this.gap = 6});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Wrap(spacing: gap, runSpacing: gap, children: children),
+  );
+}
+
+/// Chips that share one line equally.
+class PickRow extends StatelessWidget {
+  final List<Widget> children;
+  const PickRow(this.children, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      children: [
+        for (final (i, c) in children.indexed) ...[
+          if (i > 0) const SizedBox(width: 5),
+          Expanded(child: c),
+        ],
+      ],
+    ),
+  );
+}
+
+/// A wide button with an edge, for an action in the page: Scan your tag
+/// now, Move here, Invite a friend.
+class HeroButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final bool danger;
+  final bool soft;
+  const HeroButton(
+    this.label, {
+    super.key,
+    this.icon,
+    this.onTap,
+    this.danger = false,
+    this.soft = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: label,
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: soft ? ink.glass : ink.solid,
+              borderRadius: BorderRadius.circular(
+                isCupertino(context) ? 16 : 24,
+              ),
+              border: Border.all(color: ink.line),
+              boxShadow: _shadow,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 21, color: ink.icon),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: danger ? ink.red : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An underlined text link: Skip, Change, Remove money, Discard.
+class LinkButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final bool danger;
+  const LinkButton(this.label, {super.key, this.onTap, this.danger = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    final color = danger ? ink.red : DefaultTextStyle.of(context).style.color;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          alignment: Alignment.centerLeft,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: danger ? 15 : 16,
+              fontWeight: FontWeight.w600,
+              color: color,
+              decoration: TextDecoration.underline,
+              decorationColor: color,
+              decorationThickness: 1,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The page heading.
+class GuidedTitle extends StatelessWidget {
+  final String text;
+  final bool center;
+  const GuidedTitle(this.text, {super.key, this.center = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 15),
+      child: Semantics(
+        header: true,
+        child: Text(
+          text,
+          textAlign: center ? TextAlign.center : TextAlign.start,
+          style: TextStyle(
+            fontSize: (w * 0.077).clamp(25, 31),
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.9,
+            height: 1.1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A section label: Habit time, NFC tag, Accepted friends.
+class GuidedLabel extends StatelessWidget {
+  final String text;
+  const GuidedLabel(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 16, 0, 6),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+}
+
+/// Plain muted text: nothing to tap.
+class GuidedText extends StatelessWidget {
+  final String text;
+  final Color? color;
+  final bool bold;
+  final double size;
+  const GuidedText(
+    this.text, {
+    super.key,
+    this.color,
+    this.bold = false,
+    this.size = 15,
+  });
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 8, 0, 12),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: size,
+        height: 1.42,
+        color: color ?? FlowInk.of(context).muted,
+        fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+      ),
+    ),
+  );
+}
+
+/// The tilted glass stamp above a page title.
+class Stamp extends StatelessWidget {
+  final IconData icon;
+  const Stamp(this.icon, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    return ExcludeSemantics(
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            vertical: MediaQuery.sizeOf(context).height < 740 ? 7 : 28,
+          ),
+          child: Transform.rotate(
+            angle: -6 * math.pi / 180,
+            child: Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: ink.line),
+                gradient: LinearGradient(
+                  begin: const Alignment(-0.5, -1),
+                  end: const Alignment(0.5, 1),
+                  colors: [const Color(0x4434D399), ink.glass],
+                ),
+              ),
+              child: Icon(icon, size: 46, color: ink.icon),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The filled button at the bottom: Next, Create habit, Back to review.
+class CtaButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final bool busy;
+  const CtaButton(this.label, {super.key, this.onTap, this.busy = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    final enabled = onTap != null && !busy;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: enabled ? onTap : null,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 150),
+          opacity: onTap == null ? 0.45 : 1,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: ink.accent,
+              borderRadius: BorderRadius.circular(
+                isCupertino(context) ? 17 : 30,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x2202271D),
+                  blurRadius: 16,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: busy
+                ? SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: ink.onAccent,
+                    ),
+                  )
+                : Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      color: ink.onAccent,
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The step bar: one segment per step, filled up to [at].
+class StepBar extends StatelessWidget {
+  final int count;
+  final int at;
+  const StepBar({super.key, required this.count, required this.at});
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = FlowInk.of(context);
+    return Semantics(
+      label: 'Step ${at + 1} of $count',
       child: Padding(
-        padding: compact
-            ? const EdgeInsets.all(14)
-            : const EdgeInsets.symmetric(horizontal: 15, vertical: 18),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
         child: Row(
           children: [
-            if (tile != null) ...[tile!, const SizedBox(width: 12)],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontSize: compact ? 15 : 16,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.2,
-                    ),
+            for (var i = 0; i < count; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: Container(
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: i <= at ? ink.accent : ink.line,
+                    borderRadius: BorderRadius.circular(5),
                   ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 5),
-                    Text(
-                      subtitle!,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: compact ? 13 : 14,
-                        height: 1.4,
-                        color: t.muted,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (end != null) ...[const SizedBox(width: 12), end],
-            if (chevron) ...[
-              const SizedBox(width: 6),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
               ),
             ],
           ],
         ),
       ),
     );
-    if (onTap == null) return row;
-    return Semantics(
-      button: true,
-      label: semanticsLabel,
-      child: Pressable(onTap: onTap, scale: 0.98, child: row),
-    );
   }
 }
 
-/// The bold 14pt label above a card, such as "Habit name".
-class FlowLabel extends StatelessWidget {
-  final String text;
-  const FlowLabel(this.text, {super.key});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 32, 2, 12),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-      ),
-    ),
-  );
-}
-
-/// A muted 15pt paragraph.
-class FlowText extends StatelessWidget {
-  final String text;
-  final double top;
-  final Color? color;
-  final bool bold;
-  const FlowText(
-    this.text, {
-    super.key,
-    this.top = 12,
-    this.color,
-    this.bold = false,
-  });
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(top: top),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-        fontSize: 15,
-        height: 1.5,
-        color: color ?? GlassTokens.of(context).muted,
-        fontWeight: bold ? FontWeight.w600 : null,
-      ),
-    ),
-  );
-}
-
-/// The full-width call to action: emerald, or [alt] grey, or [remove] red
-/// text. 52pt tall, rounded 17 on iOS and a pill on Android.
-class FlowButton extends StatelessWidget {
+/// A text field styled as Option A's: name, charity search, amount.
+class GuidedField extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final String hint;
   final String label;
-  final VoidCallback? onPressed;
-  final bool alt;
-  final bool remove;
-  final bool busy;
-  final IconData? icon;
-  const FlowButton({
+  final double size;
+  final TextInputType? keyboard;
+  final TextInputAction? action;
+  final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
+  final int? maxLength;
+  final bool autofocus;
+  final TextCapitalization capitalization;
+  const GuidedField({
     super.key,
+    required this.controller,
+    required this.hint,
     required this.label,
-    this.onPressed,
-    this.alt = false,
-    this.remove = false,
-    this.busy = false,
-    this.icon,
+    this.focusNode,
+    this.size = 21,
+    this.keyboard,
+    this.action,
+    this.onSubmitted,
+    this.onChanged,
+    this.maxLength,
+    this.autofocus = false,
+    this.capitalization = TextCapitalization.none,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final red = dark ? const Color(0xFFFDA4AF) : const Color(0xFFB91C1C);
-    final fg = remove
-        ? red
-        : alt
-        ? theme.colorScheme.onSurface
-        : t.onAccent;
-    final bg = remove
-        ? Colors.transparent
-        : alt
-        ? t.separator
-        : t.accent;
-    final enabled = onPressed != null && !busy;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: busy ? label : null,
-      excludeSemantics: busy,
-      child: Pressable(
-        onTap: enabled ? onPressed : null,
-        child: AnimatedOpacity(
-          duration: GlassMotion.of(context, GlassMotion.fast),
-          opacity: onPressed == null ? 0.45 : 1,
-          child: Container(
-            width: double.infinity,
-            constraints: const BoxConstraints(minHeight: 52),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(
-                isCupertino(context) ? 17 : 30,
-              ),
-            ),
-            child: busy
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: fg,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(label, style: _style(theme, fg)),
-                    ],
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (icon != null) ...[
-                        Icon(icon, color: fg, size: 22),
-                        const SizedBox(width: 6),
-                      ],
-                      Text(label, style: _style(theme, fg)),
-                    ],
-                  ),
+    final ink = FlowInk.of(context);
+    OutlineInputBorder edge(Color c, [double w = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(18),
+      borderSide: BorderSide(color: c, width: w),
+    );
+    // Merged, so the field itself carries the label, not a node beside it.
+    return MergeSemantics(
+      child: Semantics(
+        label: label,
+        child: TextField(
+          controller: controller,
+          focusNode: focusNode,
+          autofocus: autofocus,
+          maxLength: maxLength,
+          keyboardType: keyboard,
+          textInputAction: action,
+          textCapitalization: capitalization,
+          onSubmitted: onSubmitted,
+          onChanged: onChanged,
+          style: TextStyle(fontSize: size, fontWeight: FontWeight.w600),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: TextStyle(color: ink.muted, fontWeight: FontWeight.w600),
+            counterText: '',
+            filled: true,
+            fillColor: ink.solid,
+            contentPadding: const EdgeInsets.all(17),
+            border: edge(ink.line),
+            enabledBorder: edge(ink.line),
+            focusedBorder: edge(ink.accent, 2),
           ),
         ),
       ),
     );
   }
-
-  TextStyle? _style(ThemeData theme, Color fg) => theme.textTheme.titleMedium
-      ?.copyWith(fontSize: 17, fontWeight: FontWeight.w700, color: fg);
 }
-
-/// A plain text button, such as the header's Close or a sheet's Cancel.
-class FlowTextButton extends StatelessWidget {
-  final String label;
-  final VoidCallback? onPressed;
-  const FlowTextButton(this.label, {super.key, this.onPressed});
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    child: Pressable(
-      onTap: onPressed,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 9),
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              label,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(fontSize: 16),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// A sheet of the flow: a 22pt title with Cancel beside it, then [children].
-Future<T?> showFlowSheet<T>(
-  BuildContext context, {
-  required String title,
-  required List<Widget> Function(BuildContext sheet) children,
-  String cancelLabel = 'Cancel',
-}) => showGlassSheet<T>(
-  context,
-  (sheet) => SafeArea(
-    child: ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(sheet).height * 0.88,
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(sheet).textTheme.titleLarge?.copyWith(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.6,
-                      height: 1.2,
-                    ),
-                  ),
-                ),
-                FlowTextButton(
-                  cancelLabel,
-                  onPressed: () => Navigator.of(sheet).pop(),
-                ),
-              ],
-            ),
-            ...children(sheet),
-          ],
-        ),
-      ),
-    ),
-  ),
-);
-
-/// The space above a sheet's button, as in the mockup.
-const sheetGap = SizedBox(height: 12);
