@@ -17,13 +17,13 @@ import '../../session/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
 import '../../theme/habit_colors.dart';
-import '../../theme/habit_icons.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
 import '../../widgets/glass_tab_bar.dart';
 import '../../widgets/app_loader.dart';
 import '../habit/create_habit_view.dart';
+import '../habit/habit_picture.dart';
 import '../habit/habit_editor_view.dart';
 import '../friends/friends_view.dart';
 import '../inbox/inbox_bell.dart';
@@ -1304,7 +1304,7 @@ class _DayBar extends StatelessWidget {
   }
 }
 
-/// 28 paper pieces thrown up from the middle of the bar, in the habit
+/// 28 paper pieces thrown up from the middle of the bar, in the confetti
 /// colors: they rise, spread, fall and fade.
 class _ConfettiPainter extends CustomPainter {
   final double t;
@@ -1529,32 +1529,6 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// The 36 px disc at a card's left edge: the habit's icon in its color.
-/// [icon] replaces it for a day that went another way (missed, skipped).
-class _HabitIcon extends StatelessWidget {
-  final HabitOverviewHabitRes habit;
-  final IconData? icon;
-  const _HabitIcon({required this.habit, this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = habitColor(habit.id);
-    return Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color.withValues(alpha: 0.22),
-      ),
-      child: Icon(
-        icon ?? habitIcon(habit.name, habit.proof),
-        size: 18,
-        color: color,
-      ),
-    );
-  }
-}
-
 /// A past day with nothing on it.
 class _EmptyDay extends StatelessWidget {
   const _EmptyDay();
@@ -1724,15 +1698,12 @@ class _SectionState extends State<_Section> {
           child: AnimatedOpacity(
             opacity: leaving ? 0 : 1,
             duration: fast,
-            child: Padding(
-              padding: const EdgeInsets.only(top: _gap),
-              child: ReorderableDelayedDragStartListener(
-                index: index,
-                enabled: movable,
-                child: KeyedSubtree(
-                  key: _rowKeys.putIfAbsent(id, GlobalKey.new),
-                  child: row,
-                ),
+            child: ReorderableDelayedDragStartListener(
+              index: index,
+              enabled: movable,
+              child: KeyedSubtree(
+                key: _rowKeys.putIfAbsent(id, GlobalKey.new),
+                child: row,
               ),
             ),
           ),
@@ -1753,10 +1724,7 @@ class _SectionState extends State<_Section> {
       },
       child: Material(
         type: MaterialType.transparency,
-        child: Padding(
-          padding: const EdgeInsets.only(top: _gap),
-          child: _row(index, lifted: true),
-        ),
+        child: _row(index, lifted: true),
       ),
     );
   }
@@ -1792,10 +1760,11 @@ Future<void> _askUndo(
   if (ok) await c.undo(h);
 }
 
-/// One habit as a floating card: its icon, name and time · proof · stake,
-/// its streak, then the round check button while it's open, a green check
-/// once done, or a chip with how the day went. Swipe an open
-/// habit left to skip it. Completing it plays a short celebration.
+/// One habit as a Cover row, with no card: its picture, name (2 lines) and
+/// time · proof · stake, its streak, then the outlined tick while it's open,
+/// a filled tick once done, or a word for how the day went. The picture is
+/// the same in every state. Swipe an open habit left to skip it. Completing
+/// it plays a short celebration.
 class _HabitRow extends StatefulWidget {
   final TodayItem item;
   final DashboardController c;
@@ -1851,22 +1820,17 @@ class _HabitRowState extends State<_HabitRow>
     final t = GlassTokens.of(context);
     final item = widget.item, c = widget.c, readOnly = widget.readOnly;
     final h = item.habit;
-    final color = habitColor(h.id);
     final open = item.open && !readOnly;
     // An NFC habit offers Scan tag and a manual Check in under its row.
     final nfcOpen = open && h.proof == 'nfc';
     final done = item.state == TodayState.done;
     final busy = c.isBusy(h);
-    final IconData? icon = switch (item.state) {
-      TodayState.settled => Icons.close_rounded,
-      TodayState.skipped => Icons.fast_forward_rounded,
-      TodayState.frozen => Icons.ac_unit_rounded,
-      TodayState.vacation => Icons.beach_access_rounded,
-      TodayState.paused => Icons.pause_rounded,
-      _ => null,
-    };
-    final (String? chip, Color? chipColor) = switch (item.state) {
-      TodayState.settled => ('Missed', AppColors.fail),
+    final dark = theme.brightness == Brightness.dark;
+    final (String? status, Color? statusColor) = switch (item.state) {
+      TodayState.settled => (
+        'Missed',
+        dark ? const Color(0xFFFDA4AF) : const Color(0xFFB91C1C),
+      ),
       TodayState.skipped => ('Skipped', null),
       TodayState.frozen => ('Frozen', null),
       TodayState.vacation => ('Vacation', null),
@@ -1880,94 +1844,106 @@ class _HabitRowState extends State<_HabitRow>
     final streak = !readOnly && (item.open || done)
         ? h.status.currentStreak
         : 0;
+    final name = h.name ?? 'Habit';
 
-    final content = AnimatedBuilder(
-      animation: _burst,
-      builder: (context, _) {
-        final v = _burst.value;
-        return Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: _pad,
-                vertical: 12,
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      _HabitIcon(habit: h, icon: icon),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              h.name ?? 'Habit',
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: item.open ? null : t.muted,
-                                decoration: done
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                                decorationColor: t.muted.withValues(
-                                  alpha: t.muted.a * v,
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Column(
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 76),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: [
+                        HabitArt(shownPicture(h.pictureKey, h.name)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  fontSize: 16,
+                                  height: 21 / 16,
+                                  letterSpacing: -0.25,
+                                  fontWeight: FontWeight.w600,
+                                  color: item.open ? null : t.muted,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 3),
+                              _meta(
+                                context,
+                                h,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontSize: 13,
+                                  height: 18 / 13,
                                 ),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            _meta(context, h),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      if (streak > 0) ...[
-                        _RowStreak(streak),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 12),
                       ],
-                      if (open && !nfcOpen)
-                        _CheckButton(
-                          name: h.name ?? 'habit',
-                          nfc: h.proof == 'nfc',
-                          busy: busy,
-                          onTap: busy ? null : () => _check(context, c, h),
-                        )
-                      else if (done)
-                        _DoneCheck(
-                          name: h.name ?? 'habit',
-                          scale: _pop(v),
-                          busy: busy,
-                          onTap: undo && !busy
-                              ? () => _askUndo(context, c, h)
-                              : null,
-                        )
-                      else if (chip != null)
-                        _Chip(label: chip, color: chipColor),
-                    ],
-                  ),
-                  if (nfcOpen)
-                    _NfcActions(
-                      name: h.name ?? 'habit',
-                      busy: busy,
-                      onScan: () => _check(context, c, h),
-                      onCheckIn: () => _complete(c, h),
                     ),
-                ],
-              ),
-            ),
-            if (v < 1)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ColoredBox(
-                    color: color.withValues(alpha: 0.28 * (1 - v)),
                   ),
                 ),
+                if (streak > 0) ...[
+                  _RowStreak(streak),
+                  const SizedBox(width: 4),
+                ],
+                if (open && !nfcOpen)
+                  _CheckButton(
+                    name: name,
+                    nfc: h.proof == 'nfc',
+                    busy: busy,
+                    onTap: busy ? null : () => _check(context, c, h),
+                  )
+                else if (done)
+                  AnimatedBuilder(
+                    animation: _burst,
+                    builder: (_, _) => _DoneCheck(
+                      name: name,
+                      scale: _pop(_burst.value),
+                      busy: busy,
+                      onTap: undo && !busy
+                          ? () => _askUndo(context, c, h)
+                          : null,
+                    ),
+                  )
+                else if (status != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 5),
+                    child: Text(
+                      status,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: statusColor ?? t.muted,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (nfcOpen)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _NfcActions(
+                name: name,
+                busy: busy,
+                onScan: () => _check(context, c, h),
+                onCheckIn: () => _complete(c, h),
               ),
-          ],
-        );
-      },
+            ),
+        ],
+      ),
     );
 
     final Widget body = !open || h.id == null
@@ -1986,7 +1962,10 @@ class _HabitRowState extends State<_HabitRow>
             background: Container(
               alignment: Alignment.centerRight,
               padding: const EdgeInsets.only(right: 20),
-              color: t.track,
+              decoration: BoxDecoration(
+                color: t.track,
+                borderRadius: const BorderRadius.all(Radius.circular(12)),
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -2017,12 +1996,12 @@ class _HabitRowState extends State<_HabitRow>
           child: Pressable(
             onTap: readOnly ? null : () => _openHabit(context, c, item),
             scale: 0.99,
-            child: _Card(child: body),
+            child: body,
           ),
         ),
-        // Dots burst out of the check, over the card's edge.
+        // Dots burst out of the tick, in the accent.
         Positioned(
-          right: _pad + 4 + 17,
+          right: 2 + 24,
           top: 0,
           bottom: 0,
           child: IgnorePointer(
@@ -2032,7 +2011,7 @@ class _HabitRowState extends State<_HabitRow>
                 builder: (_, _) => _burst.value >= 1
                     ? const SizedBox.shrink()
                     : CustomPaint(
-                        painter: _BurstPainter(_burst.value, color, t.accent),
+                        painter: _BurstPainter(_burst.value, t.accent),
                       ),
               ),
             ),
@@ -2050,19 +2029,22 @@ class _RowStreak extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
     return Semantics(
       label: '$days day streak',
       excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.local_fire_department_rounded, size: 14, color: t.muted),
-          const SizedBox(width: 1),
+          const Icon(
+            Icons.local_fire_department_rounded,
+            size: 16,
+            color: AppColors.streak,
+          ),
+          const SizedBox(width: 3),
           Text(
             '$days',
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: t.muted,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -2080,20 +2062,19 @@ double _pop(double v) {
   return 1.18 - 0.18 * Curves.easeInOut.transform((v - 0.6) / 0.4);
 }
 
-/// 12 dots flying out of a point and fading, in the habit's color and the
-/// accent.
+/// 12 dots flying out of the tick and fading, in the accent.
 class _BurstPainter extends CustomPainter {
   final double t;
-  final Color a, b;
-  const _BurstPainter(this.t, this.a, this.b);
+  final Color color;
+  const _BurstPainter(this.t, this.color);
 
   @override
   void paint(Canvas canvas, Size size) {
     final d = 36 * Curves.easeOut.transform(t);
     final r = 3.2 * (1 - 0.7 * t);
+    final paint = Paint()..color = color.withValues(alpha: 1 - t);
     for (var k = 0; k < 12; k++) {
       final angle = k / 12 * 2 * math.pi;
-      final paint = Paint()..color = (k.isOdd ? a : b).withValues(alpha: 1 - t);
       canvas.drawCircle(
         Offset(math.cos(angle) * d, math.sin(angle) * d),
         r,
@@ -2103,7 +2084,7 @@ class _BurstPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BurstPainter old) => old.t != t;
+  bool shouldRepaint(_BurstPainter old) => old.t != t || old.color != color;
 }
 
 /// Scan tag and Check in under an open NFC habit, as in mockup v3. Scanning
@@ -2178,7 +2159,83 @@ class _NfcActions extends StatelessWidget {
   }
 }
 
-/// The round check button for every habit but an open NFC one.
+/// The tick in a 48 px tap area: 32 px, an accent outline and mark while
+/// open, filled with the accent once done. [busy] shows a 24 px spinner.
+class _Tick extends StatelessWidget {
+  final bool filled;
+  final bool busy;
+  final double scale;
+  const _Tick({required this.filled, required this.busy, this.scale = 1});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = GlassTokens.of(context);
+    return SizedBox.square(
+      dimension: 48,
+      child: Center(
+        child: AnimatedSwitcher(
+          duration: GlassMotion.of(context, GlassMotion.fast),
+          child: busy
+              ? SizedBox.square(
+                  key: const ValueKey('busy'),
+                  dimension: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: t.accent,
+                    backgroundColor: t.separator,
+                  ),
+                )
+              : Transform.scale(
+                  key: ValueKey(filled),
+                  scale: scale,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: filled ? t.accent : null,
+                      border: Border.all(color: t.accent, width: 1.6),
+                    ),
+                    alignment: Alignment.center,
+                    child: CustomPaint(
+                      size: const Size.square(18),
+                      painter: _TickMark(filled ? t.onAccent : t.accent),
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The tick's mark: M5 12 l5 5 9-10 on a 24 grid, stroke 2 at 18 px.
+class _TickMark extends CustomPainter {
+  final Color color;
+  const _TickMark(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final u = size.width / 24;
+    canvas.drawPath(
+      Path()
+        ..moveTo(5 * u, 12 * u)
+        ..lineTo(10 * u, 17 * u)
+        ..lineTo(19 * u, 7 * u),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.67 * u
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TickMark old) => old.color != color;
+}
+
+/// The outlined tick for every habit but an open NFC one.
 class _CheckButton extends StatelessWidget {
   final String name;
   final bool nfc;
@@ -2193,51 +2250,28 @@ class _CheckButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    // Its own node, so screen readers (and Android's Robo) reach the check
-    // apart from the card, whose tap opens the habit.
+    // Its own node, so screen readers (and Android's Robo) reach the tick
+    // apart from the row, whose tap opens the habit.
     return Semantics(
       container: true,
       button: true,
-      label: nfc ? 'Scan the tag for $name' : 'Complete $name',
+      label: busy
+          ? 'Saving $name'
+          : nfc
+          ? 'Scan the tag for $name'
+          : 'Check in $name',
       onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: AnimatedSwitcher(
-            duration: GlassMotion.of(context, GlassMotion.fast),
-            child: busy
-                ? SizedBox.square(
-                    key: const ValueKey('busy'),
-                    dimension: 34,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: t.muted,
-                      ),
-                    ),
-                  )
-                : Container(
-                    key: const ValueKey('check'),
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: t.muted, width: 1.6),
-                    ),
-                  ),
-          ),
-        ),
+        child: _Tick(filled: false, busy: busy),
       ),
     );
   }
 }
 
-/// The green check of a done habit. Tappable only when the check-in can be
+/// The filled tick of a done habit. Tappable only when the check-in can be
 /// taken back.
 class _DoneCheck extends StatelessWidget {
   final String name;
@@ -2253,7 +2287,6 @@ class _DoneCheck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
     return Semantics(
       container: true,
       button: onTap != null,
@@ -2263,35 +2296,15 @@ class _DoneCheck extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Transform.scale(
-            scale: scale,
-            child: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: t.accent,
-              ),
-              child: busy
-                  ? Padding(
-                      padding: const EdgeInsets.all(9),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: t.onAccent,
-                      ),
-                    )
-                  : Icon(Icons.check_rounded, size: 20, color: t.onAccent),
-            ),
-          ),
-        ),
+        child: _Tick(filled: true, busy: busy, scale: scale),
       ),
     );
   }
 }
 
-/// "Read 10 pages done" with Undo, for 5 seconds after a manual check-in.
+/// "Read 10 pages done" with Undo, for 5 seconds after a manual check-in. A
+/// thin accent line along the bottom runs down over those 5 seconds (it
+/// holds still under Reduce Motion).
 class _UndoBar extends StatelessWidget {
   final String name;
   final VoidCallback onUndo;
@@ -2301,82 +2314,96 @@ class _UndoBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    const radius = BorderRadius.all(Radius.circular(22));
     return Semantics(
       liveRegion: true,
-      child: Glass(
-        blur: true,
-        strong: true,
-        radius: _radius,
-        padding: const EdgeInsets.fromLTRB(_pad, 8, 8, 8),
-        child: Row(
-          children: [
-            Icon(Icons.check_circle_rounded, size: 20, color: t.accent),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '$name done',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Pressable(
-              onTap: onUndo,
-              // Its own node, apart from the bar's "done" message.
-              child: Semantics(
-                container: true,
-                button: true,
-                label: 'Undo',
-                onTap: onUndo,
-                excludeSemantics: true,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: t.track,
-                    borderRadius: const BorderRadius.all(Radius.circular(12)),
-                  ),
-                  child: Text(
-                    'Undo',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: t.accent,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.4 : 0.13),
+              blurRadius: 20,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  final String label;
-  final Color? color;
-  const _Chip({required this.label, this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: t.track,
-        borderRadius: const BorderRadius.all(Radius.circular(999)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: color ?? t.muted,
+        child: Glass(
+          blur: true,
+          strong: true,
+          radius: radius,
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 3, 16, 3),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$name done',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Its own node, apart from the bar's "done" message.
+                    Semantics(
+                      container: true,
+                      button: true,
+                      label: 'Undo',
+                      onTap: onUndo,
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onUndo,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: 48,
+                            minWidth: 48,
+                          ),
+                          child: Center(
+                            child: Text(
+                              'Undo',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: t.accent,
+                                decoration: TextDecoration.underline,
+                                decorationColor: t.accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 3,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 1, end: 0),
+                  duration: MediaQuery.of(context).disableAnimations
+                      ? Duration.zero
+                      : const Duration(seconds: 5),
+                  builder: (_, v, _) => FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: MediaQuery.of(context).disableAnimations
+                        ? 1
+                        : v,
+                    child: ColoredBox(color: t.accent),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

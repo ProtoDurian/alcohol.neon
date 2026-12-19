@@ -599,7 +599,7 @@ void main() {
         if (skip) {
           await swipeSkip(tester);
         } else {
-          await tester.tap(find.bySemanticsLabel('Complete Read a chapter'));
+          await tester.tap(find.bySemanticsLabel('Check in Read a chapter'));
           await tester.pumpAndSettle();
         }
         if (skip) {
@@ -624,7 +624,7 @@ void main() {
             : find.bySemanticsLabel('Done');
         await tester.ensureVisible(status);
         expect(status, findsOneWidget);
-        expect(find.bySemanticsLabel('Complete Read a chapter'), findsNothing);
+        expect(find.bySemanticsLabel('Check in Read a chapter'), findsNothing);
         // No Undo in a normal build until zinc's undo route ships.
         expect(find.text('Undo'), findsNothing);
         // Even another failed refresh must not re-enable the successful action.
@@ -702,8 +702,11 @@ void main() {
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
     // Through the check's own accessibility action, as TalkBack would.
-    tester.semantics.tap(find.semantics.byLabel('Complete Read a chapter'));
-    await tester.pumpAndSettle();
+    tester.semantics.tap(find.semantics.byLabel('Check in Read a chapter'));
+    // Not pumpAndSettle: the bar's 5 second countdown line would run out.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('Read a chapter done'), findsOneWidget);
     tester.semantics.tap(find.semantics.byLabel('Undo'));
     await tester.pumpAndSettle();
@@ -716,7 +719,7 @@ void main() {
       hasLength(1),
     );
     // Open again, so it can be completed again.
-    expect(find.bySemanticsLabel('Complete Read a chapter'), findsOneWidget);
+    expect(find.bySemanticsLabel('Check in Read a chapter'), findsOneWidget);
     expect(find.text('Undo'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
@@ -778,10 +781,10 @@ void main() {
     );
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
-    await tester.tap(find.bySemanticsLabel('Complete Read a chapter'));
+    await tester.tap(find.bySemanticsLabel('Check in Read a chapter'));
     await tester.pumpAndSettle();
     expect(find.text('Try later'), findsOneWidget);
-    expect(find.bySemanticsLabel('Complete Read a chapter'), findsOneWidget);
+    expect(find.bySemanticsLabel('Check in Read a chapter'), findsOneWidget);
     expect(find.bySemanticsLabel('Done'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
@@ -827,7 +830,7 @@ void main() {
         const NfcTapListener(child: DashboardView()),
         links: links,
       );
-      expect(find.bySemanticsLabel('Complete Read a chapter'), findsOneWidget);
+      expect(find.bySemanticsLabel('Check in Read a chapter'), findsOneWidget);
       stream.add(Uri.parse('https://t.test/t/tag12345678'));
       await tester.pump();
       await tester.pumpAndSettle();
@@ -836,7 +839,7 @@ void main() {
       await tester.pumpAndSettle();
       await openDoneToday(tester);
       expect(find.bySemanticsLabel('Done'), findsOneWidget);
-      expect(find.bySemanticsLabel('Complete Read a chapter'), findsNothing);
+      expect(find.bySemanticsLabel('Check in Read a chapter'), findsNothing);
       expect(overviewCalls, 2);
       await tester.pumpWidget(const SizedBox.shrink());
       h.dispose();

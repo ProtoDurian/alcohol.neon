@@ -194,11 +194,11 @@ void main() {
       expect(switch (state.status) {
         'succeeded' => find.bySemanticsLabel(state.label),
         // An open habit shows its round check button.
-        'not_applicable' => find.bySemanticsLabel(RegExp('^Complete ')),
+        'not_applicable' => find.bySemanticsLabel(RegExp('^Check in ')),
         _ => find.text(state.label),
       }, findsWidgets);
       expect(
-        find.bySemanticsLabel(RegExp('^Complete ')),
+        find.bySemanticsLabel(RegExp('^Check in ')),
         state.status == 'not_applicable' ? findsOneWidget : findsNothing,
       );
       expect(tester.takeException(), isNull);
