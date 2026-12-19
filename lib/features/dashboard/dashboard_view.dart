@@ -40,6 +40,7 @@ import 'circle_week.dart';
 import 'circle_week_controller.dart';
 import 'dashboard_controller.dart';
 import 'owed.dart';
+import 'tag_check_in_sheet.dart';
 import 'today_plan.dart';
 
 /// Opens the habit editor (create when [habitId] is null, else edit) and reloads
@@ -163,14 +164,27 @@ String skipConfirmMessage(int left, int total) {
       : 'This uses 1 skip. You’ll have $after of $total left this month.';
 }
 
-/// Scan tag on an NFC habit; any other habit checks in (a Strava habit can
-/// still be checked in by hand). NFC habits also offer Check in by hand.
+/// The tick: a tag habit opens the tag sheet (scan, or check in without the
+/// tag); any other habit checks in (a Strava habit can still be checked in
+/// by hand).
 Future<void> _check(
   BuildContext context,
   DashboardController c,
   HabitOverviewHabitRes h,
 ) async {
   if (h.proof != 'nfc') return _complete(c, h);
+  final res = await showTagCheckInSheet(context, h.name ?? 'This habit');
+  if (res == null || !context.mounted) return;
+  final tagId = res.tagId;
+  if (tagId == null) return _complete(c, h);
+  // Today reloads when the tap screen closes (didPopNext).
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => TapCompleteView(tagId: tagId)));
+}
+
+/// A widget's Scan tag: scans at once, straight to the tag result screen.
+Future<void> _scanTag(BuildContext context, HabitOverviewHabitRes h) async {
   HapticFeedback.mediumImpact();
   final res = await NfcService().scan(base: AppConfig.current.nfcTagBaseUrl);
   if (!context.mounted) return;
@@ -188,7 +202,7 @@ Future<void> _check(
     case Err(:final problem):
       showGlassToast(
         context,
-        '${problem.displayMessage} You can still tap Check in.',
+        '${problem.displayMessage} You can still tap the tick.',
       );
   }
 }
@@ -217,11 +231,38 @@ Widget _meta(
             (amount == amount.roundToDouble()
                 ? amount.toStringAsFixed(0)
                 : amount.toStringAsFixed(2));
-  return Text(
-    [time, ?proofLabel(h), ?stake].join(' · '),
-    style: (style ?? Theme.of(context).textTheme.bodySmall)?.copyWith(
-      color: t.muted,
+  final base = (style ?? Theme.of(context).textTheme.bodySmall)?.copyWith(
+    color: t.muted,
+  );
+  if (h.proof != 'nfc') {
+    return Text(
+      [time, ?proofLabel(h), ?stake].join(' · '),
+      style: base,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+  // A tag habit: the tag in the accent, as option J has it.
+  final size = (base?.fontSize ?? 13) + 2;
+  return Text.rich(
+    TextSpan(
+      children: [
+        TextSpan(text: '$time · '),
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 3),
+            child: TagGlyph(size: size, color: t.accent),
+          ),
+        ),
+        TextSpan(
+          text: 'Tag',
+          style: TextStyle(color: t.accent, fontWeight: FontWeight.w600),
+        ),
+        if (stake != null) TextSpan(text: ' · $stake'),
+      ],
     ),
+    style: base,
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
   );
@@ -311,7 +352,7 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
       showGlassToast(context, 'That habit isn’t open today.');
       return;
     }
-    _check(context, _dashboard, item.habit);
+    _scanTag(context, item.habit);
   }
 
   String? _timezone;
@@ -1816,8 +1857,6 @@ class _HabitRowState extends State<_HabitRow>
     final item = widget.item, c = widget.c, readOnly = widget.readOnly;
     final h = item.habit;
     final open = item.open && !readOnly;
-    // An NFC habit offers Scan tag and a manual Check in under its row.
-    final nfcOpen = open && h.proof == 'nfc';
     final done = item.state == TodayState.done;
     final busy = c.isBusy(h);
     final dark = theme.brightness == Brightness.dark;
@@ -1893,7 +1932,7 @@ class _HabitRowState extends State<_HabitRow>
                   _RowStreak(streak),
                   const SizedBox(width: 4),
                 ],
-                if (open && !nfcOpen)
+                if (open)
                   _CheckButton(
                     name: name,
                     nfc: h.proof == 'nfc',
@@ -1927,16 +1966,6 @@ class _HabitRowState extends State<_HabitRow>
               ],
             ),
           ),
-          if (nfcOpen)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _NfcActions(
-                name: name,
-                busy: busy,
-                onScan: () => _check(context, c, h),
-                onCheckIn: () => _complete(c, h),
-              ),
-            ),
         ],
       ),
     );
@@ -2082,78 +2111,6 @@ class _BurstPainter extends CustomPainter {
   bool shouldRepaint(_BurstPainter old) => old.t != t || old.color != color;
 }
 
-/// Scan tag and Check in under an open NFC habit, as in mockup v3. Scanning
-/// can fail or the tag can be away from home, so checking in by hand stays.
-class _NfcActions extends StatelessWidget {
-  final String name;
-  final bool busy;
-  final VoidCallback onScan;
-  final VoidCallback onCheckIn;
-  const _NfcActions({
-    required this.name,
-    required this.busy,
-    required this.onScan,
-    required this.onCheckIn,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    final theme = Theme.of(context);
-    Widget button(
-      String label,
-      String semantics,
-      bool primary,
-      VoidCallback tap,
-    ) => Expanded(
-      child: Semantics(
-        container: true,
-        button: true,
-        enabled: !busy,
-        label: semantics,
-        onTap: busy ? null : tap,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: busy ? null : tap,
-          child: AnimatedOpacity(
-            duration: GlassMotion.of(context, GlassMotion.fast),
-            opacity: busy ? 0.45 : 1,
-            child: Container(
-              height: 46,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: primary ? t.accent : t.separator,
-                borderRadius: BorderRadius.circular(
-                  isCupertino(context) ? 17 : 30,
-                ),
-              ),
-              child: Text(
-                label,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: primary ? t.onAccent : theme.colorScheme.onSurface,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Row(
-        children: [
-          button('Scan tag', 'Scan the tag for $name', true, onScan),
-          const SizedBox(width: 10),
-          button('Check in', 'Check in $name by hand', false, onCheckIn),
-        ],
-      ),
-    );
-  }
-}
-
 /// The tick in a 48 px tap area: 32 px, an accent outline and mark while
 /// open, filled with the accent once done. [busy] shows a 24 px spinner.
 class _Tick extends StatelessWidget {
@@ -2230,7 +2187,8 @@ class _TickMark extends CustomPainter {
   bool shouldRepaint(_TickMark old) => old.color != color;
 }
 
-/// The outlined tick for every habit but an open NFC one.
+/// The outlined tick of an open habit. On a tag habit it opens the tag
+/// sheet.
 class _CheckButton extends StatelessWidget {
   final String name;
   final bool nfc;
@@ -2253,7 +2211,7 @@ class _CheckButton extends StatelessWidget {
       label: busy
           ? 'Saving $name'
           : nfc
-          ? 'Scan the tag for $name'
+          ? 'Choose check-in for $name'
           : 'Check in $name',
       onTap: onTap,
       excludeSemantics: true,
