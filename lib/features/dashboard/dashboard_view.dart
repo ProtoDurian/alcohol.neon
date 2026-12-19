@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/cupertino.dart' show CupertinoSliverRefreshControl;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -19,7 +20,6 @@ import '../../theme/glass.dart';
 import '../../theme/habit_colors.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
-import '../../widgets/glass_page.dart';
 import '../../widgets/glass_tab_bar.dart';
 import '../../widgets/app_loader.dart';
 import '../habit/create_habit_view.dart';
@@ -611,6 +611,42 @@ class _TodayState extends State<_Today> {
     });
   }
 
+  // Add habit's pill: hidden after scrolling 20 down, back after 12 up or at
+  // either end. [_anchor] is where it last changed or was confirmed.
+  bool _pillShown = true;
+  double _anchor = 0;
+  ScrollPosition? _position;
+
+  /// Where the person last scrolled to: the end of the list.
+  bool _atEnd = false;
+
+  bool _onScroll(ScrollUpdateNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    _position = Scrollable.maybeOf(n.context!)?.position;
+    final m = n.metrics, y = m.pixels;
+    final atEnd = _atEnd = y > 0 && m.maxScrollExtent - y < 3;
+    if (y <= 2 || atEnd || y < _anchor - 12 || y > _anchor + 20) {
+      final shown = !(y > _anchor + 20 && !atEnd && y > 2);
+      if (shown != _pillShown) setState(() => _pillShown = shown);
+      _anchor = y;
+    }
+    return false;
+  }
+
+  // The Undo bar's height, so the list keeps room for it while it shows.
+  double _undoHeight = 0;
+
+  void _undoSized(Size size) {
+    if (!mounted || size.height == _undoHeight) return;
+    // Scrolled to the end of the list: stay there as the room grows.
+    final p = _position;
+    setState(() => _undoHeight = size.height);
+    if (!_atEnd || p == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && p.hasContentDimensions) p.jumpTo(p.maxScrollExtent);
+    });
+  }
+
   // Hides the Undo bar 5 seconds after the controller offers it.
   String? _offerSeen;
   Timer? _offerTimer;
@@ -804,7 +840,13 @@ class _TodayState extends State<_Today> {
     final sections = <(String, Widget)>[
       for (final (i, banner) in banners.indexed) ('banner-$i', banner),
       if (c.habits.isEmpty)
-        ('empty', _EmptyState(onCreate: () => _openEditor(context, c)))
+        (
+          'empty',
+          _EmptyState(
+            label: _addLabel(0, buffers),
+            onCreate: () => _openEditor(context, c),
+          ),
+        )
       else ...[
         if (day == null)
           (
@@ -847,25 +889,42 @@ class _TodayState extends State<_Today> {
     ];
 
     final bottom = MediaQuery.paddingOf(context).bottom;
-    // New habit: on today's list once there are habits, as the To do link
-    // was. The list always keeps room for it, so the last row is never under
-    // it.
-    final dock = c.habits.isNotEmpty && day == null && !c.stale;
+    final top = MediaQuery.paddingOf(context).top;
+    // Add habit: the pill on today's list once there are habits (never on a
+    // past day or a saved list from an earlier day); with none yet, the
+    // empty page's header and card offer it instead. Its room is kept while
+    // it hides, so the last row is never under it.
+    final pill = c.habits.isNotEmpty && day == null && !c.stale;
+    final pillSpace = pill ? _AddHabitPill.heightOf(context) + 12 : 0.0;
+    // A screen reader keeps the pill in place.
+    final pillShown = _pillShown || MediaQuery.of(context).accessibleNavigation;
+    final addLabel = _addLabel(c.habits.length, buffers);
+    void add() => _openEditor(context, c);
+    final offerId = day == null ? c.undoOffer : null;
+    _watchOffer(c.undoOffer);
+    final offer = offerId == null
+        ? null
+        : c.habits.where((h) => h.id == offerId).firstOrNull;
+    final undoSpace = offer == null ? 0.0 : _undoHeight + 12;
     final scroll = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
       ),
       slivers: [
-        // Frosts the status bar once the page scrolls under it.
-        SliverPersistentHeader(
-          pinned: true,
-          delegate: _StatusShade(MediaQuery.paddingOf(context).top),
-        ),
+        if (c.habits.isEmpty)
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _QuietHeader(top: top, label: addLabel, onAdd: add),
+          )
+        else
+          // Frosts the status bar once the page scrolls under it.
+          SliverPersistentHeader(pinned: true, delegate: _StatusShade(top)),
         // Pull-to-refresh reloads both the overview and the safety nets.
         CupertinoSliverRefreshControl(
           onRefresh: () => Future.wait([c.load(quiet: true), buffers.load()]),
         ),
-        SliverToBoxAdapter(child: _hero(context, plan, circle, now)),
+        if (c.habits.isNotEmpty)
+          SliverToBoxAdapter(child: _hero(context, plan, circle, now)),
         // One scroll view for every section, so dragging a row to an edge
         // scrolls Today.
         SliverPadding(
@@ -873,7 +932,7 @@ class _TodayState extends State<_Today> {
             16,
             4,
             16,
-            _NewHabitDock.space + 24 + bottom,
+            pillSpace + 12 + bottom + undoSpace,
           ),
           sliver: SliverMainAxisGroup(
             slivers: [
@@ -893,30 +952,32 @@ class _TodayState extends State<_Today> {
       ],
     );
 
-    final offerId = day == null ? c.undoOffer : null;
-    _watchOffer(c.undoOffer);
-    final offer = offerId == null
-        ? null
-        : c.habits.where((h) => h.id == offerId).firstOrNull;
     return Stack(
       children: [
-        Positioned.fill(child: scroll),
-        if (dock)
+        Positioned.fill(
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: _onScroll,
+            child: scroll,
+          ),
+        ),
+        if (pill)
           Positioned(
             left: 16,
             right: 16,
             bottom: 12 + bottom,
-            child: _NewHabitDock(
-              count: c.habits.length,
-              buffers: buffers,
-              onTap: () => _openEditor(context, c),
+            child: Center(
+              child: _AddHabitPill(
+                label: addLabel,
+                shown: pillShown,
+                onTap: add,
+              ),
             ),
           ),
-        // For 5 seconds after a manual check-in, above New habit.
+        // For 5 seconds after a manual check-in, 12 above Add habit.
         Positioned(
           left: 16,
           right: 16,
-          bottom: 12 + bottom + (dock ? _NewHabitDock.space : 0),
+          bottom: 12 + bottom + pillSpace,
           child: AnimatedSwitcher(
             duration: GlassMotion.of(context, GlassMotion.fast),
             transitionBuilder: (child, a) => FadeTransition(
@@ -931,10 +992,13 @@ class _TodayState extends State<_Today> {
             ),
             child: offer == null
                 ? const SizedBox.shrink()
-                : _UndoBar(
+                : _SizeReport(
                     key: ValueKey(offer.id ?? offer.name),
-                    name: offer.name ?? 'Habit',
-                    onUndo: () => c.undo(offer),
+                    onSize: _undoSized,
+                    child: _UndoBar(
+                      name: offer.name ?? 'Habit',
+                      onUndo: () => c.undo(offer),
+                    ),
                   ),
           ),
         ),
@@ -2261,7 +2325,7 @@ class _DoneCheck extends StatelessWidget {
 class _UndoBar extends StatelessWidget {
   final String name;
   final VoidCallback onUndo;
-  const _UndoBar({super.key, required this.name, required this.onUndo});
+  const _UndoBar({required this.name, required this.onUndo});
 
   @override
   Widget build(BuildContext context) {
@@ -2761,83 +2825,114 @@ Widget _infoRow(
   );
 }
 
-/// New habit, as in mockup D: a glass bar fixed above the tab bar, so it
-/// stays in reach while Today scrolls. Screen readers also hear how many more
-/// the plan allows. At the limit it still opens New habit, which offers the
-/// upgrade.
-class _NewHabitDock extends StatelessWidget {
-  final int count;
-  final BuffersController buffers;
+/// The plus on every Add habit. Swap it here (for the sloth, say) and the
+/// pill, the empty page's header and its text button all follow.
+Widget _addIcon(Color color) => Icon(Icons.add_rounded, size: 25, color: color);
+
+/// What screen readers hear on every Add habit: one name, then how many more
+/// the plan allows when that is known. At the limit it still opens New
+/// habit, which offers the upgrade.
+String _addLabel(int count, BuffersController buffers) {
+  final max = buffers.habitsMax;
+  final plan = tierLabel(buffers.tier ?? '');
+  final left = max == null ? null : max - count;
+  if (left == null || plan.isEmpty) return 'Add habit';
+  return left > 0
+      ? 'Add habit. $left more on $plan'
+      : 'Add habit. You have used all $max on $plan';
+}
+
+/// Add habit, option E: an accent pill centred above the tab bar. It slides
+/// away ([shown] false) while Today scrolls down and comes back on the way up
+/// or at either end. Hidden, it takes no taps and is not read out.
+class _AddHabitPill extends StatelessWidget {
+  final String label;
+  final bool shown;
   final VoidCallback onTap;
-  const _NewHabitDock({
-    required this.count,
-    required this.buffers,
+  const _AddHabitPill({
+    required this.label,
+    required this.shown,
     required this.onTap,
   });
 
-  static const height = 49.0;
+  static const _minHeight = 52.0;
 
-  /// The list's extra bottom room: the bar and the 12 under it.
-  static const space = height + 12;
+  static TextStyle _style(BuildContext context) => Theme.of(context)
+      .textTheme
+      .bodyLarge!
+      .copyWith(fontSize: 15, height: 1.3, fontWeight: FontWeight.w700);
+
+  /// The pill's height at the current text size: Undo sits 12 above it and
+  /// the list keeps this much room, shown or not.
+  static double heightOf(BuildContext context) {
+    final text = TextPainter(
+      text: TextSpan(text: 'Add a habit', style: _style(context)),
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final height = math.max(_minHeight, math.max(25.0, text.height) + 20);
+    text.dispose();
+    return height;
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = GlassTokens.of(context);
-    final max = buffers.habitsMax;
-    final plan = tierLabel(buffers.tier ?? '');
-    final left = max == null ? null : max - count;
-    final note = left == null || plan.isEmpty
-        ? null
-        : left > 0
-        ? '$left more on $plan'
-        : 'You have used all $max on $plan';
-    final radius = BorderRadius.circular(isCupertino(context) ? 17 : 28);
-    return Semantics(
-      button: true,
-      label: note == null ? 'New habit' : 'New habit. $note',
-      excludeSemantics: true,
-      child: Pressable(
-        scale: 0.97,
-        onTap: () {
-          HapticFeedback.lightImpact();
-          onTap();
-        },
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x1A000000),
-                blurRadius: 14,
-                offset: Offset(0, 5),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: Container(
-                height: height,
-                decoration: BoxDecoration(
-                  color: t.strongFill,
-                  borderRadius: radius,
-                  border: Border.all(color: t.edge),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.add_rounded, size: 21, color: t.accent),
-                    const SizedBox(width: 8),
-                    Text(
-                      'New habit',
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: t.accent,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
+    // Reduce motion: the pill comes and goes without sliding or fading.
+    final still = MediaQuery.of(context).disableAnimations;
+    final duration = still ? Duration.zero : const Duration(milliseconds: 180);
+    return IgnorePointer(
+      ignoring: !shown,
+      child: ExcludeSemantics(
+        excluding: !shown,
+        child: AnimatedSlide(
+          offset: Offset(0, shown ? 0 : 10 / heightOf(context)),
+          duration: duration,
+          curve: GlassMotion.curve,
+          child: AnimatedOpacity(
+            opacity: shown ? 1 : 0,
+            duration: duration,
+            curve: GlassMotion.curve,
+            child: Semantics(
+              button: true,
+              label: label,
+              excludeSemantics: true,
+              child: Pressable(
+                scale: 0.97,
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  onTap();
+                },
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: _minHeight),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: t.accent,
+                    borderRadius: BorderRadius.circular(40),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x1A000000),
+                        blurRadius: 14,
+                        offset: Offset(0, 5),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _addIcon(t.onAccent),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Add a habit',
+                        maxLines: 1,
+                        style: _style(context).copyWith(color: t.onAccent),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -2848,26 +2943,239 @@ class _NewHabitDock extends StatelessWidget {
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  final VoidCallback onCreate;
-  const _EmptyState({required this.onCreate});
+/// A plain accent plus (or the plus and "Add a habit") with a 48 tap area,
+/// as on the empty page.
+class _QuietAdd extends StatelessWidget {
+  final String label;
+  final bool text;
+  final VoidCallback onTap;
+  const _QuietAdd({
+    required this.label,
+    required this.onTap,
+    this.text = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final followsPhone = context.watch<SessionController>().followPhoneTimezone;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: GlassMessage(
-        icon: Icons.task_alt_rounded,
-        tint: GlassTokens.of(context).accent,
-        title: 'Make your first habit',
-        body: followsPhone
-            ? 'Choose what to do and on which days. Your timezone '
-                  'already follows your phone.'
-            : 'Choose what to do and on which days.',
-        actions: [GlassButton(label: 'Create a habit', onPressed: onCreate)],
+    final t = GlassTokens.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _addIcon(t.accent),
+              if (text) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'Add a habit',
+                    style: _AddHabitPill._style(
+                      context,
+                    ).copyWith(color: t.accent),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
+  }
+}
+
+/// The empty page's header, option F: a compact Today pinned under the
+/// status bar, with the inbox and a quiet plus.
+class _QuietHeader extends SliverPersistentHeaderDelegate {
+  final double top;
+  final String label;
+  final VoidCallback onAdd;
+  const _QuietHeader({
+    required this.top,
+    required this.label,
+    required this.onAdd,
+  });
+
+  static const _height = 52.0;
+
+  @override
+  double get minExtent => top + _height;
+
+  @override
+  double get maxExtent => top + _height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
+    final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: t.strongFill,
+            border: Border(bottom: BorderSide(color: t.edge)),
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, top + 2, 10, 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Today',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 21,
+                          letterSpacing: -0.7,
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const InboxBell(),
+                const SizedBox(width: 5),
+                _QuietAdd(label: label, onTap: onAdd),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(_QuietHeader old) =>
+      old.top != top || old.label != label || old.onAdd != onAdd;
+}
+
+/// Today with no habits yet, option F: 3 habit pictures fanned out, the
+/// welcome, and a quiet Add a habit.
+class _EmptyState extends StatelessWidget {
+  final String label;
+  final VoidCallback onCreate;
+  const _EmptyState({required this.label, required this.onCreate});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
+    final followsPhone = context.watch<SessionController>().followPhoneTimezone;
+    final base = theme.brightness == Brightness.dark
+        ? const Color(0xFF0A0A0A)
+        : const Color(0xFFF2F2F7);
+    // Left to right: tilted -7°, lifted 6 and tilted 6°, tilted 15°; each
+    // overlaps the last by 15 and sits on top of it.
+    Widget card(int i, String key, double degrees, double lift) => Positioned(
+      left: i * 47.0,
+      top: 6 - lift,
+      child: Transform.rotate(
+        angle: degrees * math.pi / 180,
+        child: Container(
+          decoration: BoxDecoration(
+            color: base,
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: base, width: 3),
+          ),
+          child: HabitArt(key, size: 56, radius: 12),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Glass(
+        radius: const BorderRadius.all(Radius.circular(24)),
+        padding: const EdgeInsets.fromLTRB(14, 22, 14, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 156,
+              height: 74,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  card(0, 'run', -7, 0),
+                  card(1, 'read', 6, 6),
+                  card(2, 'water', 15, 0),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Semantics(
+              header: true,
+              child: Text(
+                'Make your first habit',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 18,
+                  letterSpacing: -0.45,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              followsPhone
+                  ? 'Choose what to do and on which days. Your timezone '
+                        'already follows your phone.'
+                  : 'Choose what to do and on which days.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 15,
+                color: t.muted,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _QuietAdd(label: label, text: true, onTap: onCreate),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Reports its child's size after each layout that changes it, so Today can
+/// keep room for the Undo bar however its text wraps.
+class _SizeReport extends SingleChildRenderObjectWidget {
+  final ValueChanged<Size> onSize;
+  const _SizeReport({super.key, required this.onSize, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSizeReport(onSize);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSizeReport render) =>
+      render.onSize = onSize;
+}
+
+class _RenderSizeReport extends RenderProxyBox {
+  ValueChanged<Size> onSize;
+  Size? _last;
+  _RenderSizeReport(this.onSize);
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (size == _last) return;
+    _last = size;
+    final report = size;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onSize(report));
   }
 }
 

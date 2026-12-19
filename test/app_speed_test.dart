@@ -311,10 +311,10 @@ void main() {
       expect(find.text('Updating Today…'), findsOneWidget);
       expect(
         find.byWidgetPredicate(
-          (w) => w.runtimeType.toString() == '_NewHabitDock',
+          (w) => w.runtimeType.toString() == '_AddHabitPill',
         ),
         findsNothing,
-        reason: 'no new habit on yesterday\'s list',
+        reason: 'no Add habit on yesterday\'s list',
       );
       final before = overviews;
       hold = Completer();
