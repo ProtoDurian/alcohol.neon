@@ -13,9 +13,12 @@ mkdir -p "$out/screenshots" "$out/video" "$out/logs"
 apk=build/app/outputs/flutter-apk/app-pichu-debug.apk
 
 echo "Waiting for the APK build…"
-while [ ! -f "$out/build.exit" ]; do sleep 2; done
+while [ ! -f "$out/build.exit" ]; do
+  kill -0 "$(cat "$out/build.pid")" 2>/dev/null || break
+  sleep 2
+done
 rm -f "$QA_DEFINES"
-if [ "$(cat "$out/build.exit")" != 0 ]; then
+if [ "$(cat "$out/build.exit" 2>/dev/null)" != 0 ]; then
   tail -n 60 "$out/logs/build.log"
   echo "::error::APK build failed (see logs/build.log)"
   exit 1

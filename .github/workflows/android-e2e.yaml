@@ -57,6 +57,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Gradle 8.14 (android/gradle/wrapper) can't run on the runner's default
+      # JDK 25; the dev shells use 17 too.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.47.4 # matches nix/packages.nix (flutter347)
@@ -113,12 +120,15 @@ jobs:
         run: |
           flutter pub get
           mkdir -p build/e2e/logs
+          # set -e would end the subshell before it records a failed build.
           (
+            set +e
             flutter build apk --debug --flavor pichu --target-platform android-x64 \
               -t "$TEST" --dart-define-from-file="$RUNNER_TEMP/qa-defines.json" \
               >build/e2e/logs/build.log 2>&1
             echo $? >build/e2e/build.exit
           ) &
+          echo $! >build/e2e/build.pid
 
       # Boot from a saved snapshot (about 20 s) instead of a cold boot (2+ min).
       # See the AVD snapshot caching section of the emulator runner's README.
