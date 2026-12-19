@@ -136,9 +136,11 @@ jobs:
 
       # Boot from a saved snapshot (about 20 s) instead of a cold boot (2+ min).
       # See the AVD snapshot caching section of the emulator runner's README.
+      # restore + save instead of actions/cache, which saves only when the
+      # whole job succeeds: a failing test would never cache the snapshot.
       - name: Restore AVD
         id: avd-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.android/avd/*
@@ -159,6 +161,15 @@ jobs:
           emulator-options: ${{ env.EMULATOR_OPTIONS }}
           disable-animations: false
           script: echo "Saved the AVD snapshot."
+
+      - name: Save AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: ${{ steps.avd-cache.outputs.cache-primary-key }}
 
       - name: Run test on emulator
         uses: reactivecircus/android-emulator-runner@v2
