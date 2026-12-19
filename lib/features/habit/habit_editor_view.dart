@@ -276,7 +276,12 @@ class _HabitEditorViewState extends State<HabitEditorView> {
       onCancel: close,
       onDone: (time) {
         close();
-        final moved = followHabitTime(time, reminder: _reminder, lead: _lead);
+        final moved = followHabitTime(
+          time,
+          reminder: _reminder,
+          lead: _lead,
+          clock: (t) => t.format(context),
+        );
         setState(() {
           _habitTime = time;
           _reminder = moved.reminder;

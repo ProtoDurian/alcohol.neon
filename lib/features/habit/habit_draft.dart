@@ -86,12 +86,16 @@ class HabitDraft {
 
   /// Sets the habit time and moves a reminder that follows it. Returns why
   /// the reminder was turned off when its offset no longer fits the day.
-  String? setHabitTime(TimeOfDay? time) {
+  String? setHabitTime(
+    TimeOfDay? time, {
+    String Function(TimeOfDay) clock = _hm,
+  }) {
     habitTime = time;
     final moved = followHabitTime(
       time,
       reminder: reminder,
       lead: reminderOffset,
+      clock: clock,
     );
     reminder = moved.reminder;
     reminderOffset = moved.lead;
@@ -159,15 +163,42 @@ const anytimeReminderNotice = 'Reminder off. You can set a fixed time.';
 const sameDayReminderNotice =
     'Reminder off. Choose a shorter lead time to stay on the same day.';
 
+/// Why a fixed reminder stayed put when the habit time moved.
+const fixedReminderNotice =
+    'Your existing reminder stays fixed. Tap Reminder time to replace it.';
+
+String _hm(TimeOfDay t) => '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+
 /// The reminder after the habit time moves to [time]. A [lead] reminder
 /// follows it, and turns off with a notice when [time] is Anytime or the
-/// lead would fall before midnight. A fixed reminder (no [lead]) stays put.
+/// lead would fall before midnight. A fixed reminder becomes a lead, saying
+/// so, when its gap to [time] is exactly one; else it stays fixed.
 ({TimeOfDay? reminder, int? lead, String? notice}) followHabitTime(
   TimeOfDay? time, {
   required TimeOfDay? reminder,
   required int? lead,
+  String Function(TimeOfDay) clock = _hm,
 }) {
-  if (lead == null) return (reminder: reminder, lead: null, notice: null);
+  if (lead == null) {
+    if (time == null || reminder == null) {
+      return (reminder: reminder, lead: null, notice: null);
+    }
+    final gap = leadFromClocks(time, reminder);
+    if (gap == null) {
+      return (reminder: reminder, lead: null, notice: fixedReminderNotice);
+    }
+    final summary = reminderSummary(
+      habitTime: time,
+      reminder: reminder,
+      lead: gap,
+      clock: clock,
+    );
+    return (
+      reminder: reminder,
+      lead: gap,
+      notice: 'Reminder now follows your habit: $summary',
+    );
+  }
   if (time == null) {
     return (reminder: null, lead: null, notice: anytimeReminderNotice);
   }

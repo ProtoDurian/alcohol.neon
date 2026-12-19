@@ -101,10 +101,20 @@ void main() {
       );
     });
 
-    test('a fixed reminder stays put, and off stays off', () {
+    test('a fixed reminder stays put unless its new gap is a lead, and off '
+        'stays off', () {
       final fixed = followHabitTime(t(8, 0), reminder: t(6, 40), lead: null);
       expect(fixed.reminder, t(6, 40));
-      expect(fixed.notice, isNull);
+      expect(fixed.lead, isNull);
+      expect(fixed.notice, fixedReminderNotice);
+      // Anytime gets 7:00 with a 6:45 reminder: exactly 15 min before.
+      final follows = followHabitTime(t(7, 0), reminder: t(6, 45), lead: null);
+      expect(follows.reminder, t(6, 45));
+      expect(follows.lead, 15);
+      expect(
+        follows.notice,
+        'Reminder now follows your habit: 15 min before · 6:45',
+      );
       expect(
         followHabitTime(null, reminder: t(6, 40), lead: null).reminder,
         t(6, 40),
