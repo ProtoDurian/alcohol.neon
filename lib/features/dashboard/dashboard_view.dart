@@ -2603,10 +2603,16 @@ class _WeekStrip extends StatelessWidget {
   }) {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
-    final fg = theme.colorScheme.onSurface;
-    final bg = theme.colorScheme.surface;
+    final ink = theme.colorScheme.onSurface;
+    final base = theme.colorScheme.surface;
     final on = isToday ? selected == null : selected == day;
-    final name = isToday ? 'Today' : _dateCaption(day);
+    // Today keeps its accent while a past day is picked.
+    final mark = on ? ink : (isToday ? t.accent : null);
+    final tile = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.3
+        ? 36.0
+        : 32.0;
+    final date = _dateCaption(day);
+    final name = isToday ? 'Today, $date' : date;
     return Semantics(
       button: true,
       selected: on,
@@ -2614,36 +2620,58 @@ class _WeekStrip extends StatelessWidget {
       excludeSemantics: true,
       child: Pressable(
         onTap: () => onPick(day, isToday: isToday),
-        child: AnimatedContainer(
-          duration: GlassMotion.of(context, GlassMotion.fast),
-          height: 50,
-          decoration: ShapeDecoration(
-            shape: const StadiumBorder(),
-            color: on ? fg : Colors.transparent,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          // One line each, shrunk to fit narrow cells or large text.
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  isToday
-                      ? 'Today'
-                      : _weekdayNames[day.weekday - 1].substring(0, 3),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 10,
-                    color: on ? bg.withValues(alpha: 0.7) : t.muted,
+                // One line each, shrunk to fit narrow cells or large text.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    isToday
+                        ? 'Today'
+                        : _weekdayNames[day.weekday - 1].substring(0, 3),
+                    maxLines: 1,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      height: 1.2,
+                      fontWeight: mark == null
+                          ? FontWeight.w600
+                          : FontWeight.w800,
+                      color: mark ?? t.muted,
+                    ),
                   ),
                 ),
-                Text(
-                  '${day.day}',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: on ? bg : fg,
+                const SizedBox(height: 2),
+                AnimatedContainer(
+                  duration: GlassMotion.of(context, GlassMotion.fast),
+                  curve: GlassMotion.curve,
+                  width: tile,
+                  height: tile,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: on ? ink : ink.withValues(alpha: 0),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${day.day}',
+                      maxLines: 1,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontSize: 14,
+                        height: 1,
+                        fontWeight: on ? FontWeight.w700 : FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: on ? base : (isToday ? t.accent : ink),
+                      ),
+                    ),
                   ),
                 ),
+                const SizedBox(height: 2),
                 Container(
                   width: 5,
                   height: 5,
