@@ -14,6 +14,7 @@ HabitRes _$HabitResFromJson(Map<String, dynamic> json) => HabitRes(
   paused: json['paused'] as bool,
   userId: json['userId'] as String?,
   routineId: json['routineId'] as String?,
+  pictureKey: json['pictureKey'] as String?,
 );
 
 Map<String, dynamic> _$HabitResToJson(HabitRes instance) => <String, dynamic>{
@@ -24,4 +25,5 @@ Map<String, dynamic> _$HabitResToJson(HabitRes instance) => <String, dynamic>{
   'routineId': instance.routineId,
   'sortOrder': instance.sortOrder,
   'paused': instance.paused,
+  'pictureKey': instance.pictureKey,
 };

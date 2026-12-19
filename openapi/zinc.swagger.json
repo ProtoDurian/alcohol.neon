@@ -6659,6 +6659,10 @@
           "habitTime": {
             "type": "string",
             "nullable": true
+          },
+          "pictureKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -7135,6 +7139,10 @@
           "firstDay": {
             "type": "string",
             "nullable": true
+          },
+          "pictureKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -7195,6 +7203,10 @@
           },
           "paused": {
             "type": "boolean"
+          },
+          "pictureKey": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -7299,6 +7311,10 @@
             "nullable": true
           },
           "habitTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "pictureKey": {
             "type": "string",
             "nullable": true
           }
@@ -8291,6 +8307,10 @@
             "nullable": true
           },
           "habitTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "pictureKey": {
             "type": "string",
             "nullable": true
           }

@@ -37,6 +37,7 @@ HabitOverviewHabitRes _$HabitOverviewHabitResFromJson(
   suspendedProof: json['suspendedProof'] as String?,
   paused: json['paused'] as bool?,
   firstDay: json['firstDay'] as String?,
+  pictureKey: json['pictureKey'] as String?,
 );
 
 Map<String, dynamic> _$HabitOverviewHabitResToJson(
@@ -64,4 +65,5 @@ Map<String, dynamic> _$HabitOverviewHabitResToJson(
   'suspendedProof': instance.suspendedProof,
   'paused': instance.paused,
   'firstDay': instance.firstDay,
+  'pictureKey': instance.pictureKey,
 };

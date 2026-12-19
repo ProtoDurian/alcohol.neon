@@ -19,6 +19,7 @@ UpdateHabitReq _$UpdateHabitReqFromJson(Map<String, dynamic> json) =>
       timezone: json['timezone'] as String?,
       deadlineTime: json['deadlineTime'] as String?,
       habitTime: json['habitTime'] as String?,
+      pictureKey: json['pictureKey'] as String?,
     );
 
 Map<String, dynamic> _$UpdateHabitReqToJson(UpdateHabitReq instance) =>
@@ -32,4 +33,5 @@ Map<String, dynamic> _$UpdateHabitReqToJson(UpdateHabitReq instance) =>
       'timezone': instance.timezone,
       'deadlineTime': instance.deadlineTime,
       'habitTime': instance.habitTime,
+      'pictureKey': instance.pictureKey,
     };

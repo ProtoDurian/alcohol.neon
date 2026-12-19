@@ -33,9 +33,13 @@ fi
 # same: an older zinc sends none, and Today then offers no undo. firstDay
 # (alcohol.zinc#132) too: without it, past days list every habit as before.
 # paused (habits) and suspendedByPlan (proof bindings) are newer than the
-# zinc 1.51.0 on pikachu and raichu, which send neither.
+# zinc 1.51.0 on pikachu and raichu, which send neither. pictureKey
+# (alcohol.zinc#133) is newer still: without it, a habit shows the picture its
+# name suggests.
 echo "==> Making fields an older zinc doesn't send optional"
-jq '.components.schemas.HabitOverviewHabitRes.required |= map(select(. != "sortOrder" and . != "canUndo" and . != "firstDay" and . != "paused"))
+jq '.components.schemas.HabitOverviewHabitRes.required |= map(select(. != "sortOrder" and . != "canUndo" and . != "firstDay" and . != "paused" and . != "pictureKey"))
+  | .components.schemas.HabitVersionRes.required |= map(select(. != "pictureKey"))
+  | .components.schemas.HabitRes.required |= map(select(. != "pictureKey"))
   | .components.schemas.ProofBindingRes.required |= map(select(. != "suspendedByPlan"))' \
   "$SPEC_FILE" >"$SPEC_FILE.tmp"
 mv "$SPEC_FILE.tmp" "$SPEC_FILE"

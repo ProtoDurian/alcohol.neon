@@ -19,6 +19,7 @@ CreateHabitReq _$CreateHabitReqFromJson(Map<String, dynamic> json) =>
       deadlineTime: json['deadlineTime'] as String?,
       routineId: json['routineId'] as String?,
       habitTime: json['habitTime'] as String?,
+      pictureKey: json['pictureKey'] as String?,
     );
 
 Map<String, dynamic> _$CreateHabitReqToJson(CreateHabitReq instance) =>
@@ -32,4 +33,5 @@ Map<String, dynamic> _$CreateHabitReqToJson(CreateHabitReq instance) =>
       'deadlineTime': instance.deadlineTime,
       'routineId': instance.routineId,
       'habitTime': instance.habitTime,
+      'pictureKey': instance.pictureKey,
     };

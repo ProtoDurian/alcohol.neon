@@ -18,6 +18,7 @@ class UpdateHabitReq {
     this.timezone,
     this.deadlineTime,
     this.habitTime,
+    this.pictureKey,
   });
 
   factory UpdateHabitReq.fromJson(Map<String, Object?> json) =>
@@ -32,6 +33,7 @@ class UpdateHabitReq {
   final String? timezone;
   final String? deadlineTime;
   final String? habitTime;
+  final String? pictureKey;
 
   Map<String, Object?> toJson() => _$UpdateHabitReqToJson(this);
 }

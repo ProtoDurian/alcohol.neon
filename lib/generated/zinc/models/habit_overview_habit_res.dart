@@ -36,6 +36,7 @@ class HabitOverviewHabitRes {
     this.suspendedProof,
     this.paused,
     this.firstDay,
+    this.pictureKey,
   });
 
   factory HabitOverviewHabitRes.fromJson(Map<String, Object?> json) =>
@@ -63,6 +64,7 @@ class HabitOverviewHabitRes {
   final String? suspendedProof;
   final bool? paused;
   final String? firstDay;
+  final String? pictureKey;
 
   Map<String, Object?> toJson() => _$HabitOverviewHabitResToJson(this);
 }
