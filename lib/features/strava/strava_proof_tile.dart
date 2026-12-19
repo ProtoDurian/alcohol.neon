@@ -321,8 +321,8 @@ class _Spinner extends StatelessWidget {
 }
 
 /// Edit's Strava sheet: the activities list with search and the count
-/// pinned above it and Use Strava below. It is at most 80% of the screen
-/// and never taller than the space above the keyboard. Use Strava pops the
+/// pinned above it and Use Strava below. It fits its rows, up to 80% of the
+/// screen and never taller than the space above the keyboard. Use Strava pops the
 /// picks (in [options] order); Cancel or a swipe pops null.
 class _SportTypeSheet extends StatefulWidget {
   final List<String> options;
@@ -354,8 +354,8 @@ class _SportTypeSheetState extends State<_SportTypeSheet> {
         48;
     return Padding(
       padding: EdgeInsets.only(bottom: keyboard),
-      child: SizedBox(
-        height: math.max(height, 160),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: math.max(height, 160)),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             14,
@@ -364,6 +364,7 @@ class _SportTypeSheetState extends State<_SportTypeSheet> {
             12 + (keyboard > 0 ? 0 : mq.padding.bottom),
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
@@ -384,7 +385,7 @@ class _SportTypeSheetState extends State<_SportTypeSheet> {
                 ],
               ),
               const SizedBox(height: 4),
-              Expanded(
+              Flexible(
                 child: ActivityChooser(
                   expand: true,
                   options: widget.options,

@@ -11,8 +11,9 @@ import 'strava_activities.dart';
 /// picks; tapping it again shows all. [action] sits opposite the count,
 /// such as New habit's Done. With no [options] it offers [onRetry].
 ///
-/// [expand] fills the height it gets (the Edit sheet); otherwise the rows
-/// scroll inside a 335 high box (New habit's step).
+/// With [expand] the rows take what height is left, up to their own (the
+/// Edit sheet); otherwise they scroll inside a 335 high box (New habit's
+/// step).
 class ActivityChooser extends StatefulWidget {
   final List<String> options;
   final Set<String> selected;
@@ -61,20 +62,20 @@ class _ActivityChooserState extends State<ActivityChooser> {
   @override
   Widget build(BuildContext context) {
     final ink = FlowInk.of(context);
-    if (widget.options.isEmpty) {
-      return _Empty(
-        'Couldn’t load activities.',
-        action: widget.onRetry == null
-            ? null
-            : ChooserLink('Retry', onTap: widget.onRetry!),
-      );
-    }
     final q = _search.text;
     final rows = [
       for (final t in widget.options)
         if (_review ? widget.selected.contains(t) : activityMatches(t, q)) t,
     ];
-    final Widget list = rows.isEmpty
+    final Widget list = widget.options.isEmpty
+        // The picks stay; only the list failed.
+        ? _Empty(
+            'Couldn’t load activities.',
+            action: widget.onRetry == null
+                ? null
+                : ChooserLink('Retry', onTap: widget.onRetry!),
+          )
+        : rows.isEmpty
         ? _Empty(
             _review ? 'Nothing selected.' : 'No activities match “$q”.',
             action: ChooserLink(
@@ -84,7 +85,7 @@ class _ActivityChooserState extends State<ActivityChooser> {
           )
         : ListView.separated(
             controller: _scroll,
-            shrinkWrap: !widget.expand,
+            shrinkWrap: true,
             padding: EdgeInsets.zero,
             itemCount: rows.length,
             separatorBuilder: (_, _) => Divider(height: 1, color: ink.line),
@@ -95,7 +96,7 @@ class _ActivityChooserState extends State<ActivityChooser> {
             ),
           );
     return Column(
-      mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ChooserSearch(
@@ -117,7 +118,7 @@ class _ActivityChooserState extends State<ActivityChooser> {
           ],
         ),
         if (widget.expand)
-          Expanded(child: list)
+          Flexible(child: list)
         else
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 335),
