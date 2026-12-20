@@ -103,6 +103,7 @@ class AuthService extends ChangeNotifier {
              endpoint: config.logtoEndpoint,
              redirectUri: config.redirectUri,
              googleServerClientId: config.googleServerClientId,
+             connectorIds: config.socialConnectorIds,
            ),
        _bridge = bridge,
        nativeStore = store ?? NativeSignInStore() {

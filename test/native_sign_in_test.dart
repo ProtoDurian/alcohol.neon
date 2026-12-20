@@ -233,10 +233,10 @@ void main() {
             },
           );
         }
-        if (r.url.path == '/sign-in') {
+        if (r.url.path == '/api/experience') {
           return http.Response(
-            '<html>',
-            200,
+            '',
+            204,
             headers: {
               'set-cookie':
                   'stale=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT',
@@ -253,8 +253,18 @@ void main() {
       await api.open(Uri.parse('https://logto.test/oidc/auth?x=1'));
       api.setCookie('g_csrf_token', 'c');
       await api.start('SignIn');
+      await api.changeEvent('Register');
 
+      expect(
+        sent.length,
+        3,
+        reason: 'the redirect to /sign-in is not followed',
+      );
       expect(sent.first, isNull);
+      expect(
+        sent[1],
+        '_interaction=abc; _interaction.sig=xyz; stale=1; g_csrf_token=c',
+      );
       expect(
         sent.last,
         '_interaction=abc; _interaction.sig=xyz; g_csrf_token=c',
@@ -302,6 +312,24 @@ void main() {
         api.connectorId('github'),
         throwsA(isA<LogtoApiException>()),
       );
+    });
+
+    test('a configured connector ID wins: Apple is not in the sign-in '
+        'experience', () async {
+      final api = HttpExperienceApi(
+        endpoint: 'https://logto.test/',
+        redirectUri: redirect,
+        connectorIds: const {'apple': 'cfg-apple'},
+        client: MockClient(
+          (r) async => json({
+            'socialConnectors': [
+              {'id': 'g1', 'target': 'google'},
+            ],
+          }),
+        ),
+      );
+      expect(await api.connectorId('apple'), 'cfg-apple');
+      expect(await api.connectorId('google'), 'g1');
     });
 
     test('submit follows redirects and consent to the app callback', () async {

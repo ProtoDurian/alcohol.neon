@@ -71,6 +71,9 @@ class HttpExperienceApi implements ExperienceApi {
   final http.Client _client;
   final Duration timeout;
 
+  /// Known connector IDs by target, used before the sign-in experience.
+  final Map<String, String> connectorIds;
+
   /// Cookies by name. Logto's cookies live on one host; their paths are
   /// ignored, as sending an extra cookie is harmless.
   final _cookies = <String, String>{};
@@ -80,6 +83,7 @@ class HttpExperienceApi implements ExperienceApi {
     required String redirectUri,
     required http.Client client,
     this.timeout = const Duration(seconds: 30),
+    this.connectorIds = const {},
   }) : _base = Uri.parse(endpoint.endsWith('/') ? endpoint : '$endpoint/'),
        _redirectUri = redirectUri,
        _client = client;
@@ -154,18 +158,15 @@ class HttpExperienceApi implements ExperienceApi {
 
   @override
   Future<void> open(Uri authorizeUrl) async {
-    var url = authorizeUrl;
-    // Follow Logto's redirects to its sign-in page; the cookies are the point.
-    for (var hop = 0; hop < 6; hop++) {
-      final res = await _send('GET', url);
-      final loc = res.headers['location'];
-      if (loc == null || res.statusCode < 300 || res.statusCode >= 400) return;
-      url = url.resolve(loc);
-    }
+    // Only the interaction cookies matter: the redirect to Logto's sign-in
+    // page is not followed.
+    await _send('GET', authorizeUrl);
   }
 
   @override
   Future<String> connectorId(String target) async {
+    final known = connectorIds[target];
+    if (known != null && known.isNotEmpty) return known;
     final res = await _send(
       'GET',
       _base.resolve('api/.well-known/sign-in-exp'),

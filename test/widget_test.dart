@@ -24,6 +24,9 @@ void main() {
       expect(config.logtoEndpoint, contains('pichu')); // from pichu.yaml
       expect(config.logtoAppId, 'k19tbzmnsndxnt1v6rfkm'); // from pichu.yaml
       expect(config.scopes, contains('openid')); // inherited from base.yaml
+      // Apple isn't in Logto's sign-in experience, so its ID must be set.
+      expect(config.socialConnectorIds['apple'], '6udz1o0x0z27');
+      expect(config.socialSignIn, isTrue);
     },
   );
 
@@ -42,6 +45,8 @@ void main() {
         config.airwallexEnv,
         Environment.production,
       ); // overrides base demo
+      expect(config.socialSignIn, isFalse);
+      expect(config.socialConnectorIds, isEmpty);
     },
   );
 

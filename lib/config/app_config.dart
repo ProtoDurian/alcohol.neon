@@ -53,6 +53,11 @@ class AppConfig {
   /// browser page instead.
   final String googleServerClientId;
 
+  /// Logto's social connector IDs by target (`apple`, `google`). Needed for
+  /// a connector the sign-in experience doesn't list, such as Apple, which
+  /// only the app uses. Missing ones are looked up in the sign-in experience.
+  final Map<String, String> socialConnectorIds;
+
   const AppConfig({
     required this.landscape,
     required this.zincBaseUrl,
@@ -73,6 +78,7 @@ class AppConfig {
       'active',
     ],
     this.googleServerClientId = '',
+    this.socialConnectorIds = const {},
   });
 
   /// Whether sign-in offers Continue with Apple (iPhone) or Google (Android)
@@ -169,6 +175,10 @@ class AppConfig {
       revenueCatAppleKey: '${m['revenueCatAppleKey'] ?? ''}',
       revenueCatGoogleKey: '${m['revenueCatGoogleKey'] ?? ''}',
       googleServerClientId: '${m['googleServerClientId'] ?? ''}',
+      socialConnectorIds: {
+        for (final e in (m['socialConnectorIds'] as Map? ?? const {}).entries)
+          '${e.key}': '${e.value}',
+      },
     );
   }
 

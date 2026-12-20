@@ -12,3 +12,8 @@ revenueCatAppleKey: 'test_YfVsDZyloNjcdOgmXwRzbRTEIVo'
 revenueCatGoogleKey: 'test_YfVsDZyloNjcdOgmXwRzbRTEIVo'
 # Web client ID of Logto's Google connector (public), for Android's Google sheet.
 googleServerClientId: '484080279639-k6810gifg12mib3mdpe5jd1g7b5uo6rn.apps.googleusercontent.com'
+# Logto's social connector IDs. Apple is not in the sign-in experience
+# (only the app signs in with it), so it can't be looked up.
+socialConnectorIds:
+  apple: '6udz1o0x0z27'
+  google: 'qwl6accyqx01xinm4iloe'

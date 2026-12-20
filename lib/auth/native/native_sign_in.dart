@@ -84,11 +84,13 @@ class NativeSignIn {
     required String endpoint,
     required String redirectUri,
     required String googleServerClientId,
+    Map<String, String> connectorIds = const {},
   }) => NativeSignIn(
     api: () => HttpExperienceApi(
       endpoint: endpoint,
       redirectUri: redirectUri,
       client: http.Client(),
+      connectorIds: connectorIds,
     ),
     credentials: const DeviceSocialCredentials(),
     redirectUri: redirectUri,
