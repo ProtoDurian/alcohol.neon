@@ -134,7 +134,7 @@ Future<void> _skip(
     destructive: false,
   );
   if (!ok || !context.mounted) return;
-  HapticFeedback.selectionClick();
+  // The skip's own two light taps play once zinc saves it (_watchChecks).
   await c.skip(h);
   if (!context.mounted) return;
   if (c.actionError case final p? when isTierProblem(p)) {
@@ -195,7 +195,6 @@ Future<void> _rowActions(
   TodayItem item,
 ) async {
   final h = item.habit;
-  HapticFeedback.lightImpact();
   final pick = await showGlassSheet<_RowAction>(
     context,
     (ctx) => _RowPanel(name: h.name ?? 'Habit', nfc: h.proof == 'nfc'),
@@ -610,21 +609,34 @@ class _TodayState extends State<_Today> {
   Timer? _beat;
 
   /// A check-in this screen sent that zinc just accepted: the habit was busy
-  /// on the last change and is done on this one. Completions that arrive
-  /// from elsewhere (Strava, the widget, a tag) pass quietly.
+  /// on the last change and is done (or skipped) on this one. Check-ins that
+  /// arrive from elsewhere (Strava, the widget, a tag) pass quietly.
   void _watchChecks() {
     final c = widget.c;
     final plan = c.plan;
     for (final i in plan.items) {
       final id = i.habit.id;
-      if (id == null || i.state != TodayState.done) continue;
-      if (!_busyBefore.contains(id) || _linger.containsKey(id)) continue;
-      _celebrate(id, lastOne: plan.next == null);
+      if (id == null || !_busyBefore.contains(id)) continue;
+      if (i.state == TodayState.skipped && !c.isBusy(i.habit)) {
+        _skipped();
+      } else if (i.state == TodayState.done && !_linger.containsKey(id)) {
+        _celebrate(id, lastOne: plan.next == null);
+      }
     }
     _busyBefore = {
       for (final i in plan.items)
         if (c.isBusy(i.habit)) ?i.habit.id,
     };
+  }
+
+  /// A saved skip: two quick light taps, softer than a completion's buzz.
+  void _skipped() {
+    HapticFeedback.lightImpact();
+    _beat?.cancel();
+    _beat = Timer(
+      const Duration(milliseconds: 120),
+      HapticFeedback.lightImpact,
+    );
   }
 
   void _celebrate(String id, {required bool lastOne}) {
@@ -2224,7 +2236,7 @@ class _SwipeRowState extends State<_SwipeRow>
     if (_open?.value != widget.id && _x.value != 0) _settle(0);
   }
 
-  TickerFuture _settle(double to) => _x.animateTo(
+  void _settle(double to) => _x.animateTo(
     to,
     duration: GlassMotion.of(context, GlassMotion.fast),
     curve: GlassMotion.curve,
@@ -2258,12 +2270,7 @@ class _SwipeRowState extends State<_SwipeRow>
     if (_ignore) return;
     final v = _x.value;
     if (v.abs() > _threshold) {
-      final opening = _open?.value != widget.id;
-      // One light tap once a closed row settles open; none mid-drag, on
-      // close, or if a new drag interrupts it.
-      _settle(_reveal * v.sign).then((_) {
-        if (opening && mounted) HapticFeedback.lightImpact();
-      });
+      _settle(_reveal * v.sign);
       _open?.value = widget.id;
     } else {
       _close();

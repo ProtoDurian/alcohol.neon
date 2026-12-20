@@ -597,58 +597,85 @@ void main() {
     },
   );
 
-  testWidgets('a swipe gives one light tap when the row settles open, none '
-      'while dragging or on close', (tester) async {
-    final taps = <Object?>[];
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'HapticFeedback.vibrate') taps.add(call.arguments);
-      return null;
+  for (final skip in [false, true]) {
+    testWidgets('haptics only on actions: a swipe-open is silent, a saved '
+        '${skip ? 'skip taps lightly twice' : 'completion buzzes'}', (
+      tester,
+    ) async {
+      final taps = <Object?>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') taps.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      var acted = false;
+      final h = SessionHarness(
+        respond: (r) async {
+          if (!r.url.path.endsWith('/overview')) {
+            acted = true;
+            return null;
+          }
+          return jsonResponse(
+            overviewBody(
+              acted ? (skip ? 'skip' : 'succeeded') : 'not_applicable',
+            ),
+          );
+        },
+      );
+      await h.start();
+      await pumpScreen(tester, h, const DashboardView());
+      final row = find.text('Read a chapter').last;
+      taps.clear();
+
+      // Opening either side and closing: no haptic at all.
+      final g = await tester.startGesture(tester.getCenter(row));
+      for (var i = 0; i < 12; i++) {
+        await g.moveBy(const Offset(10, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Skip'), findsOneWidget);
+      await tester.timedDrag(
+        row,
+        const Offset(-240, 0),
+        const Duration(milliseconds: 400),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edit'), findsOneWidget);
+      await tester.timedDrag(
+        row,
+        const Offset(120, 0),
+        const Duration(milliseconds: 300),
+      );
+      await tester.pumpAndSettle();
+      expect(taps, isEmpty);
+
+      if (skip) {
+        await swipeSkip(tester);
+        // The confirm dialog's button press is silent too.
+        expect(taps, isEmpty);
+        await tester.tap(find.text('Skip today'));
+        await tester.pumpAndSettle();
+        expect(taps, [
+          'HapticFeedbackType.lightImpact',
+          'HapticFeedbackType.lightImpact',
+        ]);
+      } else {
+        await tester.tap(find.bySemanticsLabel('Check in Read a chapter'));
+        await tester.pumpAndSettle();
+        expect(taps, [
+          'HapticFeedbackType.mediumImpact',
+          'HapticFeedbackType.successNotification',
+          'HapticFeedbackType.heavyImpact',
+        ]);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      h.dispose();
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
-    final h = SessionHarness(
-      respond: (r) async => r.url.path.endsWith('/overview')
-          ? jsonResponse(overviewBody())
-          : null,
-    );
-    await h.start();
-    await pumpScreen(tester, h, const DashboardView());
-    final row = find.text('Read a chapter').last;
-    taps.clear();
-
-    // Many drag frames past the threshold: nothing until release, then
-    // one tap.
-    final g = await tester.startGesture(tester.getCenter(row));
-    for (var i = 0; i < 12; i++) {
-      await g.moveBy(const Offset(10, 0));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    expect(taps, isEmpty);
-    await g.up();
-    await tester.pumpAndSettle();
-    expect(taps, ['HapticFeedbackType.lightImpact']);
-
-    // Closing is silent; opening the other side taps again.
-    await tester.timedDrag(
-      row,
-      const Offset(-120, 0),
-      const Duration(milliseconds: 300),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Skip'), findsNothing);
-    expect(taps, hasLength(1));
-    await tester.timedDrag(
-      row,
-      const Offset(-120, 0),
-      const Duration(milliseconds: 300),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Edit'), findsOneWidget);
-    expect(taps, hasLength(2));
-    await tester.pumpWidget(const SizedBox.shrink());
-    h.dispose();
-  });
+  }
 
   for (final skip in [false, true]) {
     testWidgets(
