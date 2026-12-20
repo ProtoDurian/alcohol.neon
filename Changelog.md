@@ -1,3 +1,11 @@
+## [1.49.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.48.0...v1.49.0) (2026-12-20)
+
+
+### ✨ Features ✨
+
+* haptics only on actions, softer double tap for skip ([878edcc](https://github.com/ProtoDurian/alcohol.neon/commit/878edcc385a0cda6a5c875d31017553dca2ce38a))
+* haptics only on actions, softer double tap for skip ([057cf58](https://github.com/ProtoDurian/alcohol.neon/commit/057cf58c3adf1ff430e01604f785dc9d2d070814))
+
 ## [1.48.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.47.0...v1.48.0) (2026-12-20)
 
 
