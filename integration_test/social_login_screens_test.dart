@@ -30,7 +30,7 @@ import 'package:provider/provider.dart';
 
 import '../test/support/native_fakes.dart';
 import '../test/support/session_harness.dart';
-import 'support/qa.dart';
+import 'support/qa.dart' show initQaBinding;
 
 /// The Logto SDK minus the network: it hands its sign-in URL to
 /// flutter_web_auth_2, as the real SDK does. The bridge answers native
@@ -89,8 +89,18 @@ void main() {
     }
   }
 
-  Future<void> shot(WidgetTester tester, String name) =>
-      screenshot(binding, tester, '$name-$platform');
+  // Android draws onto a surface that can't be read back until it is
+  // switched, once per test (each test gets a fresh surface).
+  var converted = false;
+  setUp(() => converted = false);
+  Future<void> shot(WidgetTester tester, String name) async {
+    if (Platform.isAndroid && !converted) {
+      await binding.convertFlutterSurfaceToImage();
+      converted = true;
+    }
+    await tester.pump(const Duration(milliseconds: 800));
+    await binding.takeScreenshot('$name-$platform');
+  }
 
   late WebAuthBridge bridge;
   setUpAll(() async {
