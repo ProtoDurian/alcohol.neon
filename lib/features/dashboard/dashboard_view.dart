@@ -195,6 +195,7 @@ Future<void> _rowActions(
   TodayItem item,
 ) async {
   final h = item.habit;
+  HapticFeedback.lightImpact();
   final pick = await showGlassSheet<_RowAction>(
     context,
     (ctx) => _RowPanel(name: h.name ?? 'Habit', nfc: h.proof == 'nfc'),
@@ -1047,7 +1048,10 @@ class _TodayState extends State<_Today> {
                     onSize: _undoSized,
                     child: _UndoBar(
                       name: offer.name ?? 'Habit',
-                      onUndo: () => c.undo(offer),
+                      onUndo: () {
+                        HapticFeedback.lightImpact();
+                        c.undo(offer);
+                      },
                     ),
                   ),
           ),
@@ -1907,7 +1911,9 @@ Future<void> _askUndo(
     confirmLabel: 'Mark as not done',
     cancelLabel: 'Keep it done',
   );
-  if (ok) await c.undo(h);
+  if (!ok) return;
+  HapticFeedback.lightImpact();
+  await c.undo(h);
 }
 
 /// One habit as a Cover row, with no card: its picture, name (2 lines) and
@@ -2218,7 +2224,7 @@ class _SwipeRowState extends State<_SwipeRow>
     if (_open?.value != widget.id && _x.value != 0) _settle(0);
   }
 
-  void _settle(double to) => _x.animateTo(
+  TickerFuture _settle(double to) => _x.animateTo(
     to,
     duration: GlassMotion.of(context, GlassMotion.fast),
     curve: GlassMotion.curve,
@@ -2252,7 +2258,12 @@ class _SwipeRowState extends State<_SwipeRow>
     if (_ignore) return;
     final v = _x.value;
     if (v.abs() > _threshold) {
-      _settle(_reveal * v.sign);
+      final opening = _open?.value != widget.id;
+      // One light tap once a closed row settles open; none mid-drag, on
+      // close, or if a new drag interrupts it.
+      _settle(_reveal * v.sign).then((_) {
+        if (opening && mounted) HapticFeedback.lightImpact();
+      });
       _open?.value = widget.id;
     } else {
       _close();
