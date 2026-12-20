@@ -597,6 +597,73 @@ void main() {
     },
   );
 
+  testWidgets('a swipe opens 84 (stretching to 90 at most), Edit keeps the '
+      'name in view, and a quick flick settles sooner than a slow drag', (
+    tester,
+  ) async {
+    final h = SessionHarness(
+      respond: (r) async => r.url.path.endsWith('/overview')
+          ? jsonResponse(overviewBody())
+          : null,
+    );
+    await h.start();
+    await pumpScreen(tester, h, const DashboardView());
+    final row = find.text('Read a chapter').last;
+    final rest = tester.getTopLeft(row).dx;
+    double moved() => tester.getTopLeft(row).dx - rest;
+
+    // Held 200 past its start: it stops 6 past the open width.
+    final g = await tester.startGesture(tester.getCenter(row));
+    for (var i = 0; i < 20; i++) {
+      await g.moveBy(const Offset(10, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(moved(), closeTo(90, 0.01));
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(moved(), closeTo(84, 0.01));
+
+    // Edit: the surface opens 84 but the name trails it by 24%.
+    await tester.timedDrag(
+      row,
+      const Offset(-240, 0),
+      const Duration(milliseconds: 600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+    expect(moved(), closeTo(-84 + 84 * .24, 0.01));
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(moved(), 0);
+
+    // From about 40 open: a slow release takes over 110 ms, a flick less.
+    Future<double> after110(Future<void> Function() go) async {
+      await go();
+      await tester.pump(); // the settle's first frame
+      await tester.pump(const Duration(milliseconds: 110));
+      final at = moved();
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      return at;
+    }
+
+    final slow = await after110(
+      () => tester.timedDrag(
+        row,
+        const Offset(60, 0),
+        const Duration(milliseconds: 1500),
+      ),
+    );
+    final fast = await after110(
+      () => tester.fling(row, const Offset(60, 0), 3000),
+    );
+    expect(slow, lessThan(83.99));
+    expect(fast, 84);
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
   for (final skip in [false, true]) {
     testWidgets('haptics only on actions: a swipe-open is silent, a saved '
         '${skip ? 'skip taps lightly twice' : 'completion buzzes'}', (

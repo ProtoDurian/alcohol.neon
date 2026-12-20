@@ -4,7 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/cupertino.dart' show CupertinoSliverRefreshControl;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/rendering.dart' show OverflowBoxFit, RenderProxyBox;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -2012,91 +2012,109 @@ class _HabitRowState extends State<_HabitRow>
         ? h.status.currentStreak
         : 0;
     final name = h.name ?? 'Habit';
+    // Large text or a narrow screen: the streak moves under the name.
+    final large = MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
+    final below = large || MediaQuery.sizeOf(context).width < 360;
 
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Column(
         children: [
           ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 76),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: [
-                        HabitArt(shownPicture(h.pictureKey, h.name)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name,
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontSize: 16,
-                                  height: 21 / 16,
-                                  letterSpacing: -0.25,
-                                  fontWeight: FontWeight.w600,
-                                  color: item.open ? null : t.muted,
+            constraints: BoxConstraints(minHeight: large ? 88 : 76),
+            child: _SwipeShift(
+              mask: below,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          HabitArt(shownPicture(h.pictureKey, h.name)),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    fontSize: 16,
+                                    height: 21 / 16,
+                                    letterSpacing: -0.25,
+                                    fontWeight: FontWeight.w600,
+                                    color: item.open ? null : t.muted,
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 3),
-                              _meta(
-                                context,
-                                h,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontSize: 13,
-                                  height: 18 / 13,
+                                const SizedBox(height: 3),
+                                _meta(
+                                  context,
+                                  h,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontSize: 13,
+                                    height: 18 / 13,
+                                  ),
                                 ),
-                              ),
-                            ],
+                                if (below && streak > 0)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 3),
+                                    child: _RowStreak(streak),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                    ),
-                  ),
-                ),
-                if (streak > 0) ...[
-                  _RowStreak(streak),
-                  const SizedBox(width: 4),
-                ],
-                if (open)
-                  _CheckButton(
-                    name: name,
-                    nfc: h.proof == 'nfc',
-                    busy: busy,
-                    onTap: busy ? null : () => _check(context, c, h),
-                  )
-                else if (done)
-                  AnimatedBuilder(
-                    animation: _burst,
-                    builder: (_, _) => _DoneCheck(
-                      name: name,
-                      scale: _pop(_burst.value),
-                      busy: busy,
-                      onTap: undo && !busy
-                          ? () => _askUndo(context, c, h)
-                          : null,
-                    ),
-                  )
-                else if (status != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 5),
-                    child: Text(
-                      status,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: statusColor ?? t.muted,
+                          const SizedBox(width: 12),
+                        ],
                       ),
                     ),
                   ),
-              ],
+                  _SwipeFade(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!below && streak > 0) ...[
+                          _RowStreak(streak),
+                          const SizedBox(width: 4),
+                        ],
+                        if (open)
+                          _CheckButton(
+                            name: name,
+                            nfc: h.proof == 'nfc',
+                            busy: busy,
+                            onTap: busy ? null : () => _check(context, c, h),
+                          )
+                        else if (done)
+                          AnimatedBuilder(
+                            animation: _burst,
+                            builder: (_, _) => _DoneCheck(
+                              name: name,
+                              scale: _pop(_burst.value),
+                              busy: busy,
+                              onTap: undo && !busy
+                                  ? () => _askUndo(context, c, h)
+                                  : null,
+                            ),
+                          )
+                        else if (status != null)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 5),
+                            child: Text(
+                              status,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: statusColor ?? t.muted,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -2173,10 +2191,13 @@ class _OpenRow extends InheritedNotifier<ValueNotifier<String?>> {
       context.dependOnInheritedWidgetOfExactType<_OpenRow>()?.notifier;
 }
 
-/// Swipe an open habit right for Skip or left for Edit. A swipe only
-/// reveals the button: past 32 the row stays 84 open, and a tap on the
-/// button acts. A tap elsewhere or a scroll closes it. Drags that start in
-/// the system's gesture edges are left to the system.
+/// Swipe an open habit right for Skip or left for Edit. The habit slides off
+/// as a raised surface whose exposed corners round to 24, and a pill grows
+/// from the screen edge under it. A swipe only reveals the action: past 32
+/// the row settles 84 open, and a tap on the action acts once it has
+/// settled. A tap elsewhere or a scroll closes it. Drags that start in the
+/// system's gesture edges are left to the system. With Reduce Motion the row
+/// follows the finger and snaps, with no shadow and a full-size pill.
 class _SwipeRow extends StatefulWidget {
   final String id;
   final bool enabled;
@@ -2196,7 +2217,13 @@ class _SwipeRow extends StatefulWidget {
 
 class _SwipeRowState extends State<_SwipeRow>
     with SingleTickerProviderStateMixin {
-  static const _reveal = 84.0, _threshold = 32.0;
+  // Open width; past it a drag stretches up to 6 more at 18% of the finger.
+  static const _reveal = 84.0, _threshold = 32.0, _stretch = 6.0;
+
+  /// How far the moving surface reaches past the list's 16 on each side,
+  /// so it ends 10 from the screen edge, with the content where it was.
+  static const _bleed = 6.0;
+  static const _ease = Cubic(0.22, 1, 0.36, 1);
   late final _x = AnimationController.unbounded(vsync: this);
   ValueNotifier<String?>? _open;
   bool _ignore = false;
@@ -2236,11 +2263,21 @@ class _SwipeRowState extends State<_SwipeRow>
     if (_open?.value != widget.id && _x.value != 0) _settle(0);
   }
 
-  void _settle(double to) => _x.animateTo(
-    to,
-    duration: GlassMotion.of(context, GlassMotion.fast),
-    curve: GlassMotion.curve,
-  );
+  /// Eases to [to] in 100 to 170 ms: shorter for a short distance or a fast
+  /// release ([speed] in px/s).
+  void _settle(double to, [double speed = 0]) {
+    final d = (to - _x.value).abs();
+    if (d < 0.1 || MediaQuery.disableAnimationsOf(context)) {
+      _x.value = to;
+      return;
+    }
+    final k = (d / _reveal - speed.abs() / 3000).clamp(0.0, 1.0);
+    _x.animateTo(
+      to,
+      duration: Duration(microseconds: ((100 + 70 * k) * 1000).round()),
+      curve: _ease,
+    );
+  }
 
   void _close() {
     if (_open?.value == widget.id) _open!.value = null;
@@ -2263,14 +2300,22 @@ class _SwipeRowState extends State<_SwipeRow>
 
   void _update(DragUpdateDetails d) {
     if (_ignore) return;
-    _x.value = (_x.value + d.delta.dx).clamp(-_reveal, _reveal);
+    final x = _x.value, dx = d.delta.dx;
+    var next = x + dx;
+    if (next.abs() > _reveal && next.sign == dx.sign) {
+      final from = math.max(_reveal, x.abs());
+      next =
+          next.sign *
+          math.min(_reveal + _stretch, from + .18 * (next.abs() - from));
+    }
+    _x.value = next.clamp(-_reveal - _stretch, _reveal + _stretch);
   }
 
-  void _end([DragEndDetails? _]) {
+  void _end([DragEndDetails? d]) {
     if (_ignore) return;
     final v = _x.value;
     if (v.abs() > _threshold) {
-      _settle(_reveal * v.sign);
+      _settle(_reveal * v.sign, d?.primaryVelocity ?? 0);
       _open?.value = widget.id;
     } else {
       _close();
@@ -2280,65 +2325,101 @@ class _SwipeRowState extends State<_SwipeRow>
   @override
   Widget build(BuildContext context) {
     final on = widget.enabled;
-    final base = Theme.of(context).scaffoldBackgroundColor;
-    return TapRegion(
-      onTapOutside: (_) {
-        if (_open?.value == widget.id) _close();
-      },
-      child: GestureDetector(
-        onHorizontalDragDown: on ? _down : null,
-        onHorizontalDragStart: on ? _start : null,
-        onHorizontalDragUpdate: on ? _update : null,
-        onHorizontalDragEnd: on ? _end : null,
-        onHorizontalDragCancel: on ? _end : null,
-        child: ClipRect(
-          child: AnimatedBuilder(
-            animation: _x,
-            child: widget.child,
-            builder: (context, child) {
-              final x = _x.value;
-              return Stack(
-                children: [
-                  if (x > 0)
-                    Positioned(
-                      left: 0,
-                      top: 4,
-                      bottom: 4,
-                      width: 78,
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final still = MediaQuery.disableAnimationsOf(context);
+    final large = MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
+    final surface = dark ? const Color(0xFF27292B) : Colors.white;
+    final rim = dark ? const Color(0x26FFFFFF) : const Color(0x10121B26);
+    final child = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _bleed),
+      child: _SwipeScope(x: _x, child: widget.child),
+    );
+    return LayoutBuilder(
+      builder: (context, box) => OverflowBox(
+        minWidth: box.maxWidth + 2 * _bleed,
+        maxWidth: box.maxWidth + 2 * _bleed,
+        fit: OverflowBoxFit.deferToChild,
+        child: TapRegion(
+          onTapOutside: (_) {
+            if (_open?.value == widget.id) _close();
+          },
+          child: GestureDetector(
+            onHorizontalDragDown: on ? _down : null,
+            onHorizontalDragStart: on ? _start : null,
+            onHorizontalDragUpdate: on ? _update : null,
+            onHorizontalDragEnd: on ? _end : null,
+            onHorizontalDragCancel: on ? _end : null,
+            // The sides clip; the shadow may fall past the row's bottom.
+            child: ClipRect(
+              clipper: const _SideClip(),
+              child: AnimatedBuilder(
+                animation: _x,
+                child: child,
+                builder: (context, child) {
+                  final x = _x.value, a = x.abs();
+                  final p = (a / _reveal).clamp(0.0, 1.0);
+                  final lift = (a / 22).clamp(0.0, 1.0);
+                  final ready = !_x.isAnimating && a == _reveal;
+                  final corner = Radius.circular(24 * lift);
+                  Widget action(bool skip) => Positioned(
+                    left: skip ? 0 : null,
+                    right: skip ? null : 0,
+                    top: 4,
+                    bottom: 4,
+                    width: _reveal,
+                    child: IgnorePointer(
+                      ignoring: !ready,
                       child: _Reveal(
-                        icon: Icons.skip_next_rounded,
-                        label: 'Skip',
+                        icon: skip
+                            ? Icons.skip_next_rounded
+                            : Icons.edit_rounded,
+                        label: skip ? 'Skip' : 'Edit',
+                        left: skip,
+                        grown: still ? 1 : p,
+                        shown: still ? 1 : ((a - 18) / 42).clamp(0.0, 1.0),
+                        large: large,
                         onTap: () {
                           _close();
-                          widget.onSkip();
+                          skip ? widget.onSkip() : widget.onEdit();
                         },
                       ),
                     ),
-                  if (x < 0)
-                    Positioned(
-                      right: 0,
-                      top: 4,
-                      bottom: 4,
-                      width: 78,
-                      child: _Reveal(
-                        icon: Icons.edit_rounded,
-                        label: 'Edit',
-                        onTap: () {
-                          _close();
-                          widget.onEdit();
-                        },
+                  );
+                  return Stack(
+                    children: [
+                      if (x > 0) action(true),
+                      if (x < 0) action(false),
+                      Transform.translate(
+                        offset: Offset(x, 0),
+                        child: DecoratedBox(
+                          decoration: a == 0
+                              ? const BoxDecoration()
+                              : BoxDecoration(
+                                  color: surface,
+                                  border: Border.all(color: rim),
+                                  borderRadius: x > 0
+                                      ? BorderRadius.horizontal(left: corner)
+                                      : BorderRadius.horizontal(right: corner),
+                                  boxShadow: [
+                                    if (!still)
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: (dark ? .68 : .19) * lift,
+                                        ),
+                                        offset: const Offset(0, 1),
+                                        // CSS blur 4 (sigma 2).
+                                        blurRadius: 2.6,
+                                      ),
+                                  ],
+                                ),
+                          child: child,
+                        ),
                       ),
-                    ),
-                  Transform.translate(
-                    offset: Offset(x, 0),
-                    child: ColoredBox(
-                      color: x == 0 ? Colors.transparent : base,
-                      child: child,
-                    ),
-                  ),
-                ],
-              );
-            },
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -2346,43 +2427,178 @@ class _SwipeRowState extends State<_SwipeRow>
   }
 }
 
-/// The button a swipe reveals beside a row: Skip or Edit.
+/// Clips a swipe row at its sides only, so its surface never reaches past
+/// the screen edge but its shadow can fall below.
+class _SideClip extends CustomClipper<Rect> {
+  const _SideClip();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, -8, size.width, size.height + 8);
+
+  @override
+  bool shouldReclip(_SideClip old) => false;
+}
+
+/// The offset of the [_SwipeRow] around a habit's content, for the parts
+/// that move or fade differently from the surface.
+class _SwipeScope extends InheritedWidget {
+  final Animation<double> x;
+  const _SwipeScope({required this.x, required super.child});
+
+  static Animation<double>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SwipeScope>()?.x;
+
+  @override
+  bool updateShouldNotify(_SwipeScope old) => old.x != x;
+}
+
+/// A habit's content inside a swipe: on Edit it trails the surface (64 of
+/// 84) so the name stays in view. With [mask] (large text or a narrow
+/// screen), on Skip its end fades out before it reaches the screen edge.
+class _SwipeShift extends StatelessWidget {
+  final bool mask;
+  final Widget child;
+  const _SwipeShift({required this.mask, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final x = _SwipeScope.of(context);
+    if (x == null) return child;
+    return AnimatedBuilder(
+      animation: x,
+      child: child,
+      builder: (context, child) {
+        final v = x.value;
+        final moved = Transform.translate(
+          offset: Offset(v < 0 ? -v * .24 : 0, 0),
+          child: child,
+        );
+        if (!mask) return moved;
+        return ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) {
+            if (v <= 8) {
+              return const LinearGradient(
+                colors: [Colors.black, Colors.black],
+              ).createShader(r);
+            }
+            final w = r.width;
+            return LinearGradient(
+              colors: const [Colors.black, Colors.transparent],
+              stops: [
+                ((w - v - 8) / w).clamp(0.0, 1.0),
+                ((w - v + 8) / w).clamp(0.0, 1.0),
+              ],
+            ).createShader(r);
+          },
+          child: moved,
+        );
+      },
+    );
+  }
+}
+
+/// A habit's streak and tick inside a swipe: they fade out between 8 and 48
+/// so they never cross the screen edge.
+class _SwipeFade extends StatelessWidget {
+  final Widget child;
+  const _SwipeFade({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final x = _SwipeScope.of(context);
+    if (x == null) return child;
+    return AnimatedBuilder(
+      animation: x,
+      child: child,
+      builder: (context, child) => Opacity(
+        opacity: 1 - ((x.value.abs() - 8) / 40).clamp(0.0, 1.0),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The action a swipe reveals beside a row, Skip or Edit: a 72 pill in the
+/// accent that grows from 55% from the screen edge ([grown] 0 to 1), 3 from
+/// it, and a label centred in the 84 the row opens, that fades in
+/// ([shown]). Its whole 84 is the tap target.
 class _Reveal extends StatelessWidget {
   final IconData icon;
   final String label;
+  final bool left, large;
+  final double grown, shown;
   final VoidCallback onTap;
-  const _Reveal({required this.icon, required this.label, required this.onTap});
+  const _Reveal({
+    required this.icon,
+    required this.label,
+    required this.left,
+    required this.grown,
+    required this.shown,
+    required this.large,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final t = GlassTokens.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final base = dark ? const Color(0xFF0A0A0A) : const Color(0xFFF2F2F7);
+    final edge = left ? Alignment.centerLeft : Alignment.centerRight;
     return Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
       child: Pressable(
         onTap: onTap,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: t.accent.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 23, color: t.accent),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: t.accent,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Align(
+              alignment: edge,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: left ? 3 : 0,
+                  right: left ? 0 : 3,
+                ),
+                child: Transform(
+                  alignment: edge,
+                  transform: Matrix4.diagonal3Values(.55 + .45 * grown, 1, 1),
+                  child: Container(
+                    width: 72,
+                    height: large ? 68 : 60,
+                    decoration: BoxDecoration(
+                      color: Color.lerp(base, t.accent, dark ? .26 : .22),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+            Transform.translate(
+              offset: Offset(left ? -3 : 3, 0),
+              child: Opacity(
+                opacity: shown,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 23, color: t.accent),
+                    const SizedBox(height: 2),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.16,
+                        fontWeight: FontWeight.w600,
+                        color: t.accent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
