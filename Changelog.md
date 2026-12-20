@@ -1,3 +1,11 @@
+## [1.50.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.49.0...v1.50.0) (2026-12-20)
+
+
+### ✨ Features ✨
+
+* swipe reveals a pill that grows from the edge ([f41c16a](https://github.com/ProtoDurian/alcohol.neon/commit/f41c16a7798c9d0bc8890f7aa3c6776ea4830f6f))
+* swipe reveals a pill that grows from the edge ([9cf9413](https://github.com/ProtoDurian/alcohol.neon/commit/9cf9413a4f98769f4db1fba44f667905dffa1ece))
+
 ## [1.49.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.48.0...v1.49.0) (2026-12-20)
 
 
