@@ -1,3 +1,11 @@
+## [1.48.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.47.0...v1.48.0) (2026-12-20)
+
+
+### ✨ Features ✨
+
+* light haptics for Today's swipe reveal, action panel and Undo ([cbfbcb2](https://github.com/ProtoDurian/alcohol.neon/commit/cbfbcb2b3685c3a12f85fef1f305194efbfd7f07))
+* light haptics for Today's swipe reveal, action panel and Undo ([981e2ff](https://github.com/ProtoDurian/alcohol.neon/commit/981e2ff27f5b9d003e1555ee232a17b4936570c9))
+
 ## [1.47.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.46.0...v1.47.0) (2026-12-19)
 
 
