@@ -597,6 +597,59 @@ void main() {
     },
   );
 
+  testWidgets('a swipe gives one light tap when the row settles open, none '
+      'while dragging or on close', (tester) async {
+    final taps = <Object?>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') taps.add(call.arguments);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final h = SessionHarness(
+      respond: (r) async => r.url.path.endsWith('/overview')
+          ? jsonResponse(overviewBody())
+          : null,
+    );
+    await h.start();
+    await pumpScreen(tester, h, const DashboardView());
+    final row = find.text('Read a chapter').last;
+    taps.clear();
+
+    // Many drag frames past the threshold: nothing until release, then
+    // one tap.
+    final g = await tester.startGesture(tester.getCenter(row));
+    for (var i = 0; i < 12; i++) {
+      await g.moveBy(const Offset(10, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(taps, isEmpty);
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(taps, ['HapticFeedbackType.lightImpact']);
+
+    // Closing is silent; opening the other side taps again.
+    await tester.timedDrag(
+      row,
+      const Offset(-120, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Skip'), findsNothing);
+    expect(taps, hasLength(1));
+    await tester.timedDrag(
+      row,
+      const Offset(-120, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+    expect(taps, hasLength(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
   for (final skip in [false, true]) {
     testWidgets(
       '${skip ? 'skip' : 'completion'} stays settled after overview failure; Retry only fetches',
