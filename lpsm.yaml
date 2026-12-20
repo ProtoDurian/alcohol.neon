@@ -47,7 +47,7 @@ capabilities:
     # NFC habit tags: in-app tag scan + /t/* Universal Links (PR #33).
     - nfc-tag-reading
     - associated-domains
-    # Native "Continue with Apple" (Runner.entitlements: applesignin).
+    # Native "Continue with Apple" (pichu only for now: RunnerPichu.entitlements).
     - sign-in-with-apple
   app.widget:
     - app-group

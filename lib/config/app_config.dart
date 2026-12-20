@@ -75,6 +75,12 @@ class AppConfig {
     this.googleServerClientId = '',
   });
 
+  /// Whether sign-in offers Continue with Apple (iPhone) or Google (Android)
+  /// in the phone's own sheet, beside email. On only for pichu while the
+  /// spike runs; other landscapes keep the single browser "Sign in" button.
+  /// The iOS side is RunnerPichu.entitlements (Sign in with Apple).
+  bool get socialSignIn => landscape == Landscape.pichu;
+
   /// Resources to request at sign-in — empty when no zinc resource is configured.
   List<String> get apiResources =>
       zincResource.isEmpty ? const [] : [zincResource];

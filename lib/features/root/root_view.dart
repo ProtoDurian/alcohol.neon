@@ -29,7 +29,8 @@ class RootView extends StatelessWidget {
         // A failed sign-in shows its message above the sign-in buttons, and
         // the next attempt runs there too; a session that could not be
         // restored offers Try again.
-        return auth.signInIssue != null || auth.busy != null
+        return auth.signInIssue != null ||
+                (auth.busy != null && auth.config.socialSignIn)
             ? const SignInView()
             : const _AuthFailedView();
     }

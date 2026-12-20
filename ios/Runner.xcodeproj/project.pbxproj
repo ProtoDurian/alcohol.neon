@@ -676,7 +676,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 8F37BDEDDF1B79C4D5FF1055 /* pichuRelease.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Runner/RunnerPichu.entitlements;
 				DEVELOPMENT_TEAM = 65MNKVTTH4;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -1265,7 +1265,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 5C29F99E32D8B8DA6C57187C /* pichuDebug.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Runner/RunnerPichu.entitlements;
 				DEVELOPMENT_TEAM = 65MNKVTTH4;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -1928,7 +1928,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = FD2B992E2EDACEB95E322D65 /* pichuProfile.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Runner/RunnerPichu.entitlements;
 				DEVELOPMENT_TEAM = 65MNKVTTH4;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};

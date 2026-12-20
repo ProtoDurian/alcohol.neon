@@ -185,11 +185,15 @@ class _ProfileViewState extends State<ProfileView> {
         // best-effort and benign here — the identity is already purged), which
         // pops the navigator back to the signed-out shell and disposes this
         // screen. Deliberately not awaited so the confirmation never stalls
-        // behind the network. The sign-in screen shows the notice under its
-        // buttons.
-        auth
-          ..signedOutNotice = 'Account deleted.'
-          ..signOut();
+        // behind the network. With social sign-in, the sign-in screen shows
+        // the notice under its buttons.
+        if (auth.config.socialSignIn) {
+          auth.signedOutNotice = 'Account deleted.';
+        } else {
+          // The messenger is app-level and outlives this route.
+          showGlassToast(context, 'Account deleted.');
+        }
+        auth.signOut();
       case Err(:final problem):
         setState(() {
           _deleting = false;

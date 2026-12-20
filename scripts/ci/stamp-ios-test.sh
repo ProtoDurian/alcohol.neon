@@ -37,4 +37,15 @@ pb "Set :CFBundleIdentifier $NEW"
 pb "Set :NeonAppGroup group.$NEW"
 assert_no_donor_id "$PLIST" "$OLD" || fail "donor id still present after stamping"
 
+# Sign in with Apple: pichu's own entitlements add it; raichu's shared file doesn't.
+ENTS="$WORK/app.entitlements"
+cp "$ROOT/ios/Runner/Runner.entitlements" "$ENTS"
+add_sign_in_with_apple "$ENTS" "$(landscape_entitlements_file "$ROOT" raichu)"
+if /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.applesignin' "$ENTS" >/dev/null 2>&1; then
+  fail "raichu got Sign in with Apple"
+fi
+add_sign_in_with_apple "$ENTS" "$(landscape_entitlements_file "$ROOT" pichu)"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.applesignin:0' "$ENTS")" = Default ] ||
+  fail "pichu lacks Sign in with Apple"
+
 echo "stamp-ios-test: ok"

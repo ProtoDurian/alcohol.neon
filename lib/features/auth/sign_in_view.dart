@@ -94,51 +94,67 @@ class _SignInViewState extends State<SignInView> {
                   style: theme.textTheme.bodyLarge?.copyWith(color: muted),
                 ),
                 const Spacer(),
-                if (issue != null) ...[
-                  GlassBanner(
-                    icon: Icons.cloud_off_rounded,
-                    title: issue.message,
-                    error: true,
+                if (!auth.config.socialSignIn) ...[
+                  // Social sign-in off (AppConfig.socialSignIn): one button
+                  // for Logto's browser page.
+                  GlassButton(
+                    label: 'Sign in',
+                    busy: busy != null,
+                    onPressed: () => auth.signIn(),
                   ),
                   const SizedBox(height: 12),
-                ],
-                if (provider == SignInMethod.apple)
-                  AppleSignInButton(
-                    busy: busy == SignInMethod.apple,
-                    onPressed: start(SignInMethod.apple),
-                  )
-                else
-                  GoogleSignInButton(
-                    busy: busy == SignInMethod.google,
-                    onPressed: start(SignInMethod.google),
-                  ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: GlassButton(
-                    label: 'Sign in with email',
-                    secondary: true,
-                    busy: busy == SignInMethod.email,
-                    onPressed: start(SignInMethod.email),
-                  ),
-                ),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeOut,
-                  child: _notice == null
-                      ? const SizedBox(width: double.infinity)
-                      : Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: _Notice(_notice!),
-                        ),
-                ),
-                // Env label on every landscape except prod (raichu).
-                if (!isProd) ...[
+                  if (!isProd)
+                    Text(
+                      'Environment: ${auth.config.landscape.name}',
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                ] else ...[
+                  if (issue != null) ...[
+                    GlassBanner(
+                      icon: Icons.cloud_off_rounded,
+                      title: issue.message,
+                      error: true,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (provider == SignInMethod.apple)
+                    AppleSignInButton(
+                      busy: busy == SignInMethod.apple,
+                      onPressed: start(SignInMethod.apple),
+                    )
+                  else
+                    GoogleSignInButton(
+                      busy: busy == SignInMethod.google,
+                      onPressed: start(SignInMethod.google),
+                    ),
                   const SizedBox(height: 12),
-                  Text(
-                    'Environment: ${auth.config.landscape.name}',
-                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  SizedBox(
+                    width: double.infinity,
+                    child: GlassButton(
+                      label: 'Sign in with email',
+                      secondary: true,
+                      busy: busy == SignInMethod.email,
+                      onPressed: start(SignInMethod.email),
+                    ),
                   ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOut,
+                    child: _notice == null
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: _Notice(_notice!),
+                          ),
+                  ),
+                  // Env label on every landscape except prod (raichu).
+                  if (!isProd) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Environment: ${auth.config.landscape.name}',
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                  ],
                 ],
               ],
             ),

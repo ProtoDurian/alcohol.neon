@@ -279,14 +279,17 @@ class AuthService extends ChangeNotifier {
         _lastError = null;
         _status = AuthStatus.unauthenticated;
       } else {
-        _issue = isOffline(e) ? SignInIssue.offline : SignInIssue.failed;
+        // Without social sign-in, the failure page shows it, as before.
+        if (config.socialSignIn) {
+          _issue = isOffline(e) ? SignInIssue.offline : SignInIssue.failed;
+        }
         _lastError = Problem.local(
           'Sign-in failed',
           detail: e.toString(),
           type: 'neon:auth',
         );
         _status = AuthStatus.failed;
-        _announce(_issue!.message);
+        if (_issue != null) _announce(_issue!.message);
       }
     } finally {
       _busy = null;
@@ -332,6 +335,7 @@ class AuthService extends ChangeNotifier {
 
   /// Tells screen readers how the sign-in is going.
   void _announce(String message) {
+    if (!config.socialSignIn) return; // the browser page speaks for itself
     try {
       final view = WidgetsBinding.instance.platformDispatcher.implicitView;
       if (view == null) return;

@@ -39,6 +39,7 @@ class _Logto extends LogtoClient {
   final directSignIns = <String?>[];
   String? callback;
   Completer<void>? emailGate;
+  Object? emailError;
 
   @override
   Future<bool> get isAuthenticated async => _authed;
@@ -54,6 +55,7 @@ class _Logto extends LogtoClient {
     Map<String, String>? extraParams,
   }) async {
     directSignIns.add(directSignIn);
+    if (directSignIn == null && emailError != null) throw emailError!;
     if (directSignIn == null && emailGate != null) {
       await emailGate!.future;
       _authed = true;
@@ -100,8 +102,11 @@ void main() {
   setUp(() => tmp = Directory.systemTemp.createTempSync('neon-native'));
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  AppConfig config({String google = 'web-id'}) => AppConfig(
-    landscape: Landscape.pichu,
+  AppConfig config({
+    String google = 'web-id',
+    Landscape landscape = Landscape.pichu,
+  }) => AppConfig(
+    landscape: landscape,
     zincBaseUrl: Uri.parse('https://zinc.test'),
     logtoEndpoint: 'https://logto.test',
     logtoAppId: 'a',
@@ -115,12 +120,13 @@ void main() {
   ({AuthService auth, _Logto logto, FakeApi api, FakeCredentials creds}) make({
     String google = 'web-id',
     bool memory = false,
+    Landscape landscape = Landscape.pichu,
   }) {
     final logto = _Logto();
     final api = FakeApi();
     final creds = FakeCredentials();
     final auth = AuthService(
-      config(google: google),
+      config(google: google, landscape: landscape),
       client: logto,
       bridge: bridge,
       store: memory
@@ -291,6 +297,34 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400)); // theme change
       expect(find.text('Continue with Google'), findsOneWidget);
       expect(find.text('Continue with Apple'), findsNothing);
+    });
+
+    testWidgets('only pichu offers Apple, Google and email; others as before', (
+      tester,
+    ) async {
+      for (final l in [Landscape.pikachu, Landscape.raichu]) {
+        final s = make(memory: true, landscape: l);
+        await pump(tester, s.auth);
+        expect(find.text('Sign in'), findsOneWidget, reason: l.name);
+        expect(find.text('Continue with Apple'), findsNothing);
+        expect(find.text('Sign in with email'), findsNothing);
+        await pump(tester, s.auth, platform: TargetPlatform.android);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('Continue with Google'), findsNothing);
+
+        // A failed sign-in shows the failure page, not a banner.
+        s.logto.emailError = Exception('boom');
+        await tester.tap(find.text('Sign in'));
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Sign-in failed'), findsOneWidget, reason: l.name);
+        expect(find.text('Couldn’t sign in. Please try again.'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+      final pichu = make(memory: true);
+      await pump(tester, pichu.auth);
+      expect(find.text('Continue with Apple'), findsOneWidget);
+      expect(find.text('Sign in with email'), findsOneWidget);
     });
 
     testWidgets(
