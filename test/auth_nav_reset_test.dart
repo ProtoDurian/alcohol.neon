@@ -6,6 +6,8 @@ import 'dart:convert';
 
 import 'package:airwallex_payment_flutter/types/environment.dart';
 import 'package:alcohol_neon/auth/auth_service.dart';
+import 'package:alcohol_neon/auth/native/native_sign_in.dart';
+import 'package:alcohol_neon/auth/native/social_credentials.dart';
 import 'package:alcohol_neon/config/app_config.dart';
 import 'package:alcohol_neon/config/landscape.dart';
 import 'package:alcohol_neon/features/auth/sign_in_view.dart';
@@ -13,9 +15,11 @@ import 'package:alcohol_neon/features/profile/profile_view.dart';
 import 'package:alcohol_neon/main.dart' show AlcoholNeonApp;
 import 'package:alcohol_neon/networking/api_client.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/native_fakes.dart';
 import 'support/session_harness.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -51,7 +55,7 @@ class _InertLogtoClient extends LogtoClient {
 /// AuthService whose status is driven by the test; the injected inert client
 /// keeps the SDK (and its platform channels) out of the picture entirely.
 class _FakeAuthService extends AuthService {
-  _FakeAuthService({http.Client? zincClient})
+  _FakeAuthService({http.Client? zincClient, super.native, super.store})
     : _zincClient = zincClient,
       super(_config, client: _InertLogtoClient());
 
@@ -206,6 +210,124 @@ void main() {
 
     expect(find.byType(ProfileView), findsNothing);
     expect(find.byType(SignInView), findsOneWidget);
-    expect(find.text('Your account has been deleted.'), findsOneWidget);
+    expect(find.text('Account deleted.'), findsOneWidget);
+  });
+
+  group('deleting an Apple user on iPhone', () {
+    // zinc answers GET /User/Me/Apple with [hasToken]; [deleted] records
+    // the DELETE's Apple header.
+    Future<({String? header, bool sheet})> delete(
+      WidgetTester tester, {
+      required bool hasToken,
+      required bool appleAnswers,
+      bool appleUser = true,
+    }) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      String? header;
+      var deleted = false;
+      final client = MockClient((req) async {
+        final path = req.url.path;
+        if (path == '/api/v1.0/User/Me/All') {
+          return http.Response(
+            jsonEncode({
+              'principal': {
+                'id': 'user-1',
+                'username': 'testy',
+                'email': 'testy@example.com',
+                'emailVerified': true,
+                'active': true,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (req.method == 'GET' && path == '/api/v1.0/User/Me/Apple') {
+          return http.Response(
+            jsonEncode({'hasToken': hasToken}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (req.method == 'DELETE' && path == '/api/v1.0/User/Me') {
+          deleted = true;
+          header = req.headers['X-Apple-Authorization-Code'];
+          return http.Response('', 204);
+        }
+        return http.Response('', 404);
+      });
+      final creds = FakeCredentials();
+      if (!appleAnswers) creds.error = const SocialCancelled();
+      final store = MemoryStore();
+      if (appleUser) await store.markSignedInWithApple('user-1');
+      final auth = _FakeAuthService(
+        zincClient: client,
+        store: store,
+        native: NativeSignIn(
+          api: FakeApi.new,
+          credentials: creds,
+          redirectUri: redirect,
+          googleServerClientId: '',
+        ),
+      );
+      await _pumpApp(tester, auth);
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      navigator.push(MaterialPageRoute(builder: (_) => const ProfileView()));
+      await tester.pumpAndSettle();
+      final deleteButton = find.text('Delete account');
+      await tester.scrollUntilVisible(
+        deleteButton,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete account').last); // action sheet
+      await tester.pumpAndSettle();
+      final sheet = creds.asked;
+      if (!appleAnswers && sheet) {
+        expect(find.text('Apple unavailable'), findsOneWidget);
+        await tester.tap(find.text('Delete anyway'));
+        await tester.pumpAndSettle();
+      }
+      expect(deleted, isTrue);
+      expect(find.text('Account deleted.'), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+      return (header: header, sheet: sheet);
+    }
+
+    testWidgets(
+      'zinc lacks the token: Apple confirms once, zinc gets the code',
+      (tester) async {
+        final r = await delete(tester, hasToken: false, appleAnswers: true);
+        expect(r.sheet, isTrue);
+        expect(r.header, 'apple-code');
+      },
+    );
+
+    testWidgets('Apple dismissed: Delete anyway still deletes', (tester) async {
+      final r = await delete(tester, hasToken: false, appleAnswers: false);
+      expect(r.sheet, isTrue);
+      expect(r.header, isNull);
+    });
+
+    testWidgets('zinc has the token: no Apple sheet, no header', (
+      tester,
+    ) async {
+      final r = await delete(tester, hasToken: true, appleAnswers: true);
+      expect(r.sheet, isFalse);
+      expect(r.header, isNull);
+    });
+
+    testWidgets('not an Apple user: no Apple sheet', (tester) async {
+      final r = await delete(
+        tester,
+        hasToken: false,
+        appleAnswers: true,
+        appleUser: false,
+      );
+      expect(r.sheet, isFalse);
+      expect(r.header, isNull);
+    });
   });
 }

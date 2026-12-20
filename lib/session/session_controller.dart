@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../auth/auth_service.dart';
@@ -286,6 +288,13 @@ class SessionController extends ChangeNotifier {
       }
     }
 
+    // The user exists in zinc now. After an Apple sign-in, hand zinc Apple's
+    // one-use code while it is fresh (5 minutes); never hold up sign-in.
+    final appleCode = auth.takeAppleCode();
+    if (appleCode != null && uid != null) {
+      unawaited(_saveAppleCode(uid, appleCode));
+    }
+
     // Device-local preference, read before the timezone sync below uses it.
     final followPhone = await followReq;
     if (generation != _generation) return;
@@ -487,6 +496,17 @@ class SessionController extends ChangeNotifier {
   void _fail(Problem problem) {
     _error = problem;
     _setPhase(SessionPhase.error);
+  }
+
+  /// Gives zinc Apple's [code] (zinc keeps Apple's token, to disconnect
+  /// Apple on deletion) and remembers this user signs in with Apple. A
+  /// failure never stops the sign-in; deletion asks Apple again instead.
+  Future<void> _saveAppleCode(String userId, String code) async {
+    await auth.nativeStore.markSignedInWithApple(userId);
+    final res = await users.saveAppleCode(code);
+    if (res case Err(:final problem)) {
+      debugPrint('Could not give zinc the Apple code: ${problem.title}');
+    }
   }
 
   void _setPhase(SessionPhase phase) {

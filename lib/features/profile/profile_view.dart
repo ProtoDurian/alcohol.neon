@@ -139,12 +139,43 @@ class _ProfileViewState extends State<ProfileView> {
 
     final session = context.read<SessionController>();
     final auth = context.read<AuthService>();
+    final uid = session.userId;
+
+    // Zinc needs Apple's permission to disconnect Apple. For a user who
+    // signed in with Apple here but whose token zinc lacks, ask Apple once
+    // now. Deletion never waits on Apple: any doubt skips the question.
+    String? appleCode;
+    final iPhone = Theme.of(context).platform == TargetPlatform.iOS;
+    final askApple =
+        iPhone &&
+        uid != null &&
+        await auth.nativeStore.signedInWithApple(uid) &&
+        switch (await session.users.hasAppleToken()) {
+          Ok(:final value) => !value,
+          Err() => false,
+        };
+    if (askApple) {
+      appleCode = await auth.confirmApple();
+      if (!mounted) return;
+      if (appleCode == null) {
+        final anyway = await showGlassConfirm(
+          context,
+          title: 'Apple unavailable',
+          message:
+              'You can still delete your LazyTax account. We can’t '
+              'disconnect Apple without confirmation.',
+          confirmLabel: 'Delete anyway',
+        );
+        if (!anyway || !mounted) return;
+      }
+    }
+
     setState(() {
       _deleting = true;
       _deleteError = null;
     });
 
-    final res = await session.users.deleteMe();
+    final res = await session.users.deleteMe(appleCode: appleCode);
     if (!mounted) return;
 
     switch (res) {
@@ -154,9 +185,11 @@ class _ProfileViewState extends State<ProfileView> {
         // best-effort and benign here — the identity is already purged), which
         // pops the navigator back to the signed-out shell and disposes this
         // screen. Deliberately not awaited so the confirmation never stalls
-        // behind the network; the messenger is app-level and outlives this route.
-        showGlassToast(context, 'Your account has been deleted.');
-        auth.signOut();
+        // behind the network. The sign-in screen shows the notice under its
+        // buttons.
+        auth
+          ..signedOutNotice = 'Account deleted.'
+          ..signOut();
       case Err(:final problem):
         setState(() {
           _deleting = false;

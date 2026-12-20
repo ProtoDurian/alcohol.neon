@@ -1,0 +1,384 @@
+// Native Apple/Google sign-in through Logto's Experience API: the HTTP
+// client (cookies, errors, redirects to the app's callback) and the steps the
+// app takes for returning, linked and new users. All against fakes; the real
+// tokens are proven on phones.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:alcohol_neon/auth/native/experience_api.dart';
+import 'package:alcohol_neon/auth/native/native_sign_in.dart';
+import 'package:alcohol_neon/auth/native/social_credentials.dart';
+import 'package:alcohol_neon/auth/native/username_rules.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'support/native_fakes.dart';
+
+const _notExist = LogtoApiException(404, 'user.identity_not_exist');
+const _missingUsername = LogtoApiException(422, 'user.missing_profile', {
+  'missingProfile': ['username'],
+});
+
+void main() {
+  final authorize = Uri.parse('https://logto.test/oidc/auth?state=s');
+
+  (NativeSignIn, FakeApi, FakeCredentials) make({String google = 'web-id'}) {
+    final api = FakeApi();
+    final creds = FakeCredentials();
+    return (
+      NativeSignIn(
+        api: () => api,
+        credentials: creds,
+        redirectUri: redirect,
+        googleServerClientId: google,
+      ),
+      api,
+      creds,
+    );
+  }
+
+  Future<void> noUsername(UsernameRequest _) => fail('asked for a username');
+
+  group('returning user', () {
+    test(
+      'Apple: Logto nonce reaches Apple, the name but no email goes to Logto',
+      () async {
+        final (native, api, creds) = make();
+        final out = await native.run(
+          SocialMethod.apple,
+          authorize,
+          askUsername: noUsername,
+        );
+
+        expect(creds.nonce, 'N0NCE');
+        expect(api.verified.single['id_token'], jwt('apple-sub'));
+        expect(api.verified.single['verificationId'], 'v-apple');
+        expect(jsonDecode(api.verified.single['user']! as String), {
+          'name': {'firstName': 'Alex', 'lastName': 'Tan'},
+        });
+        expect(out.callback.queryParameters['code'], 'c0de');
+        expect(out.appleCode, 'apple-code');
+        expect(out.linked, isFalse);
+        expect(api.calls, [
+          'open $authorize',
+          'start SignIn',
+          'authorization apple-id',
+          'verify apple-id',
+          'identify v-apple (SignIn)',
+          'submit',
+        ]);
+      },
+    );
+
+    test('Apple after the first sign-in sends no name', () async {
+      final (native, api, creds) = make();
+      creds
+        ..givenName = null
+        ..familyName = null;
+      await native.run(SocialMethod.apple, authorize, askUsername: noUsername);
+      expect(api.verified.single.containsKey('user'), isFalse);
+    });
+
+    test('Google: the CSRF cookie matches the field; no Apple code', () async {
+      final (native, api, _) = make();
+      final out = await native.run(
+        SocialMethod.google,
+        authorize,
+        askUsername: noUsername,
+      );
+      final data = api.verified.single;
+      expect(data['credential'], jwt('google-sub'));
+      expect(data['g_csrf_token'], isNotEmpty);
+      expect(api.cookies['g_csrf_token'], data['g_csrf_token']);
+      expect(data.containsKey('verificationId'), isFalse);
+      expect(out.appleCode, isNull);
+    });
+  });
+
+  test('a matching verified email links the existing account', () async {
+    final (native, api, _) = make();
+    api.identifyErrors.add(
+      const LogtoApiException(404, 'user.identity_not_exist', {
+        'relatedUser': 'a***@example.com',
+      }),
+    );
+    final out = await native.run(
+      SocialMethod.google,
+      authorize,
+      askUsername: noUsername,
+    );
+    expect(out.linked, isTrue);
+    expect(api.calls.skip(3), [
+      'identify v-google (SignIn)',
+      'event SignIn',
+      'identify v-google link (SignIn)',
+      'submit',
+    ]);
+  });
+
+  group('new user', () {
+    test('registers, waits for a username, then submits', () async {
+      final (native, api, _) = make();
+      api.identifyErrors.addAll([_notExist, _missingUsername]);
+      api.usernameErrors.addAll([
+        const LogtoApiException(422, 'user.username_already_in_use'),
+        http.ClientException('offline'),
+        null,
+      ]);
+      final answers = <UsernameSave>[];
+      late String account;
+
+      final out = await native.run(
+        SocialMethod.apple,
+        authorize,
+        askUsername: (request) async {
+          account = request.account;
+          expect(api.calls.last, 'identify v-apple (Register)');
+          answers.add(await request.save('sam'));
+          answers.add(await request.save('sam_runs'));
+          answers.add(await request.save('sam_runs'));
+        },
+      );
+
+      expect(account, 'apple:apple-sub');
+      expect(answers, [
+        UsernameSave.taken,
+        UsernameSave.offline,
+        UsernameSave.saved,
+      ]);
+      expect(api.calls.skip(4), [
+        'identify v-apple (SignIn)',
+        'event Register',
+        'identify v-apple (Register)',
+        'username sam',
+        'username sam_runs',
+        'username sam_runs',
+        'identify - (Register)',
+        'submit',
+      ]);
+      expect(out.linked, isFalse);
+    });
+
+    test('an expired interaction ends the save', () async {
+      final (native, api, _) = make();
+      api.identifyErrors.addAll([_notExist, _missingUsername]);
+      api.usernameErrors.add(const LogtoApiException(400, 'session.not_found'));
+      UsernameSave? answer;
+      await native.run(
+        SocialMethod.google,
+        authorize,
+        askUsername: (r) async => answer = await r.save('sam_runs'),
+      );
+      expect(answer, UsernameSave.expired);
+    });
+
+    test('another missing profile field is a failure, not a prompt', () async {
+      final (native, api, _) = make();
+      api.identifyErrors.addAll([
+        _notExist,
+        const LogtoApiException(422, 'user.missing_profile', {
+          'missingProfile': ['email'],
+        }),
+      ]);
+      await expectLater(
+        native.run(SocialMethod.apple, authorize, askUsername: noUsername),
+        throwsA(isA<LogtoApiException>()),
+      );
+    });
+  });
+
+  test('closing the phone sheet cancels before anything is verified', () async {
+    final (native, api, creds) = make();
+    creds.error = const SocialCancelled();
+    await expectLater(
+      native.run(SocialMethod.apple, authorize, askUsername: noUsername),
+      throwsA(isA<SocialCancelled>()),
+    );
+    expect(api.verified, isEmpty);
+  });
+
+  test('Google is native only with a web client ID', () {
+    expect(make(google: '').$1.supports(SocialMethod.google), isFalse);
+    expect(make(google: '').$1.supports(SocialMethod.apple), isTrue);
+    expect(make().$1.supports(SocialMethod.google), isTrue);
+  });
+
+  group('HttpExperienceApi', () {
+    http.Response json(
+      Object body, {
+      int status = 200,
+      Map<String, String> headers = const {},
+    }) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: {'content-type': 'application/json', ...headers},
+    );
+
+    test('keeps, sends and clears Logto cookies', () async {
+      final sent = <String?>[];
+      final client = MockClient((r) async {
+        sent.add(r.headers['Cookie']);
+        if (r.url.path == '/oidc/auth') {
+          return http.Response(
+            '',
+            303,
+            headers: {
+              'location': '/sign-in',
+              // How IOClient joins several Set-Cookie headers.
+              'set-cookie':
+                  '_interaction=abc; path=/; expires=Sun, 20 Dec 2026 07:00:00 GMT; httponly,'
+                  '_interaction.sig=xyz; path=/; httponly,'
+                  'stale=1; path=/',
+            },
+          );
+        }
+        if (r.url.path == '/sign-in') {
+          return http.Response(
+            '<html>',
+            200,
+            headers: {
+              'set-cookie':
+                  'stale=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT',
+            },
+          );
+        }
+        return http.Response('', 204);
+      });
+      final api = HttpExperienceApi(
+        endpoint: 'https://logto.test',
+        redirectUri: redirect,
+        client: client,
+      );
+      await api.open(Uri.parse('https://logto.test/oidc/auth?x=1'));
+      api.setCookie('g_csrf_token', 'c');
+      await api.start('SignIn');
+
+      expect(sent.first, isNull);
+      expect(
+        sent.last,
+        '_interaction=abc; _interaction.sig=xyz; g_csrf_token=c',
+      );
+    });
+
+    test('turns Logto error bodies into LogtoApiException', () async {
+      final api = HttpExperienceApi(
+        endpoint: 'https://logto.test/',
+        redirectUri: redirect,
+        client: MockClient(
+          (r) async => json({
+            'code': 'user.identity_not_exist',
+            'message': 'no',
+            'data': {'relatedUser': 'a@b'},
+          }, status: 404),
+        ),
+      );
+      await expectLater(
+        api.identify(verificationId: 'v'),
+        throwsA(
+          isA<LogtoApiException>()
+              .having((e) => e.status, 'status', 404)
+              .having((e) => e.code, 'code', 'user.identity_not_exist')
+              .having((e) => e.data, 'data', {'relatedUser': 'a@b'}),
+        ),
+      );
+    });
+
+    test('finds a connector by target', () async {
+      final api = HttpExperienceApi(
+        endpoint: 'https://logto.test/',
+        redirectUri: redirect,
+        client: MockClient(
+          (r) async => json({
+            'socialConnectors': [
+              {'id': 'g1', 'target': 'google'},
+              {'id': 'a1', 'target': 'apple'},
+            ],
+          }),
+        ),
+      );
+      expect(await api.connectorId('apple'), 'a1');
+      await expectLater(
+        api.connectorId('github'),
+        throwsA(isA<LogtoApiException>()),
+      );
+    });
+
+    test('submit follows redirects and consent to the app callback', () async {
+      final paths = <String>[];
+      final client = MockClient((r) async {
+        paths.add('${r.method} ${r.url.path}');
+        return switch (r.url.path) {
+          '/api/experience/submit' => json({
+            'redirectTo': 'https://logto.test/oidc/auth/uid1',
+          }),
+          '/oidc/auth/uid1' => http.Response(
+            '',
+            303,
+            headers: {'location': '/consent'},
+          ),
+          '/consent' => http.Response('<html>', 200),
+          '/api/interaction/consent' => json({
+            'redirectTo': 'https://logto.test/oidc/auth/uid1/done',
+          }),
+          '/oidc/auth/uid1/done' => http.Response(
+            '',
+            303,
+            headers: {'location': '$redirect?code=c0de&state=s'},
+          ),
+          _ => http.Response('', 404),
+        };
+      });
+      final api = HttpExperienceApi(
+        endpoint: 'https://logto.test/',
+        redirectUri: redirect,
+        client: client,
+      );
+      final callback = await api.submit();
+      expect(callback.toString(), '$redirect?code=c0de&state=s');
+      expect(paths, [
+        'POST /api/experience/submit',
+        'GET /oidc/auth/uid1',
+        'GET /consent',
+        'POST /api/interaction/consent',
+        'GET /oidc/auth/uid1/done',
+      ]);
+    });
+
+    test('a timeout surfaces as offline', () async {
+      final api = HttpExperienceApi(
+        endpoint: 'https://logto.test/',
+        redirectUri: redirect,
+        client: MockClient((r) => Completer<http.Response>().future),
+        timeout: const Duration(milliseconds: 10),
+      );
+      Object? error;
+      try {
+        await api.start('SignIn');
+      } catch (e) {
+        error = e;
+      }
+      expect(isOffline(error!), isTrue);
+    });
+  });
+
+  group('username rules', () {
+    for (final (name, problem) in [
+      ('', null),
+      ('sa', 'Use at least 3 characters.'),
+      ('sam', null),
+      ('Sam_1', null),
+      ('_sam', null),
+      ('1sam', 'Start with a letter or _.'),
+      ('sam runs', 'Use letters, numbers or _ only.'),
+      ('sám', 'Use letters, numbers or _ only.'),
+      ('a' * 20, null),
+      ('a' * 21, 'Use 20 characters or fewer.'),
+    ]) {
+      test('"$name" → ${problem ?? 'valid'}', () {
+        expect(usernameProblem(name), problem);
+        expect(isValidUsername(name), name.isNotEmpty && problem == null);
+      });
+    }
+  });
+}

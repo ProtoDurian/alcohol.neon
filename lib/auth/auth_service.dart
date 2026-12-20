@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/widgets.dart' show TextDirection, WidgetsBinding;
 import 'package:http/http.dart' as http;
 import 'package:logto_dart_sdk/logto_dart_sdk.dart';
 
@@ -9,9 +11,56 @@ import '../config/app_config.dart';
 import '../core/launch_timeline.dart';
 import '../core/problem.dart';
 import '../networking/api_client.dart';
+import 'native/native_sign_in.dart';
+import 'native/native_sign_in_store.dart';
+import 'native/social_credentials.dart';
+import 'native/web_auth_bridge.dart';
 import 'session_storage.dart';
 
 enum AuthStatus { loading, authenticated, unauthenticated, failed }
+
+/// The sign-in buttons: Apple (iPhone), Google (Android) and email codes in
+/// Logto's browser page (both).
+enum SignInMethod {
+  apple(SocialMethod.apple, 'Apple'),
+  google(SocialMethod.google, 'Google'),
+  email(null, 'email');
+
+  final SocialMethod? social;
+  final String label;
+  const SignInMethod(this.social, this.label);
+}
+
+/// Why the last sign-in stopped, shown above the sign-in buttons.
+enum SignInIssue {
+  offline('Check your connection and try again.'),
+  failed('Couldn’t sign in. Please try again.');
+
+  final String message;
+  const SignInIssue(this.message);
+}
+
+/// A new user choosing a username in the middle of a native sign-in.
+class UsernamePrompt {
+  /// The draft this account left last time, or empty.
+  final String draft;
+
+  /// Saves the name; the sign-in then finishes on its own.
+  final Future<UsernameSave> Function(String name) save;
+
+  /// Keeps what the user typed, for the same account's next sign-in.
+  final void Function(String text) keepDraft;
+
+  /// "Use another account": discard the draft, back to the sign-in buttons.
+  final VoidCallback cancel;
+
+  const UsernamePrompt({
+    required this.draft,
+    required this.save,
+    required this.keepDraft,
+    required this.cancel,
+  });
+}
 
 /// App-owned view of the signed-in user's claims (keeps the SDK type out of views).
 class UserClaims {
@@ -40,8 +89,23 @@ class AuthService extends ChangeNotifier {
 
   /// [client] lets tests inject a fake SDK client; production uses the real
   /// one, saving its tokens through [storage].
-  AuthService(this.config, {LogtoClient? client, SessionStorage? storage})
-    : _storage = storage ?? (client == null ? SessionStorage() : null) {
+  AuthService(
+    this.config, {
+    LogtoClient? client,
+    SessionStorage? storage,
+    NativeSignIn? native,
+    WebAuthBridge? bridge,
+    NativeSignInStore? store,
+  }) : _storage = storage ?? (client == null ? SessionStorage() : null),
+       _native =
+           native ??
+           NativeSignIn.device(
+             endpoint: config.logtoEndpoint,
+             redirectUri: config.redirectUri,
+             googleServerClientId: config.googleServerClientId,
+           ),
+       _bridge = bridge,
+       nativeStore = store ?? NativeSignInStore() {
     _client =
         client ??
         LogtoClient(
@@ -107,35 +171,176 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> signIn() async {
+  final NativeSignIn _native;
+  final WebAuthBridge? _bridge;
+
+  /// This phone's username drafts and Apple token flags.
+  final NativeSignInStore nativeStore;
+
+  SignInMethod? _busy;
+  SignInIssue? _issue;
+  UsernamePrompt? _usernamePrompt;
+  SignInMethod? _linkedWith;
+  String? _appleCode;
+  String? _signedOutNotice;
+
+  /// The button whose sign-in is in flight; every sign-in button pauses.
+  SignInMethod? get busy => _busy;
+
+  /// Why the last sign-in stopped; the sign-in screen shows it.
+  SignInIssue? get signInIssue => _issue;
+
+  /// Set while a new user chooses a username.
+  UsernamePrompt? get usernamePrompt => _usernamePrompt;
+
+  /// Whether [method] signs in with the phone's own sheet (else Logto's
+  /// browser page opens that provider directly).
+  bool isNative(SignInMethod method) =>
+      method.social != null && _native.supports(method.social!);
+
+  /// "Signed in to your existing account with Apple." once, after this
+  /// sign-in linked an existing account; null otherwise.
+  String? takeLinkNotice() {
+    final m = _linkedWith;
+    _linkedWith = null;
+    return m == null
+        ? null
+        : 'Signed in to your existing account with ${m.label}.';
+  }
+
+  /// A message for the sign-in screen to show once under its buttons, such
+  /// as "Account deleted."; set it before [signOut].
+  set signedOutNotice(String? text) => _signedOutNotice = text;
+
+  /// The sign-in screen's notice, once.
+  String? takeSignedOutNotice() {
+    final n = _signedOutNotice;
+    _signedOutNotice = null;
+    return n;
+  }
+
+  /// Apple's one-use code from this sign-in, once, for zinc to keep Apple's
+  /// refresh token (it expires 5 minutes after the sheet).
+  String? takeAppleCode() {
+    final c = _appleCode;
+    _appleCode = null;
+    return c;
+  }
+
+  /// Apple's sheet, once, to confirm disconnecting Apple before deleting the
+  /// account; Apple's fresh code, or null when dismissed or unavailable.
+  Future<String?> confirmApple() => _native.confirmApple();
+
+  /// Signs in with Logto's browser page (email codes).
+  Future<void> signIn() => signInWith(SignInMethod.email);
+
+  /// Signs in with [method]. A tap while any sign-in is in flight is
+  /// ignored; closing the sheet returns quietly to the buttons.
+  Future<void> signInWith(SignInMethod method) async {
+    if (_busy != null) return;
+    _busy = method;
+    _issue = null;
+    _linkedWith = null;
+    _appleCode = null;
+    notifyListeners();
+    _announce('Signing in');
     // Let the last sign-out finish clearing the SDK's token storage first.
     await _settle(_signOutWork);
     _storage?.attach();
     try {
-      await _client.signIn(config.redirectUri);
+      final social = method.social;
+      if (social == null) {
+        await _client.signIn(config.redirectUri);
+      } else if (_native.supports(social)) {
+        await (_bridge ?? WebAuthBridge.instance).during(
+          (url) => _runNative(social, url),
+          () => _client.signIn(config.redirectUri),
+        );
+      } else {
+        await _client.signIn(
+          config.redirectUri,
+          directSignIn: 'social:${social.name}',
+        );
+      }
+      _lastError = null;
       _status = (await _client.isAuthenticated)
           ? AuthStatus.authenticated
           : AuthStatus.unauthenticated;
+      if (_status == AuthStatus.authenticated) _announce('Signed in');
     } catch (e) {
       if (isAlreadySigningIn(e)) {
-        // A second tap while the login sheet is already up — the first
-        // attempt is still in flight and owns the state; change nothing.
+        // The SDK is still finishing an earlier attempt, which owns the
+        // state; change nothing.
+        _busy = null;
         return;
       }
-      if (isUserCancellation(e)) {
-        // The user closed the login sheet — benign, not a failure.
+      if (isUserCancellation(e) || e is SocialCancelled) {
+        // The user closed the sheet or chose another account: not a failure.
         _lastError = null;
         _status = AuthStatus.unauthenticated;
       } else {
+        _issue = isOffline(e) ? SignInIssue.offline : SignInIssue.failed;
         _lastError = Problem.local(
           'Sign-in failed',
           detail: e.toString(),
           type: 'neon:auth',
         );
         _status = AuthStatus.failed;
+        _announce(_issue!.message);
       }
+    } finally {
+      _busy = null;
+      _usernamePrompt = null;
     }
     notifyListeners();
+  }
+
+  Future<String> _runNative(SocialMethod method, Uri url) async {
+    final outcome = await _native.run(method, url, askUsername: _askUsername);
+    if (outcome.linked) _linkedWith = _busy;
+    _appleCode = outcome.appleCode;
+    return outcome.callback.toString();
+  }
+
+  Future<void> _askUsername(UsernameRequest request) async {
+    final done = Completer<void>();
+    final draft = await nativeStore.draft(request.account);
+    _usernamePrompt = UsernamePrompt(
+      draft: draft,
+      save: (name) async {
+        final result = await request.save(name);
+        if (done.isCompleted) return result;
+        if (result == UsernameSave.saved) {
+          await nativeStore.saveDraft(request.account, '');
+          done.complete();
+        } else if (result == UsernameSave.expired) {
+          done.completeError(const UsernameExpired());
+        }
+        return result;
+      },
+      keepDraft: (text) => nativeStore.saveDraft(request.account, text),
+      cancel: () {
+        if (done.isCompleted) return;
+        unawaited(nativeStore.saveDraft(request.account, ''));
+        done.completeError(const SocialCancelled());
+      },
+    );
+    notifyListeners();
+    // The prompt stays up (its Continue busy) until the sign-in finishes.
+    await done.future;
+  }
+
+  /// Tells screen readers how the sign-in is going.
+  void _announce(String message) {
+    try {
+      final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+      if (view == null) return;
+      unawaited(
+        SemanticsService.sendAnnouncement(view, message, TextDirection.ltr),
+      );
+    } catch (_) {
+      // No app binding (plain unit tests): nobody to tell.
+    }
   }
 
   /// Whether [e] is the user dismissing the system login sheet

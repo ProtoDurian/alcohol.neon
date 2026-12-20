@@ -322,7 +322,10 @@ void main() {
       final h = SessionHarness();
       await pump(tester, h, const SignInView());
       expect(find.byType(FilledButton), findsNothing);
-      expect(find.widgetWithText(GlassButton, 'Sign in'), findsOneWidget);
+      expect(
+        find.widgetWithText(GlassButton, 'Sign in with email'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a failed sign-in offers Try again on a glass card', (

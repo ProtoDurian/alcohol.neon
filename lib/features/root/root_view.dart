@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../auth/auth_service.dart';
 import '../auth/sign_in_view.dart';
+import '../auth/username_view.dart';
 import 'authed_gate.dart';
 
 /// Switches between signed-in and signed-out experiences based on auth state.
@@ -13,8 +14,11 @@ class RootView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = context.watch<AuthService>().status;
-    switch (status) {
+    final auth = context.watch<AuthService>();
+    // A new user's first Apple or Google sign-in waits for a username.
+    final prompt = auth.usernamePrompt;
+    if (prompt != null) return UsernameView(prompt: prompt);
+    switch (auth.status) {
       case AuthStatus.loading:
         return const GlassLoadingScreen.launch();
       case AuthStatus.unauthenticated:
@@ -22,7 +26,12 @@ class RootView extends StatelessWidget {
       case AuthStatus.authenticated:
         return const AuthedGate();
       case AuthStatus.failed:
-        return const _AuthFailedView();
+        // A failed sign-in shows its message above the sign-in buttons, and
+        // the next attempt runs there too; a session that could not be
+        // restored offers Try again.
+        return auth.signInIssue != null || auth.busy != null
+            ? const SignInView()
+            : const _AuthFailedView();
     }
   }
 }

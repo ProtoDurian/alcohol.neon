@@ -48,6 +48,11 @@ class AppConfig {
   final String revenueCatAppleKey;
   final String revenueCatGoogleKey;
 
+  /// The Google web client ID in Logto's Google connector. Android's Google
+  /// sheet makes its ID token for this ID. Empty: Google opens in Logto's
+  /// browser page instead.
+  final String googleServerClientId;
+
   const AppConfig({
     required this.landscape,
     required this.zincBaseUrl,
@@ -67,6 +72,7 @@ class AppConfig {
       'admin',
       'active',
     ],
+    this.googleServerClientId = '',
   });
 
   /// Resources to request at sign-in — empty when no zinc resource is configured.
@@ -156,6 +162,7 @@ class AppConfig {
       scopes: scopes,
       revenueCatAppleKey: '${m['revenueCatAppleKey'] ?? ''}',
       revenueCatGoogleKey: '${m['revenueCatGoogleKey'] ?? ''}',
+      googleServerClientId: '${m['googleServerClientId'] ?? ''}',
     );
   }
 
