@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
 import '../../config/landscape.dart';
 import '../../theme/glass.dart';
+import '../../widgets/brand_mark.dart';
 import '../../widgets/glass_list.dart';
 import '../dev/dev_config_view.dart';
 
@@ -58,20 +59,9 @@ class _SignInViewState extends State<SignInView> {
                 GestureDetector(
                   onTap: _onLogoTap,
                   behavior: HitTestBehavior.opaque,
-                  child: Image.asset(
-                    'assets/brand/logo.png',
-                    height: 112,
-                    semanticLabel: 'LazyTax logo',
-                  ),
+                  child: const BrandMark(wisp: 175, wordmark: 46),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'LazyTax',
-                  style: theme.textTheme.displaySmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 12),
                 Text(
                   'Stake money on your habits.\nMiss one, it goes to charity.',
                   textAlign: TextAlign.center,

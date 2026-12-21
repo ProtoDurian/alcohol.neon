@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 
 import '../theme/glass.dart';
+import 'brand_mark.dart';
 
 /// Shared full-screen loading indicator — the LazyTax sloth Lottie (the same
 /// `loading.json` argon uses). Centered, looping; a drop-in replacement for
@@ -57,14 +58,17 @@ class _AppLoaderState extends State<AppLoader> {
   }
 }
 
-/// The launch loading screen: [AppLoader] on the glass backdrop, the same as
-/// Today's own loading state. Auth restore, session bootstrap and Today's
-/// first load all use it, so launch shows one continuous screen.
+/// The launch screen: Wisp and the wordmark on the backdrop, centred where
+/// the native launch screen shows them, so launch reads as one screen. Auth
+/// restore and session bootstrap use it.
 class GlassLoadingScreen extends StatelessWidget {
   const GlassLoadingScreen({super.key});
 
   @override
   Widget build(BuildContext context) => const AmbientBackdrop(
-    child: Scaffold(backgroundColor: Colors.transparent, body: AppLoader()),
+    child: Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Center(child: BrandMark()),
+    ),
   );
 }

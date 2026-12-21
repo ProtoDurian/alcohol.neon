@@ -1,10 +1,15 @@
-# Per-flavor launcher icon (raichu / prod) — clean mascot, no banner.
-# `dart run flutter_launcher_icons` writes this into android/app/src/raichu/res.
+# Per-flavor launcher icon (raichu): the Perch icon with this flavour's corner mark.
+# `dart run flutter_launcher_icons` writes iOS AppIcon-raichu (light, dark and
+# tinted) and android/app/src/raichu/res (adaptive background, foreground and
+# monochrome, no inset: the art has its own padding). The splash is separate.
 flutter_launcher_icons:
   android: true
   ios: true
   remove_alpha_ios: true
-  background_color_ios: '#FFFFFF'
-  image_path: 'assets/brand/icon-raichu.png'
-  adaptive_icon_background: '#FFFFFF'
-  adaptive_icon_foreground: 'assets/brand/icon-raichu.png'
+  image_path: 'assets/launcher/raichu/ios.png'
+  image_path_ios_dark_transparent: 'assets/launcher/raichu/ios-dark.png'
+  image_path_ios_tinted_grayscale: 'assets/launcher/raichu/ios-tinted.png'
+  adaptive_icon_background: '#FFF2DA'
+  adaptive_icon_foreground: 'assets/launcher/raichu/foreground.png'
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: 'assets/launcher/raichu/monochrome.png'

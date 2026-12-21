@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
-    <!-- AmbientBackdrop's base colour (lib/theme/glass.dart), so the launch
-         screen hands over to the Flutter loader without a flash. -->
-    <color name="launch_background">#F2F2F7</color>
+    <color name="ic_launcher_background">#FFF2DA</color>
+    <!-- Paper's page colour (Sky, lib/theme/colour_setting.dart), so the
+         launch screen hands over to the Flutter splash without a flash. -->
+    <color name="launch_background">#FFF3DE</color>
 </resources>

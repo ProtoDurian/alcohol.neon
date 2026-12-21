@@ -1,0 +1,13 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'visit_day_res.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+VisitDayRes _$VisitDayResFromJson(Map<String, dynamic> json) =>
+    VisitDayRes(ticked: json['ticked'] as bool, date: json['date'] as String?);
+
+Map<String, dynamic> _$VisitDayResToJson(VisitDayRes instance) =>
+    <String, dynamic>{'date': instance.date, 'ticked': instance.ticked};

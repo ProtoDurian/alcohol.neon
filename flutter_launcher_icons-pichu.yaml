@@ -1,12 +1,15 @@
-# Per-flavor launcher icon (pichu / dev) — pink "Pichu" banner + mascot.
-# `dart run flutter_launcher_icons` writes this into android/app/src/pichu/res,
-# which overrides the default icon for the pichu build only. The in-app logo and
-# the splash screen keep using assets/brand/logo.png (untouched).
+# Per-flavor launcher icon (pichu): the Perch icon with this flavour's corner mark.
+# `dart run flutter_launcher_icons` writes iOS AppIcon-pichu (light, dark and
+# tinted) and android/app/src/pichu/res (adaptive background, foreground and
+# monochrome, no inset: the art has its own padding). The splash is separate.
 flutter_launcher_icons:
   android: true
   ios: true
   remove_alpha_ios: true
-  background_color_ios: '#FFFFFF'
-  image_path: 'assets/brand/icon-pichu.png'
-  adaptive_icon_background: '#FFFFFF'
-  adaptive_icon_foreground: 'assets/brand/icon-pichu.png'
+  image_path: 'assets/launcher/pichu/ios.png'
+  image_path_ios_dark_transparent: 'assets/launcher/pichu/ios-dark.png'
+  image_path_ios_tinted_grayscale: 'assets/launcher/pichu/ios-tinted.png'
+  adaptive_icon_background: '#FFF2DA'
+  adaptive_icon_foreground: 'assets/launcher/pichu/foreground.png'
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: 'assets/launcher/pichu/monochrome.png'

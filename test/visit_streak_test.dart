@@ -1,0 +1,292 @@
+// The visit streak on the phone: the same maths as zinc, Today's timezone
+// for the date, 1 visit per date with the card only on the first Today
+// open, and an offline queue that keeps each visit's real date.
+import 'dart:io';
+
+import 'package:alcohol_neon/core/problem.dart';
+import 'package:alcohol_neon/data/visit_repository.dart';
+import 'package:alcohol_neon/features/visit/visit_controller.dart';
+import 'package:alcohol_neon/features/visit/visit_streak.dart';
+import 'package:alcohol_neon/generated/zinc/models/visit_day_res.dart';
+import 'package:alcohol_neon/generated/zinc/models/visit_streak_res.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+DateTime d(int y, int m, int day) => DateTime.utc(y, m, day);
+
+/// zinc, in memory: stores dates, refuses more than 30 days back, and can
+/// be taken offline.
+class FakeZinc implements VisitRepository {
+  final Set<DateTime> rows = {};
+  final List<DateTime> calls = [];
+  bool offline = false;
+  DateTime today;
+  FakeZinc(this.today);
+
+  Result<VisitStreakRes> _answer() {
+    final s = computeVisitStreak(rows, today);
+    String? f(DateTime? x) => x == null
+        ? null
+        : '${x.day.toString().padLeft(2, '0')}-'
+              '${x.month.toString().padLeft(2, '0')}-${x.year}';
+    return Ok(
+      VisitStreakRes(
+        current: s.current,
+        best: s.best,
+        today: f(s.today)!,
+        lastVisit: f(s.lastVisit),
+        previousVisit: f(s.previousVisit),
+        last7Days: [
+          for (final (day, t) in s.last7Days)
+            VisitDayRes(date: f(day)!, ticked: t),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<Result<VisitStreakRes>> record(String userId, DateTime date) async {
+    calls.add(dateOnly(date));
+    if (offline) return Err(Problem.network(const SocketException('off')));
+    if (dateOnly(date).isBefore(today.subtract(const Duration(days: 30)))) {
+      return const Err(
+        Problem(type: 'validation_error', title: 'Invalid', status: 400),
+      );
+    }
+    rows.add(dateOnly(date));
+    return _answer();
+  }
+
+  @override
+  Future<Result<VisitStreakRes>> streak(String userId) async =>
+      offline ? Err(Problem.network(const SocketException('off'))) : _answer();
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+void main() {
+  group('computeVisitStreak', () {
+    final today = d(2026, 12, 21);
+    DateTime ago(int n) => today.subtract(Duration(days: n));
+
+    test('a first visit is day 1', () {
+      final s = computeVisitStreak([today], today);
+      expect((s.current, s.best, s.previousVisit), (1, 1, null));
+      expect(s.last7Days.map((x) => x.$2), [
+        false, false, false, false, false, false, true, //
+      ]);
+    });
+
+    test('a miss restarts at 1 and keeps the best', () {
+      final s = computeVisitStreak([
+        ago(13),
+        ago(12),
+        ago(11),
+        ago(10),
+        today,
+      ], today);
+      expect((s.current, s.best, s.daysOff), (1, 4, 9));
+    });
+
+    test('not opened yet today keeps yesterday\'s run; 2 days back is 0', () {
+      expect(computeVisitStreak([ago(2), ago(1)], today).current, 2);
+      expect(computeVisitStreak([ago(3), ago(2)], today).current, 0);
+    });
+
+    test('order and repeats do not matter', () {
+      final s = computeVisitStreak([today, ago(2), ago(1), ago(2)], today);
+      expect((s.current, s.best), (3, 3));
+    });
+  });
+
+  group('visitToday follows Today\'s timezone', () {
+    test('23:59 and 00:00 in Singapore are different dates', () {
+      // 23:59 SGT on the 21st is 15:59 UTC; midnight is 16:00 UTC.
+      expect(
+        visitToday('Asia/Singapore', DateTime.utc(2026, 12, 21, 15, 59)),
+        d(2026, 12, 21),
+      );
+      expect(
+        visitToday('Asia/Singapore', DateTime.utc(2026, 12, 21, 16)),
+        d(2026, 12, 22),
+      );
+    });
+
+    test('evening in Los Angeles is still that date, not UTC\'s', () {
+      expect(
+        visitToday('America/Los_Angeles', DateTime.utc(2026, 12, 22, 7, 30)),
+        d(2026, 12, 21),
+      );
+    });
+  });
+
+  group('VisitController', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('visits'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    // Singapore, so the UTC clock below crosses midnight at 16:00 UTC.
+    VisitController launch(FakeZinc zinc, DateTime Function() now) =>
+        VisitController(
+          zinc,
+          'qa1',
+          timezone: () => 'Asia/Singapore',
+          now: now,
+          directory: () async => dir,
+        );
+
+    test('the first Today open of a date shows the card; later opens do not, '
+        'and the next date shows it again', () async {
+      var now = DateTime.utc(2026, 12, 21, 1); // 09:00 SGT
+      final zinc = FakeZinc(d(2026, 12, 21));
+      final visits = launch(zinc, () => now);
+
+      await visits.open(onToday: true);
+      expect(visits.greeting?.count, 1);
+      expect(visits.greeting?.first, isTrue);
+
+      // Closing it, then opening again the same day: no card, no new visit.
+      visits.dismiss();
+      now = DateTime.utc(2026, 12, 21, 15, 59); // 23:59 SGT
+      await visits.open(onToday: true);
+      expect(visits.greeting, isNull);
+      expect(zinc.rows, {d(2026, 12, 21)});
+
+      // 00:00 SGT is a new date: the next open counts and greets.
+      now = DateTime.utc(2026, 12, 21, 16); // 00:00 SGT on the 22nd
+      zinc.today = d(2026, 12, 22);
+      await visits.open(onToday: true);
+      expect(visits.greeting?.count, 2);
+      expect(visits.greeting?.from, 1);
+      expect(visits.greeting?.first, isFalse);
+      expect(zinc.rows, {d(2026, 12, 21), d(2026, 12, 22)});
+      visits.dispose();
+    });
+
+    test('a reminder or NFC open counts but shows no card that date', () async {
+      final zinc = FakeZinc(d(2026, 12, 21));
+      final visits = launch(zinc, () => DateTime.utc(2026, 12, 21, 1));
+      await visits.open(onToday: false);
+      expect(zinc.rows, {d(2026, 12, 21)});
+      expect(visits.greeting, isNull);
+
+      // Back to Today later that date: still no card.
+      await visits.open(onToday: true);
+      expect(visits.greeting, isNull);
+      visits.dispose();
+    });
+
+    test(
+      'offline opens keep their real dates and sync later, once each',
+      () async {
+        var now = DateTime.utc(2026, 12, 19, 1);
+        final zinc = FakeZinc(d(2026, 12, 19));
+        var visits = launch(zinc, () => now);
+        await visits.open(onToday: true);
+        visits.dispose();
+
+        // Offline the next day: the card says the visit is saved here.
+        now = DateTime.utc(2026, 12, 20, 1);
+        zinc
+          ..today = d(2026, 12, 20)
+          ..offline = true;
+        visits = launch(zinc, () => now);
+        await visits.open(onToday: true);
+        expect(visits.greeting?.count, 2);
+        expect(visits.greeting?.offline, isTrue);
+        expect(visits.greeting?.subtitle(9), 'Saved on this phone.');
+        visits.dispose();
+
+        // Still offline after a restart the day after: the phone counts 3.
+        now = DateTime.utc(2026, 12, 21, 1);
+        zinc.today = d(2026, 12, 21);
+        visits = launch(zinc, () => now);
+        await visits.open(onToday: true);
+        expect(visits.greeting?.count, 3);
+        expect(zinc.rows, {d(2026, 12, 19)});
+        visits.dispose();
+
+        // Back online: both dates reach zinc, oldest first, and no repeats.
+        zinc
+          ..offline = false
+          ..calls.clear();
+        visits = launch(zinc, () => now);
+        await visits.refresh();
+        expect(zinc.calls, [d(2026, 12, 20), d(2026, 12, 21)]);
+        expect(zinc.rows, {d(2026, 12, 19), d(2026, 12, 20), d(2026, 12, 21)});
+        expect(visits.streak?.current, 3);
+
+        zinc.calls.clear();
+        await visits.refresh();
+        expect(zinc.calls, isEmpty);
+        visits.dispose();
+      },
+    );
+
+    test('a date zinc refuses is dropped from the queue', () async {
+      var now = DateTime.utc(2026, 11, 1, 1);
+      final zinc = FakeZinc(d(2026, 11, 1))..offline = true;
+      var visits = launch(zinc, () => now);
+      await visits.open(onToday: true);
+      visits.dispose();
+
+      // 50 days later zinc refuses the old date; today's still lands.
+      now = DateTime.utc(2026, 12, 21, 1);
+      zinc
+        ..today = d(2026, 12, 21)
+        ..offline = false;
+      visits = launch(zinc, () => now);
+      await visits.open(onToday: true);
+      expect(zinc.rows, {d(2026, 12, 21)});
+      zinc.calls.clear();
+      await visits.refresh();
+      expect(zinc.calls, isEmpty);
+      visits.dispose();
+    });
+
+    test('zinc\'s history wins over a fresh phone', () async {
+      final zinc = FakeZinc(d(2026, 12, 21))
+        ..rows.addAll([d(2026, 12, 19), d(2026, 12, 20)]);
+      final visits = launch(zinc, () => DateTime.utc(2026, 12, 21, 1));
+      await visits.open(onToday: true);
+      // The phone thought this was a first visit until zinc answered.
+      expect(visits.greeting?.first, isFalse);
+      expect(visits.greeting?.count, 3);
+      expect(visits.greeting?.subtitle(9), '☆ 3 days in a row.');
+      visits.dispose();
+    });
+  });
+
+  group('card copy', () {
+    VisitGreeting g(List<DateTime> dates, {bool first = false}) =>
+        VisitGreeting(
+          streak: computeVisitStreak(dates, dates.last),
+          first: first,
+          offline: false,
+        );
+    List<DateTime> run(int n, {int gap = 0, int before = 1}) => [
+      for (var i = 0; i < before; i++) d(2026, 11, 1 + i),
+      for (var i = 0; i < n; i++) d(2026, 11, 1 + before + gap + i),
+    ];
+
+    test('first visit, days off and milestones', () {
+      expect(g([d(2026, 12, 21)], first: true).legend, 'New: visit streak');
+      expect(
+        g([d(2026, 12, 21)], first: true).subtitle(9),
+        'Habit streaks stay separate.',
+      );
+      expect(g(run(1, gap: 1)).subtitle(9), 'Welcome back after 1 day off.');
+      expect(g(run(1, gap: 9)).subtitle(9), 'Welcome back after 9 days away.');
+      expect(g(run(2)).subtitle(9), '☆ 3 days in a row.');
+      expect(g(run(6)).subtitle(9), '☆ A whole week.');
+      expect(g(run(29)).subtitle(9), '☆ 30 days together.');
+      expect(g(run(4)).subtitle(9), 'Good morning!');
+      expect(g(run(4)).subtitle(19), 'Good evening!');
+    });
+
+    test('the count steps up from yesterday, except on day 1', () {
+      expect((g(run(4)).from, g(run(4)).count), (4, 5));
+      expect((g(run(1, gap: 9)).from, g(run(1, gap: 9)).count), (1, 1));
+    });
+  });
+}

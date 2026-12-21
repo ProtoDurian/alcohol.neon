@@ -8,6 +8,7 @@ import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
 import 'package:alcohol_neon/features/dashboard/row_hint.dart';
 import 'package:alcohol_neon/features/habit/habit_editor_view.dart';
 import 'package:alcohol_neon/features/nfc/nfc_deep_links.dart';
+import 'package:alcohol_neon/features/profile/profile_view.dart';
 import 'package:alcohol_neon/features/root/authed_gate.dart';
 import 'package:alcohol_neon/features/settings/timezone_picker.dart';
 import 'package:alcohol_neon/features/settings/settings_view.dart';
@@ -1586,8 +1587,19 @@ void main() {
           find.bySemanticsLabel(owes ? 'Me. You owe money' : 'Me'),
         );
         await tester.pumpAndSettle();
-        // Profile's Stakes group, where Owed goes.
-        expect(find.text('Who hears when you miss'), findsOneWidget);
+        // Profile's Stakes group, where Owed goes, below Colour and Visits.
+        final stakes = find.text('Who hears when you miss');
+        await tester.scrollUntilVisible(
+          stakes,
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byType(ProfileView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(stakes, findsOneWidget);
         expect(find.text('Owed'), owes ? findsOneWidget : findsNothing);
         expect(find.text(r'$8.50'), owes ? findsOneWidget : findsNothing);
         await tester.pumpWidget(const SizedBox.shrink());

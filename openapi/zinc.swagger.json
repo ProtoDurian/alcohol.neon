@@ -12,7 +12,9 @@
   "paths": {
     "/api/v{version}/Auth/web-handoff": {
       "post": {
-        "tags": ["Auth"],
+        "tags": [
+          "Auth"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -61,7 +63,9 @@
     },
     "/api/v{version}/Causes": {
       "get": {
-        "tags": ["Causes"],
+        "tags": [
+          "Causes"
+        ],
         "parameters": [
           {
             "name": "Key",
@@ -142,7 +146,9 @@
         }
       },
       "post": {
-        "tags": ["Causes"],
+        "tags": [
+          "Causes"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -191,7 +197,9 @@
     },
     "/api/v{version}/Causes/{id}": {
       "get": {
-        "tags": ["Causes"],
+        "tags": [
+          "Causes"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -239,7 +247,9 @@
         }
       },
       "put": {
-        "tags": ["Causes"],
+        "tags": [
+          "Causes"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -296,7 +306,9 @@
         }
       },
       "delete": {
-        "tags": ["Causes"],
+        "tags": [
+          "Causes"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -329,7 +341,9 @@
     },
     "/api/v{version}/Charity": {
       "get": {
-        "tags": ["Charity"],
+        "tags": [
+          "Charity"
+        ],
         "parameters": [
           {
             "name": "Name",
@@ -442,7 +456,9 @@
         }
       },
       "post": {
-        "tags": ["Charity"],
+        "tags": [
+          "Charity"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -491,7 +507,9 @@
     },
     "/api/v{version}/Charity/{id}": {
       "get": {
-        "tags": ["Charity"],
+        "tags": [
+          "Charity"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -539,7 +557,9 @@
         }
       },
       "put": {
-        "tags": ["Charity"],
+        "tags": [
+          "Charity"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -596,7 +616,9 @@
         }
       },
       "delete": {
-        "tags": ["Charity"],
+        "tags": [
+          "Charity"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -629,7 +651,9 @@
     },
     "/api/v{version}/Charity/{id}/causes": {
       "put": {
-        "tags": ["Charity"],
+        "tags": [
+          "Charity"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -671,7 +695,9 @@
     },
     "/api/v{version}/Charity/{id}/decommission": {
       "post": {
-        "tags": ["Charity"],
+        "tags": [
+          "Charity"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -704,7 +730,9 @@
     },
     "/api/v{version}/Charity/supported-countries": {
       "get": {
-        "tags": ["Charity"],
+        "tags": [
+          "Charity"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -753,7 +781,9 @@
     },
     "/api/v{version}/Configuration/{userId}/{id}": {
       "get": {
-        "tags": ["Configuration"],
+        "tags": [
+          "Configuration"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -810,7 +840,9 @@
         }
       },
       "put": {
-        "tags": ["Configuration"],
+        "tags": [
+          "Configuration"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -878,7 +910,9 @@
     },
     "/api/v{version}/Configuration/me": {
       "get": {
-        "tags": ["Configuration"],
+        "tags": [
+          "Configuration"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -918,7 +952,9 @@
     },
     "/api/v{version}/Configuration/{id}": {
       "get": {
-        "tags": ["Configuration"],
+        "tags": [
+          "Configuration"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -966,7 +1002,9 @@
         }
       },
       "put": {
-        "tags": ["Configuration"],
+        "tags": [
+          "Configuration"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -1025,7 +1063,9 @@
     },
     "/api/v{version}/Configuration/{userId}": {
       "post": {
-        "tags": ["Configuration"],
+        "tags": [
+          "Configuration"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1083,7 +1123,9 @@
     },
     "/api/v{version}/Configuration": {
       "post": {
-        "tags": ["Configuration"],
+        "tags": [
+          "Configuration"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -1132,7 +1174,9 @@
     },
     "/api/v{version}/disbursement/run": {
       "post": {
-        "tags": ["Disbursement"],
+        "tags": [
+          "Disbursement"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -1172,7 +1216,9 @@
     },
     "/api/v{version}/Email/{template}/{to}": {
       "post": {
-        "tags": ["Email"],
+        "tags": [
+          "Email"
+        ],
         "parameters": [
           {
             "name": "template",
@@ -1213,7 +1259,9 @@
     },
     "/api/v{version}/Friend/{userId}/search": {
       "get": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1289,7 +1337,9 @@
     },
     "/api/v{version}/Friend/{userId}": {
       "get": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1347,7 +1397,9 @@
     },
     "/api/v{version}/Friend/{userId}/today": {
       "get": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1405,7 +1457,9 @@
     },
     "/api/v{version}/Friend/{userId}/{friendUserId}": {
       "delete": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1446,7 +1500,9 @@
     },
     "/api/v{version}/Friend/{userId}/requests": {
       "get": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1493,7 +1549,9 @@
         }
       },
       "post": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1551,7 +1609,9 @@
     },
     "/api/v{version}/Friend/{userId}/requests/{requestId}": {
       "get": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1610,7 +1670,9 @@
     },
     "/api/v{version}/Friend/{userId}/requests/{requestId}/resolve": {
       "post": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1678,7 +1740,9 @@
     },
     "/api/v{version}/Friend/{userId}/requests/{fromUserId}/accept": {
       "post": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1736,7 +1800,9 @@
     },
     "/api/v{version}/Friend/{userId}/requests/{otherUserId}": {
       "delete": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1777,7 +1843,9 @@
     },
     "/api/v{version}/Friend/{userId}/invites": {
       "post": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1826,7 +1894,9 @@
     },
     "/api/v{version}/Friend/{userId}/invites/{code}/accept": {
       "post": {
-        "tags": ["Friend"],
+        "tags": [
+          "Friend"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1884,7 +1954,9 @@
     },
     "/api/v{version}/FriendStake/{userId}/{habitId}": {
       "get": {
-        "tags": ["FriendStake"],
+        "tags": [
+          "FriendStake"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -1941,7 +2013,9 @@
         }
       },
       "put": {
-        "tags": ["FriendStake"],
+        "tags": [
+          "FriendStake"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2009,7 +2083,9 @@
     },
     "/api/v{version}/Habit/{userId}": {
       "get": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2116,7 +2192,9 @@
         }
       },
       "post": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2174,7 +2252,9 @@
     },
     "/api/v{version}/Habit/{userId}/{id}": {
       "get": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2231,7 +2311,9 @@
         }
       },
       "put": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2297,7 +2379,9 @@
         }
       },
       "delete": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2339,7 +2423,9 @@
     },
     "/api/v{version}/Habit/{userId}/order": {
       "put": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2397,7 +2483,9 @@
     },
     "/api/v{version}/Habit/{userId}/{id}/pause": {
       "post": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2456,7 +2544,9 @@
     },
     "/api/v{version}/Habit/{userId}/{id}/resume": {
       "post": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2515,7 +2605,9 @@
     },
     "/api/v{version}/Habit/{userId}/{habitVersionId}/executions": {
       "post": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2581,7 +2673,9 @@
         }
       },
       "delete": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2648,7 +2742,9 @@
     },
     "/api/v{version}/Habit/{userId}/{habitVersionId}/executions/skip": {
       "post": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2716,7 +2812,9 @@
     },
     "/api/v{version}/Habit/{userId}/executions": {
       "get": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2809,7 +2907,9 @@
     },
     "/api/v{version}/Habit/{userId}/overview": {
       "get": {
-        "tags": ["Habit"],
+        "tags": [
+          "Habit"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -2876,7 +2976,9 @@
     },
     "/api/v{version}/habit-cron/mark-daily-failures": {
       "post": {
-        "tags": ["HabitCron"],
+        "tags": [
+          "HabitCron"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -2916,7 +3018,9 @@
     },
     "/api/v{version}/Inbox/{userId}": {
       "get": {
-        "tags": ["Inbox"],
+        "tags": [
+          "Inbox"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3000,7 +3104,9 @@
     },
     "/api/v{version}/Inbox/{userId}/unread-count": {
       "get": {
-        "tags": ["Inbox"],
+        "tags": [
+          "Inbox"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3049,7 +3155,9 @@
     },
     "/api/v{version}/Inbox/{userId}/{id}/read": {
       "post": {
-        "tags": ["Inbox"],
+        "tags": [
+          "Inbox"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3091,7 +3199,9 @@
     },
     "/api/v{version}/Inbox/{userId}/read-all": {
       "post": {
-        "tags": ["Inbox"],
+        "tags": [
+          "Inbox"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3140,7 +3250,9 @@
     },
     "/api/v{version}/NfcTag/{userId}/{tagId}": {
       "put": {
-        "tags": ["NfcTag"],
+        "tags": [
+          "NfcTag"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3205,7 +3317,9 @@
         }
       },
       "get": {
-        "tags": ["NfcTag"],
+        "tags": [
+          "NfcTag"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3261,7 +3375,9 @@
         }
       },
       "delete": {
-        "tags": ["NfcTag"],
+        "tags": [
+          "NfcTag"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3302,7 +3418,9 @@
     },
     "/api/v{version}/Payment/{userId}/customers": {
       "put": {
-        "tags": ["Payment"],
+        "tags": [
+          "Payment"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3351,7 +3469,9 @@
     },
     "/api/v{version}/Payment/{userId}/client-secret": {
       "get": {
-        "tags": ["Payment"],
+        "tags": [
+          "Payment"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3400,7 +3520,9 @@
     },
     "/api/v{version}/Payment/{userId}/consent": {
       "get": {
-        "tags": ["Payment"],
+        "tags": [
+          "Payment"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3455,7 +3577,9 @@
         }
       },
       "delete": {
-        "tags": ["Payment"],
+        "tags": [
+          "Payment"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3495,7 +3619,9 @@
     },
     "/api/v{version}/Payment/{userId}/intent": {
       "post": {
-        "tags": ["Payment"],
+        "tags": [
+          "Payment"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3553,7 +3679,9 @@
     },
     "/api/v{version}/Payment/{userId}/intent/{intentId}": {
       "post": {
-        "tags": ["Payment"],
+        "tags": [
+          "Payment"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3620,7 +3748,9 @@
     },
     "/api/v{version}/Payment/webhook": {
       "post": {
-        "tags": ["Payment"],
+        "tags": [
+          "Payment"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -3652,7 +3782,9 @@
     },
     "/api/v{version}/Penalty/{userId}/owed": {
       "get": {
-        "tags": ["Penalty"],
+        "tags": [
+          "Penalty"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3701,7 +3833,9 @@
     },
     "/api/v{version}/charities/sync/pledge": {
       "post": {
-        "tags": ["PledgeSync"],
+        "tags": [
+          "PledgeSync"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -3741,7 +3875,9 @@
     },
     "/api/v{version}/Proof/plugins": {
       "get": {
-        "tags": ["Proof"],
+        "tags": [
+          "Proof"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -3790,7 +3926,9 @@
     },
     "/api/v{version}/Proof/{userId}/{habitId}": {
       "get": {
-        "tags": ["Proof"],
+        "tags": [
+          "Proof"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3847,7 +3985,9 @@
         }
       },
       "put": {
-        "tags": ["Proof"],
+        "tags": [
+          "Proof"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3913,7 +4053,9 @@
         }
       },
       "delete": {
-        "tags": ["Proof"],
+        "tags": [
+          "Proof"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -3955,7 +4097,9 @@
     },
     "/api/v{version}/Protection/{userId}": {
       "get": {
-        "tags": ["Protection"],
+        "tags": [
+          "Protection"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4004,7 +4148,9 @@
     },
     "/api/v{version}/Protection/{userId}/perfect-week": {
       "get": {
-        "tags": ["Protection"],
+        "tags": [
+          "Protection"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4053,7 +4199,9 @@
     },
     "/api/v{version}/Protection/award-weekly": {
       "post": {
-        "tags": ["Protection"],
+        "tags": [
+          "Protection"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -4102,7 +4250,9 @@
     },
     "/api/v{version}/Routine/{userId}": {
       "get": {
-        "tags": ["Routine"],
+        "tags": [
+          "Routine"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4184,7 +4334,9 @@
         }
       },
       "post": {
-        "tags": ["Routine"],
+        "tags": [
+          "Routine"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4242,7 +4394,9 @@
     },
     "/api/v{version}/Routine/{userId}/{id}": {
       "get": {
-        "tags": ["Routine"],
+        "tags": [
+          "Routine"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4299,7 +4453,9 @@
         }
       },
       "put": {
-        "tags": ["Routine"],
+        "tags": [
+          "Routine"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4365,7 +4521,9 @@
         }
       },
       "delete": {
-        "tags": ["Routine"],
+        "tags": [
+          "Routine"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4407,7 +4565,9 @@
     },
     "/api/v{version}/Strava/connect-url/{userId}": {
       "get": {
-        "tags": ["Strava"],
+        "tags": [
+          "Strava"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4456,7 +4616,9 @@
     },
     "/api/v{version}/Strava/callback": {
       "get": {
-        "tags": ["Strava"],
+        "tags": [
+          "Strava"
+        ],
         "parameters": [
           {
             "name": "code",
@@ -4511,7 +4673,9 @@
     },
     "/api/v{version}/Strava/{userId}": {
       "get": {
-        "tags": ["Strava"],
+        "tags": [
+          "Strava"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4558,7 +4722,9 @@
         }
       },
       "delete": {
-        "tags": ["Strava"],
+        "tags": [
+          "Strava"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4590,7 +4756,9 @@
     },
     "/api/v{version}/Strava/{userId}/activities": {
       "get": {
-        "tags": ["Strava"],
+        "tags": [
+          "Strava"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4656,7 +4824,9 @@
     },
     "/api/v{version}/Strava/{userId}/activities/{activityId}/habit": {
       "put": {
-        "tags": ["Strava"],
+        "tags": [
+          "Strava"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4743,7 +4913,9 @@
     },
     "/api/v{version}/Strava/webhook": {
       "get": {
-        "tags": ["Strava"],
+        "tags": [
+          "Strava"
+        ],
         "parameters": [
           {
             "name": "hub.mode",
@@ -4788,7 +4960,9 @@
         }
       },
       "post": {
-        "tags": ["Strava"],
+        "tags": [
+          "Strava"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -4824,7 +4998,9 @@
     },
     "/api/v{version}/Subscription/plans": {
       "get": {
-        "tags": ["Subscription"],
+        "tags": [
+          "Subscription"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -4873,7 +5049,9 @@
     },
     "/api/v{version}/Subscription/{userId}/cta": {
       "get": {
-        "tags": ["Subscription"],
+        "tags": [
+          "Subscription"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4938,7 +5116,9 @@
     },
     "/api/v{version}/Subscription/{userId}": {
       "get": {
-        "tags": ["Subscription"],
+        "tags": [
+          "Subscription"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -4987,7 +5167,9 @@
     },
     "/api/v{version}/Subscription/{userId}/subscribe": {
       "post": {
-        "tags": ["Subscription"],
+        "tags": [
+          "Subscription"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -5045,7 +5227,9 @@
     },
     "/api/v{version}/Subscription/{userId}/cancel": {
       "post": {
-        "tags": ["Subscription"],
+        "tags": [
+          "Subscription"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -5094,7 +5278,9 @@
     },
     "/api/v{version}/Subscription/{userId}/events": {
       "get": {
-        "tags": ["Subscription"],
+        "tags": [
+          "Subscription"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -5170,7 +5356,9 @@
     },
     "/api/v{version}/Subscription/{userId}/downgrade-preview": {
       "get": {
-        "tags": ["Subscription"],
+        "tags": [
+          "Subscription"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -5227,7 +5415,9 @@
     },
     "/api/v{version}/Subscription/{userId}/keep-habits": {
       "put": {
-        "tags": ["Subscription"],
+        "tags": [
+          "Subscription"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -5285,7 +5475,9 @@
     },
     "/api/v{version}/Subscription/{userId}/change-tier": {
       "post": {
-        "tags": ["Subscription"],
+        "tags": [
+          "Subscription"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -5343,7 +5535,9 @@
     },
     "/": {
       "get": {
-        "tags": ["System"],
+        "tags": [
+          "System"
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -5370,7 +5564,9 @@
     },
     "/api/v{version}/User": {
       "get": {
-        "tags": ["User"],
+        "tags": [
+          "User"
+        ],
         "parameters": [
           {
             "name": "Id",
@@ -5475,7 +5671,9 @@
         }
       },
       "post": {
-        "tags": ["User"],
+        "tags": [
+          "User"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -5524,7 +5722,9 @@
     },
     "/api/v{version}/User/Me": {
       "get": {
-        "tags": ["User"],
+        "tags": [
+          "User"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -5552,8 +5752,18 @@
         }
       },
       "delete": {
-        "tags": ["User"],
+        "tags": [
+          "User"
+        ],
         "parameters": [
+          {
+            "name": "X-Apple-Authorization-Code",
+            "in": "header",
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "version",
             "in": "path",
@@ -5575,7 +5785,9 @@
     },
     "/api/v{version}/User/Me/All": {
       "get": {
-        "tags": ["User"],
+        "tags": [
+          "User"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -5615,7 +5827,9 @@
     },
     "/api/v{version}/User/{id}": {
       "get": {
-        "tags": ["User"],
+        "tags": [
+          "User"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5662,7 +5876,9 @@
         }
       },
       "put": {
-        "tags": ["User"],
+        "tags": [
+          "User"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5718,7 +5934,9 @@
         }
       },
       "delete": {
-        "tags": ["User"],
+        "tags": [
+          "User"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5750,7 +5968,9 @@
     },
     "/api/v{version}/User/username/{username}": {
       "get": {
-        "tags": ["User"],
+        "tags": [
+          "User"
+        ],
         "parameters": [
           {
             "name": "username",
@@ -5797,9 +6017,85 @@
         }
       }
     },
+    "/api/v{version}/User/Me/Apple": {
+      "put": {
+        "tags": [
+          "User"
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAppleReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppleLinkRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppleLinkRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppleLinkRes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v{version}/error-info": {
       "get": {
-        "tags": ["V1Error"],
+        "tags": [
+          "V1Error"
+        ],
         "parameters": [
           {
             "name": "version",
@@ -5848,7 +6144,9 @@
     },
     "/api/v{version}/error-info/{id}": {
       "get": {
-        "tags": ["V1Error"],
+        "tags": [
+          "V1Error"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5897,7 +6195,9 @@
     },
     "/api/v{version}/Vacation/{userId}": {
       "post": {
-        "tags": ["Vacation"],
+        "tags": [
+          "Vacation"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -5953,7 +6253,9 @@
         }
       },
       "get": {
-        "tags": ["Vacation"],
+        "tags": [
+          "Vacation"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -6038,7 +6340,9 @@
     },
     "/api/v{version}/Vacation/{userId}/{id}": {
       "delete": {
-        "tags": ["Vacation"],
+        "tags": [
+          "Vacation"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -6080,7 +6384,9 @@
     },
     "/api/v{version}/Vacation/{userId}/{id}/end-today": {
       "patch": {
-        "tags": ["Vacation"],
+        "tags": [
+          "Vacation"
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -6136,12 +6442,125 @@
           }
         }
       }
+    },
+    "/api/v{version}/Visit/{userId}": {
+      "post": {
+        "tags": [
+          "Visit"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordVisitReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v{version}/Visit/{userId}/streak": {
+      "get": {
+        "tags": [
+          "Visit"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
       "AirwallexEvent": {
-        "required": ["data"],
+        "required": [
+          "data"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -6179,7 +6598,9 @@
         "additionalProperties": false
       },
       "AirwallexEventData": {
-        "required": ["object"],
+        "required": [
+          "object"
+        ],
         "type": "object",
         "properties": {
           "object": {
@@ -6189,7 +6610,12 @@
         "additionalProperties": false
       },
       "AirwallexEventDataObject": {
-        "required": ["amount", "base_amount", "captured_amount", "request_id"],
+        "required": [
+          "amount",
+          "base_amount",
+          "captured_amount",
+          "request_id"
+        ],
         "type": "object",
         "properties": {
           "amount": {
@@ -6263,6 +6689,18 @@
         },
         "additionalProperties": false
       },
+      "AppleLinkRes": {
+        "required": [
+          "hasToken"
+        ],
+        "type": "object",
+        "properties": {
+          "hasToken": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "AssignStravaActivityReq": {
         "type": "object",
         "properties": {
@@ -6285,7 +6723,9 @@
         "additionalProperties": false
       },
       "AwardWeeklyRes": {
-        "required": ["awards"],
+        "required": [
+          "awards"
+        ],
         "type": "object",
         "properties": {
           "userId": {
@@ -6332,7 +6772,9 @@
         "additionalProperties": false
       },
       "CauseRes": {
-        "required": ["principal"],
+        "required": [
+          "principal"
+        ],
         "type": "object",
         "properties": {
           "principal": {
@@ -6397,7 +6839,9 @@
         "additionalProperties": false
       },
       "CharityRes": {
-        "required": ["principal"],
+        "required": [
+          "principal"
+        ],
         "type": "object",
         "properties": {
           "principal": {
@@ -6407,7 +6851,11 @@
         "additionalProperties": false
       },
       "CircleProgressRes": {
-        "required": ["doneCount", "isSelf", "scheduledCount"],
+        "required": [
+          "doneCount",
+          "isSelf",
+          "scheduledCount"
+        ],
         "type": "object",
         "properties": {
           "userId": {
@@ -6483,7 +6931,9 @@
         "additionalProperties": false
       },
       "ConfigurationRes": {
-        "required": ["principal"],
+        "required": [
+          "principal"
+        ],
         "type": "object",
         "properties": {
           "principal": {
@@ -6511,7 +6961,9 @@
         "additionalProperties": false
       },
       "ConfirmPaymentIntentRes": {
-        "required": ["amount"],
+        "required": [
+          "amount"
+        ],
         "type": "object",
         "properties": {
           "paymentIntentId": {
@@ -6668,7 +7120,9 @@
         "additionalProperties": false
       },
       "CreatePaymentIntentReq": {
-        "required": ["amount"],
+        "required": [
+          "amount"
+        ],
         "type": "object",
         "properties": {
           "amount": {
@@ -6687,7 +7141,9 @@
         "additionalProperties": false
       },
       "CreatePaymentIntentRes": {
-        "required": ["amount"],
+        "required": [
+          "amount"
+        ],
         "type": "object",
         "properties": {
           "paymentIntentId": {
@@ -6752,7 +7208,11 @@
         "additionalProperties": false
       },
       "DowngradeHabitRes": {
-        "required": ["currentStreak", "habitId", "keep"],
+        "required": [
+          "currentStreak",
+          "habitId",
+          "keep"
+        ],
         "type": "object",
         "properties": {
           "habitId": {
@@ -6859,7 +7319,10 @@
         "additionalProperties": false
       },
       "FriendRequestRes": {
-        "required": ["createdAtUtc", "requestId"],
+        "required": [
+          "createdAtUtc",
+          "requestId"
+        ],
         "type": "object",
         "properties": {
           "requestId": {
@@ -6882,7 +7345,11 @@
         "additionalProperties": false
       },
       "FriendRequestStateRes": {
-        "required": ["createdAtUtc", "requestId", "status"],
+        "required": [
+          "createdAtUtc",
+          "requestId",
+          "status"
+        ],
         "type": "object",
         "properties": {
           "requestId": {
@@ -6926,7 +7393,9 @@
         "additionalProperties": false
       },
       "FriendRes": {
-        "required": ["sinceUtc"],
+        "required": [
+          "sinceUtc"
+        ],
         "type": "object",
         "properties": {
           "userId": {
@@ -6945,7 +7414,9 @@
         "additionalProperties": false
       },
       "FriendStakeRes": {
-        "required": ["habitId"],
+        "required": [
+          "habitId"
+        ],
         "type": "object",
         "properties": {
           "habitId": {
@@ -7013,7 +7484,11 @@
         "additionalProperties": false
       },
       "HabitExecutionRes": {
-        "required": ["habitVersionId", "id", "paymentProcessed"],
+        "required": [
+          "habitVersionId",
+          "id",
+          "paymentProcessed"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7047,7 +7522,13 @@
         "additionalProperties": false
       },
       "HabitOverviewHabitRes": {
-        "required": ["enabled", "stake", "status", "timeLeftToEodMinutes", "version"],
+        "required": [
+          "enabled",
+          "stake",
+          "status",
+          "timeLeftToEodMinutes",
+          "version"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7148,7 +7629,10 @@
         "additionalProperties": false
       },
       "HabitOverviewResponse": {
-        "required": ["totalSkip", "usedSkip"],
+        "required": [
+          "totalSkip",
+          "usedSkip"
+        ],
         "type": "object",
         "properties": {
           "habits": {
@@ -7174,7 +7658,13 @@
         "additionalProperties": false
       },
       "HabitRes": {
-        "required": ["enabled", "id", "paused", "sortOrder", "version"],
+        "required": [
+          "enabled",
+          "id",
+          "paused",
+          "sortOrder",
+          "version"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7212,7 +7702,12 @@
         "additionalProperties": false
       },
       "HabitStatusRes": {
-        "required": ["currentStreak", "isCompleteToday", "maxStreak", "week"],
+        "required": [
+          "currentStreak",
+          "isCompleteToday",
+          "maxStreak",
+          "week"
+        ],
         "type": "object",
         "properties": {
           "currentStreak": {
@@ -7241,7 +7736,10 @@
         "additionalProperties": false
       },
       "HabitVersionMetaRes": {
-        "required": ["isActive", "version"],
+        "required": [
+          "isActive",
+          "version"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7259,7 +7757,11 @@
         "additionalProperties": false
       },
       "HabitVersionRes": {
-        "required": ["habitId", "id", "version"],
+        "required": [
+          "habitId",
+          "id",
+          "version"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7322,7 +7824,9 @@
         "additionalProperties": false
       },
       "InboxCountRes": {
-        "required": ["count"],
+        "required": [
+          "count"
+        ],
         "type": "object",
         "properties": {
           "count": {
@@ -7333,7 +7837,9 @@
         "additionalProperties": false
       },
       "InboxFriendRequestRes": {
-        "required": ["status"],
+        "required": [
+          "status"
+        ],
         "type": "object",
         "properties": {
           "requestId": {
@@ -7354,7 +7860,10 @@
         "additionalProperties": false
       },
       "InboxNotificationRes": {
-        "required": ["createdAtUtc", "id"],
+        "required": [
+          "createdAtUtc",
+          "id"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7402,7 +7911,9 @@
         "additionalProperties": false
       },
       "Info": {
-        "required": ["timeStamp"],
+        "required": [
+          "timeStamp"
+        ],
         "type": "object",
         "properties": {
           "landscape": {
@@ -7464,8 +7975,20 @@
         },
         "additionalProperties": false
       },
+      "LinkAppleReq": {
+        "type": "object",
+        "properties": {
+          "authorizationCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "LinkNfcTagReq": {
-        "required": ["habitId"],
+        "required": [
+          "habitId"
+        ],
         "type": "object",
         "properties": {
           "habitId": {
@@ -7476,7 +7999,9 @@
         "additionalProperties": false
       },
       "MarkDailyFailuresCronRes": {
-        "required": ["totalMarked"],
+        "required": [
+          "totalMarked"
+        ],
         "type": "object",
         "properties": {
           "totalMarked": {
@@ -7487,7 +8012,9 @@
         "additionalProperties": false
       },
       "NfcTagRes": {
-        "required": ["habitId"],
+        "required": [
+          "habitId"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7510,7 +8037,10 @@
         "additionalProperties": false
       },
       "NfcTagResolutionRes": {
-        "required": ["habitVersion", "tag"],
+        "required": [
+          "habitVersion",
+          "tag"
+        ],
         "type": "object",
         "properties": {
           "tag": {
@@ -7535,7 +8065,9 @@
         "additionalProperties": false
       },
       "OwedItemRes": {
-        "required": ["habitId"],
+        "required": [
+          "habitId"
+        ],
         "type": "object",
         "properties": {
           "habitId": {
@@ -7600,7 +8132,9 @@
         "additionalProperties": false
       },
       "PaymentConsentRes": {
-        "required": ["hasPaymentConsent"],
+        "required": [
+          "hasPaymentConsent"
+        ],
         "type": "object",
         "properties": {
           "hasPaymentConsent": {
@@ -7636,7 +8170,12 @@
         "additionalProperties": false
       },
       "PerfectWeekRes": {
-        "required": ["balance", "cap", "earnsThisWeek", "eligible"],
+        "required": [
+          "balance",
+          "cap",
+          "earnsThisWeek",
+          "eligible"
+        ],
         "type": "object",
         "properties": {
           "userId": {
@@ -7684,7 +8223,13 @@
         "additionalProperties": false
       },
       "PlanRes": {
-        "required": ["freezeBase", "habitsUnlimited", "priceCents", "skipsMonthly", "vacationWindowsYearly"],
+        "required": [
+          "freezeBase",
+          "habitsUnlimited",
+          "priceCents",
+          "skipsMonthly",
+          "vacationWindowsYearly"
+        ],
         "type": "object",
         "properties": {
           "key": {
@@ -7771,7 +8316,10 @@
         "additionalProperties": false
       },
       "PluginManifestRes": {
-        "required": ["alwaysBound", "version"],
+        "required": [
+          "alwaysBound",
+          "version"
+        ],
         "type": "object",
         "properties": {
           "key": {
@@ -7812,7 +8360,10 @@
         "additionalProperties": false
       },
       "ProofBindingRes": {
-        "required": ["habitId", "pluginVersion"],
+        "required": [
+          "habitId",
+          "pluginVersion"
+        ],
         "type": "object",
         "properties": {
           "habitId": {
@@ -7838,7 +8389,10 @@
         "additionalProperties": false
       },
       "ProtectionBalanceRes": {
-        "required": ["balance", "cap"],
+        "required": [
+          "balance",
+          "cap"
+        ],
         "type": "object",
         "properties": {
           "userId": {
@@ -7854,6 +8408,16 @@
             "format": "int32"
           },
           "freezePolicy": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordVisitReq": {
+        "type": "object",
+        "properties": {
+          "date": {
             "type": "string",
             "nullable": true
           }
@@ -7887,7 +8451,9 @@
         "additionalProperties": false
       },
       "ResolveFriendRequestReq": {
-        "required": ["decision"],
+        "required": [
+          "decision"
+        ],
         "type": "object",
         "properties": {
           "decision": {
@@ -7898,7 +8464,9 @@
         "additionalProperties": false
       },
       "RoutineRes": {
-        "required": ["id"],
+        "required": [
+          "id"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -7917,7 +8485,9 @@
         "additionalProperties": false
       },
       "RunDisbursementRes": {
-        "required": ["completed"],
+        "required": [
+          "completed"
+        ],
         "type": "object",
         "properties": {
           "completed": {
@@ -7974,7 +8544,9 @@
         "additionalProperties": false
       },
       "StakeRes": {
-        "required": ["amount"],
+        "required": [
+          "amount"
+        ],
         "type": "object",
         "properties": {
           "amount": {
@@ -7989,7 +8561,12 @@
         "additionalProperties": false
       },
       "StravaActivityRes": {
-        "required": ["locked", "manual", "pinned", "startUtc"],
+        "required": [
+          "locked",
+          "manual",
+          "pinned",
+          "startUtc"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8040,7 +8617,9 @@
         "additionalProperties": false
       },
       "StravaConnectionRes": {
-        "required": ["connected"],
+        "required": [
+          "connected"
+        ],
         "type": "object",
         "properties": {
           "connected": {
@@ -8079,7 +8658,10 @@
         "additionalProperties": false
       },
       "SubscriptionEventRes": {
-        "required": ["id", "occurredAt"],
+        "required": [
+          "id",
+          "occurredAt"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8122,7 +8704,9 @@
         "additionalProperties": false
       },
       "SubscriptionRes": {
-        "required": ["cancelAtPeriodEnd"],
+        "required": [
+          "cancelAtPeriodEnd"
+        ],
         "type": "object",
         "properties": {
           "userId": {
@@ -8268,7 +8852,9 @@
         "additionalProperties": false
       },
       "UpdateHabitReq": {
-        "required": ["enabled"],
+        "required": [
+          "enabled"
+        ],
         "type": "object",
         "properties": {
           "task": {
@@ -8342,7 +8928,10 @@
         "additionalProperties": false
       },
       "UserPrincipalRes": {
-        "required": ["active", "emailVerified"],
+        "required": [
+          "active",
+          "emailVerified"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8367,7 +8956,9 @@
         "additionalProperties": false
       },
       "UserRes": {
-        "required": ["principal"],
+        "required": [
+          "principal"
+        ],
         "type": "object",
         "properties": {
           "principal": {
@@ -8377,7 +8968,9 @@
         "additionalProperties": false
       },
       "VacationRes": {
-        "required": ["id"],
+        "required": [
+          "id"
+        ],
         "type": "object",
         "properties": {
           "id": {
@@ -8407,6 +9000,59 @@
         },
         "additionalProperties": false
       },
+      "VisitDayRes": {
+        "required": [
+          "ticked"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "nullable": true
+          },
+          "ticked": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "VisitStreakRes": {
+        "required": [
+          "best",
+          "current"
+        ],
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "best": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "today": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastVisit": {
+            "type": "string",
+            "nullable": true
+          },
+          "previousVisit": {
+            "type": "string",
+            "nullable": true
+          },
+          "last7Days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitDayRes"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "WebHandoffReq": {
         "type": "object",
         "properties": {
@@ -8422,7 +9068,9 @@
         "additionalProperties": false
       },
       "WebHandoffRes": {
-        "required": ["expiresInSeconds"],
+        "required": [
+          "expiresInSeconds"
+        ],
         "type": "object",
         "properties": {
           "url": {
