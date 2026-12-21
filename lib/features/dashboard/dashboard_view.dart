@@ -1276,13 +1276,26 @@ class _Hero extends StatelessWidget {
               ),
               // The card can arrive after Today draws (it waits for zinc on a
               // new phone): grow into place instead of jumping the rows.
-              AnimatedSize(
+              // Not AnimatedSize: here it restarts during layout and asserts.
+              AnimatedSwitcher(
                 duration: GlassMotion.of(context, GlassMotion.fast),
-                curve: GlassMotion.curve,
-                alignment: Alignment.topCenter,
+                switchInCurve: GlassMotion.curve,
+                // Only the incoming child shows: a closed card leaves at
+                // once, since a dismissed Dismissible must leave the tree.
+                layoutBuilder: (current, _) =>
+                    current ?? const SizedBox.shrink(),
+                transitionBuilder: (child, animation) => SizeTransition(
+                  sizeFactor: animation,
+                  alignment: Alignment.topCenter,
+                  child: child,
+                ),
                 child: greeting == null
-                    ? const SizedBox(width: double.infinity)
+                    ? const SizedBox(
+                        key: ValueKey('no-card'),
+                        width: double.infinity,
+                      )
                     : Padding(
+                        key: const ValueKey('card'),
                         padding: const EdgeInsets.only(top: 8),
                         child: greeting,
                       ),
