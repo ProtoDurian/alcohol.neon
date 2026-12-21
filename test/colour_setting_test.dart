@@ -1,4 +1,4 @@
-// The Colour choice on Me: Mint by default, a tap applies at once, and the
+// The Colour choice on Me: Sky (with its Paper look) by default, a tap applies at once, and the
 // choice is saved on the device.
 import 'dart:io';
 
@@ -18,7 +18,7 @@ import 'support/session_harness.dart';
 void main() {
   setUpAll(loadHarnessConfig);
   tearDown(() {
-    ColourSetting.instance.value = AppColour.mint;
+    ColourSetting.instance.value = AppColour.sky;
     AppearanceSetting.instance.value = ThemeMode.system;
   });
 
@@ -48,9 +48,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
-    Color accent() =>
-        GlassTokens.of(tester.element(find.byType(ProfileView))).accent;
-    expect(accent(), AppColour.mint.light);
+    BuildContext me() => tester.element(find.byType(ProfileView));
+    Color accent() => GlassTokens.of(me()).accent;
+    expect(accent(), AppColour.sky.light);
+    expect(Theme.of(me()).extension<Paper>(), Paper.skyLight);
 
     final row = find.text('Colour');
     await tester.scrollUntilVisible(
@@ -58,7 +59,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Mint'), findsOneWidget);
+    expect(find.text('Sky'), findsOneWidget);
     await tester.tap(row);
     await tester.pump();
 
@@ -74,6 +75,8 @@ void main() {
 
     expect(ColourSetting.instance.value, AppColour.lake);
     expect(accent(), AppColour.lake.light);
+    // Only Sky has the Paper look; Lake keeps the plain glass.
+    expect(Theme.of(me()).extension<Paper>(), isNull);
 
     // Switching brightness keeps the colour.
     AppearanceSetting.instance.value = ThemeMode.dark;
@@ -102,15 +105,15 @@ void main() {
       expect(again.value, AppColour.ink);
     });
 
-    test('defaults to Mint with nothing saved or a corrupt file', () async {
+    test('defaults to Sky with nothing saved or a corrupt file', () async {
       final fresh = launch();
       await fresh.load();
-      expect(fresh.value, AppColour.mint);
+      expect(fresh.value, AppColour.sky);
 
       File('${dir.path}/colour.json').writeAsStringSync('{not json');
       final corrupt = launch();
       await corrupt.load();
-      expect(corrupt.value, AppColour.mint);
+      expect(corrupt.value, AppColour.sky);
     });
   });
 }

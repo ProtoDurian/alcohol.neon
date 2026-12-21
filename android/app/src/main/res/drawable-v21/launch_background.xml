@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launch screen before Android 12: the glass backdrop's base colour. -->
+<!-- Launch screen before Android 12: Paper's page colour. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/launch_background" />
 </layer-list>

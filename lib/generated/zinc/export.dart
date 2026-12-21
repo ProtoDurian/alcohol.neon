@@ -1,6 +1,7 @@
 // GENERATED — do not edit by hand. Models-only barrel.
 // The Retrofit/dio clients swagger_parser emits are dropped; see scripts/generate-sdk.sh.
 // Regenerate with: pls generate:sdk
+export 'models/apple_link_res.dart';
 export 'models/assign_strava_activity_req.dart';
 export 'models/award_weekly_req.dart';
 export 'models/award_weekly_res.dart';
@@ -54,6 +55,7 @@ export 'models/inbox_notification_res.dart';
 export 'models/info.dart';
 export 'models/keep_habits_req.dart';
 export 'models/keep_habits_res.dart';
+export 'models/link_apple_req.dart';
 export 'models/link_nfc_tag_req.dart';
 export 'models/mark_daily_failures_cron_res.dart';
 export 'models/nfc_tag_res.dart';
@@ -68,6 +70,7 @@ export 'models/pledge_sync_summary_res.dart';
 export 'models/plugin_manifest_res.dart';
 export 'models/proof_binding_res.dart';
 export 'models/protection_balance_res.dart';
+export 'models/record_visit_req.dart';
 export 'models/reorder_habits_req.dart';
 export 'models/reorder_habits_res.dart';
 export 'models/resolve_friend_request_req.dart';
@@ -96,6 +99,8 @@ export 'models/update_user_req.dart';
 export 'models/user_principal_res.dart';
 export 'models/user_res.dart';
 export 'models/vacation_res.dart';
+export 'models/visit_day_res.dart';
+export 'models/visit_streak_res.dart';
 export 'models/web_handoff_req.dart';
 export 'models/web_handoff_res.dart';
 export 'models/week_status_res.dart';

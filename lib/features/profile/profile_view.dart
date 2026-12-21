@@ -29,6 +29,9 @@ import '../settings/settings_view.dart';
 import '../strava/strava_view.dart';
 import '../subscription/subscription_view.dart';
 import '../vacation/vacation_list_view.dart';
+import '../visit/visit_card.dart';
+import '../visit/visit_controller.dart';
+import '../visit/visit_sheet.dart';
 
 /// Profile: who you are, what you owe, the Appearance choice, and the places
 /// Profile opens, grouped by what they do. The @username is the only name
@@ -289,6 +292,7 @@ class _ProfileViewState extends State<ProfileView> {
         ),
       const _AppearanceChoice(),
       const _ColourChoice(),
+      const _VisitRow(),
       GlassSection(
         title: 'Checking off',
         dividerIndent: 60,
@@ -652,7 +656,59 @@ class _AppearanceChoice extends StatelessWidget {
 }
 
 /// Colour, right under Appearance: a row with the current colour that opens
-/// Mint, Lake, Clay and Ink, each with a light and a dark sample. A tap
+/// The visit streak (days in a row the app was opened). It opens the visit
+/// sheet with the last 7 days and the best.
+class _VisitRow extends StatelessWidget {
+  const _VisitRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final visits = context.watch<VisitController?>();
+    if (visits == null) return const SizedBox.shrink();
+    final days = visitDays(visits.streak?.current ?? 0);
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Semantics(
+        button: true,
+        label: 'Visit streak, $days',
+        excludeSemantics: true,
+        child: Pressable(
+          scale: 0.98,
+          onTap: () => showVisitSheet(context),
+          child: Glass(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 58),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: VisitLegend(size: 16),
+                      ),
+                    ),
+                    Text(
+                      days,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.chevron_right_rounded, size: 20),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sky (with its Paper look), Mint, Lake, Clay and Ink, each with a light and a dark sample. A tap
 /// applies at once and is saved on this device; there's no Save.
 class _ColourChoice extends StatefulWidget {
   const _ColourChoice();
@@ -802,9 +858,17 @@ class _ColourOption extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      sample(const Color(0xFFF2F2F7), colour.light),
+                      sample(
+                        colour.paper?.light.background ??
+                            const Color(0xFFF2F2F7),
+                        colour.light,
+                      ),
                       const SizedBox(width: 4),
-                      sample(const Color(0xFF0A0A0A), colour.dark),
+                      sample(
+                        colour.paper?.dark.background ??
+                            const Color(0xFF0A0A0A),
+                        colour.dark,
+                      ),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(

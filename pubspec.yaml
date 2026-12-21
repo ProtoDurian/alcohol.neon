@@ -114,15 +114,18 @@ dev_dependencies:
   flutter_flavorizr: ^2.2.3
 
 # App-icon generation. Run: dart run flutter_launcher_icons
-# iOS icons can't be transparent, so the transparent logo is flattened onto a background.
+# The Perch icon: iOS light, dark and tinted; Android adaptive layers with no inset.
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: 'assets/brand/logo.png'
   remove_alpha_ios: true
-  background_color_ios: '#FFFFFF'
-  adaptive_icon_background: '#FFFFFF'
-  adaptive_icon_foreground: 'assets/brand/logo.png'
+  image_path: 'assets/launcher/main/ios.png'
+  image_path_ios_dark_transparent: 'assets/launcher/main/ios-dark.png'
+  image_path_ios_tinted_grayscale: 'assets/launcher/main/ios-tinted.png'
+  adaptive_icon_background: '#FFF2DA'
+  adaptive_icon_foreground: 'assets/launcher/main/foreground.png'
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: 'assets/launcher/main/monochrome.png'
 
 # iOS flavors. Android flavors are hand-maintained in android/app/build.gradle.kts,
 # so only run flutter_flavorizr's iOS processors (see the dev_dependency note).

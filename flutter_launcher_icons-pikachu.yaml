@@ -1,10 +1,15 @@
-# Per-flavor launcher icon (pikachu / stage) — yellow "Pikachu" banner + mascot.
-# `dart run flutter_launcher_icons` writes this into android/app/src/pikachu/res.
+# Per-flavor launcher icon (pikachu): the Perch icon with this flavour's corner mark.
+# `dart run flutter_launcher_icons` writes iOS AppIcon-pikachu (light, dark and
+# tinted) and android/app/src/pikachu/res (adaptive background, foreground and
+# monochrome, no inset: the art has its own padding). The splash is separate.
 flutter_launcher_icons:
   android: true
   ios: true
   remove_alpha_ios: true
-  background_color_ios: '#FFFFFF'
-  image_path: 'assets/brand/icon-pikachu.png'
-  adaptive_icon_background: '#FFFFFF'
-  adaptive_icon_foreground: 'assets/brand/icon-pikachu.png'
+  image_path: 'assets/launcher/pikachu/ios.png'
+  image_path_ios_dark_transparent: 'assets/launcher/pikachu/ios-dark.png'
+  image_path_ios_tinted_grayscale: 'assets/launcher/pikachu/ios-tinted.png'
+  adaptive_icon_background: '#FFF2DA'
+  adaptive_icon_foreground: 'assets/launcher/pikachu/foreground.png'
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: 'assets/launcher/pikachu/monochrome.png'

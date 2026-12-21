@@ -7,6 +7,7 @@ import '../../auth/auth_service.dart';
 import '../../session/session_controller.dart';
 import '../dashboard/dashboard_view.dart';
 import '../nfc/nfc_deep_links.dart';
+import '../visit/visit_card.dart';
 
 /// Shown once the user is authenticated. Runs the session bootstrap, then shows
 /// Today (or the bootstrap error).
@@ -23,7 +24,9 @@ class _AuthedGateState extends State<AuthedGate> {
     super.initState();
     // Kick off after the first frame so the provider is safely readable.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<SessionController>().bootstrap();
+      if (!mounted) return;
+      context.read<SessionController>().bootstrap();
+      precacheImage(visitWisp, context);
     });
   }
 
@@ -33,7 +36,7 @@ class _AuthedGateState extends State<AuthedGate> {
     switch (session.phase) {
       case SessionPhase.idle:
       case SessionPhase.bootstrapping:
-        return const GlassLoadingScreen();
+        return const GlassLoadingScreen.launch();
       case SessionPhase.ready:
         // NfcTapListener consumes a pending /t/{tagId} link (NFC tap) once the
         // session is usable, pushing the tap-to-complete screen.

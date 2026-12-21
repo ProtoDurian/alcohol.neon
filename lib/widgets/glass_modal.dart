@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../theme/colour_setting.dart';
 import '../theme/glass.dart';
 import 'glass_page.dart';
 
@@ -157,9 +158,13 @@ class _SheetSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
+    // Paper sheets are solid paper, so nothing behind shows through.
+    final paper = theme.extension<Paper>();
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: dark ? const Color(0xF51C1C1E) : const Color(0xF7F2F2F7),
+        color:
+            paper?.glass ??
+            (dark ? const Color(0xF51C1C1E) : const Color(0xF7F2F2F7)),
         borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
       ),
       child: Column(

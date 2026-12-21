@@ -5,6 +5,8 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'colour_setting.dart';
+
 /// The frosted-glass look shared by the Today screen and its chrome.
 ///
 /// Two kinds of glass, so it stays smooth on older Android GPUs:
@@ -63,8 +65,24 @@ class GlassTokens {
   /// The tokens for the current theme, with its accent: the colour the user
   /// chose on Me (`tertiary`).
   static GlassTokens of(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final base = scheme.brightness == Brightness.dark ? _dark : _light;
+    // Paper: its own warm glass and muted text.
+    final paper = theme.extension<Paper>();
+    if (paper != null) {
+      return GlassTokens._(
+        fill: paper.glass.withValues(alpha: 0.81),
+        strongFill: paper.glass.withValues(alpha: 0.88),
+        highlight: base.highlight,
+        edge: base.edge,
+        separator: base.separator,
+        muted: paper.muted,
+        accent: scheme.tertiary,
+        onAccent: scheme.onTertiary,
+        track: base.track,
+      );
+    }
     if (scheme.tertiary == base.accent && scheme.onTertiary == base.onAccent) {
       return base;
     }
@@ -147,6 +165,8 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final paper = Theme.of(context).extension<Paper>();
+    if (paper != null) return PaperBackdrop(paper: paper, child: widget.child);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: dark ? const Color(0xFF0A0A0A) : const Color(0xFFF2F2F7),
@@ -164,6 +184,54 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
             ),
           ),
           widget.child,
+        ],
+      ),
+    );
+  }
+}
+
+/// The Paper background: a solid page, a warm glow low on the left, a cool
+/// one top right, and a faint tiled grain. It holds still.
+class PaperBackdrop extends StatelessWidget {
+  final Paper paper;
+  final Widget child;
+  const PaperBackdrop({super.key, required this.paper, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(color: paper.background),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(-0.9, 0.44),
+                radius: 0.9,
+                colors: [paper.warmGlow, paper.warmGlow.withValues(alpha: 0)],
+              ),
+            ),
+          ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(0.96, -0.58),
+                radius: 0.8,
+                colors: [paper.coolGlow, paper.coolGlow.withValues(alpha: 0)],
+              ),
+            ),
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              image: DecorationImage(
+                image: AssetImage('assets/brand/grain.png'),
+                repeat: ImageRepeat.repeat,
+                scale: 2,
+              ),
+            ),
+          ),
+          child,
         ],
       ),
     );

@@ -11,6 +11,10 @@ class AppColors {
   static const freeze = Color(0xFF2563EB); // blue-600
   static const freezeDark = Color(0xFF60A5FA); // blue-400
   static const streak = Color(0xFFF59E0B); // amber-500 (🔥 current streak)
+
+  /// The habit streak flame: Paper's own flame on Sky, else [streak].
+  static Color streakOf(BuildContext context) =>
+      Theme.of(context).extension<Paper>()?.flame ?? streak;
   static const best = Color(0xFFEAB308); // yellow-500 (👑 best streak)
   static const vacation = Color(0xFFCA8A04); // yellow-600
   static const fail = Color(0xFFDC2626); // red-600 (missed days)
@@ -91,7 +95,11 @@ class AppTheme {
       outlineVariant: Color(0xFFE5E5E5), // --border oklch(0.922)
       shadow: Color(0x14000000),
     );
-    return _base(scheme, scaffold: const Color(0xFFF4F4F5));
+    return _base(
+      _onPaper(scheme, colour.paper?.light),
+      scaffold: colour.paper?.light.background ?? const Color(0xFFF4F4F5),
+      paper: colour.paper?.light,
+    );
   }
 
   static ThemeData darkFor(AppColour colour) {
@@ -123,7 +131,22 @@ class AppTheme {
       outlineVariant: Color(0xFF242424),
       shadow: Color(0x33000000),
     );
-    return _base(scheme, scaffold: const Color(0xFF0A0A0A));
+    return _base(
+      _onPaper(scheme, colour.paper?.dark),
+      scaffold: colour.paper?.dark.background ?? const Color(0xFF0A0A0A),
+      paper: colour.paper?.dark,
+    );
+  }
+
+  /// Paper's glass, ink and muted text in place of the plain look's.
+  static ColorScheme _onPaper(ColorScheme scheme, Paper? paper) {
+    if (paper == null) return scheme;
+    return scheme.copyWith(
+      surface: paper.glass,
+      onSurface: paper.ink,
+      onSurfaceVariant: paper.muted,
+      surfaceContainerLowest: paper.glass,
+    );
   }
 
   static TextTheme _tightType(TextTheme t) {
@@ -148,11 +171,17 @@ class AppTheme {
     );
   }
 
-  static ThemeData _base(ColorScheme scheme, {required Color scaffold}) {
+  static ThemeData _base(
+    ColorScheme scheme, {
+    required Color scaffold,
+    Paper? paper,
+  }) {
     final isLight = scheme.brightness == Brightness.light;
     // Android's dialogs, time picker and menus share the glass sheet's
     // surface and the emerald accent (iOS uses sheets and action sheets).
-    final sheet = isLight ? const Color(0xF7F2F2F7) : const Color(0xF51C1C1E);
+    final sheet =
+        paper?.glass.withValues(alpha: 0.97) ??
+        (isLight ? const Color(0xF7F2F2F7) : const Color(0xF51C1C1E));
     final accent = scheme.tertiary;
     final onAccent = scheme.onTertiary;
     final track = isLight ? const Color(0x14000000) : const Color(0x1FFFFFFF);
@@ -167,9 +196,10 @@ class AppTheme {
       // No bundled font → platform system font (SF on iOS).
       // Material's default tracking (+0.1 to +0.5) reads as Android on an
       // iPhone; tighten it the way the system font is tracked natively.
+      extensions: [?paper],
       textTheme: _tightType(
         ThemeData(brightness: scheme.brightness, useMaterial3: true).textTheme,
-      ),
+      ).apply(bodyColor: paper?.ink, displayColor: paper?.ink),
       splashFactory: NoSplash.splashFactory,
       appBarTheme: AppBarTheme(
         backgroundColor: scaffold,

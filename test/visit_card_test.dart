@@ -1,0 +1,161 @@
+// Today's visit card: the approved timing (count steps at 250 ms, 1 light
+// haptic at 500 ms), Reduce Motion, closing, and its copy per state.
+import 'package:alcohol_neon/features/visit/visit_card.dart';
+import 'package:alcohol_neon/features/visit/visit_controller.dart';
+import 'package:alcohol_neon/features/visit/visit_streak.dart';
+import 'package:alcohol_neon/theme/app_theme.dart';
+import 'package:alcohol_neon/theme/colour_setting.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+DateTime d(int day) => DateTime.utc(2026, 12, day);
+
+VisitGreeting greeting(
+  List<DateTime> dates, {
+  bool first = false,
+  bool offline = false,
+}) => VisitGreeting(
+  streak: computeVisitStreak(dates, dates.last),
+  first: first,
+  offline: offline,
+);
+
+void main() {
+  late List<String> haptics;
+  setUp(() {
+    haptics = [];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            haptics.add(call.arguments as String);
+          }
+          return null;
+        });
+  });
+
+  Future<void> pump(
+    WidgetTester tester,
+    VisitGreeting g, {
+    bool reduceMotion = false,
+    double textScale = 1,
+    VoidCallback? onClose,
+    VoidCallback? onOpen,
+    Brightness brightness = Brightness.light,
+  }) => tester.pumpWidget(
+    MaterialApp(
+      theme: brightness == Brightness.light
+          ? AppTheme.lightFor(AppColour.sky)
+          : AppTheme.darkFor(AppColour.sky),
+      home: MediaQuery(
+        data: MediaQueryData(
+          disableAnimations: reduceMotion,
+          textScaler: TextScaler.linear(textScale),
+        ),
+        child: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: VisitCard(
+              greeting: g,
+              hour: 9,
+              onOpen: onOpen ?? () {},
+              onClose: onClose ?? () {},
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Finder days(String text) => find.text(text, findRichText: true);
+  final fiveDays = [d(17), d(18), d(19), d(20), d(21)];
+
+  testWidgets('steps 4 → 5 at 250 ms and buzzes once at 500 ms', (
+    tester,
+  ) async {
+    await pump(tester, greeting(fiveDays));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(days('4 days'), findsOneWidget);
+    expect(haptics, isEmpty);
+
+    await tester.pump(const Duration(milliseconds: 200)); // 300 ms
+    expect(days('5 days'), findsOneWidget);
+    expect(haptics, isEmpty);
+
+    await tester.pump(const Duration(milliseconds: 250)); // 550 ms
+    expect(haptics, ['HapticFeedbackType.lightImpact']);
+
+    await tester.pumpAndSettle();
+    expect(days('5 days'), findsOneWidget);
+    expect(haptics, hasLength(1));
+    expect(find.text('Good morning!'), findsOneWidget);
+  });
+
+  testWidgets('Reduce Motion shows the final count at once and buzzes on '
+      'entry', (tester) async {
+    await pump(tester, greeting(fiveDays), reduceMotion: true);
+    await tester.pump();
+    expect(days('5 days'), findsOneWidget);
+    expect(haptics, ['HapticFeedbackType.lightImpact']);
+    await tester.pump(const Duration(seconds: 1));
+    expect(haptics, hasLength(1));
+  });
+
+  testWidgets('closing before 500 ms cancels the buzz', (tester) async {
+    var closed = 0;
+    await pump(tester, greeting(fiveDays), onClose: () => closed++);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byTooltip('Close visit card'));
+    expect(closed, 1);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(haptics, isEmpty);
+  });
+
+  testWidgets('a sideways swipe closes; a tap opens the sheet', (tester) async {
+    var closed = 0, opened = 0;
+    await pump(
+      tester,
+      greeting(fiveDays),
+      onClose: () => closed++,
+      onOpen: () => opened++,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Visit streak'));
+    expect(opened, 1);
+    await tester.fling(find.byType(VisitCard), const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(closed, 1);
+  });
+
+  testWidgets('first visit, 1 day off, 9 days off and offline copy', (
+    tester,
+  ) async {
+    await pump(tester, greeting([d(21)], first: true));
+    await tester.pumpAndSettle();
+    expect(find.text('New: visit streak'), findsOneWidget);
+    expect(days('1 day'), findsOneWidget);
+    expect(find.text('Habit streaks stay separate.'), findsOneWidget);
+
+    await pump(tester, greeting([d(19), d(21)]));
+    await tester.pumpAndSettle();
+    expect(find.text('Visit streak'), findsOneWidget);
+    expect(days('1 day'), findsOneWidget);
+    expect(find.text('Welcome back after 1 day off.'), findsOneWidget);
+
+    await pump(tester, greeting([d(11), d(21)]), brightness: Brightness.dark);
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome back after 9 days away.'), findsOneWidget);
+
+    await pump(tester, greeting(fiveDays, offline: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved on this phone.'), findsOneWidget);
+  });
+
+  testWidgets('grows with 2x text instead of clipping', (tester) async {
+    await pump(tester, greeting(fiveDays), textScale: 2);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(VisitCard)).height, greaterThan(110));
+  });
+}

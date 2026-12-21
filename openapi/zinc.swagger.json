@@ -5555,6 +5555,14 @@
         "tags": ["User"],
         "parameters": [
           {
+            "name": "X-Apple-Authorization-Code",
+            "in": "header",
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "version",
             "in": "path",
             "description": "The requested API version",
@@ -5790,6 +5798,76 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserRes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v{version}/User/Me/Apple": {
+      "put": {
+        "tags": ["User"],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAppleReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "get": {
+        "tags": ["User"],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppleLinkRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppleLinkRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppleLinkRes"
                 }
               }
             }
@@ -6136,6 +6214,113 @@
           }
         }
       }
+    },
+    "/api/v{version}/Visit/{userId}": {
+      "post": {
+        "tags": ["Visit"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordVisitReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v{version}/Visit/{userId}/streak": {
+      "get": {
+        "tags": ["Visit"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitStreakRes"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6259,6 +6444,16 @@
           "purpose": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AppleLinkRes": {
+        "required": ["hasToken"],
+        "type": "object",
+        "properties": {
+          "hasToken": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -7464,6 +7659,16 @@
         },
         "additionalProperties": false
       },
+      "LinkAppleReq": {
+        "type": "object",
+        "properties": {
+          "authorizationCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "LinkNfcTagReq": {
         "required": ["habitId"],
         "type": "object",
@@ -7854,6 +8059,16 @@
             "format": "int32"
           },
           "freezePolicy": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordVisitReq": {
+        "type": "object",
+        "properties": {
+          "date": {
             "type": "string",
             "nullable": true
           }
@@ -8402,6 +8617,54 @@
           },
           "createdAt": {
             "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "VisitDayRes": {
+        "required": ["ticked"],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "nullable": true
+          },
+          "ticked": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "VisitStreakRes": {
+        "required": ["best", "current"],
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "best": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "today": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastVisit": {
+            "type": "string",
+            "nullable": true
+          },
+          "previousVisit": {
+            "type": "string",
+            "nullable": true
+          },
+          "last7Days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitDayRes"
+            },
             "nullable": true
           }
         },

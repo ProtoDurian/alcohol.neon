@@ -13,7 +13,9 @@ import '../../config/app_config.dart';
 import '../../core/launch_timeline.dart';
 import '../../core/navigation.dart';
 import '../../core/problem.dart';
+import '../../data/visit_repository.dart';
 import '../../generated/zinc/models/habit_overview_habit_res.dart';
+import '../../services/notification_service.dart';
 import '../../session/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
@@ -35,6 +37,9 @@ import '../subscription/freeze_policy.dart';
 import '../subscription/tier.dart';
 import '../subscription/upgrade_sheet.dart';
 import '../vacation/vacation_list_view.dart';
+import '../visit/visit_card.dart';
+import '../visit/visit_controller.dart';
+import '../visit/visit_sheet.dart';
 import 'buffers_controller.dart';
 import 'circle_week.dart';
 import 'circle_week_controller.dart';
@@ -310,6 +315,17 @@ class DashboardView extends StatelessWidget {
               DashboardController(ctx.read<SessionController>())
                 ..load(quiet: true),
         ),
+        // The visit streak: 1 visit per day the app is opened, and Today's card.
+        ChangeNotifierProvider(
+          create: (ctx) {
+            final session = ctx.read<SessionController>();
+            return VisitController(
+              VisitRepository(session.auth.makeApiClient()),
+              session.userId,
+              timezone: () => session.config?.timezone,
+            );
+          },
+        ),
         // Freezes and vacation for the safety nets — a light, separate fetch
         // so the daily-loop controller stays clean.
         ChangeNotifierProvider(
@@ -356,6 +372,7 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
       ..addListener(_reloadOnTimezoneChange);
     _timezone = _session.config?.timezone;
     WidgetsBinding.instance.addPostFrameCallback((_) => _showTimezoneNotice());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openVisit());
     // A widget's Scan tag opens the app; scan once Today has the habit.
     _links = context.read<NfcDeepLinkService?>()?..addListener(_scanFromWidget);
     _dashboard = context.read<DashboardController>()
@@ -384,6 +401,18 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
 
   String? _timezone;
 
+  /// Counts today's visit. The card shows only when this open lands on
+  /// Today, not from a reminder or an NFC tag.
+  Future<void> _openVisit() async {
+    if (!mounted) return;
+    final visits = context.read<VisitController>();
+    final links = _links;
+    var action = links?.pendingTagId != null || links?.pendingScan != null;
+    action = action || await NotificationService.instance.openedFromReminder();
+    if (!mounted) return;
+    await visits.open(onToday: _tab == 0 && !action);
+  }
+
   int _tab = 0;
 
   // Friends and Me are built on first visit, so launch loads only Today.
@@ -391,6 +420,8 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
 
   void _selectTab(int tab) {
     if (tab == _tab) return;
+    // Leaving Today ends the visit card for the day.
+    if (_tab == 0) context.read<VisitController>().dismiss();
     setState(() {
       _tab = tab;
       _seen.add(tab);
@@ -426,6 +457,14 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
   }
 
   @override
+  void didPushNext() {
+    // A new page (not a sheet over Today) leaves Today: the card ends.
+    if (routeObserver.top is PageRoute) {
+      context.read<VisitController>().dismiss();
+    }
+  }
+
+  @override
   void didPopNext() {
     // Includes a warm NFC link: no app-resume event is required on return.
     // Quiet: Today stays on screen while it refreshes (a loud load swapped
@@ -453,6 +492,11 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     // widget (which the app isn't notified of) get tallied here too.
     if (state == AppLifecycleState.resumed && mounted) {
       _onResumed();
+      _openVisit();
+    }
+    // Backgrounding ends the visit card for the day.
+    if (state == AppLifecycleState.paused && mounted) {
+      context.read<VisitController>().dismiss();
     }
   }
 
@@ -753,7 +797,18 @@ class _TodayState extends State<_Today> {
       0,
       (best, h) => h.enabled ? math.max(best, h.status.currentStreak) : best,
     );
+    final visits = context.watch<VisitController>();
+    final greeting = day == null ? visits.greeting : null;
     return _Hero(
+      greeting: greeting == null
+          ? null
+          : VisitCard(
+              key: ValueKey(greeting.streak.today),
+              greeting: greeting,
+              hour: now.hour,
+              onOpen: () => showVisitSheet(context),
+              onClose: visits.dismiss,
+            ),
       title: day == null ? 'Today' : _shortDay(day),
       win: day == null && win,
       dim: c.stale,
@@ -1121,6 +1176,8 @@ class _StatusShade extends SliverPersistentHeaderDelegate {
 /// A wash of the accent over the glass, edge to edge with round lower
 /// corners; it turns brighter once the day is done ([win]).
 class _Hero extends StatelessWidget {
+  /// Today's visit card, on the first Today session of a new day.
+  final Widget? greeting;
   final String title;
   final bool win;
 
@@ -1138,6 +1195,7 @@ class _Hero extends StatelessWidget {
   final Widget? child;
 
   const _Hero({
+    required this.greeting,
     required this.title,
     required this.win,
     required this.dim,
@@ -1156,7 +1214,7 @@ class _Hero extends StatelessWidget {
     final wash = t.accent.withValues(
       alpha: win ? (dark ? 0.30 : 0.24) : (dark ? 0.12 : 0.10),
     );
-    final strip = this.strip, child = this.child;
+    final strip = this.strip, child = this.child, greeting = this.greeting;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1207,13 +1265,27 @@ class _Hero extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    if (streak > 0) ...[
+                    // The visit card stands in for the habit streak pill.
+                    if (streak > 0 && greeting == null) ...[
                       _StreakPill(days: streak, lit: lit, onTap: onStreak),
                       const SizedBox(width: 10),
                     ],
                     const InboxBell(),
                   ],
                 ),
+              ),
+              // The card can arrive after Today draws (it waits for zinc on a
+              // new phone): grow into place instead of jumping the rows.
+              AnimatedSize(
+                duration: GlassMotion.of(context, GlassMotion.fast),
+                curve: GlassMotion.curve,
+                alignment: Alignment.topCenter,
+                child: greeting == null
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: greeting,
+                      ),
               ),
               if (strip != null || child != null)
                 IgnorePointer(
@@ -1281,7 +1353,7 @@ class _StreakPill extends StatelessWidget {
                 Icon(
                   Icons.local_fire_department_rounded,
                   size: 18,
-                  color: lit ? AppColors.streak : t.muted,
+                  color: lit ? AppColors.streakOf(context) : t.muted,
                 ),
                 const SizedBox(width: 4),
                 Text(
@@ -2792,10 +2864,10 @@ class _RowStreak extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.local_fire_department_rounded,
             size: 16,
-            color: AppColors.streak,
+            color: AppColors.streakOf(context),
           ),
           const SizedBox(width: 3),
           Text(
