@@ -47,6 +47,10 @@ class VisitLegend extends StatelessWidget {
   }
 }
 
+/// Wisp on the card. The session bootstrap preloads it, so the card never
+/// appears without Wisp for a frame.
+const visitWisp = AssetImage('assets/brand/wisp1.webp');
+
 /// Today's visit card, from the approved v1 spec:
 /// - 0–500 ms: the tick draws left to right; at 250 ms the count steps
 ///   N−1 → N (a first visit or a restart shows 1 at once).
@@ -145,10 +149,7 @@ class _VisitCardState extends State<VisitCard>
                   width: 92,
                   height: 96,
                   child: const ExcludeSemantics(
-                    child: Image(
-                      image: AssetImage('assets/brand/wisp1.webp'),
-                      fit: BoxFit.contain,
-                    ),
+                    child: Image(image: visitWisp, fit: BoxFit.contain),
                   ),
                 ),
                 // Grows with larger text, so it never clips.
