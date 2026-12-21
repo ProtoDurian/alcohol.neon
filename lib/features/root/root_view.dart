@@ -16,7 +16,7 @@ class RootView extends StatelessWidget {
     final status = context.watch<AuthService>().status;
     switch (status) {
       case AuthStatus.loading:
-        return const GlassLoadingScreen();
+        return const GlassLoadingScreen.launch();
       case AuthStatus.unauthenticated:
         return const SignInView();
       case AuthStatus.authenticated:

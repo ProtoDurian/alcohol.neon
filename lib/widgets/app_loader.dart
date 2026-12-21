@@ -58,17 +58,22 @@ class _AppLoaderState extends State<AppLoader> {
   }
 }
 
-/// The launch screen: Wisp and the wordmark on the backdrop, centred where
-/// the native launch screen shows them, so launch reads as one screen. Auth
-/// restore and session bootstrap use it.
+/// A full-screen loading state: [AppLoader] on the glass backdrop, the same
+/// as Today's own loading state.
+///
+/// [GlassLoadingScreen.launch] is the launch screen instead: Wisp and the
+/// wordmark, centred where the native launch screen shows them, so launch
+/// reads as one screen. Auth restore and session bootstrap use it.
 class GlassLoadingScreen extends StatelessWidget {
-  const GlassLoadingScreen({super.key});
+  final bool _launch;
+  const GlassLoadingScreen({super.key}) : _launch = false;
+  const GlassLoadingScreen.launch({super.key}) : _launch = true;
 
   @override
-  Widget build(BuildContext context) => const AmbientBackdrop(
+  Widget build(BuildContext context) => AmbientBackdrop(
     child: Scaffold(
       backgroundColor: Colors.transparent,
-      body: Center(child: BrandMark()),
+      body: _launch ? const Center(child: BrandMark()) : const AppLoader(),
     ),
   );
 }

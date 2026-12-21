@@ -33,7 +33,7 @@ class _AuthedGateState extends State<AuthedGate> {
     switch (session.phase) {
       case SessionPhase.idle:
       case SessionPhase.bootstrapping:
-        return const GlassLoadingScreen();
+        return const GlassLoadingScreen.launch();
       case SessionPhase.ready:
         // NfcTapListener consumes a pending /t/{tagId} link (NFC tap) once the
         // session is usable, pushing the tap-to-complete screen.
