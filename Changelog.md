@@ -1,3 +1,20 @@
+## [1.51.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.50.0...v1.51.0) (2026-12-21)
+
+
+### ✨ Features ✨
+
+* visit streak card, Sky Paper theme, Wisp splash and Perch icons ([4986d7d](https://github.com/ProtoDurian/alcohol.neon/commit/4986d7da53ca6c7f48858ccd0dc29746af310d9c))
+
+
+### 🐛 Bug Fixes 🐛
+
+* format icon JSON and add visit streak screenshot test ([2db9aef](https://github.com/ProtoDurian/alcohol.neon/commit/2db9aefdc4edfa1bcb5844aa11d406e4e7e080a4))
+* keep the sloth loader for in-app loading screens ([b8fb683](https://github.com/ProtoDurian/alcohol.neon/commit/b8fb683f7fd784a08388e54034f8a8fb649c2c11))
+* make Paper sheets solid and ring today's visit tick ([96c5cfe](https://github.com/ProtoDurian/alcohol.neon/commit/96c5cfe20b003e4133c0b7ecde568997a847d9e9))
+* preload Wisp so the visit card never shows without it ([4955999](https://github.com/ProtoDurian/alcohol.neon/commit/495599983d7add6492829305cfdb2c83f9978690))
+* restore the Xcode project the icon generator rewrote ([f00e724](https://github.com/ProtoDurian/alcohol.neon/commit/f00e7242b0692c7c150a9e120162d2c3f1a5dea2))
+* wait for zinc before the first visit card on a new phone ([668e61a](https://github.com/ProtoDurian/alcohol.neon/commit/668e61a6c669d7cd7597a780a518300c4c35b7fe))
+
 ## [1.50.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.49.0...v1.50.0) (2026-12-20)
 
 
