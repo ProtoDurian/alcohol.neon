@@ -248,9 +248,15 @@ void main() {
       final zinc = FakeZinc(d(2026, 12, 21))
         ..rows.addAll([d(2026, 12, 19), d(2026, 12, 20)]);
       final visits = launch(zinc, () => DateTime.utc(2026, 12, 21, 1));
+      final shown = <VisitGreeting>[];
+      visits.addListener(() {
+        if (visits.greeting case final g?) shown.add(g);
+      });
       await visits.open(onToday: true);
-      // The phone thought this was a first visit until zinc answered.
-      expect(visits.greeting?.first, isFalse);
+      // The phone has no visits before today, so the card waits for zinc
+      // and never flashes the first-visit copy.
+      expect(shown, isNotEmpty);
+      expect(shown.where((g) => g.first), isEmpty);
       expect(visits.greeting?.count, 3);
       expect(visits.greeting?.subtitle(9), '☆ 3 days in a row.');
       visits.dispose();

@@ -1274,11 +1274,19 @@ class _Hero extends StatelessWidget {
                   ],
                 ),
               ),
-              if (greeting != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: greeting,
-                ),
+              // The card can arrive after Today draws (it waits for zinc on a
+              // new phone): grow into place instead of jumping the rows.
+              AnimatedSize(
+                duration: GlassMotion.of(context, GlassMotion.fast),
+                curve: GlassMotion.curve,
+                alignment: Alignment.topCenter,
+                child: greeting == null
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: greeting,
+                      ),
+              ),
               if (strip != null || child != null)
                 IgnorePointer(
                   ignoring: dim,

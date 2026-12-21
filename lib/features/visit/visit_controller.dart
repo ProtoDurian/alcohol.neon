@@ -88,6 +88,10 @@ class VisitController extends ChangeNotifier {
   VisitGreeting? _greeting;
   VisitGreeting? get greeting => _greeting;
 
+  // The card waits for zinc: this phone had no visits before today, so it
+  // can't tell a first visit from a return on a new phone.
+  bool _waiting = false;
+
   VisitStreak? _streak;
 
   /// The streak as this phone knows it: zinc's answer plus queued visits.
@@ -151,11 +155,15 @@ class VisitController extends ChangeNotifier {
     }
     _recompute(date);
     if (newDay && onToday) {
-      _greeting = VisitGreeting(
-        streak: _streak!,
-        first: store.dates.length == 1 && store.best == 0,
-        offline: false,
-      );
+      if (store.dates.length == 1 && store.best == 0) {
+        _waiting = true;
+      } else {
+        _greeting = VisitGreeting(
+          streak: _streak!,
+          first: false,
+          offline: false,
+        );
+      }
       _armMidnight();
     }
     _notify();
@@ -191,18 +199,28 @@ class VisitController extends ChangeNotifier {
     }
     await _save();
     _recompute(today);
-    final g = _greeting;
-    if (g != null) {
+    if (_waiting || _greeting != null) {
       _greeting = VisitGreeting(
         streak: _streak!,
-        first: g.first && store.best <= 1 && _streak!.previousVisit == null,
+        first:
+            (_waiting || _greeting!.first) &&
+            store.best <= 1 &&
+            _streak!.previousVisit == null,
         offline: false,
       );
+      _waiting = false;
     }
     _notify();
   }
 
   void _offline() {
+    if (_waiting) {
+      // No answer: show the visit as saved here, not as a first visit.
+      _waiting = false;
+      _greeting = VisitGreeting(streak: _streak!, first: false, offline: true);
+      _notify();
+      return;
+    }
     final g = _greeting;
     if (g != null && !g.first) {
       _greeting = VisitGreeting(streak: g.streak, first: false, offline: true);
@@ -237,6 +255,7 @@ class VisitController extends ChangeNotifier {
 
   /// Clears the card for the rest of the date.
   void dismiss() {
+    _waiting = false;
     if (_greeting == null) return;
     _greeting = null;
     _midnight?.cancel();
