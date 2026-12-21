@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:alcohol_neon/core/problem.dart';
 import 'package:alcohol_neon/data/challenge_repository.dart';
 import 'package:alcohol_neon/data/circle_repository.dart';
@@ -10,7 +12,10 @@ import 'package:alcohol_neon/features/quests/join_view.dart';
 import 'package:alcohol_neon/features/quests/quest_copy.dart';
 import 'package:alcohol_neon/features/quests/quest_target.dart';
 import 'package:alcohol_neon/features/quests/results_view.dart';
+import 'package:alcohol_neon/networking/api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 /// A challenge as zinc sends it, with [day] and [me] overridable.
 ChallengeRes challenge({
@@ -290,6 +295,56 @@ void main() {
   });
 
   group('contract parsing', () {
+    test(
+      'circle cards without members take them from the circle page',
+      () async {
+        // pichu's list has no members; c2's page fails and keeps the card as is.
+        final api = ApiClient(
+          baseUrl: Uri.parse('https://zinc.test'),
+          tokenProvider: () async => 'token',
+          client: MockClient((r) async {
+            final body = switch (r.url.path) {
+              '/api/v1.0/Circle/me' => {
+                'invites': [],
+                'circles': [
+                  for (final id in ['c1', 'c2'])
+                    {
+                      'id': id,
+                      'name': 'Lunch crew',
+                      'memberCount': 3,
+                      'owner': {'userId': 'u-mia', 'username': 'mia'},
+                      'challenges': [],
+                    },
+                ],
+              },
+              '/api/v1.0/Circle/me/c1' => {
+                'id': 'c1',
+                'members': [
+                  for (final n in ['mia', 'me', 'sam'])
+                    {
+                      'user': {'userId': 'u-$n', 'username': n},
+                      'role': 'member',
+                    },
+                ],
+              },
+              _ => null,
+            };
+            return body == null
+                ? http.Response('', 500)
+                : http.Response(
+                    jsonEncode(body),
+                    200,
+                    headers: {'content-type': 'application/json'},
+                  );
+          }),
+        );
+        final res = await CircleRepository(api).mine('me');
+        final cards = (res as Ok<MyCirclesRes>).value.circles;
+        expect(cards[0].members.map((m) => m.username), ['mia', 'me', 'sam']);
+        expect(cards[1].members, isEmpty);
+      },
+    );
+
     test('weekday names become DateTime weekdays; joined comes from either '
         'participant shape', () {
       final ch = ChallengeRes.fromJson({

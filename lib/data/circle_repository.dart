@@ -445,8 +445,37 @@ class CircleRepository {
 
   static const base = '/api/v1.0/Circle';
 
-  Future<Result<MyCirclesRes>> mine(String userId) =>
-      _api.get('$base/$userId', (j) => MyCirclesRes.fromJson(j as Json));
+  /// My circles. zinc's list doesn't carry members yet, so a card without
+  /// them gets them from its circle page; a failed page leaves it as is.
+  Future<Result<MyCirclesRes>> mine(String userId) async {
+    final res = await _api.get(
+      '$base/$userId',
+      (j) => MyCirclesRes.fromJson(j as Json),
+    );
+    if (res case Ok(:final value)) {
+      final cards = await Future.wait([
+        for (final c in value.circles)
+          c.members.isNotEmpty
+              ? Future.value(c)
+              : get(userId, c.id).then(
+                  (page) => switch (page) {
+                    Ok(value: final p) => CircleCardRes(
+                      id: c.id,
+                      name: c.name,
+                      owner: c.owner,
+                      memberCount: c.memberCount,
+                      isOwner: c.isOwner,
+                      members: [for (final m in p.members) m.user],
+                      challenges: c.challenges,
+                    ),
+                    Err() => c,
+                  },
+                ),
+      ]);
+      return Ok(MyCirclesRes(invites: value.invites, circles: cards));
+    }
+    return res;
+  }
 
   Future<Result<CircleRes>> create(
     String userId,
