@@ -16,11 +16,17 @@
                     <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
+                            <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleAspectFill" image="LaunchPaper" translatesAutoresizingMaskIntoConstraints="NO" id="Pap-er-Bg1">
+                            </imageView>
                             <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" image="LaunchImage" translatesAutoresizingMaskIntoConstraints="NO" id="YRO-k0-Ey4">
                             </imageView>
                         </subviews>
                         <color key="backgroundColor" name="LaunchBackground"/>
                         <constraints>
+                            <constraint firstItem="Pap-er-Bg1" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="Pap-er-Ct1"/>
+                            <constraint firstItem="Pap-er-Bg1" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="Pap-er-Ct2"/>
+                            <constraint firstItem="Pap-er-Bg1" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="Pap-er-Ct3"/>
+                            <constraint firstItem="Pap-er-Bg1" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="Pap-er-Ct4"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="1a2-6s-vTC"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="4X2-HB-R7a"/>
                         </constraints>
@@ -33,6 +39,7 @@
     </scenes>
     <resources>
         <image name="LaunchImage" width="210" height="264"/>
+        <image name="LaunchPaper" width="1290" height="2796"/>
         <namedColor name="LaunchBackground">
             <color red="1" green="0.95294117647058818" blue="0.87058823529411766" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>

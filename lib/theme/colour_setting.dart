@@ -57,7 +57,8 @@ class Paper extends ThemeExtension<Paper> {
   /// Text.
   final Color ink;
 
-  /// A soft highlight: the visit card's tint.
+  /// A soft highlight: the visit card's tint. Taken from the approved
+  /// mockup's card, which uses its own pop instead of the shade's.
   final Color pop;
 
   /// Habit streak flames.
@@ -85,7 +86,7 @@ class Paper extends ThemeExtension<Paper> {
     background: Color(0xFFFFF3DE),
     glass: Color(0xFFFFFCF4),
     ink: Color(0xFF513523),
-    pop: Color(0xFF66B9EF),
+    pop: Color(0xFFB3E3FF),
     flame: Color(0xFF944C23),
     link: Color(0xFF235B82),
     warmGlow: Color(0xFFFFE4B1),
@@ -96,7 +97,7 @@ class Paper extends ThemeExtension<Paper> {
     background: Color(0xFF262638),
     glass: Color(0xFF363647),
     ink: Color(0xFFFFF3E2),
-    pop: Color(0xFF9BDAFF),
+    pop: Color(0xFF215078),
     flame: Color(0xFFFFC078),
     link: Color(0xFFB3E3FF),
     warmGlow: Color(0xFF503125),

@@ -26,6 +26,11 @@ void main() {
       }
     }
 
+    // Built with --dart-define=QA_DARK=true, the app starts dark, so the
+    // recording shows the dark splash and card animation.
+    if (const bool.fromEnvironment('QA_DARK')) {
+      AppearanceSetting.instance.value = ThemeMode.dark;
+    }
     await launchSignedIn(tester);
     await waitFor(tester, find.byType(VisitCard));
     // The tick lands at 800 ms; the screenshot settles past it.
