@@ -52,6 +52,12 @@ void main() {
           )
           .first,
     );
+    // Centre the row, so the capture shows it among its neighbours.
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Visit streak')),
+      alignment: 0.4,
+    );
+    await tester.pump(const Duration(milliseconds: 300));
     await both('me');
 
     // Back to Today the same day: no card.

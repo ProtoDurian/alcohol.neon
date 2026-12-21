@@ -136,20 +136,29 @@ class _Day extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
+          // Today's tick wears a ring outside it, with a gap of paper.
           Container(
-            width: 36,
-            height: 36,
+            width: 42,
+            height: 42,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: ticked ? t.accent : null,
-              border: ticked && today
-                  ? Border.all(color: ink.withValues(alpha: 0.6), width: 1.5)
-                  : null,
+            decoration: ticked && today
+                ? BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: t.accent, width: 1.5),
+                  )
+                : null,
+            child: Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: ticked ? t.accent : null,
+              ),
+              child: ticked
+                  ? Icon(Icons.check_rounded, size: 18, color: t.onAccent)
+                  : Text('·', style: TextStyle(fontSize: 16, color: ink)),
             ),
-            child: ticked
-                ? Icon(Icons.check_rounded, size: 18, color: t.onAccent)
-                : Text('·', style: TextStyle(fontSize: 16, color: ink)),
           ),
         ],
       ),
