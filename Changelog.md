@@ -1,3 +1,11 @@
+## [1.51.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.51.0...v1.51.1) (2026-12-21)
+
+
+### 🐛 Bug Fixes 🐛
+
+* grow the visit card slot without AnimatedSize ([9514c39](https://github.com/ProtoDurian/alcohol.neon/commit/9514c39c2f23e8491124b3a1a407f8b2f4ad361d))
+* match the visit mockup's splash paper and card tint ([e3e56df](https://github.com/ProtoDurian/alcohol.neon/commit/e3e56dfc9a27284d1710d093030ccc306df8f523)), closes [#B3E3](https://github.com/ProtoDurian/alcohol.neon/issues/B3E3) [#215078](https://github.com/ProtoDurian/alcohol.neon/issues/215078)
+
 ## [1.51.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.50.0...v1.51.0) (2026-12-21)
 
 
