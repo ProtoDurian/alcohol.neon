@@ -327,6 +327,9 @@ class GlassButton extends StatelessWidget {
 
   /// A quieter grey button for the second choice, such as Not now.
   final bool secondary;
+
+  /// An optional icon before the label, such as a plus or a tick.
+  final IconData? icon;
   const GlassButton({
     super.key,
     required this.label,
@@ -334,6 +337,7 @@ class GlassButton extends StatelessWidget {
     this.busy = false,
     this.compact = false,
     this.secondary = false,
+    this.icon,
   });
 
   @override
@@ -368,14 +372,25 @@ class GlassButton extends StatelessWidget {
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2, color: fg),
                 )
-              : Text(
-                  label,
-                  maxLines: 1,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: fg,
-                    fontSize: compact ? 14 : 16,
-                    fontWeight: FontWeight.w600,
-                  ),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: compact ? 16 : 19, color: fg),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: fg,
+                          fontSize: compact ? 14 : 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
         ),
       ),

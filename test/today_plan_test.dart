@@ -1,3 +1,4 @@
+import 'package:alcohol_neon/data/challenge_repository.dart';
 import 'package:alcohol_neon/features/dashboard/today_plan.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_execution_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_overview_habit_res.dart';
@@ -48,6 +49,41 @@ void main() {
   List<String?> ids(List<TodayItem> items) => [
     for (final i in items) i.habit.id,
   ];
+
+  test('a challenge habit is due only from its start to its end', () {
+    // Today is Mon 9 Nov. The challenge runs 11 Nov to 22 Nov; a past one
+    // ended 8 Nov; the live one covers today.
+    ChallengeHabits.read({
+      'habits': [
+        {
+          'id': 'soon',
+          'challengeId': 'c1',
+          'startsOn': '2026-11-11',
+          'endsOn': '2026-11-22',
+        },
+        {
+          'id': 'over',
+          'challengeId': 'c2',
+          'startsOn': '2026-10-26',
+          'endsOn': '2026-11-08',
+        },
+        {
+          'id': 'live',
+          'challengeId': 'c3',
+          'startsOn': '2026-11-09',
+          'endsOn': '2026-11-09',
+        },
+        {'id': 'mine', 'challengeId': null},
+      ],
+    });
+    final p = plan([
+      habit('soon'),
+      habit('over'),
+      habit('live'),
+      habit('mine'),
+    ]);
+    expect(ids(p.todo), unorderedEquals(['live', 'mine']));
+  });
 
   group('sort time', () {
     test('minutes after midnight, and none with no time at all', () {

@@ -65,7 +65,7 @@ class _WaitingViewState extends State<WaitingView> {
           ],
           title: ch.task,
           subtitle:
-              '${dateRange(ch.startDate, ch.endDate)} · '
+              '${dateRange(ch.startDate, ch.lastCheck)} · '
               '${scheduleSummary(ch.days, ch.checks)}',
         ),
         QuestNotice(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/problem.dart';
@@ -45,16 +47,29 @@ class _CreateCircleViewState extends State<CreateCircleView> {
     setState(() => _busy = false);
     switch (res) {
       case Ok(:final value):
-        await Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => invites && _picked.isNotEmpty
-                ? PendingInvitesView(
-                    circleId: value.id,
-                    notice: 'Circle saved.',
-                  )
-                : CircleView(circleId: value.id, notice: 'Circle saved.'),
+        final sent = invites && _picked.isNotEmpty;
+        final nav = Navigator.of(context);
+        // The circle goes under the invites, so Open circle and Back land on it.
+        unawaited(
+          nav.pushReplacement(
+            MaterialPageRoute(
+              builder: (_) => CircleView(
+                circleId: value.id,
+                notice: sent ? null : 'Circle saved.',
+              ),
+            ),
           ),
         );
+        if (sent) {
+          await nav.push(
+            MaterialPageRoute(
+              builder: (_) => PendingInvitesView(
+                circleId: value.id,
+                notice: 'Circle saved.',
+              ),
+            ),
+          );
+        }
       case Err(:final problem):
         showGlassToast(context, problem.displayMessage);
     }

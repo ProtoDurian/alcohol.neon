@@ -218,7 +218,9 @@ class _ChallengeViewState extends State<ChallengeView> {
       if (_check == CheckState.saving) return primaryButton('Saving…', null);
       if (_check == CheckState.failed) return primaryButton('Retry', _checkIn);
       if (done) return textButton('Undo check-in', _undo);
-      if (open) return primaryButton('✓  Check in', _checkIn);
+      if (open) {
+        return primaryButton('Check in', _checkIn, icon: Icons.check_rounded);
+      }
       return const SizedBox.shrink();
     }
 

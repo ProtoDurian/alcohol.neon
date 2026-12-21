@@ -295,6 +295,20 @@ void main() {
   });
 
   group('contract parsing', () {
+    test('the range ends on the last check, not zinc\'s week end', () {
+      // pichu: 2 weeks from Fri 25 Dec end on Thu 7 Jan, a rest day.
+      final ch = ChallengeRes.fromJson({
+        'id': 'ch1',
+        'task': 'Read 10 min',
+        'daysOfWeek': ['Monday', 'Wednesday', 'Friday'],
+        'startDate': '2026-12-25',
+        'endDate': '2027-01-07',
+        'weeks': 2,
+      });
+      expect(ch.lastCheck, DateTime(2027, 1, 6));
+      expect(dateRange(ch.startDate, ch.lastCheck), '25 Dec – 6 Jan');
+    });
+
     test(
       'circle cards without members take them from the circle page',
       () async {

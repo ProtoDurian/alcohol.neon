@@ -450,14 +450,18 @@ class MascotCard extends StatelessWidget {
 }
 
 /// Full-width buttons in the mockup's three weights.
-Widget primaryButton(String label, VoidCallback? onTap, {bool busy = false}) =>
-    Padding(
-      padding: const EdgeInsets.only(top: 9),
-      child: SizedBox(
-        width: double.infinity,
-        child: GlassButton(label: label, onPressed: onTap, busy: busy),
-      ),
-    );
+Widget primaryButton(
+  String label,
+  VoidCallback? onTap, {
+  bool busy = false,
+  IconData? icon,
+}) => Padding(
+  padding: const EdgeInsets.only(top: 9),
+  child: SizedBox(
+    width: double.infinity,
+    child: GlassButton(label: label, onPressed: onTap, busy: busy, icon: icon),
+  ),
+);
 
 Widget secondaryButton(String label, VoidCallback? onTap) => Padding(
   padding: const EdgeInsets.only(top: 9),

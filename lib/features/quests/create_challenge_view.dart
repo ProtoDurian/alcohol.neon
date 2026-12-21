@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/problem.dart';
 import '../../data/challenge_repository.dart';
 import '../../data/circle_repository.dart';
+import '../../data/friend_repository.dart';
 import '../../theme/habit_icons.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_page.dart';
@@ -50,6 +51,9 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
   late int _weeks = widget.again?.weeks ?? 2;
   late DateTime _start = earliestStart(DateTime.now(), _days);
   CircleRes? _circle;
+
+  /// Friends' usernames, for teammates who aren't in the circle yet.
+  final _friendNames = <String, String>{};
   int _step = 0;
   bool _busy = false;
   String? _notice;
@@ -71,6 +75,14 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
             for (final m in res.value.members)
               if (m.user.userId != _api.userId) m.user.userId,
           ]);
+        }
+      });
+    });
+    _api.friends.friends(_api.userId).then((res) {
+      if (!mounted || res is! Ok<List<FriendRes>>) return;
+      setState(() {
+        for (final f in res.value) {
+          _friendNames[f.userId] = f.username;
         }
       });
     });
@@ -343,6 +355,7 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
     final c = QuestColors.of(context);
     final dates = _dates;
     final names = {
+      ..._friendNames,
       for (final m in _circle?.members ?? const <CircleMemberRes>[])
         m.user.userId: m.user.username,
     };

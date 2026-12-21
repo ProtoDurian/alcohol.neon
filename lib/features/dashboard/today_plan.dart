@@ -1,4 +1,5 @@
 import '../../core/date_format.dart';
+import '../../data/challenge_repository.dart';
 import '../../generated/zinc/models/habit_execution_res.dart';
 import '../../generated/zinc/models/habit_overview_habit_res.dart';
 
@@ -112,6 +113,7 @@ TodayState todayStateOf(HabitOverviewHabitRes habit, String? todayStatus) {
 bool _onTodaysSchedule(HabitOverviewHabitRes h) {
   final today = tryParseStandardDate(h.status.today);
   if (today == null) return true;
+  if (!ChallengeHabits.runsOn(h.id, today)) return false;
   final index = today.weekday % 7;
   final days = h.days ?? const <bool>[];
   return index < days.length && days[index];

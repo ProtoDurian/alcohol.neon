@@ -329,7 +329,7 @@ class _JoinViewState extends State<JoinView> {
               leading: IconTile(habitIcon(ch.task, null), c.green),
               title: ch.task,
               subtitle:
-                  '${dateRange(ch.startDate, ch.endDate)} · '
+                  '${dateRange(ch.startDate, ch.lastCheck)} · '
                   '${scheduleSummary(ch.days, ch.checks)}',
               large: true,
             ),

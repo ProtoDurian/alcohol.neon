@@ -154,7 +154,7 @@ class _CircleViewState extends State<CircleView> {
                   onTap: members,
                 ),
               ]),
-              primaryButton('+ Create challenge', host),
+              primaryButton('Create challenge', host, icon: Icons.add_rounded),
               if (circle.active.isNotEmpty) ...[
                 const GlassHeading('Active', large: true),
                 QuestCard([

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/problem.dart';
+import '../../data/challenge_repository.dart';
 import '../../data/circle_repository.dart';
 import '../../theme/habit_icons.dart';
 import '../../widgets/glass_list.dart';
@@ -10,6 +11,7 @@ import 'challenge_view.dart';
 import 'push_permission_view.dart';
 import 'quest_api.dart';
 import 'quest_widgets.dart';
+import 'waiting_view.dart';
 
 /// Your plan's challenge slots, separate from personal habits, and the
 /// challenges using them.
@@ -51,20 +53,25 @@ class _SlotsViewState extends State<SlotsView> {
           QuestCard([
             for (final c in mine.circles)
               for (final ch in c.challenges)
-                if (ch.today != null)
+                // Active ones carry today's count; upcoming ones I joined
+                // already hold a slot too.
+                if (ch.today != null || ChallengeHabits.joined.contains(ch.id))
                   GlassRow(
                     leading: IconTile(
                       habitIcon(ch.task, null),
                       QuestColors.of(context).green,
                     ),
                     title: ch.task,
-                    subtitle:
-                        '${c.name} · ${ch.today!.done} of ${ch.today!.taking} done',
+                    subtitle: ch.today == null
+                        ? '${c.name} · Waiting to start'
+                        : '${c.name} · ${ch.today!.done} of ${ch.today!.taking} done',
                     large: true,
                     chevron: true,
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => ChallengeView(challengeId: ch.id),
+                        builder: (_) => ch.today == null
+                            ? WaitingView(challengeId: ch.id)
+                            : ChallengeView(challengeId: ch.id),
                       ),
                     ),
                   ),

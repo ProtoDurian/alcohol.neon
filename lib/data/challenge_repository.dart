@@ -141,6 +141,8 @@ class ChallengeRes {
   /// 1 = Monday … 7 = Sunday, like [DateTime.weekday].
   final List<int> days;
   final DateTime startDate;
+
+  /// The last day of the last week, which may be a rest day.
   final DateTime endDate;
   final int weeks;
   final int checks;
@@ -157,6 +159,16 @@ class ChallengeRes {
 
   /// Join preview only: whether I already joined.
   final bool isJoined;
+
+  /// The last scheduled day, which people see as the end ("8 Mar – 19 Mar").
+  DateTime get lastCheck {
+    var d = endDate;
+    for (var i = 0; i < 7 && !days.contains(d.weekday); i++) {
+      d = DateTime(d.year, d.month, d.day - 1);
+    }
+    return days.contains(d.weekday) ? d : endDate;
+  }
+
   const ChallengeRes({
     required this.id,
     this.circleId = '',
@@ -426,10 +438,23 @@ bool isProblem(Problem p, String id) => problemId(p) == id;
 /// `challengeId` (the generated overview model doesn't carry it yet).
 class ChallengeHabits {
   static final _byHabit = <String, String>{};
+  static final _window = <String, (DateTime?, DateTime?)>{};
 
   /// The challenge of habit [habitId]; null for a personal habit.
   static String? of(String? habitId) =>
       habitId == null ? null : _byHabit[habitId];
+
+  /// The challenges I hold a habit for, which is each one I joined.
+  static Set<String> get joined => _byHabit.values.toSet();
+
+  /// Whether habit [habitId] can be checked on [day]: always for a personal
+  /// habit, and only from `startsOn` to `endsOn` for a challenge habit.
+  static bool runsOn(String? habitId, DateTime day) {
+    final (start, end) = _window[habitId] ?? (null, null);
+    final d = DateTime(day.year, day.month, day.day);
+    return !(start != null && d.isBefore(start)) &&
+        !(end != null && d.isAfter(end));
+  }
 
   /// Records each habit's challenge from an overview page's JSON.
   static void read(Object? overview) {
@@ -440,8 +465,10 @@ class ChallengeHabits {
       if (id is! String) continue;
       if (challenge is String && challenge.isNotEmpty) {
         _byHabit[id] = challenge;
+        _window[id] = (parseDay(h['startsOn']), parseDay(h['endsOn']));
       } else {
         _byHabit.remove(id);
+        _window.remove(id);
       }
     }
   }
