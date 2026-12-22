@@ -15,6 +15,7 @@ import 'package:alcohol_neon/features/root/root_view.dart';
 import 'package:alcohol_neon/features/strava/strava_proof_tile.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
+import 'package:alcohol_neon/theme/colour_setting.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:alcohol_neon/widgets/glass_modal.dart';
 import 'package:alcohol_neon/widgets/glass_page.dart';
@@ -380,7 +381,9 @@ void main() {
               .first,
         )
         .color;
-    const sheet = Color(0xF7F2F2F7); // the light glass sheet
+    final sheet = Paper.skyLight.glass.withValues(
+      alpha: 0.97,
+    ); // the light glass sheet
 
     unawaited(
       showGlassConfirm(
