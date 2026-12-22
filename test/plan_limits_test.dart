@@ -82,11 +82,11 @@ void main() {
     test('names what the next plan gives for the limit hit', () {
       expect(
         upgradeLine(PlanLimit.skips, free, pro),
-        'Pro gives 5 skips a month.',
+        'Pro gives you 5 each month.',
       );
       expect(
         upgradeLine(PlanLimit.vacations, free, pro),
-        'Pro gives 2 vacations a year, up to 14 days each.',
+        'Pro gives you 2 a year, up to 14 days each.',
       );
       expect(
         upgradeLine(PlanLimit.vacationLength, pro, ultimate),
@@ -103,7 +103,7 @@ void main() {
       final old = plan('pro', 5, 2, null);
       expect(
         upgradeLine(PlanLimit.vacations, free, old),
-        'Pro gives 2 vacations a year.',
+        'Pro gives you 2 a year.',
       );
       expect(upgradeLine(PlanLimit.vacationLength, free, old), isNull);
     });

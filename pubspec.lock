@@ -895,6 +895,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.5.0"
+  purchases_flutter:
+    dependency: "direct main"
+    description:
+      name: purchases_flutter
+      sha256: a3af8fc06726e73c5693253690700966c27a58a3e8a2e4b3d54dca7d2fff648f
+      url: "https://pub.dev"
+    source: hosted
+    version: "12.6.0"
   quiver:
     dependency: transitive
     description:

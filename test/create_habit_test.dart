@@ -600,9 +600,8 @@ void main() {
     });
   });
 
-  testWidgets('the habit limit shows on entry and keeps the draft', (
-    tester,
-  ) async {
+  testWidgets('at the habit limit, Create shows the limit sheet and keeps '
+      'the draft', (tester) async {
     final h = SessionHarness(
       habits: [
         overviewHabit('a', 'One', status: 'pending'),
@@ -630,13 +629,32 @@ void main() {
     );
     await h.start();
     await openCreate(tester, h);
-    expect(find.text('Habit limit'), findsOneWidget);
+    // Nothing stops the person before they have written the habit.
+    expect(find.text('What do you want to do?'), findsOneWidget);
+    expect(find.text('You have 2 habits'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'Walk');
+    for (var i = 0; i < 4; i++) {
+      await tapText(tester, 'Next');
+    }
+    await tester.tap(find.text('Create habit'));
+    // The sheet asks zinc what this phone may buy; the storefront lookup
+    // gives up after 2 seconds in tests.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('You have 2 habits'), findsOneWidget);
+    expect(find.text('That is the most on Free.'), findsOneWidget);
     expect(
-      find.text('You have 2 of 2 active habits. Pause one or upgrade.'),
+      find.text('Your new habit is saved. Come back to it any time.'),
       findsOneWidget,
     );
-    await tapLabel(tester, 'Back to draft');
-    expect(find.text('What do you want to do?'), findsOneWidget);
+    expect(calls(h, 'POST', '/Habit/user-1'), isEmpty);
+
+    // The CTA for this phone never loaded, so the sheet only says OK.
+    await tapText(tester, 'OK');
+    expect(find.text('Review your habit'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });

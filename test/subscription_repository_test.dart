@@ -48,7 +48,7 @@ void main() {
 
   test('WebHandoffReq serializes platform + storefront (camelCase)', () {
     final req = WebHandoffReq(platform: 'ios', storefront: 'US');
-    expect(req.toJson(), {'platform': 'ios', 'storefront': 'US'});
+    expect(req.toJson(), {'platform': 'ios', 'storefront': 'US', 'tier': null});
   });
 
   test('WebHandoffReq serializes a null storefront', () {

@@ -13,7 +13,7 @@ import '../../data/strava_repository.dart';
 import '../../generated/zinc/models/plugin_manifest_res.dart';
 import '../../generated/zinc/models/proof_binding_res.dart';
 import '../../session/session_controller.dart';
-import '../subscription/subscription_view.dart';
+import '../subscription/upgrade_sheet.dart';
 import '../subscription/tier.dart';
 import '../habit/flow_widgets.dart';
 import 'activity_chooser.dart';
@@ -129,9 +129,12 @@ class _StravaProofTileState extends State<StravaProofTile> {
   }
 
   Future<void> _openPlans() async {
-    await Navigator.of(
+    await showUpgradeSheet(
       context,
-    ).push(MaterialPageRoute(builder: (_) => const SubscriptionView()));
+      limit: PlanLimit.strava,
+      title: 'Strava proof needs a paid plan',
+      message: 'Strava can tick off your runs and rides for you.',
+    );
     if (mounted) _load();
   }
 

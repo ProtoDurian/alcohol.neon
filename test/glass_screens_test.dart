@@ -13,6 +13,7 @@ import 'package:alcohol_neon/features/settings/settings_view.dart';
 import 'package:alcohol_neon/features/settings/timezone_picker.dart';
 import 'package:alcohol_neon/features/subscription/subscription_controller.dart';
 import 'package:alcohol_neon/features/subscription/subscription_view.dart';
+import 'package:alcohol_neon/widgets/paper_button.dart';
 import 'package:alcohol_neon/features/vacation/vacation_controller.dart';
 import 'package:alcohol_neon/features/vacation/vacation_create_view.dart';
 import 'package:alcohol_neon/features/vacation/vacation_list_view.dart';
@@ -299,6 +300,7 @@ void main() {
       WidgetTester tester,
       String variant, {
       List<Map<String, Object?>>? planList,
+      String tier = 'free',
     }) async {
       final c = SubscriptionController(
         repository: SubscriptionRepository(
@@ -310,7 +312,9 @@ void main() {
                 jsonEncode(
                   req.url.path.endsWith('/plans')
                       ? planList ?? plans
-                      : {'variant': variant, 'tier': 'free'},
+                      : req.url.path.endsWith('/Subscription/user-1')
+                      ? {'tier': tier, 'cancelAtPeriodEnd': false}
+                      : {'variant': variant, 'tier': tier},
                 ),
                 200,
                 headers: {'content-type': 'application/json'},
@@ -330,21 +334,14 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('lists what the plan includes and, where allowed, what the '
-        'next plan adds', (tester) async {
+    testWidgets('lists what the plan includes, and See plans where the app '
+        'may sell', (tester) async {
       await pump(tester, 'subscribe');
       expect(find.text('Free includes'), findsOneWidget);
       expect(find.text('Up to 3 habits'), findsOneWidget);
       expect(find.text('2 skips each month'), findsOneWidget);
-      expect(find.text('1 vacation each year'), findsOneWidget);
-      expect(find.text('Pro adds'), findsOneWidget);
-      expect(find.text('Unlimited habits'), findsOneWidget);
-      expect(find.text('5 skips each month'), findsOneWidget);
-      expect(find.text('4 vacations each year'), findsOneWidget);
-      expect(
-        find.widgetWithText(GlassButton, 'Subscribe on the web'),
-        findsOneWidget,
-      );
+      expect(find.text('1 vacation a year'), findsOneWidget);
+      expect(find.widgetWithText(PaperButton, 'See plans'), findsOneWidget);
     });
 
     testWidgets('a restricted storefront shows only its own plan', (
@@ -353,9 +350,8 @@ void main() {
       await pump(tester, 'neutral');
       expect(find.text('Free includes'), findsOneWidget);
       expect(find.text('Up to 3 habits'), findsOneWidget);
-      expect(find.text('Pro adds'), findsNothing);
       expect(find.text('Unlimited habits'), findsNothing);
-      expect(find.byType(GlassButton), findsNothing);
+      expect(find.byType(PaperButton), findsNothing);
     });
 
     List<Map<String, Object?>> freezePlans(String? policy) => [
@@ -382,10 +378,10 @@ void main() {
     ) async {
       await pump(
         tester,
-        'subscribe',
+        'manage',
         planList: freezePlans('starter-weekly-v1'),
+        tier: 'pro',
       );
-      expect(find.text('No freezes'), findsOneWidget);
       expect(find.text('Start with 4 freezes · hold up to 4'), findsOneWidget);
       expect(
         find.text(
@@ -397,7 +393,12 @@ void main() {
     });
 
     testWidgets('an unknown freeze policy states only the cap', (tester) async {
-      await pump(tester, 'subscribe', planList: freezePlans('later-v9'));
+      await pump(
+        tester,
+        'manage',
+        planList: freezePlans('later-v9'),
+        tier: 'pro',
+      );
       expect(find.text('Up to 4 freezes'), findsOneWidget);
       expect(find.textContaining('Start with'), findsNothing);
       expect(find.textContaining('perfect week'), findsNothing);
@@ -409,7 +410,7 @@ void main() {
       await pump(tester, 'neutral', planList: freezePlans('starter-weekly-v1'));
       expect(find.text('No freezes'), findsOneWidget);
       expect(find.textContaining('Start with'), findsNothing);
-      expect(find.byType(GlassButton), findsNothing);
+      expect(find.byType(PaperButton), findsNothing);
     });
   });
 

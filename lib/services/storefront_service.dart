@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
@@ -15,8 +14,8 @@ class StorefrontInfo {
   /// 'ios' or 'android' — the values zinc's web-handoff validator accepts.
   final String platform;
 
-  /// ISO 3166-1 alpha-2 storefront country, or null when it could not be
-  /// determined (zinc fails closed to the neutral CTA in that case).
+  /// ISO 3166-1 alpha-2 storefront country, or null when the store didn't
+  /// say. zinc treats null as "not the US": the app sells through the store.
   final String? countryCode;
 
   const StorefrontInfo({required this.platform, this.countryCode});
@@ -28,9 +27,9 @@ abstract class StorefrontService {
 }
 
 /// Real-store implementation: StoreKit storefront on iOS (alpha-3, mapped to
-/// alpha-2), Play Billing config country on Android. Any failure or timeout
-/// falls back to the OS locale region — an approximation, but zinc re-checks
-/// the rules server-side and unknown storefronts fail closed anyway.
+/// alpha-2), Play Billing config country on Android. A failure or timeout
+/// gives null, never the phone's locale: only a store-confirmed US storefront
+/// may see web checkout, and zinc sends everyone else to the store.
 class StoreStorefrontService implements StorefrontService {
   static const _storeTimeout = Duration(seconds: 2);
   static bool _androidRegistered = false;
@@ -39,26 +38,17 @@ class StoreStorefrontService implements StorefrontService {
   Future<StorefrontInfo> resolve() async {
     final platform = Platform.isIOS ? 'ios' : 'android';
     String? country;
-    var storeAnswered = false;
     try {
       final raw = await (Platform.isIOS ? _iosCountry() : _androidCountry())
           .timeout(_storeTimeout);
       if (raw != null && raw.isNotEmpty) {
-        storeAnswered = true;
-        // iOS answers alpha-3 (mapped; unmapped -> null and STAYS null: the
-        // store told us a region we don't recognize, so fail closed rather
-        // than substituting the device locale). Android answers alpha-2.
+        // iOS answers alpha-3 (unmapped -> null), Android alpha-2.
         country = raw.length == 3
             ? iso3166Alpha3ToAlpha2[raw.toUpperCase()]
             : raw;
       }
     } catch (_) {
-      storeAnswered = false;
-    }
-    // Locale is only a fallback for "the store didn't answer at all" — never
-    // for "the store answered something we couldn't map".
-    if (!storeAnswered) {
-      country = PlatformDispatcher.instance.locale.countryCode;
+      country = null;
     }
     if (country != null && country.length != 2) country = null;
     return StorefrontInfo(

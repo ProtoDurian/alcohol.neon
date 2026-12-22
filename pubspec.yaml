@@ -79,6 +79,7 @@ dependencies:
   # Habit pictures (assets/habit_art/*.svg): plain shapes with attribute fills,
   # so they render correctly (unlike the CSS-styled brand logo).
   flutter_svg: ^2.2.1
+  purchases_flutter: ^12.6.0
 
 # Pin path_provider_foundation below the version that adopted Flutter's experimental
 # native-assets/FFI (objective_c), which doesn't build cleanly under the nixpkgs Flutter
@@ -171,6 +172,7 @@ flutter:
 
   assets:
     - assets/brand/
+    - assets/brand/wisp/
     - assets/animations/
     - assets/habit_art/
     - assets/sport_art/
@@ -195,6 +197,13 @@ flutter:
   # "family" key with the font family name, and a "fonts" key with a
   # list giving the asset and other descriptors for the font. For
   # example:
+  fonts:
+    # Wisp's handwriting, for the billing screens' happy titles. Latin
+    # subset of Google's Gaegu Bold (SIL OFL, assets/fonts/Gaegu-OFL.txt).
+    - family: Gaegu
+      fonts:
+        - asset: assets/fonts/Gaegu-Bold.ttf
+          weight: 700
   # fonts:
   #   - family: Schyler
   #     fonts:

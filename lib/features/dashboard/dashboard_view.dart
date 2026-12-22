@@ -35,6 +35,7 @@ import '../nfc/tap_complete_view.dart';
 import '../profile/profile_view.dart';
 import '../subscription/freeze_policy.dart';
 import '../subscription/tier.dart';
+import '../subscription/billing_notices.dart';
 import '../subscription/upgrade_sheet.dart';
 import '../vacation/vacation_list_view.dart';
 import '../visit/visit_card.dart';
@@ -156,7 +157,7 @@ Future<void> _skipLimit(BuildContext context, DashboardController c) {
     limit: PlanLimit.skips,
     title: 'No skips left this month',
     message:
-        'You have used all ${c.totalSkip} skips this month. '
+        'You used all ${c.totalSkip}. '
         'They come back on ${back.day} ${_monthNames[back.month - 1]}.',
   );
 }
@@ -947,6 +948,7 @@ class _TodayState extends State<_Today> {
     // the others as they are.
     final sections = <(String, Widget)>[
       for (final (i, banner) in banners.indexed) ('banner-$i', banner),
+      if (day == null) ('billing', const BillingNotices()),
       if (c.habits.isEmpty)
         (
           'empty',

@@ -21,7 +21,6 @@ import '../../generated/zinc/models/habit_overview_habit_res.dart';
 import '../../services/notification_service.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
-import '../../widgets/glass_list.dart';
 import '../../widgets/glass_page.dart';
 import '../friends/friend_relation.dart';
 import '../friends/friend_watcher_sheet.dart';
@@ -36,6 +35,7 @@ import '../strava/strava_settings.dart';
 import '../strava/strava_view.dart';
 import '../subscription/subscription_view.dart';
 import '../subscription/tier.dart';
+import '../subscription/upgrade_sheet.dart';
 import 'flow_widgets.dart';
 import 'habit_draft.dart';
 import 'habit_picture.dart';
@@ -101,7 +101,6 @@ class _CreateHabitViewState extends State<CreateHabitView>
   /// The red line above the button.
   String? _notice;
   bool _discard = false;
-  (int, int)? _limit;
   bool _creating = false;
   bool _saveError = false;
   Timer? _tick;
@@ -170,7 +169,9 @@ class _CreateHabitViewState extends State<CreateHabitView>
     _loadStrava();
     _loadNfc();
     _charitySearch.start();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkLimit());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _checkLimit(show: false),
+    );
     // The review counts down to midnight when today counts.
     _tick = Timer.periodic(const Duration(seconds: 20), (_) {
       if (mounted && _step == _review) setState(() {});
@@ -267,10 +268,10 @@ class _CreateHabitViewState extends State<CreateHabitView>
 
   // ---- Limits --------------------------------------------------------------
 
-  /// Checks the plan's active habit limit with live values. False, after
-  /// showing the limit page, when the user is at it. Unknown counts never
+  /// Checks the plan's active habit limit with live values. False when the
+  /// user is at it, after the limit sheet when [show]. Unknown counts never
   /// block: zinc still enforces the limit on create.
-  Future<bool> _checkLimit() async {
+  Future<bool> _checkLimit({bool show = true}) async {
     final uid = _session.userId;
     if (uid == null) return true;
     final overviewCall = _session.habits.overview(uid);
@@ -305,21 +306,17 @@ class _CreateHabitViewState extends State<CreateHabitView>
     final max = plan?.habitsMax;
     if (plan == null || plan.habitsUnlimited || max == null) return true;
     if (active.length < max) return true;
-    setState(() => _limit = (active.length, max));
+    if (show) {
+      setState(() => _creating = false);
+      await showUpgradeSheet(
+        context,
+        limit: PlanLimit.habits,
+        title: 'You have $max habits',
+        message: 'That is the most on ${tierLabel(tier ?? 'free')}.',
+        note: 'Your new habit is saved. Come back to it any time.',
+      );
+    }
     return false;
-  }
-
-  Future<void> _openLimit(bool plans) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            plans ? const SubscriptionView() : const _ActiveHabitsPage(),
-      ),
-    );
-    if (!mounted) return;
-    setState(() => _limit = null);
-    _loadStrava();
-    await _checkLimit();
   }
 
   // ---- Navigation ----------------------------------------------------------
@@ -384,7 +381,6 @@ class _CreateHabitViewState extends State<CreateHabitView>
     if (_creating) return;
     if (_discard) return setState(() => _discard = false);
     if (_editor != null) return _cancelEditor();
-    if (_limit != null) return setState(() => _limit = null);
     if (_step == _done) {
       Navigator.of(context).pop(true);
       return;
@@ -836,8 +832,6 @@ class _CreateHabitViewState extends State<CreateHabitView>
 
   // ---- Build ---------------------------------------------------------------
 
-  bool get _special => _limit != null;
-
   @override
   Widget build(BuildContext context) {
     context.watch<SessionController>();
@@ -845,8 +839,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
     final w = MediaQuery.sizeOf(context).width;
     final pad = w <= 360 ? 13.0 : 18.0;
     final panelOpen = _discard || _editor != null;
-    final untouched =
-        _step == 0 && !_editing && !_draft.dirty && !_special && !panelOpen;
+    final untouched = _step == 0 && !_editing && !_draft.dirty && !panelOpen;
     return PopScope(
       // iOS: swiping the sheet down asks to discard once there are answers.
       // Android: Back closes an open panel, then goes back 1 step, and asks
@@ -856,9 +849,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
           (!panelOpen && (cupertino ? !_draft.dirty : untouched)),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        cupertino && _step != _done && !_special && !panelOpen
-            ? _close()
-            : _back();
+        cupertino && _step != _done && !panelOpen ? _close() : _back();
       },
       child: AmbientBackdrop(
         child: Scaffold(
@@ -881,14 +872,14 @@ class _CreateHabitViewState extends State<CreateHabitView>
   Widget _form(bool cupertino, double pad) => Column(
     children: [
       _header(cupertino),
-      if (!_special && _step < _review && !_editing)
+      if (_step < _review && !_editing)
         StepBar(count: _labels.length, at: _step),
       Expanded(
         child: ListView(
           controller: _scroll,
           padding: EdgeInsets.fromLTRB(pad, 12, pad, 28),
           children: [
-            if (!_special && _step < _review)
+            if (_step < _review)
               Text(
                 _editing
                     ? 'Edit ${_labels[_step]}'
@@ -998,7 +989,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
 
   Widget _footer() {
     final ink = FlowInk.of(context);
-    final review = _step == _review && !_special;
+    final review = _step == _review;
     final needsCard = _draft.staked && !_session.hasPaymentConsent;
     final label = _step == _done
         ? 'Done'
@@ -1058,7 +1049,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
                   ),
                 ),
               ],
-              if (!_special) CtaButton(label, busy: _creating, onTap: _next),
+              CtaButton(label, busy: _creating, onTap: _next),
             ],
           ),
         ),
@@ -1067,7 +1058,6 @@ class _CreateHabitViewState extends State<CreateHabitView>
   }
 
   List<Widget> _page() {
-    if (_limit case final l?) return _limitPage(l.$1, l.$2);
     return switch (_step) {
       0 => _namePage(),
       1 => _schedulePage(),
@@ -1137,16 +1127,6 @@ class _CreateHabitViewState extends State<CreateHabitView>
       ],
     );
   }
-
-  List<Widget> _limitPage(int active, int max) => [
-    const Stamp(Icons.lock_outline_rounded),
-    const GuidedTitle('Habit limit'),
-    GuidedText('You have $active of $max active habits. Pause one or upgrade.'),
-    const GuidedText('Your draft is safe. Pausing ends that habit’s streak.'),
-    HeroButton('Manage habits', onTap: () => _openLimit(false)),
-    HeroButton('View plans', onTap: () => _openLimit(true)),
-    LinkButton('Back to draft', onTap: () => setState(() => _limit = null)),
-  ];
 
   List<Widget> _namePage() {
     return [
@@ -1855,67 +1835,6 @@ class _ReviewRow extends StatelessWidget {
 
 /// Manage habits from the limit: each active habit opens its editor, where
 /// it can be paused.
-class _ActiveHabitsPage extends StatefulWidget {
-  const _ActiveHabitsPage();
-
-  @override
-  State<_ActiveHabitsPage> createState() => _ActiveHabitsPageState();
-}
-
-class _ActiveHabitsPageState extends State<_ActiveHabitsPage> {
-  List<(String, String)>? _habits;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final session = context.read<SessionController>();
-    final uid = session.userId;
-    if (uid == null) return;
-    final res = await session.habits.overview(uid);
-    if (!mounted) return;
-    setState(() {
-      _habits = switch (res) {
-        Ok(:final value) => [
-          for (final h in value.habits ?? const [])
-            if (h.enabled && h.id != null) (h.id!, h.name ?? 'Habit'),
-        ],
-        Err() => const [],
-      };
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => GlassPage(
-    title: 'Active habits',
-    children: [
-      const GlassFooter('Open a habit to pause it. Pausing ends its streak.'),
-      const SizedBox(height: 12),
-      if (_habits case final habits?)
-        GlassSection(
-          children: [
-            for (final (id, name) in habits)
-              GlassRow(
-                title: name,
-                onTap: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute<bool>(
-                      builder: (_) => HabitEditorView(habitId: id),
-                    ),
-                  );
-                  if (mounted) _load();
-                },
-              ),
-          ],
-        ),
-    ],
-  );
-}
-
-/// A small muted note under a step's choices.
 class _Footnote extends StatelessWidget {
   final String text;
   final double top;

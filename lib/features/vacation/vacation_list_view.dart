@@ -62,10 +62,10 @@ class _VacationPageState extends State<_VacationPage> {
       context,
       limit: PlanLimit.vacations,
       title: allowed == 0
-          ? 'Vacations aren’t in your plan'
+          ? 'Vacations need a paid plan'
           : 'No vacations left this year',
       message: allowed == 0
-          ? '$plan doesn’t include vacations.'
+          ? 'A vacation pauses every habit while you are away.'
           : '$plan gives $allowed vacation${allowed == 1 ? '' : 's'} a '
                 'year, and you have used ${c.usedThisYear}. You can add '
                 'more from 1 January.',

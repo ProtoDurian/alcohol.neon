@@ -5,3 +5,7 @@ logtoAppId: 'k19tbzmnsndxnt1v6rfkm'
 zincResource: 'https://api.zinc.alcohol.pichu'
 redirectUri: 'cloud.durian.pichu.alcohol.neon.app://callback'
 airwallexEnv: 'demo'
+# RevenueCat public SDK keys (Apple and Google). Public by design: they ship
+# in the app. Empty until the pichu RevenueCat project has them.
+revenueCatAppleKey: ''
+revenueCatGoogleKey: ''

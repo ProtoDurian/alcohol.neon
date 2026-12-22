@@ -42,6 +42,12 @@ class AppConfig {
   final String redirectUri;
   final List<String> scopes;
 
+  /// RevenueCat's public SDK keys (`appl_…`, `goog_…`) for Apple In-App
+  /// Purchase and Google Play Billing. Empty where the landscape has no
+  /// RevenueCat project: the app then can't sell in the store and says so.
+  final String revenueCatAppleKey;
+  final String revenueCatGoogleKey;
+
   const AppConfig({
     required this.landscape,
     required this.zincBaseUrl,
@@ -50,6 +56,8 @@ class AppConfig {
     required this.zincResource,
     required this.airwallexEnv,
     required this.nfcTagBaseUrl,
+    this.revenueCatAppleKey = '',
+    this.revenueCatGoogleKey = '',
     this.redirectUri = 'cloud.durian.lapras.alcohol.neon.app://callback',
     this.scopes = const [
       'openid',
@@ -146,6 +154,8 @@ class AppConfig {
       nfcTagBaseUrl: Uri.parse(nfcBase),
       redirectUri: '${m['redirectUri']}',
       scopes: scopes,
+      revenueCatAppleKey: '${m['revenueCatAppleKey'] ?? ''}',
+      revenueCatGoogleKey: '${m['revenueCatGoogleKey'] ?? ''}',
     );
   }
 
