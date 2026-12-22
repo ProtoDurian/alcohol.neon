@@ -573,6 +573,12 @@ class GuidedField extends StatelessWidget {
   final int? maxLength;
   final bool autofocus;
   final TextCapitalization capitalization;
+
+  /// Outlines the field in the error colour, such as a taken username.
+  final bool error;
+
+  /// Off for names: no autocorrect or suggestions.
+  final bool autocorrect;
   const GuidedField({
     super.key,
     required this.controller,
@@ -587,11 +593,14 @@ class GuidedField extends StatelessWidget {
     this.maxLength,
     this.autofocus = false,
     this.capitalization = TextCapitalization.none,
+    this.error = false,
+    this.autocorrect = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final ink = FlowInk.of(context);
+    final red = Theme.of(context).colorScheme.error;
     OutlineInputBorder edge(Color c, [double w = 1]) => OutlineInputBorder(
       borderRadius: BorderRadius.circular(18),
       borderSide: BorderSide(color: c, width: w),
@@ -608,6 +617,8 @@ class GuidedField extends StatelessWidget {
           keyboardType: keyboard,
           textInputAction: action,
           textCapitalization: capitalization,
+          autocorrect: autocorrect,
+          enableSuggestions: autocorrect,
           onSubmitted: onSubmitted,
           onChanged: onChanged,
           style: TextStyle(fontSize: size, fontWeight: FontWeight.w600),
@@ -619,8 +630,8 @@ class GuidedField extends StatelessWidget {
             fillColor: ink.solid,
             contentPadding: const EdgeInsets.all(17),
             border: edge(ink.line),
-            enabledBorder: edge(ink.line),
-            focusedBorder: edge(ink.accent, 2),
+            enabledBorder: error ? edge(red, 2) : edge(ink.line),
+            focusedBorder: edge(error ? red : ink.accent, 2),
           ),
         ),
       ),

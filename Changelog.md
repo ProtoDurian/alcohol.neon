@@ -1,3 +1,37 @@
+## [1.54.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.53.0...v1.54.0) (2026-12-22)
+
+
+### ✨ Features ✨
+
+* continue with Google on iPhone too ([c18fb67](https://github.com/ProtoDurian/alcohol.neon/commit/c18fb675801209155c95fe283fc9f7e0b8c1e553))
+
+
+### 🧪 Tests 🧪
+
+* wait for the username prompt in the draft test ([a498ea7](https://github.com/ProtoDurian/alcohol.neon/commit/a498ea73066317098befd4e00ab5a622fcea9b7d))
+
+## [1.53.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.52.0...v1.53.0) (2026-12-22)
+
+
+### ✨ Features ✨
+
+* continue with Apple or Google in the phone's own sheet ([5bcfd95](https://github.com/ProtoDurian/alcohol.neon/commit/5bcfd955c73912b060ec54c8c6a7aa06d79d8e10))
+* raised paper sign-in buttons and a Gaegu tagline ([0389b9f](https://github.com/ProtoDurian/alcohol.neon/commit/0389b9fda4dc6b85d24ac532c7e7de3981aed3fb)), closes [#F2F2F2](https://github.com/ProtoDurian/alcohol.neon/issues/F2F2F2)
+* social sign-in on pichu only for now ([ba4a0f9](https://github.com/ProtoDurian/alcohol.neon/commit/ba4a0f9184caea83052a33a0379e4293d1ed47c5))
+* the Butterfly loop replaces the sloth loader ([3d6ffad](https://github.com/ProtoDurian/alcohol.neon/commit/3d6ffad6a035c08eaa23c47e4898164f67d43aa0))
+
+
+### 🐛 Bug Fixes 🐛
+
+* find the Apple connector on pichu ([e4d99ac](https://github.com/ProtoDurian/alcohol.neon/commit/e4d99aca1633c6f6ca2083fd83567d1460c49b83))
+* finish Apple sign-up after the username ([9cc71b9](https://github.com/ProtoDurian/alcohol.neon/commit/9cc71b946b6a28d6376ccafd43cff1c70dd365e1))
+* keep the sign-in logo still when an error shows ([353fba9](https://github.com/ProtoDurian/alcohol.neon/commit/353fba9ce94a4605ce5f3547ea432a2593b89f59))
+
+
+### 🧪 Tests 🧪
+
+* switch the android surface in every capture test ([0f15942](https://github.com/ProtoDurian/alcohol.neon/commit/0f15942ad98a1c65e135bb6b62cbdb9f098d2290))
+
 ## [1.52.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.51.2...v1.52.0) (2026-12-22)
 
 

@@ -22,3 +22,6 @@ scopes:
   - email
   - admin
   - active
+# Google web client ID from Logto's Google connector, for Android's native
+# Google sheet. Empty: "Continue with Google" opens Logto's browser page.
+googleServerClientId: ''

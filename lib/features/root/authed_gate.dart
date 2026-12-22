@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../widgets/app_loader.dart';
 import '../../widgets/glass_list.dart';
+import '../../widgets/glass_modal.dart';
 import 'package:provider/provider.dart';
 
 import '../../auth/auth_service.dart';
@@ -38,6 +39,13 @@ class _AuthedGateState extends State<AuthedGate> {
       case SessionPhase.bootstrapping:
         return const GlassLoadingScreen.launch();
       case SessionPhase.ready:
+        // This sign-in linked an existing account: say so once.
+        final notice = context.read<AuthService>().takeLinkNotice();
+        if (notice != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) showGlassToast(context, notice);
+          });
+        }
         // NfcTapListener consumes a pending /t/{tagId} link (NFC tap) once the
         // session is usable, pushing the tap-to-complete screen.
         return const NfcTapListener(child: DashboardView());

@@ -1,0 +1,70 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
+/// What this phone remembers about native sign-ins, in one small file:
+///
+/// - the username a new user was typing, per Apple or Google account, so it
+///   comes back only when the same account signs in again;
+/// - which LazyTax users signed in with Apple on this phone (deleting one
+///   of them asks Apple again when zinc holds no Apple token).
+class NativeSignInStore {
+  final Future<File> Function() _file;
+
+  NativeSignInStore({Future<File> Function()? file})
+    : _file = file ?? _defaultFile;
+
+  static Future<File> _defaultFile() async => File(
+    '${(await getApplicationSupportDirectory()).path}/native_sign_in.json',
+  );
+
+  Future<Map<String, dynamic>> _read() async {
+    try {
+      final f = await _file();
+      if (!await f.exists()) return {};
+      return jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// One write at a time, so quick keystrokes never overwrite each other.
+  Future<void> _queue = Future.value();
+
+  /// Best-effort: losing a value only costs a retype or one Apple prompt.
+  Future<void> _write(String key, Object? value) =>
+      _queue = _queue.then((_) => _writeNow(key, value));
+
+  Future<void> _writeNow(String key, Object? value) async {
+    try {
+      final all = await _read();
+      if (value == null) {
+        all.remove(key);
+      } else {
+        all[key] = value;
+      }
+      final f = await _file();
+      await f.parent.create(recursive: true);
+      await f.writeAsString(jsonEncode(all));
+    } catch (_) {}
+  }
+
+  Future<String> draft(String account) async {
+    await _queue;
+    return (await _read())['draft:$account'] as String? ?? '';
+  }
+
+  /// Saves [text] for [account]; empty removes it.
+  Future<void> saveDraft(String account, String text) =>
+      _write('draft:$account', text.isEmpty ? null : text);
+
+  /// Whether [userId] signed in with Apple on this phone.
+  Future<bool> signedInWithApple(String userId) async {
+    await _queue;
+    return (await _read())['apple:$userId'] == true;
+  }
+
+  Future<void> markSignedInWithApple(String userId) =>
+      _write('apple:$userId', true);
+}

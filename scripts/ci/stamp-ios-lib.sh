@@ -40,3 +40,24 @@ assert_no_donor_id() {
     return 1
   fi
 }
+
+# The landscape's own entitlements file, such as ios/Runner/RunnerPichu.entitlements
+# for pichu; empty when the landscape uses the shared Runner.entitlements.
+landscape_entitlements_file() {
+  local root=$1 landscape=$2 file
+  file="$root/ios/Runner/Runner$(printf '%s' "${landscape:0:1}" | tr '[:lower:]' '[:upper:]')${landscape:1}.entitlements"
+  if [ -f "$file" ]; then echo "$file"; fi
+}
+
+# Sign in with Apple is per landscape (the Xcode project gives pichu
+# RunnerPichu.entitlements), but every landscape is stamped from the raichu
+# donor, whose signature lacks it. Copies the key from <landscape-file> into
+# the <entitlements> the app is re-signed with; no-op when the file is empty
+# or lacks the key.
+add_sign_in_with_apple() {
+  local ents=$1 landscape_file=$2 key=com.apple.developer.applesignin
+  [ -n "$landscape_file" ] || return 0
+  /usr/libexec/PlistBuddy -c "Print :$key" "$landscape_file" >/dev/null 2>&1 || return 0
+  /usr/libexec/PlistBuddy -c "Delete :$key" "$ents" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :$key array" -c "Add :$key:0 string Default" "$ents"
+}

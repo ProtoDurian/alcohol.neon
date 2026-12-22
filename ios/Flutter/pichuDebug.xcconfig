@@ -4,3 +4,8 @@
 ASSET_PREFIX=pichu
 BUNDLE_NAME=LazyTax (Pichu)
 BUNDLE_DISPLAY_NAME=LazyTax (Pichu)
+
+// Google sign-in on iPhone: the iOS OAuth client in duriancloud-auth, and
+// its reversed ID as a URL scheme for the Google sheet to return to.
+GOOGLE_IOS_CLIENT_ID=288030998390-6eroeddg2kn3e3norovuot1i58c42esn.apps.googleusercontent.com
+GOOGLE_REVERSED_CLIENT_ID=com.googleusercontent.apps.288030998390-6eroeddg2kn3e3norovuot1i58c42esn

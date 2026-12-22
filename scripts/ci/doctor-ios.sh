@@ -27,6 +27,10 @@ PROFILE_DIRS=(
   "$HOME/Library/MobileDevice/Provisioning Profiles"
 )
 
+# shellcheck source=scripts/ci/stamp-ios-lib.sh disable=SC1091
+source "$(dirname "$0")/stamp-ios-lib.sh"
+SIWA_FILE=$(landscape_entitlements_file "$(cd "$(dirname "$0")/../.." && pwd)" "$LANDSCAPE")
+
 fail=0
 tmp_plist=$(mktemp)
 trap 'rm -f "$tmp_plist"' EXIT
@@ -56,6 +60,20 @@ while IFS= read -r target_id; do
         echo "    stale profile rotated ('pls register' rotates), then re-run." >&2
         echo "    See docs/developer/standard/bundle-id.md." >&2
         fail=1
+      fi
+      # The app target of a landscape with Sign in with Apple
+      # (RunnerPichu.entitlements) needs it in its profile too.
+      if [ "$target_id" = "${TARGETS%%$'\n'*}" ] && [ -n "$SIWA_FILE" ] &&
+        grep -qF com.apple.developer.applesignin "$SIWA_FILE"; then
+        if /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.applesignin" "$tmp_plist" >/dev/null 2>&1; then
+          echo "doctor: OK    $target_id ← Sign in with Apple"
+        else
+          echo "doctor: FAIL  $target_id — profile lacks Sign in with Apple" >&2
+          echo "  → tick Sign in with Apple on this App ID in the Apple Developer" >&2
+          echo "    portal (Identifiers → App ID). That invalidates the old profile," >&2
+          echo "    so the next run's fetch-signing-files --create makes a new one." >&2
+          fail=1
+        fi
       fi
       break 2
     done
