@@ -958,6 +958,7 @@ class _TodayState extends State<_Today> {
             onCreate: () => _openEditor(context, c),
           ),
         ),
+        if (day == null) ('nets', _SafetyNets(c: c, buffers: buffers)),
       ] else ...[
         if (day == null)
           (

@@ -286,6 +286,9 @@ void main() {
       await pump(tester, h, const AuthedGate());
 
       expect(find.text('Make your first habit'), findsOneWidget);
+      // Freezes, skips and vacation show before the first habit too.
+      expect(find.text('Safety nets'), findsOneWidget);
+      expect(find.text('Vacation'), findsOneWidget);
       // The card's text row; the pill is not shown.
       expect(find.text('Add a habit'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Add habit')), findsNWidgets(2));
