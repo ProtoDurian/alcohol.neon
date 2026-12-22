@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'paper_button.dart';
 
+import '../theme/colour_setting.dart';
 import '../theme/glass.dart';
+import '../theme/raised_paper.dart';
 import 'glass_page.dart';
 
 /// A labelled glass group of rows, like Today's "Later today" list: a muted
@@ -17,37 +19,83 @@ class GlassSection extends StatelessWidget {
   /// icon, 60 after an [IconTile], 16 with no leading.
   final double dividerIndent;
 
+  /// A raised [PaperCard] under a link-coloured title, as on Me and
+  /// Settings; [card] wraps it, such as to sit Wisp on its edge.
+  final bool raised;
+  final Widget Function(Widget card)? card;
+
   const GlassSection({
     super.key,
     this.title,
     required this.children,
     this.footer,
     this.dividerIndent = 54,
+    this.raised = false,
+    this.card,
   });
 
   @override
   Widget build(BuildContext context) {
     final t = GlassTokens.of(context);
+    final rows = Column(
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0)
+            Padding(
+              padding: raised
+                  ? const EdgeInsets.only(left: 58, right: 16)
+                  : EdgeInsets.only(left: dividerIndent),
+              child: Divider(
+                height: raised ? 1 : 0.5,
+                thickness: raised ? 1 : null,
+                color: t.separator,
+              ),
+            ),
+          children[i],
+        ],
+      ],
+    );
+    final surface = raised
+        ? PaperCard(child: PaperRows(child: rows))
+        : Glass(child: rows);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (title != null) GlassHeading(title!) else const SizedBox(height: 24),
-        Glass(
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0)
-                  Padding(
-                    padding: EdgeInsets.only(left: dividerIndent),
-                    child: Divider(height: 0.5, color: t.separator),
-                  ),
-                children[i],
-              ],
-            ],
-          ),
-        ),
-        if (footer != null) GlassFooter(footer!),
+        if (title != null)
+          GlassHeading(title!, link: raised)
+        else
+          const SizedBox(height: 24),
+        card?.call(surface) ?? surface,
+        if (footer != null) GlassFooter(footer!, large: raised),
       ],
+    );
+  }
+}
+
+/// The Me and Settings mockup's row text for [GlassRow]s on a [PaperCard]:
+/// titles 17px medium on iOS and 16px on Android, subtitles 14px.
+class PaperRows extends StatelessWidget {
+  final Widget child;
+  const PaperRows({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ios = isCupertino(context);
+    final text = theme.textTheme;
+    return Theme(
+      data: theme.copyWith(
+        textTheme: text.copyWith(
+          bodyLarge: text.bodyLarge?.copyWith(
+            fontSize: ios ? 17 : 16,
+            fontWeight: FontWeight.w500,
+            letterSpacing: ios ? -0.2 : 0,
+            height: 1.3,
+          ),
+          bodySmall: text.bodySmall?.copyWith(fontSize: 14, height: 1.35),
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -55,34 +103,49 @@ class GlassSection extends StatelessWidget {
 /// The muted label above a glass group.
 class GlassHeading extends StatelessWidget {
   final String text;
-  const GlassHeading(this.text, {super.key});
+
+  /// Paper's link colour at 15px, over a raised card, instead of muted.
+  final bool link;
+  const GlassHeading(this.text, {super.key, this.link = false});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-        color: GlassTokens.of(context).muted,
-        fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final paper = theme.extension<Paper>();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, link ? 22 : 24, 20, 8),
+      child: Text(
+        text,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: link
+              ? paper?.link ?? GlassTokens.of(context).accent
+              : GlassTokens.of(context).muted,
+          fontWeight: FontWeight.w600,
+          fontSize: link ? 15 : null,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Small muted text under a [GlassSection].
 class GlassFooter extends StatelessWidget {
   final String text;
-  const GlassFooter(this.text, {super.key});
+
+  /// 14px, under a raised paper card.
+  final bool large;
+  const GlassFooter(this.text, {super.key, this.large = false});
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
     child: Text(
       text,
-      style: Theme.of(
-        context,
-      ).textTheme.bodySmall?.copyWith(color: GlassTokens.of(context).muted),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: GlassTokens.of(context).muted,
+        fontSize: large ? 14 : null,
+        height: large ? 1.43 : null,
+      ),
     ),
   );
 }
@@ -100,6 +163,9 @@ class GlassRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool destructive;
   final bool accent;
+
+  /// Shows [value] in bold red, such as money owed.
+  final bool valueOwed;
 
   /// Centers the title, for a lone action such as Sign out.
   final bool centered;
@@ -122,6 +188,7 @@ class GlassRow extends StatelessWidget {
     this.onTap,
     this.destructive = false,
     this.accent = false,
+    this.valueOwed = false,
     this.centered = false,
     this.chevron,
     this.badgeLabel,
@@ -201,7 +268,10 @@ class GlassRow extends StatelessWidget {
                   value!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge?.copyWith(color: t.muted),
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: valueOwed ? theme.colorScheme.error : t.muted,
+                    fontWeight: valueOwed ? FontWeight.w600 : null,
+                  ),
                 ),
               ),
             ],

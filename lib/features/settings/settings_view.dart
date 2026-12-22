@@ -5,17 +5,15 @@ import 'package:provider/provider.dart';
 
 import '../../core/problem.dart';
 import '../../data/config_repository.dart';
-import '../../generated/zinc/models/charity_principal_res.dart';
 import '../../generated/zinc/models/configuration_res.dart';
 import '../../generated/zinc/models/payment_consent_res.dart';
 import '../../generated/zinc/models/update_configuration_req.dart';
 import '../../session/session_controller.dart';
 import '../../session/timezone_preference.dart';
-import '../../theme/glass.dart';
+import '../../theme/raised_paper.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
-import '../charity/charity_picker.dart';
 import 'timezone_picker.dart';
 import '../payment/consent_service.dart';
 import '../payment/payment_consent_collector.dart';
@@ -25,9 +23,13 @@ import '../subscription/subscription_view.dart';
 /// York".
 String timezoneCity(String id) => id.split('/').last.replaceAll('_', ' ');
 
-/// Account settings: "Follow phone" and the timezone, the default charity,
-/// the payment card and the plan. Loads `GET /Configuration/me` (its `charity`
-/// gives the default charity's name) and the payment consent.
+/// Wisp, awake and sitting, on Settings' first card.
+const settingsWisp = AssetImage('assets/brand/wisp/sit.webp');
+
+/// Account settings: "Follow phone" and the timezone, the payment card and
+/// the plan, on raised paper cards with Wisp sitting on the first. Loads
+/// `GET /Configuration/me` and the payment consent. The default charity is
+/// the last one used for a money stake, so it has no row here.
 ///
 /// Each change saves as soon as it is made (`PUT /Configuration/{id}`), like
 /// the phone's own Settings. Only a hand-picked timezone asks first, because
@@ -162,7 +164,8 @@ class _SettingsViewState extends State<SettingsView> {
   void _toast(String text, {Duration duration = const Duration(seconds: 4)}) =>
       showGlassToast(context, text, duration: duration);
 
-  /// Saves [timezone] and [charityId] to zinc straight away. Returns the
+  /// Saves [timezone] and [charityId] (the default charity, unchanged) to
+  /// zinc straight away. Returns the
   /// update, or null after showing the error.
   Future<ConfigurationUpdate?> _put({
     required String timezone,
@@ -271,29 +274,6 @@ class _SettingsViewState extends State<SettingsView> {
     );
   }
 
-  /// Picks the default charity and saves it.
-  Future<void> _pickCharity() async {
-    final session = context.read<SessionController>();
-    final picked = await Navigator.of(context).push<CharityPrincipalRes>(
-      MaterialPageRoute(
-        builder: (_) => CharityPicker(
-          repository: session.charities,
-          causeRepository: session.causes,
-          selectedId: _config?.principal.defaultCharityId,
-        ),
-      ),
-    );
-    final tz = _config?.principal.timezone ?? _timezone;
-    if (picked == null || tz == null || !mounted) return;
-    if (picked.id == _config?.principal.defaultCharityId) return;
-    final update = await _put(timezone: tz, charityId: picked.id);
-    if (update == null || !mounted) return;
-    setState(() {
-      _config = ConfigurationRes(principal: update.principal, charity: picked);
-    });
-    _toast('Default charity saved');
-  }
-
   /// Runs the full consent collection flow (confirm → native sheet → poll).
   Future<void> _setUpConsent() async {
     final session = context.read<SessionController>();
@@ -385,7 +365,7 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   /// The money-stake card (penalty consent), never subscription billing.
-  List<Widget> _paymentRows(GlassTokens t, bool busy) {
+  List<Widget> _paymentRows(bool busy) {
     final consent = _consent;
     final error = _consentError;
     if (_consentBusy) {
@@ -414,7 +394,10 @@ class _SettingsViewState extends State<SettingsView> {
       final stale = consent?.hasPaymentConsent ?? false;
       return [
         GlassRow(
-          leading: const Icon(Icons.credit_card_off_outlined),
+          leading: const PaperTile(
+            Icons.credit_card_off_outlined,
+            PaperTint.sand,
+          ),
           title: 'Card status unavailable',
           subtitle: stale
               ? 'Last time we checked, you had a card on file. Check '
@@ -432,13 +415,13 @@ class _SettingsViewState extends State<SettingsView> {
     if (consent.hasPaymentConsent) {
       return [
         GlassRow(
-          leading: Icon(Icons.verified_user_outlined, color: t.accent),
+          leading: const PaperTile(Icons.credit_card_rounded, PaperTint.sand),
           title: 'Card on file',
           subtitle:
               'Held by Airwallex. Charged only when you miss a staked day.',
         ),
         GlassRow(
-          leading: const Icon(Icons.delete_outline_rounded),
+          leading: const PaperTile(Icons.delete_rounded, PaperTint.rose),
           title: 'Remove card',
           destructive: true,
           chevron: false,
@@ -450,7 +433,7 @@ class _SettingsViewState extends State<SettingsView> {
     final incomplete = consent.status?.isNotEmpty ?? false;
     return [
       GlassRow(
-        leading: const Icon(Icons.credit_card_rounded),
+        leading: const PaperTile(Icons.credit_card_rounded, PaperTint.sand),
         title: incomplete ? 'Card setup incomplete' : 'No card on file',
         subtitle: incomplete
             ? 'Finish setup to use money stakes.'
@@ -465,10 +448,6 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   List<Widget> _content(BuildContext context) {
-    final t = GlassTokens.of(context);
-    final cfg = _config;
-    final charityId = cfg?.principal.defaultCharityId;
-    final hasCharity = charityId?.isNotEmpty ?? false;
     final busy = _saving || _consentBusy;
     final tz = _timezone;
     return [
@@ -487,6 +466,23 @@ class _SettingsViewState extends State<SettingsView> {
         ),
       GlassSection(
         title: 'Timezone',
+        raised: true,
+        card: (card) => Stack(
+          clipBehavior: Clip.none,
+          children: [
+            card,
+            // Wisp sits on the card's top edge, near the title.
+            const Positioned(
+              right: 26,
+              top: -112,
+              width: 106,
+              height: 116,
+              child: ExcludeSemantics(
+                child: Image(image: settingsWisp, fit: BoxFit.contain),
+              ),
+            ),
+          ],
+        ),
         footer: _followPhone
             ? 'Your timezone moves with your phone when you travel. Each habit '
                   'day ends at midnight in it.'
@@ -494,7 +490,7 @@ class _SettingsViewState extends State<SettingsView> {
                   'region.',
         children: [
           GlassRow(
-            leading: const Icon(Icons.smartphone_rounded),
+            leading: const PaperTile(Icons.smartphone_rounded, PaperTint.sky),
             title: 'Follow phone',
             trailing: GlassSwitch(
               value: _followPhone,
@@ -502,7 +498,7 @@ class _SettingsViewState extends State<SettingsView> {
             ),
           ),
           GlassRow(
-            leading: const Icon(Icons.public_rounded),
+            leading: const PaperTile(Icons.public_rounded, PaperTint.sky),
             title: 'Timezone',
             value: tz == null ? 'Not set' : timezoneCity(tz),
             onTap: _followPhone || busy ? null : _pickTimezone,
@@ -510,27 +506,19 @@ class _SettingsViewState extends State<SettingsView> {
         ],
       ),
       GlassSection(
-        title: 'Giving',
-        children: [
-          GlassRow(
-            leading: Icon(Icons.favorite_border_rounded, color: t.muted),
-            title: hasCharity
-                ? cfg?.charity?.name ?? 'Default charity'
-                : 'Default charity',
-            subtitle: hasCharity
-                ? 'Pre-filled when you stake money'
-                : 'None yet. Set when you first stake money.',
-            value: hasCharity ? null : 'Choose',
-            onTap: busy ? null : _pickCharity,
-          ),
-        ],
+        title: 'Payment',
+        raised: true,
+        children: _paymentRows(busy),
       ),
-      GlassSection(title: 'Payment', children: _paymentRows(t, busy)),
       GlassSection(
         title: 'Plan',
+        raised: true,
         children: [
           GlassRow(
-            leading: const Icon(Icons.workspace_premium_outlined),
+            leading: const PaperTile(
+              Icons.workspace_premium_rounded,
+              PaperTint.amber,
+            ),
             title: 'Subscription',
             onTap: () => Navigator.of(
               context,

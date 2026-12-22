@@ -434,7 +434,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
     if (!mounted) return;
     switch (res) {
       case Ok(:final value):
-        if (charityId != null) await _session.rememberFirstCharity(charityId);
+        if (charityId != null) await _session.rememberCharity(charityId);
         if (!mounted) return;
         if (!widget.isEdit && value is HabitVersionRes) {
           return _setUpAfterCreate(uid, value.habitId);
@@ -722,8 +722,8 @@ class _HabitEditorViewState extends State<HabitEditorView> {
       if (!_staked && _friendsDraft.isEmpty)
         'Nothing happens yet when you miss a day. Add money, friends or both.',
       if (_staked && !hasDefaultCharity)
-        'A charity is only needed because there’s money at stake. Your '
-            'first one is remembered for next time.',
+        'A charity is only needed because there’s money at stake. The '
+            'last one you use is filled in next time.',
       if (widget.isEdit && _friendsAvailable)
         'Friends save as soon as you change them.',
     ].join(' ');

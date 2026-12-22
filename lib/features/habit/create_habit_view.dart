@@ -21,6 +21,7 @@ import '../../generated/zinc/models/habit_overview_habit_res.dart';
 import '../../services/notification_service.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
+import '../../theme/raised_paper.dart';
 import '../../widgets/glass_page.dart';
 import '../friends/friend_relation.dart';
 import '../friends/friend_watcher_sheet.dart';
@@ -135,6 +136,10 @@ class _CreateHabitViewState extends State<CreateHabitView>
   List<String> _sportOptions = const [];
 
   bool _changingCharity = false;
+
+  /// The saved default charity: the last one a habit was saved with for a
+  /// money stake. Opening Charity fills it in; null when there's none yet.
+  CharityPrincipalRes? _lastCharity;
   late final _charitySearch = CharitySearch(
     charities: _session.charities,
     causeRepository: _session.causes,
@@ -169,6 +174,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
     _loadStrava();
     _loadNfc();
     _charitySearch.start();
+    _loadLastCharity();
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _checkLimit(show: false),
     );
@@ -471,6 +477,15 @@ class _CreateHabitViewState extends State<CreateHabitView>
         _Editor.friends => _draft.friends.isNotEmpty,
         _ => false,
       };
+      // The last charity used is filled in; no money is staked until an
+      // amount is picked, and Cancel takes it back out.
+      if (e == _Editor.charity && _draft.charityId == null) {
+        if (_lastCharity case final last?) {
+          _draft
+            ..charityId = last.id
+            ..charityName = last.name;
+        }
+      }
       _changingCharity = false;
       if (e == _Editor.tag) {
         _tag = _Tag.start;
@@ -591,6 +606,16 @@ class _CreateHabitViewState extends State<CreateHabitView>
   }
 
   // ---- Charity -------------------------------------------------------------
+
+  Future<void> _loadLastCharity() async {
+    final id = _session.config?.defaultCharityId;
+    if (id == null || id.isEmpty) return;
+    final res = await _session.charities.byId(id);
+    if (!mounted) return;
+    if (res case Ok(:final value)) {
+      setState(() => _lastCharity = value.principal);
+    }
+  }
 
   void _pickCharity(CharityPrincipalRes c) {
     setState(() {
@@ -751,7 +776,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
   Future<void> _finish(String uid, String habitId, {String? version}) async {
     _versionId ??= version;
     if (_draft.staked && _draft.charityId != null) {
-      await _session.rememberFirstCharity(_draft.charityId!);
+      await _session.rememberCharity(_draft.charityId!);
     }
     final api = _session.auth.makeApiClient();
     if (_draft.friends.isNotEmpty) {
@@ -1563,12 +1588,9 @@ class _CreateHabitViewState extends State<CreateHabitView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(13, 13, 13, 4),
-            decoration: BoxDecoration(
-              color: ink.glass,
-              borderRadius: BorderRadius.circular(16),
-            ),
+          PaperCard(
+            radius: const BorderRadius.all(Radius.circular(16)),
+            padding: const EdgeInsets.fromLTRB(13, 13, 13, 2),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1579,9 +1601,18 @@ class _CreateHabitViewState extends State<CreateHabitView>
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                PanelTextButton(
-                  'Change charity',
-                  onTap: () => setState(() => _changingCharity = true),
+                if (_lastCharity != null &&
+                    _draft.charityId == _lastCharity?.id)
+                  Text(
+                    'Last one you used',
+                    style: TextStyle(fontSize: 14, color: ink.muted),
+                  ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PanelTextButton(
+                    'Change charity',
+                    onTap: () => setState(() => _changingCharity = true),
+                  ),
                 ),
               ],
             ),

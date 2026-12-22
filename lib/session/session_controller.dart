@@ -313,7 +313,7 @@ class SessionController extends ChangeNotifier {
       case Err(:final problem) when problem.status == 404:
         // No configuration yet (first sign-in): create it with the phone's
         // timezone and no default charity. The first charity the user picks
-        // for a staked habit becomes the default (see [rememberFirstCharity]).
+        // for a staked habit becomes the default (see [rememberCharity]).
         _overviewPrefetch = null;
         final created = await configs.create(
           timezone: await deviceTimezone() ?? 'UTC',
@@ -375,16 +375,16 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  /// Makes [charityId] the default charity when the user has none yet, so the
-  /// first charity picked for a staked habit is pre-filled next time. Keeps the
-  /// timezone. Best-effort: on failure the default stays unset and the next
-  /// staked habit tries again.
-  Future<void> rememberFirstCharity(String charityId) async {
+  /// Makes [charityId] the default charity: the last one a habit was saved
+  /// with for a money stake, pre-filled in the next stake. Keeps the
+  /// timezone. Best-effort: on failure the default stays as it was and the
+  /// next staked habit tries again.
+  Future<void> rememberCharity(String charityId) async {
     final generation = _generation;
     final cfg = _config;
     final id = cfg?.id;
     if (cfg == null || id == null) return;
-    if (cfg.defaultCharityId?.isNotEmpty ?? false) return;
+    if (cfg.defaultCharityId == charityId) return;
     final res = await configs.update(
       id,
       UpdateConfigurationReq(

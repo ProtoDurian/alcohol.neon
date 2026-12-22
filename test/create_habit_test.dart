@@ -371,8 +371,9 @@ void main() {
     h.dispose();
   });
 
-  testWidgets('money: the saved charity first, US\$0.01 to US\$10,000 with 2 '
-      'decimals, and the stake reaches Create', (tester) async {
+  testWidgets('money: the last charity used is filled in, the list puts it '
+      'first, US\$0.01 to US\$10,000 with 2 decimals, and the stake reaches '
+      'Create', (tester) async {
     final base = harness();
     final h = SessionHarness(
       respond: (r) async => r.url.path.endsWith('/Charity')
@@ -400,8 +401,15 @@ void main() {
     await toStep(tester, 3);
     expect(rowValue('Charity', 'None'), findsOneWidget);
     await tapText(tester, 'Charity');
+    // The saved default, the last charity used, is filled in.
+    expect(find.text('Red Cross'), findsOneWidget);
+    expect(find.text('Last one you used'), findsOneWidget);
     // Nothing set up yet, so nothing to remove.
     expect(find.text('Remove charity'), findsNothing);
+    // No money until an amount is picked.
+    await tapText(tester, 'Done');
+    expect(find.text('Donation per miss in US dollars'), findsOneWidget);
+    await tapText(tester, 'Change charity');
     // The saved charity first, the rest by name, countries by name.
     final ys = [
       for (final n in ['Red Cross', 'animal aid', 'Zoo Fund'])
@@ -456,6 +464,8 @@ void main() {
             as Map<String, Object?>;
     expect(body['stake'], '7.25');
     expect(body['charityId'], 'ch1');
+    // Already the default: nothing to update.
+    expect(calls(h, 'PUT', '/Configuration/cfg1'), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });
@@ -941,6 +951,58 @@ void main() {
     h.dispose();
   });
 
+  testWidgets('no charity used yet: Charity opens the list, as before, and '
+      'the one picked becomes the default', (tester) async {
+    final base = harness();
+    final h = SessionHarness(
+      respond: (r) async {
+        final p = r.url.path;
+        if (p.endsWith('/Configuration/me')) {
+          return jsonResponse({
+            'principal': {
+              'id': 'cfg1',
+              'timezone': 'Asia/Singapore',
+              'defaultCharityId': null,
+            },
+            'charity': null,
+          });
+        }
+        if (r.method == 'PUT' && p.endsWith('/Configuration/cfg1')) {
+          return jsonResponse({'id': 'cfg1', ...jsonDecode(r.body) as Map});
+        }
+        if (p.endsWith('/Charity')) {
+          return jsonResponse([
+            {'id': 'ch1', 'name': 'Red Cross'},
+            {'id': 'ch2', 'name': 'Furkids'},
+          ]);
+        }
+        return base.respond!(r);
+      },
+    );
+    await h.start();
+    await openCreate(tester, h);
+    await toStep(tester, 3);
+    await tapText(tester, 'Charity');
+    expect(find.text('Find a charity'), findsOneWidget);
+    expect(find.text('Last one you used'), findsNothing);
+    await tapText(tester, 'Furkids');
+    expect(find.text('Last one you used'), findsNothing);
+    await tapText(tester, '\$5');
+    await tapText(tester, 'Done');
+    await next(tester, 1);
+    await tapText(tester, 'Create habit');
+    expect(
+      jsonDecode(calls(h, 'POST', '/Habit/user-1').single.body)['charityId'],
+      'ch2',
+    );
+    expect(jsonDecode(calls(h, 'PUT', '/Configuration/cfg1').single.body), {
+      'timezone': 'Asia/Singapore',
+      'defaultCharityId': 'ch2',
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
   testWidgets('Charity: Cancel puts back what the panel opened with, and '
       'Remove clears the stake', (tester) async {
     final base = harness();
@@ -950,19 +1012,24 @@ void main() {
               {'id': 'ch1', 'name': 'Red Cross'},
               {'id': 'ch2', 'name': 'Furkids'},
             ])
+          : r.method == 'PUT' && r.url.path.endsWith('/Configuration/cfg1')
+          ? jsonResponse({'id': 'cfg1', ...jsonDecode(r.body) as Map})
           : base.respond!(r),
     );
     await h.start();
     await openCreate(tester, h);
     await toStep(tester, 3);
-    // No charity yet: Cancel leaves None.
+    // The last charity used is filled in; Cancel takes it back out.
     await tapText(tester, 'Charity');
+    expect(find.text('Last one you used'), findsOneWidget);
     await tapText(tester, 'Cancel');
     expect(find.text('Find a charity'), findsNothing);
     expect(rowValue('Charity', 'None'), findsOneWidget);
 
     await tapText(tester, 'Charity');
+    await tapText(tester, 'Change charity');
     await tapText(tester, 'Furkids');
+    expect(find.text('Last one you used'), findsNothing);
     await tapText(tester, '\$5');
     await tapText(tester, 'Done');
     expect(find.text('Furkids, US\$5'), findsOneWidget);
@@ -980,6 +1047,7 @@ void main() {
     await tapText(tester, 'Remove charity');
     expect(rowValue('Charity', 'None'), findsOneWidget);
     await tapText(tester, 'Charity');
+    await tapText(tester, 'Change charity');
     await tapText(tester, 'Furkids');
     await tapText(tester, '\$5');
     await tapText(tester, 'Done');
@@ -990,6 +1058,12 @@ void main() {
             as Map<String, Object?>;
     expect(body['charityId'], 'ch2');
     expect(body['stake'], '5.00');
+    // Furkids is now the last one used, so it becomes the default.
+    expect(jsonDecode(calls(h, 'PUT', '/Configuration/cfg1').single.body), {
+      'timezone': 'Asia/Singapore',
+      'defaultCharityId': 'ch2',
+    });
+    expect(h.session.config?.defaultCharityId, 'ch2');
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });
