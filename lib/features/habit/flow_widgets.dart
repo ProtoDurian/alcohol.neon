@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../../theme/colour_setting.dart';
 import '../../theme/glass.dart';
 import '../../theme/raised_paper.dart';
 import '../../widgets/paper_button.dart';
@@ -711,7 +712,7 @@ class SummaryRow extends StatelessWidget {
                           value,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, color: ink.muted),
+                          style: TextStyle(fontSize: 14, color: ink.muted),
                         ),
                       ],
                     ),
@@ -849,7 +850,7 @@ class PanelTextButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: ink.accent,
+                color: Theme.of(context).extension<Paper>()?.link ?? ink.accent,
               ),
             ),
           ),
@@ -880,7 +881,11 @@ class PanelHost extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = panel != null;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final fill = dark ? const Color(0xF5242427) : const Color(0xF2F6F6FA);
+    // Paper: the page's own warm paper, as in the stake step mockup.
+    final paper = Theme.of(context).extension<Paper>()?.background;
+    final fill =
+        paper?.withValues(alpha: 0.97) ??
+        (dark ? const Color(0xF5242427) : const Color(0xF2F6F6FA));
     final duration = GlassMotion.of(context, GlassMotion.fast);
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
     final radius = floating

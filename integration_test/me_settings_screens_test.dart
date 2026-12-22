@@ -53,12 +53,14 @@ Future<http.Response?> Function(http.Request) _fake({
     });
   }
   if (path.contains('/Visit/')) {
+    // 11 days to yesterday; recording today's visit makes it 12.
+    final today = r.method == 'POST';
     return jsonResponse({
-      'current': 12,
+      'current': today ? 12 : 11,
       'best': 12,
-      'today': _day(0),
-      'lastVisit': _day(0),
-      'previousVisit': _day(-1),
+      'today': today ? _day(0) : null,
+      'lastVisit': _day(today ? 0 : -1),
+      'previousVisit': _day(today ? -1 : -2),
     });
   }
   if (path.endsWith('/consent')) {

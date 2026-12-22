@@ -1607,9 +1607,12 @@ class _CreateHabitViewState extends State<CreateHabitView>
                     'Last one you used',
                     style: TextStyle(fontSize: 14, color: ink.muted),
                   ),
-                PanelTextButton(
-                  'Change charity',
-                  onTap: () => setState(() => _changingCharity = true),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PanelTextButton(
+                    'Change charity',
+                    onTap: () => setState(() => _changingCharity = true),
+                  ),
                 ),
               ],
             ),

@@ -317,16 +317,18 @@ class _ProfileViewState extends State<ProfileView> {
                   padding: const EdgeInsets.only(left: 58, right: 16),
                   child: Divider(height: 1, thickness: 1, color: t.separator),
                 ),
-                GlassRow(
-                  leading: const PaperTile(
-                    Icons.receipt_long_rounded,
-                    PaperTint.rose,
+                PaperRows(
+                  child: GlassRow(
+                    leading: const PaperTile(
+                      Icons.receipt_long_rounded,
+                      PaperTint.rose,
+                    ),
+                    title: 'Owed',
+                    subtitle: 'Missed days and how they are charged',
+                    value: formatMoney(owed, currency),
+                    valueOwed: true,
+                    onTap: () => _push(const OwedView()),
                   ),
-                  title: 'Owed',
-                  subtitle: 'Missed days and how they are charged',
-                  value: formatMoney(owed, currency),
-                  valueOwed: true,
-                  onTap: () => _push(const OwedView()),
                 ),
               ],
             ],
@@ -520,9 +522,9 @@ class _UsernameLineState extends State<_UsernameLine> {
         }
         final em = scaler.scale(size);
         return Padding(
-          padding: const EdgeInsets.only(bottom: 3),
+          padding: EdgeInsets.zero,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 32),
+            constraints: const BoxConstraints(minHeight: 28),
             child: Row(
               children: [
                 Flexible(
@@ -551,7 +553,7 @@ class _UsernameLineState extends State<_UsernameLine> {
                         // take taps too, so the target isn't just 1em.
                         padding: EdgeInsets.only(left: em * 0.36),
                         child: SizedBox(
-                          height: 32,
+                          height: 28,
                           child: Center(
                             child: OverlayPortal(
                               controller: _copied,
@@ -884,7 +886,7 @@ class _SegmentedChoice<T> extends StatelessWidget {
             children: [for (final e in options.entries) option(e.key, e.value)],
           ),
         ),
-        GlassFooter(footer),
+        GlassFooter(footer, large: true),
       ],
     );
   }

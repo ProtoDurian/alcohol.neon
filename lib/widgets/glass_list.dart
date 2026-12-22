@@ -55,7 +55,9 @@ class GlassSection extends StatelessWidget {
         ],
       ],
     );
-    final surface = raised ? PaperCard(child: rows) : Glass(child: rows);
+    final surface = raised
+        ? PaperCard(child: PaperRows(child: rows))
+        : Glass(child: rows);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -64,8 +66,36 @@ class GlassSection extends StatelessWidget {
         else
           const SizedBox(height: 24),
         card?.call(surface) ?? surface,
-        if (footer != null) GlassFooter(footer!),
+        if (footer != null) GlassFooter(footer!, large: raised),
       ],
+    );
+  }
+}
+
+/// The Me and Settings mockup's row text for [GlassRow]s on a [PaperCard]:
+/// titles 17px medium on iOS and 16px on Android, subtitles 14px.
+class PaperRows extends StatelessWidget {
+  final Widget child;
+  const PaperRows({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ios = isCupertino(context);
+    final text = theme.textTheme;
+    return Theme(
+      data: theme.copyWith(
+        textTheme: text.copyWith(
+          bodyLarge: text.bodyLarge?.copyWith(
+            fontSize: ios ? 17 : 16,
+            fontWeight: FontWeight.w500,
+            letterSpacing: ios ? -0.2 : 0,
+            height: 1.3,
+          ),
+          bodySmall: text.bodySmall?.copyWith(fontSize: 14, height: 1.35),
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -101,16 +131,21 @@ class GlassHeading extends StatelessWidget {
 /// Small muted text under a [GlassSection].
 class GlassFooter extends StatelessWidget {
   final String text;
-  const GlassFooter(this.text, {super.key});
+
+  /// 14px, under a raised paper card.
+  final bool large;
+  const GlassFooter(this.text, {super.key, this.large = false});
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
     child: Text(
       text,
-      style: Theme.of(
-        context,
-      ).textTheme.bodySmall?.copyWith(color: GlassTokens.of(context).muted),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: GlassTokens.of(context).muted,
+        fontSize: large ? 14 : null,
+        height: large ? 1.43 : null,
+      ),
     ),
   );
 }
