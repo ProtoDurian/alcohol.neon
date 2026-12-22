@@ -38,9 +38,14 @@
         <key>CFBundleURLSchemes</key>
         <array>
           <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+          <!-- Google's sheet returns here (pichu only; empty elsewhere). -->
+          <string>$(GOOGLE_REVERSED_CLIENT_ID)</string>
         </array>
       </dict>
     </array>
+    <!-- Google sign-in's iOS client (pichu*.xcconfig; empty elsewhere). -->
+    <key>GIDClientID</key>
+    <string>$(GOOGLE_IOS_CLIENT_ID)</string>
     <!-- canLaunchUrl for the Strava app's strava:// OAuth link. -->
     <key>LSApplicationQueriesSchemes</key>
     <array>

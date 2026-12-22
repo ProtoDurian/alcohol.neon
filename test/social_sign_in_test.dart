@@ -288,19 +288,22 @@ void main() {
       return auth;
     }
 
-    testWidgets('iPhone shows Apple and email; Android shows Google', (
-      tester,
-    ) async {
+    testWidgets('iPhone shows Apple, Google, email in that order; Android '
+        'shows Google and email', (tester) async {
       final s = make(memory: true);
       await pump(tester, s.auth);
-      expect(find.text('Continue with Apple'), findsOneWidget);
-      expect(find.text('Continue with Google'), findsNothing);
-      expect(find.text('Continue with email'), findsOneWidget);
+      final ys = [
+        'Continue with Apple',
+        'Continue with Google',
+        'Continue with email',
+      ].map((t) => tester.getCenter(find.text(t)).dy).toList();
+      expect(ys[0] < ys[1] && ys[1] < ys[2], isTrue, reason: '$ys');
 
       await pump(tester, s.auth, platform: TargetPlatform.android);
       await tester.pump(const Duration(milliseconds: 400)); // theme change
       expect(find.text('Continue with Google'), findsOneWidget);
       expect(find.text('Continue with Apple'), findsNothing);
+      expect(find.text('Continue with email'), findsOneWidget);
     });
 
     testWidgets('only pichu offers Apple, Google and email; others as before', (
@@ -311,6 +314,7 @@ void main() {
         await pump(tester, s.auth);
         expect(find.text('Sign in'), findsOneWidget, reason: l.name);
         expect(find.text('Continue with Apple'), findsNothing);
+        expect(find.text('Continue with Google'), findsNothing);
         expect(find.text('Continue with email'), findsNothing);
         await pump(tester, s.auth, platform: TargetPlatform.android);
         await tester.pump(const Duration(milliseconds: 400));
