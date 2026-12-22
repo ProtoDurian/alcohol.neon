@@ -5,12 +5,14 @@ set -euo pipefail
 # emulator" step of .github/workflows/android-e2e.yaml after the APK build
 # started in the background.
 #
-# Env: TEST (integration_test/<name>_test.dart), QA_DEFINES (defines file to delete)
+# Env: TEST (integration_test/<name>_test.dart), MODE (debug or release),
+# QA_DEFINES (defines file to delete)
 # Output: build/e2e/{screenshots,video,logs}
 
 out=build/e2e
 mkdir -p "$out/screenshots" "$out/video" "$out/logs"
-apk=build/app/outputs/flutter-apk/app-pichu-debug.apk
+mode=${MODE:-debug}
+apk=build/app/outputs/flutter-apk/app-pichu-$mode.apk
 
 echo "Waiting for the APK build…"
 while [ ! -f "$out/build.exit" ]; do
@@ -40,12 +42,30 @@ adb logcat -c
 recorder=$!
 
 status=0
-SCREENSHOT_DIR="$out/screenshots" flutter drive \
-  --driver test_driver/integration_test.dart \
-  --target "$TEST" \
-  --use-application-binary "$apk" \
-  --no-pub \
-  2>&1 | tee "$out/logs/drive.log" || status=$?
+if [ "$mode" = release ]; then
+  # A release app takes no driver: launch it, let the test run, then look.
+  pkg=cloud.durian.pichu.alcohol.neon.app
+  adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null
+  sleep 25
+  adb exec-out screencap -p >"$out/screenshots/release-running.png"
+  # Close whatever dialog is up (RevenueCat's ends the app when closed).
+  adb shell input keyevent KEYCODE_BACK
+  sleep 5
+  adb exec-out screencap -p >"$out/screenshots/release-after-back.png"
+  if adb shell pidof "$pkg" >/dev/null; then
+    echo "::notice::The release app is still running."
+  else
+    echo "::error::The release app ended."
+    status=1
+  fi
+else
+  SCREENSHOT_DIR="$out/screenshots" flutter drive \
+    --driver test_driver/integration_test.dart \
+    --target "$TEST" \
+    --use-application-binary "$apk" \
+    --no-pub \
+    2>&1 | tee "$out/logs/drive.log" || status=$?
+fi
 
 touch "$out/stop-recording"
 adb shell pkill -INT screenrecord || true

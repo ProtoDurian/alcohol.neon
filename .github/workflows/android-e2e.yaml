@@ -23,6 +23,13 @@ on:
         type: choice
         options: [none, qa1, qa2, qa3]
         default: none
+      mode:
+        description: >-
+          Build mode. release is not debuggable, like TestFlight and Play
+          testing builds: the app is launched and watched, without a driver.
+        type: choice
+        options: [debug, release]
+        default: debug
 
 permissions:
   contents: read
@@ -121,13 +128,14 @@ jobs:
       - name: Start APK build
         env:
           TEST: ${{ inputs.test }}
+          MODE: ${{ inputs.mode || 'debug' }}
         run: |
           flutter pub get
           mkdir -p build/e2e/logs
           # set -e would end the subshell before it records a failed build.
           (
             set +e
-            flutter build apk --debug --flavor pichu --target-platform android-x64 \
+            flutter build apk "--$MODE" --flavor pichu --target-platform android-x64 \
               -t "$TEST" --dart-define-from-file="$RUNNER_TEMP/qa-defines.json" \
               >build/e2e/logs/build.log 2>&1
             echo $? >build/e2e/build.exit
@@ -175,6 +183,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           TEST: ${{ inputs.test }}
+          MODE: ${{ inputs.mode || 'debug' }}
           QA_DEFINES: ${{ runner.temp }}/qa-defines.json
         with:
           api-level: ${{ env.API_LEVEL }}
