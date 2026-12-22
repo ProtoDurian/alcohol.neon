@@ -294,6 +294,22 @@ void main() {
       );
     });
 
+    test('a plain-text 201 "Created" from identification is success', () async {
+      final api = HttpExperienceApi(
+        endpoint: 'https://logto.test/',
+        redirectUri: redirect,
+        client: MockClient(
+          (r) async => http.Response(
+            'Created',
+            201,
+            headers: {'content-type': 'text/plain; charset=utf-8'},
+          ),
+        ),
+      );
+      await api.identify(verificationId: 'v');
+      await api.identify();
+    });
+
     test('finds a connector by target', () async {
       final api = HttpExperienceApi(
         endpoint: 'https://logto.test/',

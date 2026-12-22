@@ -151,7 +151,10 @@ class HttpExperienceApi implements ExperienceApi {
     Object? body,
   ]) async {
     final res = await _send(method, _base.resolve(path), json: body ?? {});
-    return res.body.isEmpty
+    // Only JSON answers carry data: Logto (Koa) answers some calls, such as
+    // identification's 201, with the plain-text body "Created".
+    final type = res.headers['content-type'] ?? '';
+    return res.body.isEmpty || !type.contains('application/json')
         ? const {}
         : jsonDecode(res.body) as Map<String, dynamic>;
   }
