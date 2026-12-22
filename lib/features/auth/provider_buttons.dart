@@ -46,7 +46,7 @@ class GoogleSignInButton extends StatelessWidget {
   );
 }
 
-/// "Continue with email" on the warm paper of a second action.
+/// "Continue with email" on cream paper with blue ink, in both themes.
 class EmailSignInButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool busy;
@@ -57,7 +57,7 @@ class EmailSignInButton extends StatelessWidget {
     label: 'Continue with email',
     onPressed: onPressed,
     busy: busy,
-    kind: PaperButtonKind.secondary,
+    kind: PaperButtonKind.email,
     icon: Icons.mail_outline,
   );
 }

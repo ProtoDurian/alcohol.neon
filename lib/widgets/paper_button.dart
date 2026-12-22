@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/colour_setting.dart';
 import '../theme/glass.dart';
 
 /// Which paper a [PaperButton] is cut from.
@@ -18,6 +19,10 @@ enum PaperButtonKind {
 
   /// Google's neutral #F2F2F2 paper, Google Sans ink (Google's rules).
   google,
+
+  /// Sign-in's "Continue with email": cream paper with blue ink, in both
+  /// themes.
+  email,
 }
 
 /// Button style B from the store billing mockups: matte paper lifted off the
@@ -110,14 +115,19 @@ class _PaperButtonState extends State<PaperButton> {
       color: ink,
       fontFamily: paper.font,
       fontSize: widget.small ? 14 : 16,
-      fontWeight: paper.font == null ? FontWeight.w600 : FontWeight.w500,
+      fontWeight: paper.weight,
+      letterSpacing: paper.spacing,
       height: 1.3,
     );
     final lead =
         widget.leading ??
         (widget.icon == null
             ? null
-            : Icon(widget.icon, size: widget.small ? 18 : 22, color: ink));
+            : Icon(
+                widget.icon,
+                size: widget.small ? 18 : paper.iconSize,
+                color: ink,
+              ));
 
     final button = Semantics(
       button: true,
@@ -250,6 +260,9 @@ class _PaperInk {
 
   /// The brand's own font, or null for the app's.
   final String? font;
+  final FontWeight weight;
+  final double? spacing;
+  final double iconSize;
   const _PaperInk(
     this.fill,
     this.ink,
@@ -258,6 +271,9 @@ class _PaperInk {
     this.lift, {
     this.grain = true,
     this.font,
+    this.weight = FontWeight.w600,
+    this.spacing,
+    this.iconSize = 22,
   });
 
   static const _navy = Color(0xFF14304A);
@@ -349,9 +365,23 @@ class _PaperInk {
         apple ? Colors.black : const Color(0xFF1F1F1F),
         dark ? const Color(0xFFAEBCCB) : const Color(0xFFD5DEE6),
         Colors.white,
-        _lift(dark, low: true),
+        // The sign-in buttons sit high on the open sky.
+        _lift(dark, low: false),
         grain: false,
         font: apple ? null : 'GoogleSans',
+        weight: FontWeight.w500,
+        spacing: apple ? -0.3 : null,
+      );
+    }
+    if (kind == PaperButtonKind.email) {
+      return _PaperInk(
+        dark ? const Color(0xFFF7F1E6) : Paper.skyLight.glass,
+        dark ? const Color(0xFF1D4668) : Paper.skyLight.link,
+        dark ? const Color(0xFFC8BBA2) : const Color(0xFFE3DCCB),
+        Colors.white,
+        _lift(dark, low: false),
+        spacing: -0.1,
+        iconSize: 20,
       );
     }
     final fill = dark ? const Color(0xFF48485C) : const Color(0xFFFFFCF4);
