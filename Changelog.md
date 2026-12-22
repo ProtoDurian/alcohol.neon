@@ -1,3 +1,11 @@
+## [1.55.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.55.0...v1.55.1) (2026-12-22)
+
+
+### 🐛 Bug Fixes 🐛
+
+* android e2e runs a release build and checks pichu's Test Store key ([5c4cc78](https://github.com/ProtoDurian/alcohol.neon/commit/5c4cc788cf8cc91e4a312f43b09128df53217b8f))
+* pichu's Test Store key works in release builds ([7ec037c](https://github.com/ProtoDurian/alcohol.neon/commit/7ec037c066c60607044aa06d4d384232906ea2bc))
+
 ## [1.55.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.54.0...v1.55.0) (2026-12-22)
 
 
