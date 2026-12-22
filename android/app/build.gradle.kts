@@ -124,6 +124,9 @@ configurations.all {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // RevenueCatTestStore sets pichu up as purchases_flutter 11.0.7 does: the
+    // same purchases-hybrid-common as that plugin (its common_version).
+    implementation("com.revenuecat.purchases:purchases-hybrid-common:20.16.0")
     // JVM tests for the widgets' pure logic (src/test; `pls test:android`).
     testImplementation("junit:junit:4.13.2")
 }

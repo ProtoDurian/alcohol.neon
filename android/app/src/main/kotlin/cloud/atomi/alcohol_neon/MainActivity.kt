@@ -12,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        RevenueCatTestStore.register(this, flutterEngine)
         NextUpNotification.register(this, flutterEngine.dartExecutor.binaryMessenger)
         // New habit: "Reminders are off" → Open settings, and the NFC
         // section (no reader, NFC off → Open NFC settings).
