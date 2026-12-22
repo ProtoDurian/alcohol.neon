@@ -12,12 +12,14 @@ import '../dev/dev_config_view.dart';
 import '../../core/problem.dart';
 import '../../generated/zinc/models/user_principal_res.dart';
 import '../../session/session_controller.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/appearance_setting.dart';
+import '../../theme/colour_setting.dart';
 import '../../theme/glass.dart';
+import '../../theme/raised_paper.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
+import '../../widgets/paper_button.dart';
 import '../charity/charity_picker.dart';
 import '../dashboard/dashboard_controller.dart';
 import '../dashboard/owed.dart';
@@ -33,8 +35,9 @@ import '../visit/visit_controller.dart';
 import '../visit/visit_sheet.dart';
 import '../subscription/delete_warning.dart';
 
-/// Profile: who you are, what you owe, the Appearance choice, and the places
-/// Profile opens, grouped by what they do. The @username is the only name
+/// Profile: who you are and what you owe, the visit streak, the places
+/// Profile opens grouped by what they do, then Appearance, each on a raised
+/// paper card. The @username is the only name
 /// shown, with the email under it; username, verified and active come from
 /// `GET /User/Me/All`. Seven taps on the name open the developer menu (which
 /// also has "Send test notification").
@@ -241,6 +244,9 @@ class _ProfileViewState extends State<ProfileView> {
         ? null
         : dashboard.habits.first.stake.currency;
 
+    final paper = theme.extension<Paper>();
+    final link = paper?.link ?? t.accent;
+
     return [
       if (user != null && !user.active)
         const GlassBanner(
@@ -250,98 +256,99 @@ class _ProfileViewState extends State<ProfileView> {
         ),
       Padding(
         padding: const EdgeInsets.only(top: 8),
-        child: Glass(
-          padding: const EdgeInsets.all(16),
-          child: Row(
+        child: PaperCard(
+          child: Column(
             children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: t.accent,
-                child: Text(
-                  initial,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: t.onAccent,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
                   children: [
-                    _UsernameLine(
-                      username: username,
-                      fallback: email.isEmpty ? 'User' : email,
-                      onNameTap: _onNameTap,
-                    ),
-                    if (email.isNotEmpty)
-                      Text(
-                        email,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: t.muted,
+                    CircleAvatar(
+                      radius: 28,
+                      backgroundColor: t.accent,
+                      child: Text(
+                        initial,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: t.onAccent,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w600,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
-                    if (user?.emailVerified ?? false) ...[
-                      const SizedBox(height: 4),
-                      Row(
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.check_circle_rounded,
-                            size: 14,
-                            color: t.accent,
+                          _UsernameLine(
+                            username: username,
+                            fallback: email.isEmpty ? 'User' : email,
+                            onNameTap: _onNameTap,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Verified',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: t.accent,
-                              fontWeight: FontWeight.w600,
+                          if (email.isNotEmpty)
+                            Text(
+                              email,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: t.muted,
+                                fontSize: 14,
+                                height: 1.4,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
+                          if (user?.emailVerified ?? false)
+                            Text(
+                              '✓ Verified',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: link,
+                                fontSize: 14,
+                                height: 1.4,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                         ],
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
+              if (owed > 0) ...[
+                Padding(
+                  padding: const EdgeInsets.only(left: 58, right: 16),
+                  child: Divider(height: 1, thickness: 1, color: t.separator),
+                ),
+                GlassRow(
+                  leading: const PaperTile(
+                    Icons.receipt_long_rounded,
+                    PaperTint.rose,
+                  ),
+                  title: 'Owed',
+                  subtitle: 'Missed days and how they are charged',
+                  value: formatMoney(owed, currency),
+                  valueOwed: true,
+                  onTap: () => _push(const OwedView()),
+                ),
+              ],
             ],
           ),
         ),
       ),
-      if (owed > 0)
-        Padding(
-          padding: const EdgeInsets.only(top: 14),
-          child: Glass(
-            child: GlassRow(
-              leading: const IconTile(
-                Icons.receipt_long_rounded,
-                AppColors.fail,
-              ),
-              title: 'Owed',
-              badgeLabel: 'You owe money',
-              subtitle: 'Missed days and how they are charged',
-              value: formatMoney(owed, currency),
-              onTap: () => _push(const OwedView()),
-            ),
-          ),
-        ),
-      const _AppearanceChoice(),
       const _VisitRow(),
       GlassSection(
         title: 'Checking off',
-        dividerIndent: 60,
+        raised: true,
         children: [
           GlassRow(
-            leading: const IconTile(Icons.directions_run_rounded, stravaOrange),
+            leading: const PaperTile(
+              Icons.directions_run_rounded,
+              PaperTint.strava,
+            ),
             title: 'Strava',
             subtitle: 'Habits tick themselves off from your activities',
             onTap: () => _push(const StravaView()),
           ),
           GlassRow(
-            leading: const IconTile(Icons.nfc_rounded, Color(0xFF6366F1)),
+            leading: const PaperTile(Icons.nfc_rounded, PaperTint.sky),
             title: 'NFC tags',
             subtitle: 'See which habit a tag ticks off',
             onTap: () => _push(const TagInspectorView()),
@@ -350,16 +357,16 @@ class _ProfileViewState extends State<ProfileView> {
       ),
       GlassSection(
         title: 'Stakes',
-        dividerIndent: 60,
+        raised: true,
         children: [
           GlassRow(
-            leading: const IconTile(Icons.group_rounded, Color(0xFF0EA5E9)),
+            leading: const PaperTile(Icons.group_rounded, PaperTint.sky),
             title: 'Friends',
             subtitle: 'Who hears when you miss',
             onTap: () => _push(const FriendsView()),
           ),
           GlassRow(
-            leading: const IconTile(Icons.favorite_rounded, Color(0xFFE11D48)),
+            leading: const PaperTile(Icons.favorite_rounded, PaperTint.rose),
             title: 'Charities',
             subtitle: 'Where money stakes go',
             onTap: () => _push(
@@ -374,12 +381,12 @@ class _ProfileViewState extends State<ProfileView> {
       ),
       GlassSection(
         title: 'Breaks',
-        dividerIndent: 60,
+        raised: true,
         children: [
           GlassRow(
-            leading: const IconTile(
+            leading: const PaperTile(
               Icons.beach_access_rounded,
-              AppColors.vacation,
+              PaperTint.amber,
             ),
             title: 'Vacations',
             subtitle: 'Pause every habit for a date range',
@@ -389,18 +396,18 @@ class _ProfileViewState extends State<ProfileView> {
       ),
       GlassSection(
         title: 'Account',
-        dividerIndent: 60,
+        raised: true,
         children: [
           GlassRow(
-            leading: const IconTile(Icons.settings_rounded, Color(0xFF71717A)),
+            leading: const PaperTile(Icons.settings_rounded, PaperTint.sand),
             title: 'Settings',
-            subtitle: 'Timezone, default charity and card',
+            subtitle: 'Timezone and card',
             onTap: () => _push(const SettingsView()),
           ),
           GlassRow(
-            leading: const IconTile(
+            leading: const PaperTile(
               Icons.workspace_premium_rounded,
-              Color(0xFFF59E0B),
+              PaperTint.amber,
             ),
             title: 'Plan',
             subtitle: 'See or change your plan',
@@ -408,16 +415,12 @@ class _ProfileViewState extends State<ProfileView> {
           ),
         ],
       ),
-      GlassSection(
-        children: [
-          GlassRow(
-            title: 'Sign out',
-            centered: true,
-            destructive: true,
-            chevron: false,
-            onTap: _deleting ? null : _signOut,
-          ),
-        ],
+      const _AppearanceChoice(),
+      const SizedBox(height: 24),
+      PaperButton(
+        label: 'Sign out',
+        kind: PaperButtonKind.danger,
+        onPressed: _deleting ? null : _signOut,
       ),
       if (_deleteError != null)
         GlassBanner(
@@ -442,8 +445,8 @@ class _ProfileViewState extends State<ProfileView> {
   }
 }
 
-/// The @username on one line: the font shrinks from 22 to 14 px to fit, and
-/// only then ends with "…". The copy icon beside it is 1em of that size and
+/// The @username on one line: the font shrinks from 20 to 14 px to fit, and
+/// only then ends with "…". The muted copy icon beside it is 0.8em and
 /// copies the full username (without the @, which friend search doesn't
 /// take), then shows "Copied" above itself for a moment.
 class _UsernameLine extends StatefulWidget {
@@ -488,18 +491,18 @@ class _UsernameLineState extends State<_UsernameLine> {
     final copyable = widget.username.isNotEmpty;
     final name = copyable ? '@${widget.username}' : widget.fallback;
     final base = (theme.textTheme.titleLarge ?? const TextStyle()).copyWith(
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.4,
-      height: 1.22,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -0.3,
+      height: 1.3,
     );
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // The largest size, 22 down to 14, at which the name, the gap and
-        // the icon (0.36em + 1em) fit; below 14 the name ends with "…".
-        var size = 22.0;
+        // The largest size, 20 down to 14, at which the name, the gap and
+        // the icon (0.36em + 0.8em) fit; below 14 the name ends with "…".
+        var size = 20.0;
         for (; size > 14; size--) {
           final em = scaler.scale(size);
           final painter = TextPainter(
@@ -511,7 +514,7 @@ class _UsernameLineState extends State<_UsernameLine> {
             textScaler: scaler,
             maxLines: 1,
           )..layout();
-          final width = painter.width + (copyable ? em * 1.36 : 0);
+          final width = painter.width + (copyable ? em * 1.16 : 0);
           painter.dispose();
           if (width <= constraints.maxWidth) break;
         }
@@ -560,8 +563,8 @@ class _UsernameLineState extends State<_UsernameLine> {
                               child: CompositedTransformTarget(
                                 link: _iconLink,
                                 child: CustomPaint(
-                                  size: Size.square(em),
-                                  painter: _CopyIconPainter(t.accent),
+                                  size: Size.square(em * 0.8),
+                                  painter: _CopyIconPainter(t.muted),
                                 ),
                               ),
                             ),
@@ -692,9 +695,9 @@ class _AppearanceChoice extends StatelessWidget {
   }
 }
 
-/// Colour, right under Appearance: a row with the current colour that opens
-/// The visit streak (days in a row the app was opened). It opens the visit
-/// sheet with the last 7 days and the best.
+/// The visit streak (days in a row the app was opened) on a raised paper
+/// card with Wisp, tinted like Today's visit card. It opens the visit sheet
+/// with the last 7 days and the best.
 class _VisitRow extends StatelessWidget {
   const _VisitRow();
 
@@ -702,9 +705,15 @@ class _VisitRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final visits = context.watch<VisitController?>();
     if (visits == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
+    final paper = theme.extension<Paper>();
+    final glass = paper?.glass ?? t.strongFill;
+    final pop = paper?.pop ?? t.accent;
+    final link = paper?.link ?? t.accent;
     final days = visitDays(visits.streak?.current ?? 0);
     return Padding(
-      padding: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.only(top: 12),
       child: Semantics(
         button: true,
         label: 'Visit streak, $days',
@@ -712,28 +721,78 @@ class _VisitRow extends StatelessWidget {
         child: Pressable(
           scale: 0.98,
           onTap: () => showVisitSheet(context),
-          child: Glass(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 58),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Row(
+          child: PaperCard(
+            gradient: LinearGradient(
+              begin: const Alignment(-0.9, -1),
+              end: const Alignment(0.9, 1),
+              stops: const [0.3, 1],
+              colors: [glass, Color.lerp(glass, pop, 0.27)!],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 110),
+                child: Stack(
                   children: [
-                    const Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: VisitLegend(size: 16),
+                    const Positioned(
+                      right: 34,
+                      bottom: 4,
+                      width: 92,
+                      height: 98,
+                      child: Image(image: visitWisp, fit: BoxFit.contain),
+                    ),
+                    if (isCupertino(context))
+                      Positioned(
+                        right: 14,
+                        top: 45,
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: t.muted.withValues(alpha: 0.75),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 130, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Visit streak',
+                            style: TextStyle(
+                              fontSize: 15,
+                              height: 1.3,
+                              fontWeight: FontWeight.w600,
+                              color: link,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  days,
+                                  style: const TextStyle(
+                                    fontSize: 32,
+                                    height: 1.2,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.6,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Icon(
+                                  Icons.verified_rounded,
+                                  size: 29,
+                                  color: t.accent,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      days,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.chevron_right_rounded, size: 20),
                   ],
                 ),
               ),
@@ -745,7 +804,8 @@ class _VisitRow extends StatelessWidget {
   }
 }
 
-/// A titled glass pill of options, one selected, with a footer line.
+/// A titled paper switch of options, one selected, with a footer line: the
+/// selected option is raised paper on a sunken track.
 class _SegmentedChoice<T> extends StatelessWidget {
   const _SegmentedChoice({
     required this.title,
@@ -765,6 +825,11 @@ class _SegmentedChoice<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final paper = theme.extension<Paper>();
+    final selectedFill = dark
+        ? const Color(0xFF5E5E78)
+        : paper?.glass ?? t.strongFill;
     Widget option(T value, String label) {
       final on = selected == value;
       return Expanded(
@@ -776,17 +841,27 @@ class _SegmentedChoice<T> extends StatelessWidget {
             child: AnimatedContainer(
               duration: GlassMotion.of(context, GlassMotion.fast),
               curve: GlassMotion.curve,
-              height: 36,
+              height: 38,
               alignment: Alignment.center,
-              decoration: ShapeDecoration(
-                shape: const StadiumBorder(),
-                color: on ? t.accent : Colors.transparent,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: on ? selectedFill : Colors.transparent,
+                boxShadow: on
+                    ? const [
+                        BoxShadow(
+                          color: Color(0x33000000),
+                          blurRadius: 3,
+                          offset: Offset(0, 1),
+                        ),
+                      ]
+                    : null,
               ),
               child: Text(
                 label,
                 style: theme.textTheme.labelLarge?.copyWith(
-                  color: on ? t.onAccent : theme.colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface,
+                  fontSize: 15,
+                  fontWeight: on ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
             ),
@@ -798,19 +873,13 @@ class _SegmentedChoice<T> extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-          child: Text(
-            title,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: t.muted,
-              fontWeight: FontWeight.w600,
-            ),
+        GlassHeading(title, link: true),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            color: dark ? const Color(0x47000000) : t.track,
           ),
-        ),
-        Glass(
-          radius: const BorderRadius.all(Radius.circular(22)),
-          padding: const EdgeInsets.all(4),
           child: Row(
             children: [for (final e in options.entries) option(e.key, e.value)],
           ),

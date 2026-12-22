@@ -276,29 +276,6 @@ void main() {
         await tearDownHarness(tester, h);
       });
     }
-
-    testWidgets('picking a default charity saves it straight away', (
-      tester,
-    ) async {
-      final h = SessionHarness(respond: echoConfig);
-      await h.start();
-      await pumpApp(
-        tester,
-        const SettingsView(),
-        platform: TargetPlatform.iOS,
-        harness: h,
-      );
-      await tester.tap(find.text('Red Cross'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Furkids'));
-      await tester.pumpAndSettle();
-      expect(jsonDecode(configPuts(h).single.body), {
-        'timezone': 'Asia/Singapore',
-        'defaultCharityId': 'ch2',
-      });
-      expect(find.text('Furkids'), findsOneWidget);
-      await tearDownHarness(tester, h);
-    });
   });
 
   group('Profile', () {
@@ -320,7 +297,7 @@ void main() {
         ),
         ('Stakes', 'Friends', 'Who hears when you miss'),
         ('Breaks', 'Vacations', 'Pause every habit for a date range'),
-        ('Account', 'Settings', 'Timezone, default charity and card'),
+        ('Account', 'Settings', 'Timezone and card'),
       ]) {
         await tester.scrollUntilVisible(find.text(description), 200);
         expect(find.text(group), findsOneWidget);

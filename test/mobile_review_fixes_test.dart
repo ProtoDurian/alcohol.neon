@@ -239,7 +239,7 @@ void main() {
   for (final hasDefault in [false, true]) {
     testWidgets(
       hasDefault
-          ? 'picking another charity keeps the existing default'
+          ? 'saving with another charity makes it the default'
           : 'the first charity picked for a stake becomes the default',
       (tester) async {
         final h = SessionHarness(
@@ -260,14 +260,18 @@ void main() {
                 {'id': 'ch2', 'name': 'Furkids'},
               ]);
             }
-            return hasDefault ? null : noDefaultCharity(r);
+            if (!hasDefault) return noDefaultCharity(r);
+            if (r.method == 'PUT' && path.contains('/Configuration/')) {
+              return jsonResponse({'id': 'cfg1', ...jsonDecode(r.body) as Map});
+            }
+            return null;
           },
         );
         await h.start();
         await pumpScreen(tester, h, const HabitEditorView(habitId: 'h1'));
         final hint =
-            'A charity is only needed because there’s money at stake. Your '
-            'first one is remembered for next time.';
+            'A charity is only needed because there’s money at stake. The '
+            'last one you use is filled in next time.';
         expect(find.text(hint), hasDefault ? findsNothing : findsOneWidget);
         if (hasDefault) {
           // The habit has no charity yet, so the default fills the row.
@@ -333,19 +337,13 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(bodyOf(h, 'PUT', '/Habit/')['charityId'], 'ch2');
-        final configPuts = h.requests.where(
-          (r) => r.method == 'PUT' && r.url.path.contains('/Configuration/'),
-        );
-        if (hasDefault) {
-          expect(configPuts, isEmpty);
-          expect(h.session.config?.defaultCharityId, 'ch1');
-        } else {
-          expect(bodyOf(h, 'PUT', '/Configuration/'), {
-            'timezone': 'Asia/Singapore',
-            'defaultCharityId': 'ch2',
-          });
-          expect(h.session.config?.defaultCharityId, 'ch2');
-        }
+        // Edit saves the default too: the last charity used, ch1 or none
+        // before.
+        expect(bodyOf(h, 'PUT', '/Configuration/'), {
+          'timezone': 'Asia/Singapore',
+          'defaultCharityId': 'ch2',
+        });
+        expect(h.session.config?.defaultCharityId, 'ch2');
         await tester.pumpWidget(const SizedBox.shrink());
         h.dispose();
       },
@@ -543,13 +541,14 @@ void main() {
     });
   });
 
-  testWidgets('Settings shows no default charity and saves a timezone alone', (
+  testWidgets('Settings has no charity row and saves a timezone alone', (
     tester,
   ) async {
     final h = SessionHarness(respond: noDefaultCharity, followPhone: false);
     await h.start();
     await pumpScreen(tester, h, const SettingsView());
-    expect(find.textContaining('None yet'), findsOneWidget);
+    expect(find.text('Giving'), findsNothing);
+    expect(find.textContaining('charity'), findsNothing);
     await tester.tap(find.text('Timezone').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Tokyo');

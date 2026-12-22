@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../../theme/glass.dart';
+import '../../theme/raised_paper.dart';
 import '../../widgets/paper_button.dart';
 import '../../widgets/glass_page.dart';
 import 'habit_draft.dart';
@@ -682,48 +683,47 @@ class SummaryRow extends StatelessWidget {
         excludeSemantics: true,
         child: Pressable(
           onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 64),
+          child: PaperCard(
+            radius: const BorderRadius.all(Radius.circular(19)),
             padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-            decoration: BoxDecoration(
-              color: ink.glass,
-              borderRadius: BorderRadius.circular(19),
-            ),
-            child: Row(
-              children: [
-                if (leading != null) ...[
-                  Icon(leading, size: 22, color: ink.accent),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: accent ? ink.accent : null,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Row(
+                children: [
+                  if (leading != null) ...[
+                    Icon(leading, size: 22, color: ink.accent),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: accent ? ink.accent : null,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        value,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: ink.muted),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          value,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13, color: ink.muted),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 24,
-                  color: accent ? ink.accent : null,
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 24,
+                    color: accent ? ink.accent : null,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
