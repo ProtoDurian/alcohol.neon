@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +18,11 @@ import 'theme/colour_setting.dart';
 void main() async {
   LaunchTimeline.start();
   WidgetsFlutterBinding.ensureInitialized();
+  // The bundled tagline font's licence, for the app's licence page.
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('assets/fonts/Gaegu-OFL.txt');
+    yield LicenseEntryWithLineBreaks(['Gaegu'], text);
+  });
   // Independent local reads; run them together.
   await Future.wait([
     AppConfig.load(),

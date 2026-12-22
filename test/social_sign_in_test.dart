@@ -13,11 +13,14 @@ import 'package:alcohol_neon/auth/native/social_credentials.dart';
 import 'package:alcohol_neon/auth/native/web_auth_bridge.dart';
 import 'package:alcohol_neon/config/app_config.dart';
 import 'package:alcohol_neon/config/landscape.dart';
+import 'package:alcohol_neon/features/auth/sign_in_view.dart';
 import 'package:alcohol_neon/features/auth/username_view.dart';
 import 'package:alcohol_neon/features/root/root_view.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_web_auth_2_platform_interface/flutter_web_auth_2_platform_interface.dart';
 import 'package:http/http.dart' as http;
@@ -291,7 +294,7 @@ void main() {
       await pump(tester, s.auth);
       expect(find.text('Continue with Apple'), findsOneWidget);
       expect(find.text('Continue with Google'), findsNothing);
-      expect(find.text('Sign in with email'), findsOneWidget);
+      expect(find.text('Continue with email'), findsOneWidget);
 
       await pump(tester, s.auth, platform: TargetPlatform.android);
       await tester.pump(const Duration(milliseconds: 400)); // theme change
@@ -307,7 +310,7 @@ void main() {
         await pump(tester, s.auth);
         expect(find.text('Sign in'), findsOneWidget, reason: l.name);
         expect(find.text('Continue with Apple'), findsNothing);
-        expect(find.text('Sign in with email'), findsNothing);
+        expect(find.text('Continue with email'), findsNothing);
         await pump(tester, s.auth, platform: TargetPlatform.android);
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.text('Continue with Google'), findsNothing);
@@ -324,7 +327,7 @@ void main() {
       final pichu = make(memory: true);
       await pump(tester, pichu.auth);
       expect(find.text('Continue with Apple'), findsOneWidget);
-      expect(find.text('Sign in with email'), findsOneWidget);
+      expect(find.text('Continue with email'), findsOneWidget);
     });
 
     testWidgets(
@@ -334,7 +337,7 @@ void main() {
         final s = make(memory: true);
         s.logto.emailGate = Completer<void>();
         await pump(tester, s.auth);
-        await tester.tap(find.text('Sign in with email'));
+        await tester.tap(find.text('Continue with email'));
         await tester.pump();
 
         expect(
@@ -342,7 +345,7 @@ void main() {
           isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
         );
         expect(
-          tester.getSemantics(find.bySemanticsLabel('Sign in with email')),
+          tester.getSemantics(find.bySemanticsLabel('Continue with email')),
           isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
         );
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -364,16 +367,52 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('Check your connection and try again.'), findsOneWidget);
-      expect(find.text('Continue with Apple'), findsOneWidget);
+      expect(
+        tester
+            .getBottomLeft(find.text('Check your connection and try again.'))
+            .dy,
+        lessThan(tester.getTopLeft(find.text('Continue with Apple')).dy),
+      );
 
       // The next attempt runs on the same screen, its button spinning.
       s.logto.emailGate = Completer<void>();
-      await tester.tap(find.text('Sign in with email'));
+      await tester.tap(find.text('Continue with email'));
       await tester.pump();
       expect(find.text('Continue with Apple'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       s.logto.emailGate!.complete();
+    });
+
+    testWidgets('the tagline fits a 360 phone and wraps between sentences '
+        'on a 320 one', (tester) async {
+      // Real file reads need real async, outside the test's fake clock.
+      await tester.runAsync(() async {
+        final bytes = await File('assets/fonts/Gaegu-Bold.ttf').readAsBytes();
+        await (FontLoader(
+          'Gaegu',
+        )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+      });
+      // The screen's 24 side margins leave 312 and 272.
+      for (final (width, lines) in [(312.0, 1), (272.0, 2)]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Center(
+              child: SizedBox(width: width, child: const SignInTagline()),
+            ),
+          ),
+        );
+        final text = tester.renderObject<RenderParagraph>(
+          find.byType(RichText),
+        );
+        expect(text.size.height, 30.0 * lines, reason: '$width wide');
+        if (lines == 2) {
+          final second = text.getPositionForOffset(const Offset(1, 45));
+          final all = text.text.toPlainText();
+          expect(all.substring(second.offset).trimLeft(), startsWith('St'));
+          expect(all.substring(0, second.offset).trimRight(), endsWith('.'));
+        }
+      }
     });
 
     testWidgets('choosing a username', (tester) async {

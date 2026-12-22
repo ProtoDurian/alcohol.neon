@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/core/problem.dart';
+import 'package:alcohol_neon/features/auth/provider_buttons.dart';
 import 'package:alcohol_neon/features/auth/sign_in_view.dart';
 import 'package:alcohol_neon/features/dev/dev_config_view.dart';
 import 'package:alcohol_neon/features/habit/create_habit_view.dart';
@@ -316,14 +317,14 @@ void main() {
   });
 
   group('launch screens', () {
-    testWidgets('sign-in sits on the glass backdrop with a glass button', (
+    testWidgets('sign-in sits on the sky with raised paper buttons', (
       tester,
     ) async {
       final h = SessionHarness();
       await pump(tester, h, const SignInView());
       expect(find.byType(FilledButton), findsNothing);
       expect(
-        find.widgetWithText(GlassButton, 'Sign in with email'),
+        find.widgetWithText(RaisedPaperButton, 'Continue with email'),
         findsOneWidget,
       );
     });

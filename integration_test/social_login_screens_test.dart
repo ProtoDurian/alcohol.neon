@@ -164,39 +164,46 @@ void main() {
     return (auth: auth, api: api, creds: creds);
   }
 
+  // Raised paper: default, loading, offline, error and email, light and dark.
   testWidgets('sign-in states', (tester) async {
-    final s = signedOut();
-    await pumpApp(tester, s.auth);
-    await shot(tester, '00-sign-in');
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      AppearanceSetting.instance.value = mode;
+      final m = mode.name;
+      final s = signedOut();
+      await pumpApp(tester, s.auth);
+      await shot(tester, '00-sign-in-$m');
 
-    // Opening: the tapped button spins while the sheet is up.
-    s.creds
-      ..gate = Completer<void>()
-      ..error = const SocialCancelled();
-    await tester.tap(find.text(provider));
-    await wait(tester, 300);
-    await shot(tester, '01-opening');
-    s.creds.gate!.complete(); // the user closes the sheet: back, quietly
-    s.creds
-      ..gate = null
-      ..error = null;
-    await wait(tester);
+      // Opening: the tapped button spins while the sheet is up.
+      s.creds
+        ..gate = Completer<void>()
+        ..error = const SocialCancelled();
+      await tester.tap(find.text(provider));
+      await wait(tester, 300);
+      await shot(tester, '01-opening-$m');
+      s.creds.gate!.complete(); // the user closes the sheet: back, quietly
+      s.creds
+        ..gate = null
+        ..error = null;
+      await wait(tester);
 
-    s.api.openError = http.ClientException('offline');
-    await tester.tap(find.text(provider));
-    await wait(tester);
-    await shot(tester, '04-offline');
+      s.api.openError = http.ClientException('offline');
+      await tester.tap(find.text(provider));
+      await wait(tester);
+      await shot(tester, '04-offline-$m');
 
-    s.api.openError = const LogtoApiException(500, 'unknown');
-    await tester.tap(find.text(provider));
-    await wait(tester);
-    await shot(tester, '20-failed');
-    s.api.openError = null;
+      s.api.openError = const LogtoApiException(500, 'unknown');
+      await tester.tap(find.text(provider));
+      await wait(tester);
+      await shot(tester, '20-failed-$m');
+      s.api.openError = null;
 
-    // Email: hands off to Logto's page, held open here.
-    await tester.tap(find.text('Sign in with email'));
-    await wait(tester, 300);
-    await shot(tester, '21-email');
+      // Email: hands off to Logto's page, held open here.
+      await tester.tap(find.text('Continue with email'));
+      await wait(tester, 300);
+      await shot(tester, '21-email-$m');
+      await tester.pumpWidget(const SizedBox());
+    }
+    AppearanceSetting.instance.value = ThemeMode.dark;
   });
 
   testWidgets('choose a username', (tester) async {

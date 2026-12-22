@@ -5,14 +5,17 @@ import 'package:provider/provider.dart';
 
 import '../../auth/auth_service.dart';
 import '../../config/landscape.dart';
+import '../../theme/colour_setting.dart';
 import '../../theme/glass.dart';
+import '../../theme/raised_paper.dart';
 import '../../widgets/brand_mark.dart';
 import '../../widgets/glass_list.dart';
 import '../dev/dev_config_view.dart';
 import 'provider_buttons.dart';
 
 /// Signed-out screen: Continue with Apple (iPhone) or Google (Android), each
-/// in the phone's own sheet, and Sign in with email in Logto's browser page.
+/// in the phone's own sheet, and Continue with email in Logto's browser page,
+/// as raised paper buttons on the open sky.
 class SignInView extends StatefulWidget {
   const SignInView({super.key});
 
@@ -62,7 +65,6 @@ class _SignInViewState extends State<SignInView> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
     final theme = Theme.of(context);
-    final muted = GlassTokens.of(context).muted;
     final isProd = auth.config.landscape == Landscape.raichu;
     final busy = auth.busy;
     final issue = auth.signInIssue;
@@ -73,27 +75,35 @@ class _SignInViewState extends State<SignInView> {
     // While any sign-in runs, every button pauses (screen readers too).
     VoidCallback? start(SignInMethod m) =>
         busy == null ? () => auth.signInWith(m) : null;
+    final paper = RaisedPaper.of(context);
+    final env = Text(
+      'Environment: ${auth.config.landscape.name}',
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: paper.environment,
+        fontSize: 12,
+        height: 1.33,
+      ),
+    );
     return AmbientBackdrop(
+      // The open Sky sky, whatever colour the app is set to.
+      accent: AppColour.sky.accent(theme.brightness),
+      glows: paper.glows,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
             child: Column(
               children: [
-                const Spacer(),
+                const Spacer(flex: 9),
                 GestureDetector(
                   onTap: _onLogoTap,
                   behavior: HitTestBehavior.opaque,
                   child: const BrandMark(wisp: 175, wordmark: 46),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'Stake money on your habits.\nMiss one, it goes to charity.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyLarge?.copyWith(color: muted),
-                ),
-                const Spacer(),
+                const SignInTagline(),
+                const Spacer(flex: 14),
                 if (!auth.config.socialSignIn) ...[
                   // Social sign-in off (AppConfig.socialSignIn): one button
                   // for Logto's browser page.
@@ -102,20 +112,26 @@ class _SignInViewState extends State<SignInView> {
                     busy: busy != null,
                     onPressed: () => auth.signIn(),
                   ),
-                  const SizedBox(height: 12),
-                  if (!isProd)
-                    Text(
-                      'Environment: ${auth.config.landscape.name}',
-                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                    ),
+                  if (!isProd) ...[const SizedBox(height: 12), env],
                 ] else ...[
                   if (issue != null) ...[
-                    GlassBanner(
-                      icon: Icons.cloud_off_rounded,
-                      title: issue.message,
-                      error: true,
+                    Semantics(
+                      liveRegion: true,
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Text(
+                          issue.message,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: paper.error,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            height: 1.43,
+                            letterSpacing: -0.1,
+                          ),
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                   ],
                   if (provider == SignInMethod.apple)
                     AppleSignInButton(
@@ -127,15 +143,10 @@ class _SignInViewState extends State<SignInView> {
                       busy: busy == SignInMethod.google,
                       onPressed: start(SignInMethod.google),
                     ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: GlassButton(
-                      label: 'Sign in with email',
-                      secondary: true,
-                      busy: busy == SignInMethod.email,
-                      onPressed: start(SignInMethod.email),
-                    ),
+                  const SizedBox(height: 16),
+                  EmailSignInButton(
+                    busy: busy == SignInMethod.email,
+                    onPressed: start(SignInMethod.email),
                   ),
                   AnimatedSize(
                     duration: const Duration(milliseconds: 250),
@@ -148,18 +159,65 @@ class _SignInViewState extends State<SignInView> {
                           ),
                   ),
                   // Env label on every landscape except prod (raichu).
-                  if (!isProd) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      'Environment: ${auth.config.landscape.name}',
-                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                    ),
-                  ],
+                  if (!isProd) ...[const SizedBox(height: 24), env],
                 ],
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "Prove it. Stake it. Stick to it." in Gaegu Bold, the hand of the LazyTax
+/// wordmark. Like the wordmark, it keeps the Sky brand colours in every app
+/// colour. Each phrase holds together, so a narrow phone wraps between them.
+class SignInTagline extends StatelessWidget {
+  const SignInTagline({super.key});
+
+  /// [words] joined by no-break spaces. Flutter's wordSpacing skips those,
+  /// so each gets the same -4 as letter spacing.
+  static TextSpan _phrase(String words, Color color) {
+    final parts = words.split(' ');
+    return TextSpan(
+      style: TextStyle(color: color),
+      children: [
+        for (var i = 0; i < parts.length; i++) ...[
+          if (i > 0)
+            const TextSpan(
+              text: '\u00A0',
+              style: TextStyle(letterSpacing: 0.2 - 4),
+            ),
+          TextSpan(text: parts[i]),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final brand = Theme.of(context).brightness == Brightness.dark
+        ? Paper.skyDark
+        : Paper.skyLight;
+    return Text.rich(
+      TextSpan(
+        children: [
+          _phrase('Prove it.', brand.ink),
+          const TextSpan(text: ' '),
+          _phrase('Stake it.', brand.ink),
+          const TextSpan(text: ' '),
+          _phrase('Stick to it.', brand.link),
+        ],
+      ),
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        fontFamily: 'Gaegu',
+        fontSize: 25,
+        fontWeight: FontWeight.w700,
+        height: 1.2,
+        letterSpacing: 0.2,
+        wordSpacing: -4,
       ),
     );
   }

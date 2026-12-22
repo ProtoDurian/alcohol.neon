@@ -117,7 +117,20 @@ class GlassMotion {
 /// and breathe once every 40 seconds; they hold still under Reduce Motion.
 class AmbientBackdrop extends StatefulWidget {
   final Widget child;
-  const AmbientBackdrop({super.key, required this.child});
+
+  /// Glows in this colour instead of the chosen accent, and the glass sky
+  /// even when the colour has a Paper look.
+  final Color? accent;
+
+  /// Extra glows painted under the accent ones.
+  final List<Glow> glows;
+
+  const AmbientBackdrop({
+    super.key,
+    required this.child,
+    this.accent,
+    this.glows = const [],
+  });
 
   /// Off under `flutter test`, where an endless drift would keep
   /// `pumpAndSettle` from ever settling.
@@ -166,7 +179,9 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final paper = Theme.of(context).extension<Paper>();
-    if (paper != null) return PaperBackdrop(paper: paper, child: widget.child);
+    if (paper != null && widget.accent == null) {
+      return PaperBackdrop(paper: paper, child: widget.child);
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         color: dark ? const Color(0xFF0A0A0A) : const Color(0xFFF2F2F7),
@@ -174,11 +189,13 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
       child: Stack(
         fit: StackFit.expand,
         children: [
+          if (widget.glows.isNotEmpty)
+            CustomPaint(painter: _EllipseGlowPainter(widget.glows)),
           RepaintBoundary(
             child: CustomPaint(
               painter: _GlowPainter(
                 dark: dark,
-                accent: Theme.of(context).colorScheme.tertiary,
+                accent: widget.accent ?? Theme.of(context).colorScheme.tertiary,
                 drift: _phase,
               ),
             ),
@@ -236,6 +253,41 @@ class PaperBackdrop extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A still glow: [color] at [at] on the screen, fading out to the edge of an
+/// ellipse [size] across.
+typedef Glow = ({Alignment at, Size size, Color color});
+
+class _EllipseGlowPainter extends CustomPainter {
+  final List<Glow> glows;
+  _EllipseGlowPainter(this.glows);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final g in glows) {
+      // A circle gradient, stretched sideways into the ellipse.
+      final r = g.size.height / 2;
+      final circle = Rect.fromCircle(center: Offset.zero, radius: r);
+      final c = g.at.withinRect(Offset.zero & size);
+      canvas
+        ..save()
+        ..translate(c.dx, c.dy)
+        ..scale(g.size.width / g.size.height, 1)
+        ..drawCircle(
+          Offset.zero,
+          r,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [g.color, g.color.withValues(alpha: 0)],
+            ).createShader(circle),
+        )
+        ..restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EllipseGlowPainter old) => old.glows != glows;
 }
 
 class _GlowPainter extends CustomPainter {
