@@ -120,9 +120,11 @@ class ApiClient {
     String path, {
     Object? body,
     bool requiresAuth = true,
+    Map<String, String> extraHeaders = const {},
   }) async {
     final headers = await _headers(requiresAuth: requiresAuth);
     if (headers == null) return const Err(Problem.unauthenticated);
+    headers.addAll(extraHeaders);
     final encoded = body == null ? null : jsonEncode(body);
     if (encoded != null) headers['Content-Type'] = 'application/json';
 

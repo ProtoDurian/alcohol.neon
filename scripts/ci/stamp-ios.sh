@@ -161,6 +161,8 @@ pb "Set :NeonAppGroup $GROUP" "$WINFO"
 # re-signing the outer bundles re-seals the resource envelope that covers them.
 derive_entitlements "$APPEX" "$SCRATCH/widget.entitlements" "$WIDGET_ID"
 derive_entitlements "$APP" "$SCRATCH/app.entitlements" "$NEW_ID"
+LANDSCAPE_ENTS=$(landscape_entitlements_file "$ROOT" "$LANDSCAPE")
+add_sign_in_with_apple "$SCRATCH/app.entitlements" "$LANDSCAPE_ENTS"
 
 cp "$SCRATCH/app.mobileprovision" "$APP/embedded.mobileprovision"
 cp "$SCRATCH/widget.mobileprovision" "$APPEX/embedded.mobileprovision"
@@ -225,6 +227,11 @@ codesign -d --entitlements :- "$APPEX" 2>/dev/null | grep -qF "$GROUP" || {
 # App-authored entitlement values must survive the stamp — a profile-derived
 # wildcard (e.g. associated-domains = *) in the app signature breaks Universal
 # Links and App Store validation.
+if [ -n "$LANDSCAPE_ENTS" ] && grep -qF com.apple.developer.applesignin "$LANDSCAPE_ENTS" &&
+  ! codesign -d --entitlements :- "$APP" 2>/dev/null | grep -qF com.apple.developer.applesignin; then
+  echo "stamp-ios doctor: app signature lacks Sign in with Apple" >&2
+  exit 1
+fi
 if codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -qF "<string>*</string>"; then
   echo "stamp-ios doctor: wildcard entitlement leaked into the app signature" >&2
   exit 1

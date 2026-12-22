@@ -1,0 +1,476 @@
+// Social sign-in end to end inside the app, against fakes: AuthService runs
+// the native flow through the Logto SDK (its browser call answered by
+// WebAuthBridge), and the sign-in and username screens follow its state.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:airwallex_payment_flutter/types/environment.dart';
+import 'package:alcohol_neon/auth/auth_service.dart';
+import 'package:alcohol_neon/auth/native/experience_api.dart';
+import 'package:alcohol_neon/auth/native/native_sign_in.dart';
+import 'package:alcohol_neon/auth/native/native_sign_in_store.dart';
+import 'package:alcohol_neon/auth/native/social_credentials.dart';
+import 'package:alcohol_neon/auth/native/web_auth_bridge.dart';
+import 'package:alcohol_neon/config/app_config.dart';
+import 'package:alcohol_neon/config/landscape.dart';
+import 'package:alcohol_neon/features/auth/sign_in_view.dart';
+import 'package:alcohol_neon/features/auth/username_view.dart';
+import 'package:alcohol_neon/features/root/root_view.dart';
+import 'package:alcohol_neon/theme/app_theme.dart';
+import 'package:alcohol_neon/widgets/brand_mark.dart';
+import 'package:alcohol_neon/widgets/glass_list.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_web_auth_2_platform_interface/flutter_web_auth_2_platform_interface.dart';
+import 'package:http/http.dart' as http;
+import 'package:logto_dart_sdk/logto_dart_sdk.dart';
+import 'package:provider/provider.dart';
+
+import 'support/native_fakes.dart';
+
+/// The Logto SDK's sign-in, minus the network: it hands its sign-in URL to
+/// flutter_web_auth_2 (the bridge, for native sign-ins) and "stores tokens"
+/// when a callback comes back. [emailGate] holds the browser sign-in open.
+class _Logto extends LogtoClient {
+  _Logto()
+    : super(
+        config: LogtoConfig(endpoint: 'https://logto.test', appId: 'a'),
+      );
+
+  bool _authed = false;
+  final directSignIns = <String?>[];
+  String? callback;
+  Completer<void>? emailGate;
+  Object? emailError;
+
+  @override
+  Future<bool> get isAuthenticated async => _authed;
+
+  @override
+  Future<void> signIn(
+    String redirectUri, {
+    InteractionMode? interactionMode,
+    String? loginHint,
+    String? directSignIn,
+    FirstScreen? firstScreen,
+    List<IdentifierType>? identifiers,
+    Map<String, String>? extraParams,
+  }) async {
+    directSignIns.add(directSignIn);
+    if (directSignIn == null && emailError != null) throw emailError!;
+    if (directSignIn == null && emailGate != null) {
+      await emailGate!.future;
+      _authed = true;
+      return;
+    }
+    callback = await FlutterWebAuth2Platform.instance.authenticate(
+      url: 'https://logto.test/oidc/auth?state=s',
+      callbackUrlScheme: 'cloud.durian.pichu.alcohol.neon.app',
+      options: const {},
+    );
+    _authed = true;
+  }
+
+  @override
+  Future<void> signOut([String? redirectUri]) async => _authed = false;
+}
+
+/// Stands in for the browser plugin behind the bridge.
+class _Browser extends FlutterWebAuth2Platform {
+  @override
+  Future<String> authenticate({
+    required String url,
+    required String callbackUrlScheme,
+    required Map<String, dynamic> options,
+  }) async => '$redirect?code=browser&state=s';
+
+  @override
+  Future clearAllDanglingCalls() async {}
+}
+
+const _notExist = LogtoApiException(404, 'user.identity_not_exist');
+const _missingUsername = LogtoApiException(422, 'user.missing_profile', {
+  'missingProfile': ['username'],
+});
+
+void main() {
+  late Directory tmp;
+  late WebAuthBridge bridge;
+
+  setUpAll(() {
+    FlutterWebAuth2Platform.instance = _Browser();
+    bridge = WebAuthBridge.install();
+  });
+  setUp(() => tmp = Directory.systemTemp.createTempSync('neon-native'));
+  tearDown(() => tmp.deleteSync(recursive: true));
+
+  AppConfig config({
+    String google = 'web-id',
+    Landscape landscape = Landscape.pichu,
+  }) => AppConfig(
+    landscape: landscape,
+    zincBaseUrl: Uri.parse('https://zinc.test'),
+    logtoEndpoint: 'https://logto.test',
+    logtoAppId: 'a',
+    zincResource: '',
+    airwallexEnv: Environment.demo,
+    nfcTagBaseUrl: Uri.parse('https://t.lazytax.club/t/'),
+    redirectUri: redirect,
+    googleServerClientId: google,
+  );
+
+  ({AuthService auth, _Logto logto, FakeApi api, FakeCredentials creds}) make({
+    String google = 'web-id',
+    bool memory = false,
+    Landscape landscape = Landscape.pichu,
+  }) {
+    final logto = _Logto();
+    final api = FakeApi();
+    final creds = FakeCredentials();
+    final auth = AuthService(
+      config(google: google, landscape: landscape),
+      client: logto,
+      bridge: bridge,
+      store: memory
+          ? MemoryStore()
+          : NativeSignInStore(file: () async => File('${tmp.path}/s.json')),
+      native: NativeSignIn(
+        api: () => api,
+        credentials: creds,
+        redirectUri: redirect,
+        googleServerClientId: google,
+      ),
+    );
+    return (auth: auth, logto: logto, api: api, creds: creds);
+  }
+
+  group('AuthService', () {
+    test(
+      'Apple hands Logto\'s callback to the SDK and keeps the code once',
+      () async {
+        final s = make();
+        await pumpEventQueue();
+        final busy = <SignInMethod?>[];
+        s.auth.addListener(() => busy.add(s.auth.busy));
+
+        await s.auth.signInWith(SignInMethod.apple);
+
+        expect(s.logto.callback, '$redirect?code=c0de&state=s');
+        expect(s.auth.status, AuthStatus.authenticated);
+        expect(busy.first, SignInMethod.apple);
+        expect(s.auth.busy, isNull);
+        expect(s.auth.takeAppleCode(), 'apple-code');
+        expect(s.auth.takeAppleCode(), isNull);
+        expect(s.auth.takeLinkNotice(), isNull);
+      },
+    );
+
+    test('a linked account gets one notice naming the provider', () async {
+      final s = make();
+      s.api.identifyErrors.add(
+        const LogtoApiException(404, 'user.identity_not_exist', {
+          'relatedUser': 'a***@example.com',
+        }),
+      );
+      await s.auth.signInWith(SignInMethod.google);
+      expect(
+        s.auth.takeLinkNotice(),
+        'Signed in to your existing account with Google.',
+      );
+      expect(s.auth.takeLinkNotice(), isNull);
+      expect(s.auth.takeAppleCode(), isNull);
+    });
+
+    test('without a web client ID Google opens in Logto\'s page', () async {
+      final s = make(google: '');
+      await s.auth.signInWith(SignInMethod.google);
+      expect(s.logto.directSignIns, ['social:google']);
+      expect(s.logto.callback, '$redirect?code=browser&state=s');
+      expect(s.api.calls, isEmpty);
+    });
+
+    test('the bridge leaves the email sign-in to the browser', () async {
+      final s = make();
+      await s.auth.signInWith(SignInMethod.email);
+      expect(s.logto.callback, '$redirect?code=browser&state=s');
+      expect(s.api.calls, isEmpty);
+    });
+
+    test('closing the sheet returns quietly', () async {
+      final s = make();
+      s.creds.error = const SocialCancelled();
+      await s.auth.signInWith(SignInMethod.apple);
+      expect(s.auth.status, AuthStatus.unauthenticated);
+      expect(s.auth.signInIssue, isNull);
+    });
+
+    test('offline and other failures say different things', () async {
+      final s = make();
+      s.api.openError = http.ClientException('no route');
+      await s.auth.signInWith(SignInMethod.apple);
+      expect(s.auth.status, AuthStatus.failed);
+      expect(s.auth.signInIssue, SignInIssue.offline);
+
+      s.api.openError = const LogtoApiException(500, 'unknown');
+      await s.auth.signInWith(SignInMethod.apple);
+      expect(s.auth.signInIssue, SignInIssue.failed);
+
+      s.api.openError = null;
+      await s.auth.signInWith(SignInMethod.apple);
+      expect(s.auth.status, AuthStatus.authenticated);
+      expect(s.auth.signInIssue, isNull);
+    });
+
+    test('taps on any button while one signs in are ignored', () async {
+      final s = make();
+      s.logto.emailGate = Completer<void>();
+      final first = s.auth.signInWith(SignInMethod.email);
+      await pumpEventQueue();
+      await s.auth.signInWith(SignInMethod.apple);
+      await s.auth.signInWith(SignInMethod.email);
+      expect(s.logto.directSignIns, [null]);
+      expect(s.api.calls, isEmpty);
+      expect(s.auth.busy, SignInMethod.email);
+      s.logto.emailGate!.complete();
+      await first;
+      expect(s.auth.busy, isNull);
+    });
+
+    test('a new user\'s draft returns only for the same account', () async {
+      final s = make();
+      s.api.identifyErrors.addAll([_notExist, _missingUsername]);
+      final run = s.auth.signInWith(SignInMethod.apple);
+      await pumpEventQueue();
+      final prompt = s.auth.usernamePrompt!;
+      expect(prompt.draft, '');
+      prompt.keepDraft('sam_ru');
+      await pumpEventQueue();
+      prompt.cancel(); // "Use another account" discards the draft
+      await run;
+      expect(s.auth.status, AuthStatus.unauthenticated);
+      expect(s.auth.usernamePrompt, isNull);
+
+      // The app closed mid-draft: the same Apple account gets it back,
+      // another account starts blank.
+      final store = s.auth.nativeStore;
+      await store.saveDraft('apple:apple-sub', 'sam_ru');
+      s.api.identifyErrors.addAll([_notExist, _missingUsername]);
+      final again = s.auth.signInWith(SignInMethod.apple);
+      await pumpEventQueue();
+      expect(s.auth.usernamePrompt!.draft, 'sam_ru');
+      expect(await store.draft('google:google-sub'), '');
+
+      expect(await s.auth.usernamePrompt!.save('sam_runs'), UsernameSave.saved);
+      await again;
+      expect(s.auth.status, AuthStatus.authenticated);
+      expect(await store.draft('apple:apple-sub'), '');
+    });
+  });
+
+  group('screens', () {
+    Future<AuthService> pump(
+      WidgetTester tester,
+      AuthService auth, {
+      TargetPlatform platform = TargetPlatform.iOS,
+    }) async {
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: auth,
+          child: MaterialApp(
+            theme: AppTheme.dark.copyWith(platform: platform),
+            home: const RootView(),
+          ),
+        ),
+      );
+      await tester.pump();
+      return auth;
+    }
+
+    testWidgets('iPhone shows Apple and email; Android shows Google', (
+      tester,
+    ) async {
+      final s = make(memory: true);
+      await pump(tester, s.auth);
+      expect(find.text('Continue with Apple'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsNothing);
+      expect(find.text('Continue with email'), findsOneWidget);
+
+      await pump(tester, s.auth, platform: TargetPlatform.android);
+      await tester.pump(const Duration(milliseconds: 400)); // theme change
+      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('Continue with Apple'), findsNothing);
+    });
+
+    testWidgets('only pichu offers Apple, Google and email; others as before', (
+      tester,
+    ) async {
+      for (final l in [Landscape.pikachu, Landscape.raichu]) {
+        final s = make(memory: true, landscape: l);
+        await pump(tester, s.auth);
+        expect(find.text('Sign in'), findsOneWidget, reason: l.name);
+        expect(find.text('Continue with Apple'), findsNothing);
+        expect(find.text('Continue with email'), findsNothing);
+        await pump(tester, s.auth, platform: TargetPlatform.android);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('Continue with Google'), findsNothing);
+
+        // A failed sign-in shows the failure page, not a banner.
+        s.logto.emailError = Exception('boom');
+        await tester.tap(find.text('Sign in'));
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Sign-in failed'), findsOneWidget, reason: l.name);
+        expect(find.text('Couldn’t sign in. Please try again.'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+      final pichu = make(memory: true);
+      await pump(tester, pichu.auth);
+      expect(find.text('Continue with Apple'), findsOneWidget);
+      expect(find.text('Continue with email'), findsOneWidget);
+    });
+
+    testWidgets(
+      'while signing in every button pauses, for screen readers too',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final s = make(memory: true);
+        s.logto.emailGate = Completer<void>();
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with email'));
+        await tester.pump();
+
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Continue with Apple')),
+          isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
+        );
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Continue with email')),
+          isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
+        );
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+        handle.dispose();
+        // Signed in, the app would open Today (needs a session): stop here.
+        await tester.pumpWidget(const SizedBox());
+        s.logto.emailGate!.complete();
+      },
+    );
+
+    testWidgets('a failed sign-in shows its message above the buttons', (
+      tester,
+    ) async {
+      final s = make(memory: true);
+      s.api.openError = http.ClientException('no route');
+      await pump(tester, s.auth);
+      final brand = tester.getTopLeft(find.byType(BrandMark));
+      await tester.tap(find.text('Continue with Apple'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Check your connection and try again.'), findsOneWidget);
+      expect(
+        tester
+            .getBottomLeft(find.text('Check your connection and try again.'))
+            .dy,
+        lessThan(tester.getTopLeft(find.text('Continue with Apple')).dy),
+      );
+      expect(tester.getTopLeft(find.byType(BrandMark)), brand); // nothing moves
+
+      // The next attempt runs on the same screen, its button spinning.
+      s.logto.emailGate = Completer<void>();
+      await tester.tap(find.text('Continue with email'));
+      await tester.pump();
+      expect(find.text('Continue with Apple'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      s.logto.emailGate!.complete();
+    });
+
+    testWidgets('the tagline fits a 360 phone and wraps between sentences '
+        'on a 320 one', (tester) async {
+      // Real file reads need real async, outside the test's fake clock.
+      await tester.runAsync(() async {
+        final bytes = await File('assets/fonts/Gaegu-Bold.ttf').readAsBytes();
+        await (FontLoader(
+          'Gaegu',
+        )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+      });
+      // The screen's 24 side margins leave 312 and 272.
+      for (final (width, lines) in [(312.0, 1), (272.0, 2)]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Center(
+              child: SizedBox(width: width, child: const SignInTagline()),
+            ),
+          ),
+        );
+        final text = tester.renderObject<RenderParagraph>(
+          find.byType(RichText),
+        );
+        expect(text.size.height, 30.0 * lines, reason: '$width wide');
+        if (lines == 2) {
+          final second = text.getPositionForOffset(const Offset(1, 45));
+          final all = text.text.toPlainText();
+          expect(all.substring(second.offset).trimLeft(), startsWith('St'));
+          expect(all.substring(0, second.offset).trimRight(), endsWith('.'));
+        }
+      }
+    });
+
+    testWidgets('choosing a username', (tester) async {
+      final s = make(memory: true);
+      s.api.identifyErrors.addAll([_notExist, _missingUsername]);
+      s.api.usernameErrors.addAll([
+        const LogtoApiException(422, 'user.username_already_in_use'),
+        http.ClientException('offline'),
+      ]);
+      await pump(tester, s.auth);
+      await tester.tap(find.text('Continue with Apple'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(UsernameView), findsOneWidget);
+      expect(find.text('Choose a username'), findsOneWidget);
+      bool enabled(String label) =>
+          tester
+              .widget<GlassButton>(find.widgetWithText(GlassButton, label))
+              .onPressed !=
+          null;
+      expect(find.text('Username'), findsOneWidget); // blank, hint shown
+      expect(enabled('Continue'), isFalse);
+
+      await tester.enterText(find.byType(TextField), '1sam');
+      await tester.pump();
+      expect(find.text('Start with a letter or _.'), findsOneWidget);
+      expect(enabled('Continue'), isFalse);
+
+      await tester.enterText(find.byType(TextField), 'sam');
+      await tester.pump();
+      expect(enabled('Continue'), isTrue);
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('That name is taken. Try another.'), findsOneWidget);
+      expect(find.text('sam'), findsOneWidget); // the name stays
+      expect(enabled('Continue'), isFalse);
+
+      await tester.enterText(find.byType(TextField), 'sam_runs');
+      await tester.pump();
+      expect(find.text('That name is taken. Try another.'), findsNothing);
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Check your connection and try again.'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(enabled('Try again'), isTrue);
+
+      await tester.tap(find.text('Use another account'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(UsernameView), findsNothing);
+      expect(find.text('Continue with Apple'), findsOneWidget);
+      expect(find.text('Check your connection and try again.'), findsNothing);
+    });
+  });
+}

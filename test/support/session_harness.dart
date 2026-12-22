@@ -12,6 +12,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'native_fakes.dart';
+
 http.Response jsonResponse(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
   status,
@@ -117,6 +119,48 @@ class HarnessAuth extends ChangeNotifier implements AuthService {
     status = AuthStatus.unauthenticated;
     notifyListeners();
   }
+
+  /// Apple's code from an Apple sign-in, taken once by bootstrap.
+  String? appleCode;
+  @override
+  String? takeAppleCode() {
+    final c = appleCode;
+    appleCode = null;
+    return c;
+  }
+
+  /// The "Signed in to your existing account…" notice, taken once.
+  String? linkNotice;
+  @override
+  String? takeLinkNotice() {
+    final n = linkNotice;
+    linkNotice = null;
+    return n;
+  }
+
+  @override
+  String? signedOutNotice;
+  @override
+  String? takeSignedOutNotice() {
+    final n = signedOutNotice;
+    signedOutNotice = null;
+    return n;
+  }
+
+  /// Apple's answer when deletion asks it to confirm; null = dismissed.
+  String? appleConfirmation;
+  @override
+  Future<String?> confirmApple() async => appleConfirmation;
+
+  // Signed-out screens: no sign-in in flight, no username to choose.
+  @override
+  UsernamePrompt? get usernamePrompt => null;
+  @override
+  SignInMethod? get busy => null;
+  @override
+  SignInIssue? get signInIssue => null;
+  @override
+  final MemoryStore nativeStore = MemoryStore();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

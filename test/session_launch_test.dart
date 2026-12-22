@@ -88,6 +88,41 @@ void main() {
       }
     }
 
+    for (final zinc in [204, 503]) {
+      test('Apple\'s code goes to zinc once the user exists ($zinc)', () async {
+        final h = SessionHarness(
+          respond: (r) async => r.url.path.endsWith('/User/Me/Apple')
+              ? (zinc == 204
+                    ? http.Response('', 204)
+                    : jsonResponse({
+                        'type': 'apple_unavailable',
+                        'title': 'Apple unavailable',
+                        'status': 503,
+                        'reason': 'apple_error',
+                      }, 503))
+              : null,
+        );
+        h.auth.appleCode = 'apple-code';
+        await h.start();
+        await turns();
+        final put = h.requests.where(
+          (r) => r.method == 'PUT' && r.url.path == '/api/v1.0/User/Me/Apple',
+        );
+        expect(put.single.headers['Authorization'], 'Bearer token');
+        expect(jsonDecode(put.single.body), {
+          'authorizationCode': 'apple-code',
+        });
+        expect(h.session.phase, SessionPhase.ready);
+        expect(await h.auth.nativeStore.signedInWithApple('user-1'), isTrue);
+
+        // A later bootstrap (Try again, next launch) has no code to send.
+        h.requests.clear();
+        await h.start();
+        expect(h.requests.where((r) => r.method == 'PUT'), isEmpty);
+        h.dispose();
+      });
+    }
+
     test('a saved Today is ready before any request returns', () async {
       final held = Completer<http.Response>();
       final h = SessionHarness(
