@@ -1,3 +1,10 @@
+## [1.57.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.56.0...v1.57.0) (2026-12-22)
+
+
+### ✨ Features ✨
+
+* paper cards on Me and Settings, last charity filled in ([4cdc63c](https://github.com/ProtoDurian/alcohol.neon/commit/4cdc63c974999e8240be464a1f3ab0b4cd4fb721))
+
 ## [1.56.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.55.1...v1.56.0) (2026-12-22)
 
 
