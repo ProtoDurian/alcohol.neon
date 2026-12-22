@@ -61,8 +61,8 @@ class AppTheme {
   static const _cardRadius = 14.0;
   static const _ctrlRadius = 12.0;
 
-  static ThemeData get light => lightFor(AppColour.mint);
-  static ThemeData get dark => darkFor(AppColour.mint);
+  static ThemeData get light => lightFor(AppColour.sky);
+  static ThemeData get dark => darkFor(AppColour.sky);
 
   /// The light theme with [colour] as its accent (`tertiary`), which
   /// [GlassTokens] and the New habit flow read.

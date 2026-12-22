@@ -21,7 +21,6 @@ void main() async {
   await Future.wait([
     AppConfig.load(),
     AppearanceSetting.instance.load(),
-    ColourSetting.instance.load(),
     RowHint.instance.load(),
   ]);
   LaunchTimeline.mark('config-loaded');
@@ -90,16 +89,15 @@ class _AlcoholNeonAppState extends State<AlcoholNeonApp> {
   @override
   Widget build(BuildContext context) {
     final appearance = AppearanceSetting.instance;
-    final colour = ColourSetting.instance;
     return ListenableBuilder(
-      listenable: Listenable.merge([appearance, colour]),
+      listenable: appearance,
       builder: (_, _) => MaterialApp(
         title: 'LazyTax',
         debugShowCheckedModeBanner: false,
         navigatorKey: _navigatorKey,
         navigatorObservers: [routeObserver],
-        theme: AppTheme.lightFor(colour.value),
-        darkTheme: AppTheme.darkFor(colour.value),
+        theme: AppTheme.lightFor(AppColour.sky),
+        darkTheme: AppTheme.darkFor(AppColour.sky),
         themeMode: appearance.value,
         // Status bar icons follow the app's theme, not the phone's, so a
         // Light choice on a dark phone doesn't get white icons on white.
