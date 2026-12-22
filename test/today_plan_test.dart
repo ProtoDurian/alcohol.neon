@@ -1,5 +1,4 @@
 import 'package:alcohol_neon/features/dashboard/today_plan.dart';
-import 'package:alcohol_neon/generated/zinc/models/habit_execution_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_overview_habit_res.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -158,53 +157,6 @@ void main() {
     );
     expect(p.next!.habit.id, 'b');
     expect(p.done.single.state, TodayState.skipped);
-  });
-
-  test("a past day: its weekday's habits with their results", () {
-    HabitExecutionRes ran(String id, String status) => HabitExecutionRes(
-      id: 'e-$id',
-      habitVersionId: 'v-$id',
-      date: '10-11-2026',
-      status: status,
-      paymentProcessed: false,
-    );
-    // Tuesday 10 Nov 2026; the helper's habits run on Mondays only unless
-    // scheduledToday is false (then every day but Monday).
-    final items = pastItems(
-      [
-        habit('mon-only', habitTime: '09:00'),
-        habit('done', habitTime: '20:00', scheduledToday: false),
-        habit('missed', habitTime: '07:00', scheduledToday: false),
-        habit('none', scheduledToday: false),
-      ],
-      DateTime(2026, 11, 10),
-      [ran('done', 'succeeded'), ran('missed', 'failed')],
-    );
-    expect(
-      {for (final i in items) i.habit.id: i.state},
-      {
-        'missed': TodayState.settled,
-        'done': TodayState.done,
-        'none': TodayState.unknown,
-      },
-    );
-    expect(ids(items), ['missed', 'done', 'none']);
-  });
-
-  test('a past day leaves off habits created after it', () {
-    // Tuesday 10 Nov 2026; these habits run every day but Monday.
-    final items = pastItems(
-      [
-        habit('later', scheduledToday: false, firstDay: '11-11-2026'),
-        habit('that-day', scheduledToday: false, firstDay: '10-11-2026'),
-        habit('older', scheduledToday: false, firstDay: '01-10-2026'),
-        // An older zinc sends no first day: the habit stays.
-        habit('no-first-day', scheduledToday: false),
-      ],
-      DateTime(2026, 11, 10),
-      const [],
-    );
-    expect(ids(items), ['that-day', 'older', 'no-first-day']);
   });
 
   test('row labels: proof, time and a short stake', () {

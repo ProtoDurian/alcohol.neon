@@ -13,6 +13,7 @@ import 'package:alcohol_neon/features/nfc/tap_complete_view.dart';
 import 'package:alcohol_neon/features/root/authed_gate.dart';
 import 'package:alcohol_neon/features/root/root_view.dart';
 import 'package:alcohol_neon/features/strava/strava_proof_tile.dart';
+import 'package:alcohol_neon/features/visit/visit_card.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/theme/colour_setting.dart';
@@ -286,6 +287,19 @@ void main() {
       await pump(tester, h, const AuthedGate());
 
       expect(find.text('Make your first habit'), findsOneWidget);
+      // The visit streak card sits above the empty card. Counting the visit
+      // reads a file, which needs real time between frames.
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+      }
+      await settle(tester);
+      expect(
+        tester.getRect(find.byType(VisitCard)).bottom,
+        lessThan(tester.getTopLeft(find.text('Make your first habit')).dy),
+      );
       // Freezes, skips and vacation show before the first habit too.
       expect(find.text('Safety nets'), findsOneWidget);
       expect(find.text('Vacation'), findsOneWidget);

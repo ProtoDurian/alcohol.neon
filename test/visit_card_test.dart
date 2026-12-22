@@ -39,7 +39,6 @@ void main() {
     VisitGreeting g, {
     bool reduceMotion = false,
     double textScale = 1,
-    VoidCallback? onClose,
     VoidCallback? onOpen,
     Brightness brightness = Brightness.light,
   }) => tester.pumpWidget(
@@ -55,12 +54,7 @@ void main() {
         child: Scaffold(
           body: Padding(
             padding: const EdgeInsets.all(16),
-            child: VisitCard(
-              greeting: g,
-              hour: 9,
-              onOpen: onOpen ?? () {},
-              onClose: onClose ?? () {},
-            ),
+            child: VisitCard(greeting: g, hour: 9, onOpen: onOpen ?? () {}),
           ),
         ),
       ),
@@ -101,31 +95,25 @@ void main() {
     expect(haptics, hasLength(1));
   });
 
-  testWidgets('closing before 500 ms cancels the buzz', (tester) async {
-    var closed = 0;
-    await pump(tester, greeting(fiveDays), onClose: () => closed++);
+  testWidgets('leaving before 500 ms cancels the buzz', (tester) async {
+    await pump(tester, greeting(fiveDays));
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.byTooltip('Close visit card'));
-    expect(closed, 1);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     expect(haptics, isEmpty);
   });
 
-  testWidgets('a sideways swipe closes; a tap opens the sheet', (tester) async {
-    var closed = 0, opened = 0;
-    await pump(
-      tester,
-      greeting(fiveDays),
-      onClose: () => closed++,
-      onOpen: () => opened++,
-    );
+  testWidgets('a tap opens the sheet; there is no close and a swipe keeps '
+      'it', (tester) async {
+    var opened = 0;
+    await pump(tester, greeting(fiveDays), onOpen: () => opened++);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Visit streak'));
     expect(opened, 1);
+    expect(find.byTooltip('Close visit card'), findsNothing);
     await tester.fling(find.byType(VisitCard), const Offset(-300, 0), 1000);
     await tester.pumpAndSettle();
-    expect(closed, 1);
+    expect(find.byType(VisitCard), findsOneWidget);
   });
 
   testWidgets('first visit, 1 day off, 9 days off and offline copy', (

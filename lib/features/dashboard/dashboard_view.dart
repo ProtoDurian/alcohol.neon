@@ -15,7 +15,6 @@ import '../../core/navigation.dart';
 import '../../core/problem.dart';
 import '../../data/visit_repository.dart';
 import '../../generated/zinc/models/habit_overview_habit_res.dart';
-import '../../services/notification_service.dart';
 import '../../session/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
@@ -88,15 +87,6 @@ String _timeLeft(DateTime? deadline, DateTime now) {
   return m == 0 ? '$h h left' : '$h h $m m left';
 }
 
-const _weekdayNames = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
 const _monthNames = [
   'January',
   'February',
@@ -111,14 +101,6 @@ const _monthNames = [
   'November',
   'December',
 ];
-
-String _dateCaption(DateTime d) =>
-    '${_weekdayNames[d.weekday - 1]}, ${d.day} ${_monthNames[d.month - 1]}';
-
-/// "Mon 23 Nov", the title of a past day.
-String _shortDay(DateTime d) =>
-    '${_weekdayNames[d.weekday - 1].substring(0, 3)} ${d.day} '
-    '${_monthNames[d.month - 1].substring(0, 3)}';
 
 Future<void> _complete(DashboardController c, HabitOverviewHabitRes h) {
   HapticFeedback.mediumImpact();
@@ -403,16 +385,10 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
 
   String? _timezone;
 
-  /// Counts today's visit. The card shows only when this open lands on
-  /// Today, not from a reminder or an NFC tag.
+  /// Counts today's visit.
   Future<void> _openVisit() async {
     if (!mounted) return;
-    final visits = context.read<VisitController>();
-    final links = _links;
-    var action = links?.pendingTagId != null || links?.pendingScan != null;
-    action = action || await NotificationService.instance.openedFromReminder();
-    if (!mounted) return;
-    await visits.open(onToday: _tab == 0 && !action);
+    await context.read<VisitController>().open();
   }
 
   int _tab = 0;
@@ -422,8 +398,6 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
 
   void _selectTab(int tab) {
     if (tab == _tab) return;
-    // Leaving Today ends the visit card for the day.
-    if (_tab == 0) context.read<VisitController>().dismiss();
     setState(() {
       _tab = tab;
       _seen.add(tab);
@@ -459,14 +433,6 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
   }
 
   @override
-  void didPushNext() {
-    // A new page (not a sheet over Today) leaves Today: the card ends.
-    if (routeObserver.top is PageRoute) {
-      context.read<VisitController>().dismiss();
-    }
-  }
-
-  @override
   void didPopNext() {
     // Includes a warm NFC link: no app-resume event is required on return.
     // Quiet: Today stays on screen while it refreshes (a loud load swapped
@@ -495,10 +461,6 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     if (state == AppLifecycleState.resumed && mounted) {
       _onResumed();
       _openVisit();
-    }
-    // Backgrounding ends the visit card for the day.
-    if (state == AppLifecycleState.paused && mounted) {
-      context.read<VisitController>().dismiss();
     }
   }
 
@@ -584,9 +546,6 @@ class _Today extends StatefulWidget {
 
 class _TodayState extends State<_Today> {
   late final Timer _tick;
-
-  /// A past day picked on the week strip; null for today.
-  DateTime? _day;
 
   /// Whether the rows under "Done today" show.
   bool _showDone = false;
@@ -758,14 +717,8 @@ class _TodayState extends State<_Today> {
     _offerTimer = Timer(const Duration(seconds: 5), widget.c.clearUndoOffer);
   }
 
-  void _pickDay(DateTime day, {required bool isToday}) {
-    HapticFeedback.selectionClick();
-    setState(() => _day = isToday ? null : day);
-    if (!isToday) widget.c.loadDay(day);
-  }
-
   /// The block at the top of Today: the title with the streak and inbox, the
-  /// last 7 days, then what is left today with friends' faces and a bar. The
+  /// visit card, then what is left today with friends' faces and a bar. The
   /// lower part opens the day sheet.
   Widget _hero(
     BuildContext context,
@@ -774,8 +727,6 @@ class _TodayState extends State<_Today> {
     DateTime now,
   ) {
     final c = widget.c;
-    final day = _day;
-    final week = circle.week;
     final next = plan.next;
     final left = plan.todo.length;
     final done = plan.done.length, total = plan.scheduled;
@@ -799,50 +750,35 @@ class _TodayState extends State<_Today> {
       0,
       (best, h) => h.enabled ? math.max(best, h.status.currentStreak) : best,
     );
-    final visits = context.watch<VisitController>();
-    final greeting = day == null ? visits.greeting : null;
     return _Hero(
-      greeting: greeting == null
-          ? null
-          : VisitCard(
-              key: ValueKey(greeting.streak.today),
-              greeting: greeting,
-              hour: now.hour,
-              onOpen: () => showVisitSheet(context),
-              onClose: visits.dismiss,
-            ),
-      title: day == null ? 'Today' : _shortDay(day),
-      win: day == null && win,
+      greeting: _visitCard(context, now),
+      title: 'Today',
+      win: win,
       dim: c.stale,
       streak: streak,
       lit: plan.items.any((i) => i.state == TodayState.done),
       onStreak: () => _openDay(context, DaySection.week),
-      strip: c.habits.isEmpty
-          ? null
-          : _WeekStrip(
-              today: c.today,
-              selected: day,
-              onPick: _pickDay,
-              // zinc's week runs Sunday to Saturday; earlier days are
-              // unknown here and show no dot.
-              perfect: (back) {
-                final i = week == null ? -1 : week.today - back;
-                return i >= 0 && week!.days[i] == WeekDayState.perfect;
-              },
-            ),
-      child: c.habits.isEmpty
-          ? null
-          : day != null
-          ? _PastNote(c: c, day: day)
-          : _HeroDay(
-              done: done,
-              total: total,
-              title: title,
-              subtitle: subtitle,
-              win: win,
-              friends: circle.friends,
-              onOpen: (at) => _openDay(context, at),
-            ),
+      child: _HeroDay(
+        done: done,
+        total: total,
+        title: title,
+        subtitle: subtitle,
+        win: win,
+        friends: circle.friends,
+        onOpen: (at) => _openDay(context, at),
+      ),
+    );
+  }
+
+  /// The visit streak card, which stays on Today once the visit is counted.
+  Widget? _visitCard(BuildContext context, DateTime now) {
+    final greeting = context.watch<VisitController>().greeting;
+    if (greeting == null) return null;
+    return VisitCard(
+      key: ValueKey(greeting.streak.today),
+      greeting: greeting,
+      hour: now.hour,
+      onOpen: () => showVisitSheet(context),
     );
   }
 
@@ -894,19 +830,12 @@ class _TodayState extends State<_Today> {
     final circle = context.watch<CircleWeekController>();
     final plan = c.plan;
     final now = DateTime.now();
-    final day = _day;
-    final executions = day == null ? null : c.executionsOn(day);
-    final items = day == null
-        ? plan.items
-        : executions == null
-        ? const <TodayItem>[]
-        : pastItems(c.habits, day, executions);
+    final items = plan.items;
     // Today splits in two: what is still on the list, and what is finished
     // for the day (a row just checked off lingers on the list a moment).
     final first = <TodayItem>[], later = <TodayItem>[];
     for (final i in items) {
-      final finished =
-          day == null && i.closed && !_linger.containsKey(i.habit.id);
+      final finished = i.closed && !_linger.containsKey(i.habit.id);
       (finished ? later : first).add(i);
     }
     final laterLabel = later.every((i) => i.state == TodayState.done)
@@ -949,8 +878,13 @@ class _TodayState extends State<_Today> {
     // the others as they are.
     final sections = <(String, Widget)>[
       for (final (i, banner) in banners.indexed) ('banner-$i', banner),
-      if (day == null) ('billing', const BillingNotices()),
+      ('billing', const BillingNotices()),
       if (c.habits.isEmpty) ...[
+        if (_visitCard(context, now) case final card?)
+          (
+            'visit',
+            Padding(padding: const EdgeInsets.only(top: 10), child: card),
+          ),
         (
           'empty',
           _EmptyState(
@@ -958,20 +892,19 @@ class _TodayState extends State<_Today> {
             onCreate: () => _openEditor(context, c),
           ),
         ),
-        if (day == null) ('nets', _SafetyNets(c: c, buffers: buffers)),
+        ('nets', _SafetyNets(c: c, buffers: buffers)),
       ] else ...[
-        if (day == null)
-          (
-            'todo-title',
-            _ListHeader(
-              title: plan.todo.isNotEmpty
-                  ? 'To do'
-                  : plan.scheduled == 0
-                  ? 'Nothing due today'
-                  : 'Nothing left today',
-            ),
+        (
+          'todo-title',
+          _ListHeader(
+            title: plan.todo.isNotEmpty
+                ? 'To do'
+                : plan.scheduled == 0
+                ? 'Nothing due today'
+                : 'Nothing left today',
           ),
-        if (day == null && first.any((i) => i.open))
+        ),
+        if (first.any((i) => i.open))
           (
             'hint',
             ValueListenableBuilder<bool>(
@@ -982,18 +915,7 @@ class _TodayState extends State<_Today> {
             ),
           ),
         if (first.isNotEmpty)
-          (
-            'todo',
-            _Section(
-              items: first,
-              c: c,
-              now: now,
-              readOnly: day != null,
-              leaving: _leaving,
-            ),
-          )
-        else if (day != null && executions != null)
-          ('empty-day', const _EmptyDay()),
+          ('todo', _Section(items: first, c: c, now: now, leaving: _leaving)),
         if (later.isNotEmpty) ...[
           (
             'done-title',
@@ -1013,16 +935,16 @@ class _TodayState extends State<_Today> {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final top = MediaQuery.paddingOf(context).top;
     // Add habit: the pill on today's list once there are habits (never on a
-    // past day or a saved list from an earlier day); with none yet, the
+    // saved list from an earlier day); with none yet, the
     // empty page's header and card offer it instead. Its room is kept while
     // it hides, so the last row is never under it.
-    final pill = c.habits.isNotEmpty && day == null && !c.stale;
+    final pill = c.habits.isNotEmpty && !c.stale;
     final pillSpace = pill ? _AddHabitPill.heightOf(context) + 12 : 0.0;
     // A screen reader keeps the pill in place.
     final pillShown = _pillShown || MediaQuery.of(context).accessibleNavigation;
     final addLabel = _addLabel(c.habits.length, buffers);
     void add() => _openEditor(context, c);
-    final offerId = day == null ? c.undoOffer : null;
+    final offerId = c.undoOffer;
     _watchOffer(c.undoOffer);
     final offer = offerId == null
         ? null
@@ -1175,18 +1097,18 @@ class _StatusShade extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(_StatusShade old) => old.top != top;
 }
 
-/// Today's top block: the title with the streak and the inbox, then [strip]
-/// (the last 7 days) and [child] (what is left today, or a past day's note).
+/// Today's top block: the title with the streak and the inbox, the visit
+/// card, then [child] (what is left today).
 /// A wash of the accent over the glass, edge to edge with round lower
 /// corners; it turns brighter once the day is done ([win]).
 class _Hero extends StatelessWidget {
-  /// Today's visit card, on the first Today session of a new day.
+  /// Today's visit card, once the visit is counted.
   final Widget? greeting;
   final String title;
   final bool win;
 
-  /// A saved Today from an earlier day: the strip and [child] are dimmed and
-  /// not tappable until today's arrives.
+  /// A saved Today from an earlier day: [child] is dimmed and not tappable
+  /// until today's arrives.
   final bool dim;
 
   /// The longest current streak, in days; 0 hides the pill.
@@ -1195,8 +1117,7 @@ class _Hero extends StatelessWidget {
   /// A habit is done today, so the flame is lit.
   final bool lit;
   final VoidCallback onStreak;
-  final Widget? strip;
-  final Widget? child;
+  final Widget child;
 
   const _Hero({
     required this.greeting,
@@ -1206,7 +1127,6 @@ class _Hero extends StatelessWidget {
     required this.streak,
     required this.lit,
     required this.onStreak,
-    required this.strip,
     required this.child,
   });
 
@@ -1218,7 +1138,7 @@ class _Hero extends StatelessWidget {
     final wash = t.accent.withValues(
       alpha: win ? (dark ? 0.30 : 0.24) : (dark ? 0.12 : 0.10),
     );
-    final strip = this.strip, child = this.child, greeting = this.greeting;
+    final greeting = this.greeting;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1269,8 +1189,7 @@ class _Hero extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    // The visit card stands in for the habit streak pill.
-                    if (streak > 0 && greeting == null) ...[
+                    if (streak > 0) ...[
                       _StreakPill(days: streak, lit: lit, onTap: onStreak),
                       const SizedBox(width: 10),
                     ],
@@ -1284,8 +1203,7 @@ class _Hero extends StatelessWidget {
               AnimatedSwitcher(
                 duration: GlassMotion.of(context, GlassMotion.fast),
                 switchInCurve: GlassMotion.curve,
-                // Only the incoming child shows: a closed card leaves at
-                // once, since a dismissed Dismissible must leave the tree.
+                // Only the incoming child shows.
                 layoutBuilder: (current, _) =>
                     current ?? const SizedBox.shrink(),
                 transitionBuilder: (child, animation) => SizeTransition(
@@ -1304,29 +1222,16 @@ class _Hero extends StatelessWidget {
                         child: greeting,
                       ),
               ),
-              if (strip != null || child != null)
-                IgnorePointer(
-                  ignoring: dim,
-                  child: Opacity(
-                    opacity: dim ? 0.55 : 1,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (strip != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 10),
-                            child: strip,
-                          ),
-                        if (child != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: child,
-                          ),
-                      ],
-                    ),
+              IgnorePointer(
+                ignoring: dim,
+                child: Opacity(
+                  opacity: dim ? 0.55 : 1,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: child,
                   ),
                 ),
+              ),
             ],
           ),
         ),
@@ -1695,119 +1600,6 @@ class _DoneHeader extends StatelessWidget {
   }
 }
 
-/// Above a past day's list: it is read only, and loading or failing.
-class _PastNote extends StatelessWidget {
-  final DashboardController c;
-  final DateTime day;
-  const _PastNote({required this.c, required this.day});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    final error = c.pastError(day);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'A past day. You can look, not change.',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: t.muted),
-                ),
-              ),
-              if (c.pastLoading(day))
-                SizedBox.square(
-                  dimension: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: t.muted,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (error != null)
-          GlassBanner(
-            icon: Icons.cloud_off_rounded,
-            title: 'Could not load this day',
-            body: error.displayMessage,
-            error: true,
-            action: GlassTextButton(
-              label: 'Retry',
-              onPressed: () => c.loadDay(day),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// Today's shared column: the summary card, the picker and every row use the
-/// same width, corners, inside padding and gap.
-const _radius = BorderRadius.all(Radius.circular(20));
-const _pad = 14.0;
-const _gap = 10.0;
-
-/// A floating glass card with the soft depth: a wide, faint shadow and a
-/// light top edge.
-class _Card extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  const _Card({required this.child, this.padding = EdgeInsets.zero});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: t.fill,
-        borderRadius: _radius,
-        border: Border.all(color: t.edge, width: 0.5),
-        boxShadow: [softShadow(dark)],
-      ),
-      position: DecorationPosition.background,
-      child: ClipRRect(
-        borderRadius: _radius,
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: softSheen(dark, _radius),
-          child: Padding(padding: padding, child: child),
-        ),
-      ),
-    );
-  }
-}
-
-/// A past day with nothing on it.
-class _EmptyDay extends StatelessWidget {
-  const _EmptyDay();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: _gap),
-      child: _Card(
-        padding: const EdgeInsets.symmetric(horizontal: _pad, vertical: 18),
-        child: SizedBox(
-          width: double.infinity,
-          child: Text(
-            'Nothing was due this day.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: GlassTokens.of(context).muted,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// The day's habits, each its own floating card, as a sliver of Today's
 /// scroll view. Long-press a card and drag it to reorder habits planned for
 /// the same time (when zinc keeps an order); a drop saves the new order.
@@ -1816,16 +1608,12 @@ class _Section extends StatefulWidget {
   final DashboardController c;
   final DateTime now;
 
-  /// A past day: no actions and no dragging.
-  final bool readOnly;
-
   /// Habit ids whose rows are folding away, on their way to Done today.
   final Set<String> leaving;
   const _Section({
     required this.items,
     required this.c,
     required this.now,
-    this.readOnly = false,
     this.leaving = const {},
   });
 
@@ -1862,7 +1650,7 @@ class _SectionState extends State<_Section> {
   }
 
   bool _canMove(int index) {
-    if (widget.readOnly || !widget.c.canReorder) return false;
+    if (!widget.c.canReorder) return false;
     final (start, end) = _group(index);
     return end - start > 1;
   }
@@ -1909,12 +1697,7 @@ class _SectionState extends State<_Section> {
     final item = _items[index];
     final id = _id(item);
     if (lifted) {
-      return _HabitRow(
-        item: item,
-        c: widget.c,
-        now: widget.now,
-        readOnly: widget.readOnly,
-      );
+      return _HabitRow(item: item, c: widget.c, now: widget.now);
     }
     final movable = _canMove(index);
     final (start, end) = _group(index);
@@ -1924,7 +1707,6 @@ class _SectionState extends State<_Section> {
       item: item,
       c: widget.c,
       now: widget.now,
-      readOnly: widget.readOnly,
       moves: {
         if (movable && index > start)
           const CustomSemanticsAction(label: 'Move up'): () =>
@@ -2027,7 +1809,6 @@ class _HabitRow extends StatefulWidget {
   final TodayItem item;
   final DashboardController c;
   final DateTime now;
-  final bool readOnly;
 
   /// The list's Move up and Move down, merged with the row's own Skip today
   /// so a screen reader offers all of them.
@@ -2036,7 +1817,6 @@ class _HabitRow extends StatefulWidget {
     required this.item,
     required this.c,
     required this.now,
-    this.readOnly = false,
     this.moves = const {},
   });
 
@@ -2058,7 +1838,6 @@ class _HabitRowState extends State<_HabitRow>
     super.didUpdateWidget(old);
     final same = old.item.habit.id == widget.item.habit.id;
     if (same &&
-        !widget.readOnly &&
         old.item.open &&
         widget.item.state == TodayState.done &&
         !MediaQuery.of(context).disableAnimations) {
@@ -2076,9 +1855,9 @@ class _HabitRowState extends State<_HabitRow>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
-    final item = widget.item, c = widget.c, readOnly = widget.readOnly;
+    final item = widget.item, c = widget.c;
     final h = item.habit;
-    final open = item.open && !readOnly;
+    final open = item.open;
     final done = item.state == TodayState.done;
     final busy = c.isBusy(h);
     final dark = theme.brightness == Brightness.dark;
@@ -2091,15 +1870,12 @@ class _HabitRowState extends State<_HabitRow>
       TodayState.frozen => ('Frozen', null),
       TodayState.vacation => ('Vacation', null),
       TodayState.paused => ('Paused', null),
-      TodayState.todo when readOnly => ('Open', null),
-      TodayState.unknown => (readOnly ? 'No result' : 'Unavailable', null),
+      TodayState.unknown => ('Unavailable', null),
       _ => (null, null),
     };
-    final undo = !readOnly && done && c.canUndo(h);
+    final undo = done && c.canUndo(h);
     // zinc's streak for this habit, on today's rows that are open or done.
-    final streak = !readOnly && (item.open || done)
-        ? h.status.currentStreak
-        : 0;
+    final streak = (item.open || done) ? h.status.currentStreak : 0;
     final name = h.name ?? 'Habit';
     // Large text or a narrow screen: the streak moves under the name.
     final large = MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
@@ -2241,11 +2017,7 @@ class _HabitRowState extends State<_HabitRow>
           onEdit: () => _openHabit(context, c, item),
           child: Semantics(
             customSemanticsActions: actions.isEmpty ? null : actions,
-            child: Pressable(
-              onTap: readOnly ? null : tap,
-              scale: 0.99,
-              child: content,
-            ),
+            child: Pressable(onTap: tap, scale: 0.99, child: content),
           ),
         ),
         // Dots burst out of the tick, in the accent.
@@ -3313,133 +3085,6 @@ class _NetBox extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The last 7 days in the top block, today last and picked by default. A
-/// past day opens read only. A dot marks a day zinc counts as perfect.
-class _WeekStrip extends StatelessWidget {
-  final DateTime today;
-  final DateTime? selected;
-  final void Function(DateTime day, {required bool isToday}) onPick;
-
-  /// Whether the day [back] days before today was perfect.
-  final bool Function(int back) perfect;
-  const _WeekStrip({
-    required this.today,
-    required this.selected,
-    required this.onPick,
-    required this.perfect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (var back = 6; back >= 0; back--)
-          Expanded(
-            child: _day(
-              context,
-              DateTime(today.year, today.month, today.day - back),
-              isToday: back == 0,
-              perfect: perfect(back),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _day(
-    BuildContext context,
-    DateTime day, {
-    required bool isToday,
-    required bool perfect,
-  }) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final ink = theme.colorScheme.onSurface;
-    final base = theme.colorScheme.surface;
-    final on = isToday ? selected == null : selected == day;
-    // Today keeps its accent while a past day is picked.
-    final mark = on ? ink : (isToday ? t.accent : null);
-    final tile = MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.3
-        ? 36.0
-        : 32.0;
-    final date = _dateCaption(day);
-    final name = isToday ? 'Today, $date' : date;
-    return Semantics(
-      button: true,
-      selected: on,
-      label: perfect ? '$name, a perfect day' : name,
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: () => onPick(day, isToday: isToday),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // One line each, shrunk to fit narrow cells or large text.
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    isToday
-                        ? 'Today'
-                        : _weekdayNames[day.weekday - 1].substring(0, 3),
-                    maxLines: 1,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 10,
-                      height: 1.2,
-                      fontWeight: mark == null
-                          ? FontWeight.w600
-                          : FontWeight.w800,
-                      color: mark ?? t.muted,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                AnimatedContainer(
-                  duration: GlassMotion.of(context, GlassMotion.fast),
-                  curve: GlassMotion.curve,
-                  width: tile,
-                  height: tile,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: on ? ink : ink.withValues(alpha: 0),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      '${day.day}',
-                      maxLines: 1,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontSize: 14,
-                        height: 1,
-                        fontWeight: on ? FontWeight.w700 : FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: on ? base : (isToday ? t.accent : ink),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Container(
-                  width: 5,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: perfect ? t.accent : Colors.transparent,
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),

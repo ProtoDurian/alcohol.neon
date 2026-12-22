@@ -12,7 +12,7 @@ import '../../data/visit_repository.dart';
 import '../../generated/zinc/models/visit_streak_res.dart';
 import 'visit_streak.dart';
 
-/// Today's visit card: shown once, on the first Today session of a new day.
+/// Today's visit card: it stays on Today once the visit is counted.
 class VisitGreeting {
   final VisitStreak streak;
 
@@ -22,17 +22,22 @@ class VisitGreeting {
   /// zinc could not be reached; the visit is queued on this phone.
   final bool offline;
 
+  /// Today's visit was counted on an earlier open: no step up.
+  final bool counted;
+
   const VisitGreeting({
     required this.streak,
     required this.first,
     required this.offline,
+    this.counted = false,
   });
 
   int get count => streak.current;
 
   /// The count before today's visit. The card steps from this to [count],
-  /// except on a first visit or a restart, which show 1 at once.
-  int get from => count > 1 ? count - 1 : count;
+  /// except on a first visit, a restart or a later open the same day, which
+  /// show the count at once.
+  int get from => count > 1 && !counted ? count - 1 : count;
 
   String get legend => first ? 'New: visit streak' : 'Visit streak';
 
@@ -66,9 +71,8 @@ class VisitGreeting {
 /// - Every signed-in foreground open counts, at most once a date.
 /// - Each date goes to a queue on the phone first, so offline opens keep
 ///   their real date and sync later; zinc ignores repeats.
-/// - The card shows only when the first open of a date lands on Today. A
-///   reminder or NFC open counts but gets no card. Closing it, leaving
-///   Today, backgrounding the app or midnight clears it for that date.
+/// - The card shows on Today from the first open of the app and stays: it
+///   can't be closed.
 class VisitController extends ChangeNotifier {
   final VisitRepository repo;
   final String? userId;
@@ -101,7 +105,6 @@ class VisitController extends ChangeNotifier {
   /// The best run, never lower than zinc's.
   int get best => math.max(_best, _streak?.best ?? 0);
 
-  Timer? _midnight;
   bool _disposed = false;
 
   // Saved on the phone, per user.
@@ -140,9 +143,8 @@ class VisitController extends ChangeNotifier {
     }
   }
 
-  /// Call on every signed-in foreground open. [onToday] is whether the
-  /// open lands on Today (not a reminder, NFC tag or another tab).
-  Future<void> open({required bool onToday}) async {
+  /// Call on every signed-in foreground open.
+  Future<void> open() async {
     final store = await _load();
     final date = today;
     final newDay = store.lastOpen != date;
@@ -154,17 +156,15 @@ class VisitController extends ChangeNotifier {
       await _save();
     }
     _recompute(date);
-    if (newDay && onToday) {
-      if (store.dates.length == 1 && store.best == 0) {
-        _waiting = true;
-      } else {
-        _greeting = VisitGreeting(
-          streak: _streak!,
-          first: false,
-          offline: false,
-        );
-      }
-      _armMidnight();
+    if (newDay && store.dates.length == 1 && store.best == 0) {
+      _waiting = true;
+    } else if (newDay || _greeting == null) {
+      _greeting = VisitGreeting(
+        streak: _streak!,
+        first: false,
+        offline: false,
+        counted: !newDay,
+      );
     }
     _notify();
     await sync();
@@ -207,6 +207,7 @@ class VisitController extends ChangeNotifier {
             store.best <= 1 &&
             _streak!.previousVisit == null,
         offline: false,
+        counted: _greeting?.counted ?? false,
       );
       _waiting = false;
     }
@@ -223,7 +224,12 @@ class VisitController extends ChangeNotifier {
     }
     final g = _greeting;
     if (g != null && !g.first) {
-      _greeting = VisitGreeting(streak: g.streak, first: false, offline: true);
+      _greeting = VisitGreeting(
+        streak: g.streak,
+        first: false,
+        offline: true,
+        counted: g.counted,
+      );
       _notify();
     }
   }
@@ -253,28 +259,12 @@ class VisitController extends ChangeNotifier {
     _best = store.best;
   }
 
-  /// Clears the card for the rest of the date.
-  void dismiss() {
-    _waiting = false;
-    if (_greeting == null) return;
-    _greeting = null;
-    _midnight?.cancel();
-    _notify();
-  }
-
   /// Reads the streak for Me and the visit sheet.
   Future<void> refresh() async {
     await _load();
     _recompute(today);
     _notify();
     await sync();
-  }
-
-  void _armMidnight() {
-    _midnight?.cancel();
-    final now = _now();
-    final next = DateTime(now.year, now.month, now.day + 1);
-    _midnight = Timer(next.difference(now), dismiss);
   }
 
   void _notify() {
@@ -284,7 +274,6 @@ class VisitController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _midnight?.cancel();
     super.dispose();
   }
 }
