@@ -11,7 +11,7 @@ airwallexEnv: 'demo'
 revenueCatAppleKey: 'test_YfVsDZyloNjcdOgmXwRzbRTEIVo'
 revenueCatGoogleKey: 'test_YfVsDZyloNjcdOgmXwRzbRTEIVo'
 # Web client ID of Logto's Google connector (public), for Android's Google sheet.
-googleServerClientId: '484080279639-k6810gifg12mib3mdpe5jd1g7b5uo6rn.apps.googleusercontent.com'
+googleServerClientId: '288030998390-ti43jsc1agj9126k6r1si2t5l9av7m4h.apps.googleusercontent.com'
 # Logto's social connector IDs. Apple is not in the sign-in experience
 # (only the app signs in with it), so it can't be looked up.
 socialConnectorIds:
