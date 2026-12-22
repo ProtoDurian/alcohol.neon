@@ -90,7 +90,9 @@ void main() {
     AuthService? auth,
   }) async {
     final h = SessionHarness(habits: habits, respond: _fake);
-    await h.start();
+    // AuthedGate runs the session's bootstrap itself; a second one leaves
+    // Today waiting.
+    if (home is! AuthedGate) await h.start();
     final links = NfcDeepLinkService(links: () => const Stream.empty());
     await tester.pumpWidget(
       MultiProvider(
@@ -107,7 +109,7 @@ void main() {
         ),
       ),
     );
-    await wait(tester, 5000);
+    await wait(tester, 2500);
     await shot(tester, name);
     await tester.pumpWidget(const SizedBox.shrink());
     await wait(tester, 300);
