@@ -22,6 +22,7 @@ import 'package:alcohol_neon/services/storefront_service.dart';
 import 'package:alcohol_neon/services/widget_service.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
+import 'package:alcohol_neon/theme/colour_setting.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:alcohol_neon/widgets/glass_modal.dart';
 import 'package:alcohol_neon/widgets/glass_page.dart';
@@ -650,10 +651,10 @@ void main() {
       return null;
     }
 
-    expect(surface(), const Color(0xF51C1C1E));
+    expect(surface(), Paper.skyDark.glass);
     mode.value = ThemeMode.light;
     await tester.pumpAndSettle();
-    expect(surface(), const Color(0xF7F2F2F7));
+    expect(surface(), Paper.skyLight.glass);
   });
 
   group('Payment consent', () {
