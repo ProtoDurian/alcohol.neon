@@ -84,6 +84,7 @@ void main() {
   setUpAll(() async {
     await loadHarnessConfig();
     NotificationService.instance.skipPermissionAsk();
+    CreateHabitView.askNotifications = () async => true;
   });
 
   Future<void> show(
