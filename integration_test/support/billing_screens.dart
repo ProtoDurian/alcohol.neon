@@ -1,12 +1,15 @@
 // The store billing screens, one screenshot per mockup screen, on a real
-// phone or simulator. A fake zinc and a fake store stand in for the network,
+// phone or simulator. Each integration_test/billing_screens_<n>_test.dart
+// runs every screen but keeps only the shots of its own mockup sections:
+// the driver fetches all shots at the end in one reply, and 50 of them run
+// the Android emulator out of memory. A fake zinc and a fake store stand in for the network,
 // RevenueCat, Apple and Google: no account. Compare the shots with the
 // approved mockups (store billing screens). Screens 3.1 and 3.2 are the
 // stores' own sheets and only show in a sandbox purchase.
 //
-// Android: scripts/e2e/run-android.sh integration_test/billing_screens_test.dart --account none
+// Android: scripts/e2e/run-android.sh integration_test/billing_screens_1_test.dart --account none
 // iOS simulator: flutter drive --driver test_driver/integration_test.dart \
-//   --target integration_test/billing_screens_test.dart --flavor pichu
+//   --target integration_test/billing_screens_1_test.dart --flavor pichu
 import 'dart:convert';
 import 'dart:io';
 
@@ -33,7 +36,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'support/qa.dart' show initQaBinding;
+import 'qa.dart' show initQaBinding;
 
 const _plans = [
   {
@@ -233,7 +236,8 @@ Future<SubscriptionController> _controller({
   return c;
 }
 
-void main() {
+/// Runs every billing screen and screenshots those in mockup [sections].
+void runBillingScreens(Set<int> sections) {
   final binding = initQaBinding();
   final ios = Platform.isIOS;
 
@@ -246,6 +250,7 @@ void main() {
 
   var converted = false;
   Future<void> shot(WidgetTester tester, String name) async {
+    if (!sections.contains(int.parse(name.split('.').first))) return;
     if (!converted && !ios) {
       await binding.convertFlutterSurfaceToImage();
       converted = true;
