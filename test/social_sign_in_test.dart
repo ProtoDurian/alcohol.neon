@@ -17,6 +17,7 @@ import 'package:alcohol_neon/features/auth/sign_in_view.dart';
 import 'package:alcohol_neon/features/auth/username_view.dart';
 import 'package:alcohol_neon/features/root/root_view.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
+import 'package:alcohol_neon/widgets/brand_mark.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -363,6 +364,7 @@ void main() {
       final s = make(memory: true);
       s.api.openError = http.ClientException('no route');
       await pump(tester, s.auth);
+      final brand = tester.getTopLeft(find.byType(BrandMark));
       await tester.tap(find.text('Continue with Apple'));
       await tester.pump();
       await tester.pump();
@@ -373,6 +375,7 @@ void main() {
             .dy,
         lessThan(tester.getTopLeft(find.text('Continue with Apple')).dy),
       );
+      expect(tester.getTopLeft(find.byType(BrandMark)), brand); // nothing moves
 
       // The next attempt runs on the same screen, its button spinning.
       s.logto.emailGate = Completer<void>();

@@ -114,39 +114,56 @@ class _SignInViewState extends State<SignInView> {
                   ),
                   if (!isProd) ...[const SizedBox(height: 12), env],
                 ] else ...[
-                  if (issue != null) ...[
-                    Semantics(
-                      liveRegion: true,
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: Text(
-                          issue.message,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: paper.error,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            height: 1.43,
-                            letterSpacing: -0.1,
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Column(
+                        children: [
+                          if (provider == SignInMethod.apple)
+                            AppleSignInButton(
+                              busy: busy == SignInMethod.apple,
+                              onPressed: start(SignInMethod.apple),
+                            )
+                          else
+                            GoogleSignInButton(
+                              busy: busy == SignInMethod.google,
+                              onPressed: start(SignInMethod.google),
+                            ),
+                          const SizedBox(height: 16),
+                          EmailSignInButton(
+                            busy: busy == SignInMethod.email,
+                            onPressed: start(SignInMethod.email),
+                          ),
+                        ],
+                      ),
+                      // The message floats 16 above the buttons, so nothing
+                      // else on the screen moves when it shows.
+                      if (issue != null)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          child: FractionalTranslation(
+                            translation: const Offset(0, -1),
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  issue.message,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: paper.error,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.43,
+                                    letterSpacing: -0.1,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (provider == SignInMethod.apple)
-                    AppleSignInButton(
-                      busy: busy == SignInMethod.apple,
-                      onPressed: start(SignInMethod.apple),
-                    )
-                  else
-                    GoogleSignInButton(
-                      busy: busy == SignInMethod.google,
-                      onPressed: start(SignInMethod.google),
-                    ),
-                  const SizedBox(height: 16),
-                  EmailSignInButton(
-                    busy: busy == SignInMethod.email,
-                    onPressed: start(SignInMethod.email),
+                    ],
                   ),
                   AnimatedSize(
                     duration: const Duration(milliseconds: 250),
