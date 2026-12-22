@@ -64,8 +64,6 @@ dependencies:
   yaml: ^3.1.2
   # Persist dev-menu config overrides to an app-private JSON file.
   path_provider: ^2.1.5
-  # Lottie loading animation (the sloth loader, shared with argon).
-  lottie: ^3.1.2
   # NFC habit tags: read/write/lock NDEF stickers. Pinned to 3.x deliberately —
   # 4.x split into nfc_manager_ndef + ndef_record; 3.x is the stable
   # single-package API (Ndef.from / cachedMessage / write / writeLock).
@@ -176,7 +174,6 @@ flutter:
   assets:
     - assets/brand/
     - assets/brand/wisp/
-    - assets/animations/
     - assets/habit_art/
     - assets/sport_art/
     - config/base.yaml

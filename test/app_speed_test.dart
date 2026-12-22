@@ -20,7 +20,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:logto_dart_sdk/logto_dart_sdk.dart';
-import 'package:lottie/lottie.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
@@ -458,15 +457,23 @@ void main() {
   });
 
   group('the loader', () {
-    testWidgets('shows nothing for the first 300 ms, then the sloth', (
+    const body = AssetImage('assets/brand/wisp_loader_body.webp');
+    const fly = AssetImage('assets/brand/wisp_loader_butterfly.webp');
+
+    testWidgets('shows nothing for the first 300 ms, then the butterfly', (
       tester,
     ) async {
       await tester.pumpWidget(const MaterialApp(home: AppLoader()));
-      expect(find.byType(Lottie), findsNothing);
+      expect(find.image(body), findsNothing);
       await tester.pump(const Duration(milliseconds: 290));
-      expect(find.byType(Lottie), findsNothing);
+      expect(find.image(body), findsNothing);
       await tester.pump(const Duration(milliseconds: 20));
-      expect(find.byType(Lottie), findsOneWidget);
+      expect(find.image(body), findsOneWidget);
+      expect(find.image(fly), findsOneWidget);
+      final semantics = tester.ensureSemantics();
+      await tester.pump(const Duration(milliseconds: 250)); // faded in
+      expect(find.bySemanticsLabel('Loading'), findsOneWidget);
+      semantics.dispose();
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -475,7 +482,34 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       // The test framework fails on a timer still pending at the end.
       await tester.pumpWidget(const MaterialApp(home: SizedBox()));
-      expect(find.byType(Lottie), findsNothing);
+      expect(find.image(body), findsNothing);
+    });
+
+    testWidgets('the butterfly flies, but holds still under Reduce Motion', (
+      tester,
+    ) async {
+      AppLoader.loops = true; // as on a phone
+      addTearDown(() => AppLoader.loops = false);
+      for (final reduce in [false, true]) {
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(disableAnimations: reduce),
+            child: const MaterialApp(home: AppLoader()),
+          ),
+        );
+        await tester.pump(AppLoader.delay);
+        await tester.pump(const Duration(milliseconds: 250)); // faded in
+        final rest = tester.getCenter(find.image(fly));
+        await tester.pump(const Duration(milliseconds: 500));
+        final later = tester.getCenter(find.image(fly));
+        if (reduce) {
+          expect(later, rest);
+          await tester.pumpAndSettle(); // nothing keeps ticking
+        } else {
+          expect(later.dy, lessThan(rest.dy - 10)); // up in its loop
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
     });
   });
 }

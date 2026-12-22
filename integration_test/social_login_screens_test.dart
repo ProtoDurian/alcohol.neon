@@ -21,6 +21,7 @@ import 'package:alcohol_neon/features/profile/profile_view.dart';
 import 'package:alcohol_neon/main.dart' show AlcoholNeonApp;
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/appearance_setting.dart';
+import 'package:alcohol_neon/widgets/app_loader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_web_auth_2_platform_interface/flutter_web_auth_2_platform_interface.dart';
@@ -280,5 +281,31 @@ void main() {
     }
     await wait(tester, 600);
     await shot(tester, '17-deleted');
+  });
+
+  // Today while its habits load: the Butterfly loop, light and dark. One
+  // shot holds the first frame (the mockup's still frame), one mid-flight.
+  testWidgets('loader on Today', (tester) async {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      AppearanceSetting.instance.value = mode;
+      final h = SessionHarness(
+        respond: (r) => r.url.path.endsWith('/overview')
+            ? Completer<http.Response?>()
+                  .future // never loads
+            : Future.value(),
+      );
+      AppLoader.loops = false;
+      await pumpApp(tester, h.auth, h.session);
+      await wait(tester, 2000);
+      await shot(tester, '30-loader-${mode.name}');
+      await tester.pumpWidget(const SizedBox());
+      AppLoader.loops = true;
+      await pumpApp(tester, h.auth, h.session);
+      await wait(tester, 1500);
+      await shot(tester, '31-loader-flight-${mode.name}');
+      await wait(tester, 3200); // a whole loop, for the screen recording
+      await tester.pumpWidget(const SizedBox());
+    }
+    AppearanceSetting.instance.value = ThemeMode.dark;
   });
 }
