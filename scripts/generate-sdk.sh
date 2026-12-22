@@ -48,9 +48,18 @@ mv "$SPEC_FILE.tmp" "$SPEC_FILE"
 # and the vacation calendar then sets no length limit (zinc still enforces it).
 # freezePolicy (on plans and the protection balance) is the same: without it
 # the app shows the numbers only and promises no earning rules.
+# challengesMax (zinc challenges) is newer than pikachu and raichu too.
 echo "==> Making PlanRes.vacationMaxDays and both freezePolicy fields optional"
-jq '.components.schemas.PlanRes.required |= map(select(. != "vacationMaxDays" and . != "freezePolicy"))
+jq '.components.schemas.PlanRes.required |= map(select(. != "vacationMaxDays" and . != "freezePolicy" and . != "challengesMax"))
   | .components.schemas.ProtectionBalanceRes.required |= map(select(. != "freezePolicy"))' \
+  "$SPEC_FILE" >"$SPEC_FILE.tmp"
+mv "$SPEC_FILE.tmp" "$SPEC_FILE"
+
+# Store billing (alcohol.zinc#140) added hasAccess, autoRenew and supportRequired
+# to SubscriptionRes. An older zinc sends none; the app then reads the plan from
+# tier and status as before.
+echo "==> Making the store billing fields on SubscriptionRes optional"
+jq '.components.schemas.SubscriptionRes.required |= map(select(. != "hasAccess" and . != "autoRenew" and . != "supportRequired"))' \
   "$SPEC_FILE" >"$SPEC_FILE.tmp"
 mv "$SPEC_FILE.tmp" "$SPEC_FILE"
 

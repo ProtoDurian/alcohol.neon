@@ -8,13 +8,14 @@ part 'web_handoff_req.g.dart';
 
 @JsonSerializable()
 class WebHandoffReq {
-  const WebHandoffReq({this.platform, this.storefront});
+  const WebHandoffReq({this.platform, this.storefront, this.tier});
 
   factory WebHandoffReq.fromJson(Map<String, Object?> json) =>
       _$WebHandoffReqFromJson(json);
 
   final String? platform;
   final String? storefront;
+  final String? tier;
 
   Map<String, Object?> toJson() => _$WebHandoffReqToJson(this);
 }

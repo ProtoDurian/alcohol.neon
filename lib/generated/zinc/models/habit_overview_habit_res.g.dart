@@ -38,6 +38,9 @@ HabitOverviewHabitRes _$HabitOverviewHabitResFromJson(
   paused: json['paused'] as bool?,
   firstDay: json['firstDay'] as String?,
   pictureKey: json['pictureKey'] as String?,
+  challengeId: json['challengeId'] as String?,
+  startsOn: json['startsOn'] as String?,
+  endsOn: json['endsOn'] as String?,
 );
 
 Map<String, dynamic> _$HabitOverviewHabitResToJson(
@@ -66,4 +69,7 @@ Map<String, dynamic> _$HabitOverviewHabitResToJson(
   'paused': instance.paused,
   'firstDay': instance.firstDay,
   'pictureKey': instance.pictureKey,
+  'challengeId': instance.challengeId,
+  'startsOn': instance.startsOn,
+  'endsOn': instance.endsOn,
 };
