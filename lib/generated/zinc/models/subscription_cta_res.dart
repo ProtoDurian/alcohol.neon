@@ -8,13 +8,22 @@ part 'subscription_cta_res.g.dart';
 
 @JsonSerializable()
 class SubscriptionCtaRes {
-  const SubscriptionCtaRes({this.variant, this.tier});
+  const SubscriptionCtaRes({
+    this.variant,
+    this.tier,
+    this.source,
+    this.allowedActions,
+    this.checkedAt,
+  });
 
   factory SubscriptionCtaRes.fromJson(Map<String, Object?> json) =>
       _$SubscriptionCtaResFromJson(json);
 
   final String? variant;
   final String? tier;
+  final String? source;
+  final List<String>? allowedActions;
+  final DateTime? checkedAt;
 
   Map<String, Object?> toJson() => _$SubscriptionCtaResToJson(this);
 }

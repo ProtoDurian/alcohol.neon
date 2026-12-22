@@ -31,6 +31,7 @@ import '../vacation/vacation_list_view.dart';
 import '../visit/visit_card.dart';
 import '../visit/visit_controller.dart';
 import '../visit/visit_sheet.dart';
+import '../subscription/delete_warning.dart';
 
 /// Profile: who you are, what you owe, the Appearance choice, and the places
 /// Profile opens, grouped by what they do. The @username is the only name
@@ -123,6 +124,7 @@ class _ProfileViewState extends State<ProfileView> {
   /// signed-in/locked-out shell. A 409 means deletion is blocked by outstanding debt;
   /// we surface the server's message inline rather than a raw error.
   Future<void> _deleteAccount() async {
+    if (!await confirmStorePlanBeforeDelete(context) || !mounted) return;
     final confirmed = await showGlassConfirm(
       context,
       title: 'Delete account?',

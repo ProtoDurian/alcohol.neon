@@ -20,6 +20,9 @@ class PlanRes {
     this.vacationMaxDays,
     this.freezePolicy,
     this.features,
+    this.challengesMax,
+    this.storeProductId,
+    this.storeBasePlanId,
   });
 
   factory PlanRes.fromJson(Map<String, Object?> json) =>
@@ -36,6 +39,9 @@ class PlanRes {
   final int? vacationMaxDays;
   final String? freezePolicy;
   final List<String>? features;
+  final int? challengesMax;
+  final String? storeProductId;
+  final String? storeBasePlanId;
 
   Map<String, Object?> toJson() => _$PlanResToJson(this);
 }

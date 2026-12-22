@@ -22,6 +22,9 @@ class HabitVersionRes {
     this.deadlineTime,
     this.habitTime,
     this.pictureKey,
+    this.challengeId,
+    this.startsOn,
+    this.endsOn,
   });
 
   factory HabitVersionRes.fromJson(Map<String, Object?> json) =>
@@ -40,6 +43,9 @@ class HabitVersionRes {
   final String? deadlineTime;
   final String? habitTime;
   final String? pictureKey;
+  final String? challengeId;
+  final String? startsOn;
+  final String? endsOn;
 
   Map<String, Object?> toJson() => _$HabitVersionResToJson(this);
 }

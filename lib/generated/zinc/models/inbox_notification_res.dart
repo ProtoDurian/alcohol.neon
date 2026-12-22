@@ -20,6 +20,7 @@ class InboxNotificationRes {
     this.data,
     this.readAtUtc,
     this.friendRequest,
+    this.updatedAt,
   });
 
   factory InboxNotificationRes.fromJson(Map<String, Object?> json) =>
@@ -34,6 +35,7 @@ class InboxNotificationRes {
   final DateTime createdAtUtc;
   final DateTime? readAtUtc;
   final InboxFriendRequestRes? friendRequest;
+  final DateTime? updatedAt;
 
   Map<String, Object?> toJson() => _$InboxNotificationResToJson(this);
 }

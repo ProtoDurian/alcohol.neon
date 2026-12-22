@@ -24,6 +24,9 @@ InboxNotificationRes _$InboxNotificationResFromJson(
       : InboxFriendRequestRes.fromJson(
           json['friendRequest'] as Map<String, dynamic>,
         ),
+  updatedAt: json['updatedAt'] == null
+      ? null
+      : DateTime.parse(json['updatedAt'] as String),
 );
 
 Map<String, dynamic> _$InboxNotificationResToJson(
@@ -38,4 +41,5 @@ Map<String, dynamic> _$InboxNotificationResToJson(
   'createdAtUtc': instance.createdAtUtc.toIso8601String(),
   'readAtUtc': instance.readAtUtc?.toIso8601String(),
   'friendRequest': instance.friendRequest,
+  'updatedAt': instance.updatedAt?.toIso8601String(),
 };

@@ -23,6 +23,9 @@ HabitVersionRes _$HabitVersionResFromJson(Map<String, dynamic> json) =>
       deadlineTime: json['deadlineTime'] as String?,
       habitTime: json['habitTime'] as String?,
       pictureKey: json['pictureKey'] as String?,
+      challengeId: json['challengeId'] as String?,
+      startsOn: json['startsOn'] as String?,
+      endsOn: json['endsOn'] as String?,
     );
 
 Map<String, dynamic> _$HabitVersionResToJson(HabitVersionRes instance) =>
@@ -40,4 +43,7 @@ Map<String, dynamic> _$HabitVersionResToJson(HabitVersionRes instance) =>
       'deadlineTime': instance.deadlineTime,
       'habitTime': instance.habitTime,
       'pictureKey': instance.pictureKey,
+      'challengeId': instance.challengeId,
+      'startsOn': instance.startsOn,
+      'endsOn': instance.endsOn,
     };
