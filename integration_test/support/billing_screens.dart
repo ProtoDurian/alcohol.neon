@@ -13,6 +13,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alcohol_neon/auth/auth_service.dart';
+import 'package:alcohol_neon/data/protection_repository.dart';
 import 'package:alcohol_neon/data/subscription_repository.dart';
 import 'package:alcohol_neon/features/subscription/billing_notices.dart';
 import 'package:alcohol_neon/features/subscription/billing_pages.dart';
@@ -35,6 +37,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 
 import 'qa.dart' show initQaBinding;
 
@@ -196,37 +199,39 @@ Future<SubscriptionController> _controller({
   bool launches = true,
   _Store? store,
 }) async {
+  final api = ApiClient(
+    baseUrl: Uri.parse('https://zinc.test'),
+    tokenProvider: () async => 'token',
+    client: MockClient((req) async {
+      final path = req.url.path;
+      if (offline && !path.endsWith('/plans')) {
+        throw http.ClientException('offline');
+      }
+      final Object body = path.endsWith('/plans')
+          ? _plans
+          : path.endsWith('/cta')
+          ? {
+              'variant': variant,
+              'tier': status['tier'],
+              'allowedActions': actions,
+            }
+          : path.endsWith('/downgrade-preview')
+          ? preview ?? _preview(5, count: 3)
+          : path.endsWith('/keep-habits')
+          ? {'habitIds': []}
+          : path.contains('/Protection/')
+          ? {'balance': 5, 'cap': 5, 'userId': 'user-1'}
+          : status;
+      return http.Response(
+        jsonEncode(body),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }),
+  );
   final c = SubscriptionController(
-    repository: SubscriptionRepository(
-      ApiClient(
-        baseUrl: Uri.parse('https://zinc.test'),
-        tokenProvider: () async => 'token',
-        client: MockClient((req) async {
-          final path = req.url.path;
-          if (offline && !path.endsWith('/plans')) {
-            throw http.ClientException('offline');
-          }
-          final Object body = path.endsWith('/plans')
-              ? _plans
-              : path.endsWith('/cta')
-              ? {
-                  'variant': variant,
-                  'tier': status['tier'],
-                  'allowedActions': actions,
-                }
-              : path.endsWith('/downgrade-preview')
-              ? preview ?? _preview(5, count: 3)
-              : path.endsWith('/keep-habits')
-              ? {'habitIds': []}
-              : status;
-          return http.Response(
-            jsonEncode(body),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }),
-      ),
-    ),
+    repository: SubscriptionRepository(api),
+    protections: ProtectionRepository(api),
     storefront: _Storefront(country),
     store: store ?? _Store(),
     userId: 'user-1',
@@ -235,6 +240,18 @@ Future<SubscriptionController> _controller({
   await c.load();
   return c;
 }
+
+/// Signed in as Mei, so the picker shows "LazyTax account: mei@example.com".
+class _MeiAuth extends ChangeNotifier implements AuthService {
+  @override
+  Future<UserClaims?> claims() async =>
+      const UserClaims(sub: 'user-1', email: 'mei@example.com');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final _auth = _MeiAuth();
 
 /// Runs every billing screen and screenshots those in mockup [sections].
 void runBillingScreens(Set<int> sections) {
@@ -262,12 +279,15 @@ void runBillingScreens(Set<int> sections) {
   Future<void> show(WidgetTester tester, Widget home) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(
-      MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: ThemeMode.light,
-        home: home,
+      ChangeNotifierProvider<AuthService>.value(
+        value: _auth,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: ThemeMode.light,
+          home: home,
+        ),
       ),
     );
     await wait(tester);
@@ -640,6 +660,8 @@ void runBillingScreens(Set<int> sections) {
     await show(tester, SubscriptionView(controller: webGrace));
     await shot(tester, '8.3-web-grace');
     final retrying = await _controller(
+      actions: const ['manage_store', 'restore'],
+      variant: 'manage',
       status: _paid(ios ? 'apple' : 'google', state: 'retrying'),
     );
     await show(tester, SubscriptionView(controller: retrying));

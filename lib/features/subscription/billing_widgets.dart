@@ -347,7 +347,12 @@ class StatusCard extends StatelessWidget {
                           left: 10,
                           right: onClose != null ? 26 : 0,
                         ),
-                        child: WispPicture(wisp!, height: 104),
+                        // Wide poses (nap) shrink to fit instead of
+                        // squeezing the text.
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 104),
+                          child: WispPicture(wisp!, height: 104),
+                        ),
                       ),
                   ],
                 ),

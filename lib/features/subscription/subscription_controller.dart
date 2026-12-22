@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/problem.dart';
+import '../../data/protection_repository.dart';
 import '../../data/subscription_repository.dart';
 import '../../generated/zinc/models/checkout_res.dart';
 import '../../generated/zinc/models/downgrade_preview_res.dart';
@@ -68,6 +69,7 @@ class SubscriptionController extends ChangeNotifier {
   final SubscriptionRepository _repo;
   final StorefrontService _storefront;
   final StoreBilling? _store;
+  final ProtectionRepository? _protections;
   final String _userId;
   final Future<bool> Function(Uri) _launcher;
   final bool _ios;
@@ -80,12 +82,14 @@ class SubscriptionController extends ChangeNotifier {
     required StorefrontService storefront,
     required String userId,
     StoreBilling? store,
+    ProtectionRepository? protections,
     Future<bool> Function(Uri)? launcher,
     bool? ios,
     this.confirmDelay = const Duration(seconds: 2),
   }) : _repo = repository,
        _storefront = storefront,
        _store = store,
+       _protections = protections,
        _userId = userId,
        _ios = ios ?? Platform.isIOS,
        _launcher =
@@ -309,6 +313,14 @@ class SubscriptionController extends ChangeNotifier {
       switch (await _repo.downgradePreview(_userId, tier)) {
         Ok(:final value) => value,
         Err() => null,
+      };
+
+  /// How many freezes the user holds now, for Change plan's "What changes";
+  /// null when unknown.
+  Future<int?> freezesHeld() async =>
+      switch (await _protections?.balance(_userId)) {
+        Ok(:final value) => value.balance,
+        _ => null,
       };
 
   /// Saves the habits to keep on the coming plan.

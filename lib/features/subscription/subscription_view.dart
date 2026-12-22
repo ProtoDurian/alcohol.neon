@@ -32,6 +32,7 @@ SubscriptionController? subscriptionControllerFor(BuildContext context) {
     repository: session.subscriptions,
     storefront: StoreStorefrontService(),
     store: RevenueCatBilling(),
+    protections: session.protections,
     userId: userId,
   );
 }
@@ -434,6 +435,10 @@ class _SubscriptionViewState extends State<SubscriptionView>
       onTap: c.manageStore,
     );
     final ended = !s.hasAccess;
+    // A failed payment: the notice's button fixes it; only Restore stays.
+    if (s.store && !ended && notice == PlanNotice.paymentFailed) {
+      return restore == null ? null : GlassSection(children: [restore]);
+    }
     if (s.store && !ended && a.manageStore) {
       final changing =
           notice == PlanNotice.changeBooked || notice == PlanNotice.cancelled;

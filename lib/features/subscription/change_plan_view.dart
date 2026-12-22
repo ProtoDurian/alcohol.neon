@@ -45,6 +45,7 @@ class ChangePlanView extends StatefulWidget {
 
 class _ChangePlanViewState extends State<ChangePlanView> {
   DowngradePreviewRes? _preview;
+  int? _freezes;
 
   SubscriptionController get c => widget.controller;
   bool get _up => widget.to.priceCents > widget.from.priceCents;
@@ -55,6 +56,9 @@ class _ChangePlanViewState extends State<ChangePlanView> {
     if (!_up) {
       c.previewFor(widget.to.key ?? '').then((p) {
         if (mounted) setState(() => _preview = p);
+      });
+      c.freezesHeld().then((n) {
+        if (mounted) setState(() => _freezes = n);
       });
     }
   }
@@ -90,6 +94,8 @@ class _ChangePlanViewState extends State<ChangePlanView> {
       final over =
           _preview?.habitsMax != null &&
           (_preview?.habits?.length ?? 0) > _preview!.habitsMax!;
+      final freezeCap = widget.to.freezeBase;
+      final loseFreezes = !_up && _freezes != null && _freezes! > freezeCap;
       return GlassPage(
         title: 'Change plan',
         dock: Column(
@@ -155,17 +161,27 @@ class _ChangePlanViewState extends State<ChangePlanView> {
                 ),
               ],
             )
-          else if (over)
+          else if (over || loseFreezes)
             GlassSection(
               title: 'What changes',
               children: [
-                GlassRow(
-                  leading: Icon(Icons.task_alt_rounded, color: t.muted),
-                  title: 'You can keep ${_preview!.habitsMax} habits',
-                  subtitle:
-                      'You have ${_preview!.habits!.length}. You choose which '
-                      'ones.',
-                ),
+                if (over)
+                  GlassRow(
+                    leading: Icon(Icons.task_alt_rounded, color: t.muted),
+                    title: 'You can keep ${_preview!.habitsMax} habits',
+                    subtitle:
+                        'You have ${_preview!.habits!.length}. You choose '
+                        'which ones.',
+                  ),
+                if (loseFreezes)
+                  GlassRow(
+                    leading: Icon(Icons.ac_unit_rounded, color: t.muted),
+                    title:
+                        'You can hold $freezeCap '
+                        'freeze${freezeCap == 1 ? '' : 's'}',
+                    subtitle:
+                        'You have $_freezes. You lose ${_freezes! - freezeCap}.',
+                  ),
               ],
             ),
         ],
@@ -217,7 +233,7 @@ class _TwoPlans extends StatelessWidget {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
     final pop = theme.extension<Paper>()?.pop ?? t.highlight;
-    final lit = Color.lerp(Colors.transparent, pop, 0.42)!;
+    final lit = pop.withValues(alpha: 0.42);
     final rows = compareRows([from, to]);
     Widget cell(Object v, {bool on = false, double h = 37}) => Container(
       height: h,

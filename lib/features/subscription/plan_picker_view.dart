@@ -383,7 +383,7 @@ class _CompareTable extends StatelessWidget {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
     final pop = theme.extension<Paper>()?.pop ?? t.highlight;
-    final lit = Color.lerp(Colors.transparent, pop, 0.42)!;
+    final lit = pop.withValues(alpha: 0.42);
     final rows = compareRows(plans);
     final head = TextStyle(
       fontSize: 14,
