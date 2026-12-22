@@ -24,9 +24,10 @@ import 'tier.dart';
 /// A [SubscriptionController] for the signed-in user, or null when signed
 /// out.
 SubscriptionController? subscriptionControllerFor(BuildContext context) {
-  final session = context.read<SessionController>();
-  final userId = session.userId;
-  if (userId == null) return null;
+  // No session above this screen (signed out): nothing to load.
+  final session = context.read<SessionController?>();
+  final userId = session?.userId;
+  if (session == null || userId == null) return null;
   return SubscriptionController(
     repository: session.subscriptions,
     storefront: StoreStorefrontService(),

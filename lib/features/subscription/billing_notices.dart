@@ -76,7 +76,12 @@ class BillingNoticeMemory {
 /// (once a day, screen 8.1), and the keep-habits sheet the first time a
 /// smaller plan is coming with too many habits (screen 7.1).
 class BillingNotices extends StatefulWidget {
-  const BillingNotices({super.key});
+  /// Test seam: when provided, checks this controller instead of the
+  /// session's, every time.
+  @visibleForTesting
+  final SubscriptionController? controller;
+
+  const BillingNotices({super.key, this.controller});
 
   /// Checks once per app launch; Today rebuilds often.
   static bool _checked = false;
@@ -92,14 +97,14 @@ class _BillingNoticesState extends State<BillingNotices> {
   @override
   void initState() {
     super.initState();
-    if (!BillingNotices._checked) {
+    if (widget.controller != null || !BillingNotices._checked) {
       BillingNotices._checked = true;
       _check();
     }
   }
 
   Future<void> _check() async {
-    final c = subscriptionControllerFor(context);
+    final c = widget.controller ?? subscriptionControllerFor(context);
     if (c == null) return;
     await c.loadStatus();
     _c = c;

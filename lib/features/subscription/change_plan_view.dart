@@ -260,12 +260,15 @@ class _TwoPlans extends StatelessWidget {
               children: [
                 const SizedBox(height: 46),
                 cell(
-                  Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(tierLabel(from.key ?? ''), style: head),
-                      Text('now', style: head.copyWith(fontSize: 12)),
-                    ],
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(tierLabel(from.key ?? ''), style: head),
+                        Text('now', style: head.copyWith(fontSize: 12)),
+                      ],
+                    ),
                   ),
                   h: 46,
                 ),

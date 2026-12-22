@@ -33,7 +33,22 @@ Future<bool> openPlanPicker(
 class PlanPickerView extends StatefulWidget {
   final SubscriptionController controller;
   final String? why;
-  const PlanPickerView({super.key, required this.controller, this.why});
+
+  /// Test seam: the banner a purchase left, such as Purchase cancelled.
+  @visibleForTesting
+  final PickerBanner? banner;
+
+  /// Test seam: the plan picked first.
+  @visibleForTesting
+  final String? selected;
+
+  const PlanPickerView({
+    super.key,
+    required this.controller,
+    this.why,
+    this.banner,
+    this.selected,
+  });
 
   @override
   State<PlanPickerView> createState() => _PlanPickerViewState();
@@ -49,9 +64,12 @@ class _PlanPickerViewState extends State<PlanPickerView> {
   @override
   void initState() {
     super.initState();
-    _banner = c.status?.pendingExpired ?? false
-        ? PickerBanner.noAnswer
-        : PickerBanner.none;
+    _sel = widget.selected ?? _sel;
+    _banner =
+        widget.banner ??
+        (c.status?.pendingExpired ?? false
+            ? PickerBanner.noAnswer
+            : PickerBanner.none);
     final auth = context.read<AuthService?>();
     auth?.claims().then((cl) {
       if (mounted) setState(() => _email = cl?.email);
