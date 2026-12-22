@@ -1,3 +1,11 @@
+## [1.51.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.51.1...v1.51.2) (2026-12-22)
+
+
+### 🐛 Bug Fixes 🐛
+
+* expect Sky's paper glass on sheets and dialogs ([9257d82](https://github.com/ProtoDurian/alcohol.neon/commit/9257d82132e79894f188c69e477af871f57bdf71))
+* keep Sky as the only app colour ([7f98b0b](https://github.com/ProtoDurian/alcohol.neon/commit/7f98b0b2ad91859964b94e0ab76de9adb363a75c))
+
 ## [1.51.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.51.0...v1.51.1) (2026-12-21)
 
 
