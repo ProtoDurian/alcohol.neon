@@ -80,6 +80,9 @@ dependencies:
   # so they render correctly (unlike the CSS-styled brand logo).
   flutter_svg: ^2.2.1
   purchases_flutter: 11.0.7
+  # Our own character player, for Wisp (docs/wisp.md).
+  puppet:
+    path: packages/puppet
 
 # Pin path_provider_foundation below the version that adopted Flutter's experimental
 # native-assets/FFI (objective_c), which doesn't build cleanly under the nixpkgs Flutter
@@ -176,6 +179,7 @@ flutter:
     - assets/animations/
     - assets/habit_art/
     - assets/sport_art/
+    - assets/puppets/
     - config/base.yaml
     - config/pichu.yaml
     - config/pikachu.yaml
