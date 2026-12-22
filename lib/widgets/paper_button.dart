@@ -90,15 +90,29 @@ class _PaperButtonState extends State<PaperButton> {
     final pressed = _down || widget.busy;
     final paper = _PaperInk.of(widget.kind, dark, t);
 
-    final fill = off
+    // Sign-in buttons keep their paper and ink while busy or paused; only
+    // the shadow changes.
+    final keep = paper.offEdge != null;
+    final fill = keep
+        ? paper.fill
+        : off
         ? paper.fill.withValues(alpha: 0.22)
         : pressed
         ? Color.lerp(paper.fill, Colors.black, 0.05)!
         : paper.fill;
-    final ink = off ? t.muted : paper.ink;
+    final ink = off && !keep ? t.muted : paper.ink;
     final radius = BorderRadius.circular(widget.small ? 10 : 13);
     final shadows = off
-        ? const <BoxShadow>[]
+        ? [
+            if (paper.offEdge case final edge?) ...[
+              BoxShadow(color: edge, offset: const Offset(0, 1)),
+              const BoxShadow(
+                color: Color(0x33000000),
+                blurRadius: 3,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ]
         : pressed
         ? const [
             BoxShadow(
@@ -148,14 +162,14 @@ class _PaperButtonState extends State<PaperButton> {
             color: fill,
             borderRadius: radius,
             boxShadow: shadows,
-            border: off ? Border.all(color: t.separator) : null,
+            border: off && !keep ? Border.all(color: t.separator) : null,
           ),
           child: ClipRRect(
             borderRadius: radius,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                if (!off && paper.grain)
+                if ((!off || keep) && paper.grain)
                   const Positioned.fill(
                     child: Opacity(
                       opacity: 0.45,
@@ -263,6 +277,9 @@ class _PaperInk {
   final FontWeight weight;
   final double? spacing;
   final double iconSize;
+
+  /// Sign-in papers: the edge under a paused button, which keeps its paper.
+  final Color? offEdge;
   const _PaperInk(
     this.fill,
     this.ink,
@@ -274,6 +291,7 @@ class _PaperInk {
     this.weight = FontWeight.w600,
     this.spacing,
     this.iconSize = 22,
+    this.offEdge,
   });
 
   static const _navy = Color(0xFF14304A);
@@ -371,6 +389,7 @@ class _PaperInk {
         font: apple ? null : 'GoogleSans',
         weight: FontWeight.w500,
         spacing: apple ? -0.3 : null,
+        offEdge: dark ? const Color(0xFFAEBCCB) : const Color(0xFFD5DEE6),
       );
     }
     if (kind == PaperButtonKind.email) {
@@ -382,6 +401,7 @@ class _PaperInk {
         _lift(dark, low: false),
         spacing: -0.1,
         iconSize: 20,
+        offEdge: dark ? const Color(0xFFAEBCCB) : const Color(0xFFD5DEE6),
       );
     }
     final fill = dark ? const Color(0xFF48485C) : const Color(0xFFFFFCF4);
