@@ -115,6 +115,13 @@ flutter {
     source = "../.."
 }
 
+// RevenueCat (purchases_flutter) pulls in the old kotlin-android-extensions
+// runtime, whose kotlinx.android.parcel classes duplicate the ones in
+// kotlin-parcelize-runtime. Keep only kotlin-parcelize-runtime.
+configurations.all {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-android-extensions-runtime")
+}
+
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // JVM tests for the widgets' pure logic (src/test; `pls test:android`).
