@@ -12,12 +12,13 @@ import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/core/date_format.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/features/auth/sign_in_view.dart';
+import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
 import 'package:alcohol_neon/features/friends/friends_view.dart';
 import 'package:alcohol_neon/features/habit/create_habit_view.dart';
 import 'package:alcohol_neon/features/nfc/nfc_deep_links.dart';
-import 'package:alcohol_neon/features/root/authed_gate.dart';
 import 'package:alcohol_neon/features/settings/settings_view.dart';
 import 'package:alcohol_neon/features/vacation/vacation_list_view.dart';
+import 'package:alcohol_neon/services/notification_service.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -80,7 +81,10 @@ void main() {
     await binding.takeScreenshot('$name-$platform');
   }
 
-  setUpAll(loadHarnessConfig);
+  setUpAll(() async {
+    await loadHarnessConfig();
+    NotificationService.instance.skipPermissionAsk();
+  });
 
   Future<void> show(
     WidgetTester tester,
@@ -90,9 +94,7 @@ void main() {
     AuthService? auth,
   }) async {
     final h = SessionHarness(habits: habits, respond: _fake);
-    // AuthedGate runs the session's bootstrap itself; a second one leaves
-    // Today waiting.
-    if (home is! AuthedGate) await h.start();
+    await h.start();
     final links = NfcDeepLinkService(links: () => const Stream.empty());
     await tester.pumpWidget(
       MultiProvider(
@@ -119,11 +121,16 @@ void main() {
 
   testWidgets('button screens', (tester) async {
     await show(tester, '01-sign-in', const SignInView());
-    await show(tester, '02-today-empty', const AuthedGate(), habits: const []);
+    await show(
+      tester,
+      '02-today-empty',
+      const DashboardView(),
+      habits: const [],
+    );
     await show(
       tester,
       '03-today-habits',
-      const AuthedGate(),
+      const DashboardView(),
       habits: [
         overviewHabit('h1', 'Morning run'),
         overviewHabit('h2', 'Read 10 pages', versionId: 'v2'),

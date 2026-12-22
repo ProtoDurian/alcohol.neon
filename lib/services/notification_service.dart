@@ -29,6 +29,11 @@ class NotificationService {
   @visibleForTesting
   void resetPermissionAsk() => _asked = false;
 
+  /// Lets a screenshot run skip the permission request: on a simulator its
+  /// system alert would cover the app.
+  @visibleForTesting
+  void skipPermissionAsk() => _asked = true;
+
   bool _fullZones = false;
 
   /// The 10-year set leaves out old alias names (Asia/Calcutta, Europe/Kiev)
