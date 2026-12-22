@@ -10,10 +10,16 @@ class HabitPicture {
   final List<String> words;
   const HabitPicture(this.key, this.label, [this.words = const []]);
 
-  String get asset => 'assets/habit_art/$key.svg';
+  /// Default is Wisp with his butterfly; every other picture is an SVG.
+  String get asset => key == defaultPictureKey
+      ? 'assets/brand/wisp/sit.webp'
+      : 'assets/habit_art/$key.svg';
 }
 
 const defaultPictureKey = 'default';
+
+/// The Default tile's green, behind Wisp.
+const _defaultTile = Color(0xFF94B9A6);
 
 /// The suggestion table, in the UX doc's order: the first row with a word in
 /// the name wins, so "Walk the dog" is a Dog walk, not a Walk.
@@ -193,12 +199,21 @@ class HabitArt extends StatelessWidget {
     return ExcludeSemantics(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
-        child: SvgPicture.asset(
-          picture.asset,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-        ),
+        child: picture.key == defaultPictureKey
+            ? Container(
+                width: size,
+                height: size,
+                color: _defaultTile,
+                // The whole of Wisp, so the butterfly stays in the tile.
+                padding: EdgeInsets.all(size * 0.07),
+                child: Image.asset(picture.asset, fit: BoxFit.contain),
+              )
+            : SvgPicture.asset(
+                picture.asset,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+              ),
       ),
     );
   }
