@@ -23,6 +23,7 @@ import '../../theme/habit_colors.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_tab_bar.dart';
+import '../../widgets/paper_button.dart';
 import '../../widgets/app_loader.dart';
 import '../habit/create_habit_view.dart';
 import '../habit/habit_picture.dart';
@@ -949,15 +950,15 @@ class _TodayState extends State<_Today> {
     final sections = <(String, Widget)>[
       for (final (i, banner) in banners.indexed) ('banner-$i', banner),
       if (day == null) ('billing', const BillingNotices()),
-      if (c.habits.isEmpty)
+      if (c.habits.isEmpty) ...[
         (
           'empty',
           _EmptyState(
             label: _addLabel(0, buffers),
             onCreate: () => _openEditor(context, c),
           ),
-        )
-      else ...[
+        ),
+      ] else ...[
         if (day == null)
           (
             'todo-title',
@@ -3626,7 +3627,7 @@ String _addLabel(int count, BuffersController buffers) {
       : 'Add habit. You have used all $max on $plan';
 }
 
-/// Add habit, option E: an accent pill centred above the tab bar. It slides
+/// Add habit, option E: a paper button centred above the tab bar. It slides
 /// away ([shown] false) while Today scrolls down and comes back on the way up
 /// or at either end. Hidden, it takes no taps and is not read out.
 class _AddHabitPill extends StatelessWidget {
@@ -3639,12 +3640,14 @@ class _AddHabitPill extends StatelessWidget {
     required this.onTap,
   });
 
-  static const _minHeight = 52.0;
+  // PaperButton's size: 50 high at least, a 16 label or 22 icon, 8 above
+  // and below.
+  static const _minHeight = 50.0;
 
   static TextStyle _style(BuildContext context) => Theme.of(context)
       .textTheme
-      .bodyLarge!
-      .copyWith(fontSize: 15, height: 1.3, fontWeight: FontWeight.w700);
+      .labelLarge!
+      .copyWith(fontSize: 16, height: 1.3, fontWeight: FontWeight.w600);
 
   /// The pill's height at the current text size: Undo sits 12 above it and
   /// the list keeps this much room, shown or not.
@@ -3655,14 +3658,13 @@ class _AddHabitPill extends StatelessWidget {
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout();
-    final height = math.max(_minHeight, math.max(25.0, text.height) + 20);
+    final height = math.max(_minHeight, math.max(22.0, text.height) + 16);
     text.dispose();
     return height;
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
     // Reduce motion: the pill comes and goes without sliding or fading.
     final still = MediaQuery.of(context).disableAnimations;
     final duration = still ? Duration.zero : const Duration(milliseconds: 180);
@@ -3678,47 +3680,15 @@ class _AddHabitPill extends StatelessWidget {
             opacity: shown ? 1 : 0,
             duration: duration,
             curve: GlassMotion.curve,
-            child: Semantics(
-              button: true,
-              label: label,
-              excludeSemantics: true,
-              child: Pressable(
-                scale: 0.97,
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  onTap();
-                },
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: _minHeight),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: t.accent,
-                    borderRadius: BorderRadius.circular(40),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x1A000000),
-                        blurRadius: 14,
-                        offset: Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _addIcon(t.onAccent),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Add a habit',
-                        maxLines: 1,
-                        style: _style(context).copyWith(color: t.onAccent),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            child: PaperButton(
+              label: 'Add a habit',
+              semanticLabel: label,
+              icon: Icons.add_rounded,
+              expand: false,
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                onTap();
+              },
             ),
           ),
         ),
@@ -3763,9 +3733,12 @@ class _QuietAdd extends StatelessWidget {
                 Flexible(
                   child: Text(
                     'Add a habit',
-                    style: _AddHabitPill._style(
-                      context,
-                    ).copyWith(color: t.accent),
+                    style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                      fontSize: 15,
+                      height: 1.3,
+                      fontWeight: FontWeight.w700,
+                      color: t.accent,
+                    ),
                   ),
                 ),
               ],

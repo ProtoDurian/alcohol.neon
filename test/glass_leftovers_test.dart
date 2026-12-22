@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/core/problem.dart';
-import 'package:alcohol_neon/features/auth/provider_buttons.dart';
 import 'package:alcohol_neon/features/auth/sign_in_view.dart';
 import 'package:alcohol_neon/features/dev/dev_config_view.dart';
 import 'package:alcohol_neon/features/habit/create_habit_view.dart';
@@ -20,6 +19,7 @@ import 'package:alcohol_neon/theme/colour_setting.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:alcohol_neon/widgets/glass_modal.dart';
 import 'package:alcohol_neon/widgets/glass_page.dart';
+import 'package:alcohol_neon/widgets/paper_button.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -324,7 +324,7 @@ void main() {
       await pump(tester, h, const SignInView());
       expect(find.byType(FilledButton), findsNothing);
       expect(
-        find.widgetWithText(RaisedPaperButton, 'Continue with email'),
+        find.widgetWithText(PaperButton, 'Continue with email'),
         findsOneWidget,
       );
     });
