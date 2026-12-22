@@ -10,6 +10,7 @@ import '../../theme/glass.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
+import 'wisp_gallery_view.dart';
 
 /// Prompts for the dev password ("iitm") then opens [DevConfigView]. Pass
 /// [requirePassword] = false to skip the prompt (the pre-login logo path).
@@ -391,6 +392,13 @@ class _DevConfigViewState extends State<DevConfigView> {
               leading: const Icon(Icons.notifications_active_outlined),
               title: 'Send test notification',
               onTap: _sendTestNotification,
+            ),
+            GlassRow(
+              leading: const Icon(Icons.pets_outlined),
+              title: 'Wisp animations',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const WispGalleryView()),
+              ),
             ),
           ],
         ),

@@ -1,0 +1,9 @@
+name: puppet
+description: 'Our own 2D character player: one picture, one data file, no plugins.'
+version: 0.1.0
+publish_to: 'none'
+environment:
+  sdk: ^3.11.4
+dependencies:
+  flutter:
+    sdk: flutter
