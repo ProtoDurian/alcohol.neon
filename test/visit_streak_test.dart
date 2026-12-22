@@ -135,27 +135,26 @@ void main() {
           directory: () async => dir,
         );
 
-    test('the first Today open of a date shows the card; later opens do not, '
-        'and the next date shows it again', () async {
+    test('the card stays all date: a later open keeps it without a step '
+        'up, and the next date steps up again', () async {
       var now = DateTime.utc(2026, 12, 21, 1); // 09:00 SGT
       final zinc = FakeZinc(d(2026, 12, 21));
       final visits = launch(zinc, () => now);
 
-      await visits.open(onToday: true);
+      await visits.open();
       expect(visits.greeting?.count, 1);
       expect(visits.greeting?.first, isTrue);
 
-      // Closing it, then opening again the same day: no card, no new visit.
-      visits.dismiss();
+      // Opening again the same day: still the card, no new visit.
       now = DateTime.utc(2026, 12, 21, 15, 59); // 23:59 SGT
-      await visits.open(onToday: true);
-      expect(visits.greeting, isNull);
+      await visits.open();
+      expect(visits.greeting?.count, 1);
       expect(zinc.rows, {d(2026, 12, 21)});
 
-      // 00:00 SGT is a new date: the next open counts and greets.
+      // 00:00 SGT is a new date: the next open counts and steps up.
       now = DateTime.utc(2026, 12, 21, 16); // 00:00 SGT on the 22nd
       zinc.today = d(2026, 12, 22);
-      await visits.open(onToday: true);
+      await visits.open();
       expect(visits.greeting?.count, 2);
       expect(visits.greeting?.from, 1);
       expect(visits.greeting?.first, isFalse);
@@ -163,16 +162,26 @@ void main() {
       visits.dispose();
     });
 
-    test('a reminder or NFC open counts but shows no card that date', () async {
-      final zinc = FakeZinc(d(2026, 12, 21));
-      final visits = launch(zinc, () => DateTime.utc(2026, 12, 21, 1));
-      await visits.open(onToday: false);
-      expect(zinc.rows, {d(2026, 12, 21)});
-      expect(visits.greeting, isNull);
+    test('a restart later the same date shows the card at its count', () async {
+      var now = DateTime.utc(2026, 12, 20, 1);
+      final zinc = FakeZinc(d(2026, 12, 20));
+      var visits = launch(zinc, () => now);
+      await visits.open();
+      visits.dispose();
+      now = DateTime.utc(2026, 12, 21, 1);
+      zinc.today = d(2026, 12, 21);
+      visits = launch(zinc, () => now);
+      await visits.open();
+      expect(visits.greeting?.from, 1);
+      visits.dispose();
 
-      // Back to Today later that date: still no card.
-      await visits.open(onToday: true);
-      expect(visits.greeting, isNull);
+      // The app restarts at 18:00: the card is there, already at 2.
+      now = DateTime.utc(2026, 12, 21, 10);
+      visits = launch(zinc, () => now);
+      await visits.open();
+      expect(visits.greeting?.count, 2);
+      expect(visits.greeting?.from, 2);
+      expect(zinc.rows, {d(2026, 12, 20), d(2026, 12, 21)});
       visits.dispose();
     });
 
@@ -182,7 +191,7 @@ void main() {
         var now = DateTime.utc(2026, 12, 19, 1);
         final zinc = FakeZinc(d(2026, 12, 19));
         var visits = launch(zinc, () => now);
-        await visits.open(onToday: true);
+        await visits.open();
         visits.dispose();
 
         // Offline the next day: the card says the visit is saved here.
@@ -191,7 +200,7 @@ void main() {
           ..today = d(2026, 12, 20)
           ..offline = true;
         visits = launch(zinc, () => now);
-        await visits.open(onToday: true);
+        await visits.open();
         expect(visits.greeting?.count, 2);
         expect(visits.greeting?.offline, isTrue);
         expect(visits.greeting?.subtitle(9), 'Saved on this phone.');
@@ -201,7 +210,7 @@ void main() {
         now = DateTime.utc(2026, 12, 21, 1);
         zinc.today = d(2026, 12, 21);
         visits = launch(zinc, () => now);
-        await visits.open(onToday: true);
+        await visits.open();
         expect(visits.greeting?.count, 3);
         expect(zinc.rows, {d(2026, 12, 19)});
         visits.dispose();
@@ -227,7 +236,7 @@ void main() {
       var now = DateTime.utc(2026, 11, 1, 1);
       final zinc = FakeZinc(d(2026, 11, 1))..offline = true;
       var visits = launch(zinc, () => now);
-      await visits.open(onToday: true);
+      await visits.open();
       visits.dispose();
 
       // 50 days later zinc refuses the old date; today's still lands.
@@ -236,7 +245,7 @@ void main() {
         ..today = d(2026, 12, 21)
         ..offline = false;
       visits = launch(zinc, () => now);
-      await visits.open(onToday: true);
+      await visits.open();
       expect(zinc.rows, {d(2026, 12, 21)});
       zinc.calls.clear();
       await visits.refresh();
@@ -252,7 +261,7 @@ void main() {
       visits.addListener(() {
         if (visits.greeting case final g?) shown.add(g);
       });
-      await visits.open(onToday: true);
+      await visits.open();
       // The phone has no visits before today, so the card waits for zinc
       // and never flashes the first-visit copy.
       expect(shown, isNotEmpty);

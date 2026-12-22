@@ -29,6 +29,11 @@ class NotificationService {
   @visibleForTesting
   void resetPermissionAsk() => _asked = false;
 
+  /// Lets a screenshot run skip the permission request: on a simulator its
+  /// system alert would cover the app.
+  @visibleForTesting
+  void skipPermissionAsk() => _asked = true;
+
   bool _fullZones = false;
 
   /// The 10-year set leaves out old alias names (Asia/Calcutta, Europe/Kiev)
@@ -60,32 +65,8 @@ class NotificationService {
       ),
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     );
-    await _plugin.initialize(
-      settings,
-      onDidReceiveNotificationResponse: (_) => _tappedAt = _now(),
-    );
+    await _plugin.initialize(settings);
     _ready = true;
-  }
-
-  DateTime? _tappedAt;
-  bool _launchChecked = false;
-
-  /// Whether this open came from tapping a reminder: a tap in the last 10
-  /// seconds, or (once per launch) a cold start from one. Such an open counts
-  /// as a visit but skips the visit card.
-  Future<bool> openedFromReminder() async {
-    final tapped = _tappedAt;
-    if (tapped != null && _now().difference(tapped).inSeconds < 10) {
-      return true;
-    }
-    if (_launchChecked) return false;
-    _launchChecked = true;
-    try {
-      final launch = await _plugin.getNotificationAppLaunchDetails();
-      return launch?.didNotificationLaunchApp ?? false;
-    } catch (_) {
-      return false;
-    }
   }
 
   /// Asks for notification permission (prompts once on iOS). Safe to call repeatedly.

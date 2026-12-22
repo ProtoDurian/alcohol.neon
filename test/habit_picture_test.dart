@@ -69,7 +69,8 @@ void main() {
     });
   });
 
-  test('every picture key has an SVG asset that pubspec registers', () {
+  test('every picture has an asset that pubspec registers; Default is '
+      'Wisp', () {
     expect(habitPictureKeys, hasLength(17));
     expect(habitPictureKeys.toSet(), hasLength(17));
     expect(habitPictureKeys.last, defaultPictureKey);
@@ -78,10 +79,15 @@ void main() {
       expect(picture, isNotNull, reason: key);
       final file = File(picture!.asset);
       expect(file.existsSync(), isTrue, reason: picture.asset);
+      if (key == defaultPictureKey) continue;
       expect(file.readAsStringSync(), startsWith('<svg'), reason: key);
     }
+    expect(
+      pictureByKey(defaultPictureKey)!.asset,
+      'assets/brand/wisp/sit.webp',
+    );
     final pubspec = loadYaml(File('pubspec.yaml').readAsStringSync()) as Map;
     final assets = (pubspec['flutter'] as Map)['assets'] as List;
-    expect(assets, contains('assets/habit_art/'));
+    expect(assets, containsAll(['assets/habit_art/', 'assets/brand/wisp/']));
   });
 }

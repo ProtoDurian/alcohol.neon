@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'paper_button.dart';
+
 import '../theme/glass.dart';
 import 'glass_page.dart';
 
@@ -299,15 +301,15 @@ class GlassSwitch extends StatelessWidget {
   }
 }
 
-/// The emerald stadium button from Today's Next up card. It shrinks while
-/// pressed instead of showing a ripple; [busy] swaps the label for a spinner.
+/// The app's button: a [PaperButton] (button style B). [compact] is the
+/// small one inside a card; [secondary] is warm paper for the second choice.
 class GlassButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool busy;
   final bool compact;
 
-  /// A quieter grey button for the second choice, such as Not now.
+  /// Warm paper for the second choice, such as Not now.
   final bool secondary;
   const GlassButton({
     super.key,
@@ -319,50 +321,13 @@ class GlassButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final enabled = onPressed != null && !busy;
-    final fg = !(enabled || busy)
-        ? t.muted
-        : secondary
-        ? theme.colorScheme.onSurface
-        : t.onAccent;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: label,
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: enabled ? onPressed : null,
-        scale: 0.96,
-        child: AnimatedContainer(
-          duration: GlassMotion.of(context, GlassMotion.fast),
-          height: compact ? 34 : 50,
-          padding: EdgeInsets.symmetric(horizontal: compact ? 14 : 20),
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(
-            shape: const StadiumBorder(),
-            color: (enabled || busy) && !secondary ? t.accent : t.track,
-          ),
-          child: busy
-              ? SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: fg),
-                )
-              : Text(
-                  label,
-                  maxLines: 1,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: fg,
-                    fontSize: compact ? 14 : 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PaperButton(
+    label: label,
+    onPressed: onPressed,
+    busy: busy,
+    small: compact,
+    kind: secondary ? PaperButtonKind.secondary : PaperButtonKind.primary,
+  );
 }
 
 /// A text-only action, such as Retry in a [GlassBanner] or Not now under a

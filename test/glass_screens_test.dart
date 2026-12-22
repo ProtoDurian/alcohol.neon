@@ -137,41 +137,42 @@ void main() {
     for (final platform in platforms) {
       final ios = platform == TargetPlatform.iOS;
 
-      testWidgets('${platform.name}: the active vacation leads, past ones '
-          'fold away, and scheduling is a ${ios ? 'bar +' : 'floating +'}', (
-        tester,
-      ) async {
-        final h = SessionHarness(respond: vacations);
-        await h.start();
-        await pumpPushed(
-          tester,
-          (_) => const VacationListView(),
-          platform: platform,
-          harness: h,
-        );
+      testWidgets(
+        '${platform.name}: the active vacation leads, past ones '
+        'fold away, and scheduling is a ${ios ? 'bar +' : 'floating paper button'}',
+        (tester) async {
+          final h = SessionHarness(respond: vacations);
+          await h.start();
+          await pumpPushed(
+            tester,
+            (_) => const VacationListView(),
+            platform: platform,
+            harness: h,
+          );
 
-        expect(find.text('On vacation now'), findsOneWidget);
-        expect(find.text('4 days left'), findsOneWidget);
-        expect(find.text('End today'), findsOneWidget);
-        expect(find.text('Coming up'), findsOneWidget);
-        // Past vacations stay folded until asked for.
-        expect(find.text('1 past vacation'), findsOneWidget);
-        expect(find.text('3 – 7 Aug'), findsNothing);
-        await tester.tap(find.text('1 past vacation'));
-        await tester.pumpAndSettle();
-        expect(find.text('1 past vacation'), findsNothing);
-        expect(find.text('Hide'), findsOneWidget);
+          expect(find.text('On vacation now'), findsOneWidget);
+          expect(find.text('4 days left'), findsOneWidget);
+          expect(find.text('End today'), findsOneWidget);
+          expect(find.text('Coming up'), findsOneWidget);
+          // Past vacations stay folded until asked for.
+          expect(find.text('1 past vacation'), findsOneWidget);
+          expect(find.text('3 – 7 Aug'), findsNothing);
+          await tester.tap(find.text('1 past vacation'));
+          await tester.pumpAndSettle();
+          expect(find.text('1 past vacation'), findsNothing);
+          expect(find.text('Hide'), findsOneWidget);
 
-        expect(
-          find.widgetWithIcon(GlassIconButton, Icons.add_rounded),
-          ios ? findsOneWidget : findsNothing,
-        );
-        expect(
-          find.byType(FloatingActionButton),
-          ios ? findsNothing : findsOneWidget,
-        );
-        await tearDownHarness(tester, h);
-      });
+          expect(
+            find.widgetWithIcon(GlassIconButton, Icons.add_rounded),
+            ios ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.widgetWithText(PaperButton, 'Schedule vacation'),
+            ios ? findsNothing : findsOneWidget,
+          );
+          await tearDownHarness(tester, h);
+        },
+      );
 
       testWidgets('${platform.name}: swiping an upcoming vacation asks, then '
           'deletes it', (tester) async {

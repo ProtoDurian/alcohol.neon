@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/colour_setting.dart';
 import '../theme/glass.dart';
 
 /// Which paper a [PaperButton] is cut from.
@@ -12,13 +13,25 @@ enum PaperButtonKind {
 
   /// Warm paper with red ink, such as Continue deletion.
   danger,
+
+  /// Apple's white "Continue with Apple" paper, black ink (Apple's rules).
+  apple,
+
+  /// Google's neutral #F2F2F2 paper, Google Sans ink (Google's rules).
+  google,
+
+  /// Sign-in's "Continue with email": cream paper with blue ink, in both
+  /// themes.
+  email,
 }
 
 /// Button style B from the store billing mockups: matte paper lifted off the
 /// page, with a grain, a light rim on top, a darker paper edge underneath and
-/// a soft shadow. It sinks while pressed or busy. The same paper as the
-/// sign-in screen's `RaisedPaperButton` (alcohol.neon#133), cut as the app's
-/// action button. Billing screens only.
+/// a soft shadow. It sinks while pressed or busy.
+///
+/// The one button style in the app: every filled button, from Add a habit to
+/// the sign-in buttons. Text links and icon-only buttons are not buttons of
+/// this kind.
 class PaperButton extends StatefulWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -31,6 +44,18 @@ class PaperButton extends StatefulWidget {
   /// Shows the "opens outside the app" icon after the label.
   final bool external;
 
+  /// An icon before the label, such as the plus on Add a habit.
+  final IconData? icon;
+
+  /// A picture before the label, such as a sign-in provider's logo.
+  final Widget? leading;
+
+  /// What a screen reader says, when it should say more than [label].
+  final String? semanticLabel;
+
+  /// As wide as the space it gets. False: as wide as its label.
+  final bool expand;
+
   const PaperButton({
     super.key,
     required this.label,
@@ -39,6 +64,10 @@ class PaperButton extends StatefulWidget {
     this.kind = PaperButtonKind.primary,
     this.small = false,
     this.external = false,
+    this.icon,
+    this.leading,
+    this.semanticLabel,
+    this.expand = true,
   });
 
   @override
@@ -61,15 +90,29 @@ class _PaperButtonState extends State<PaperButton> {
     final pressed = _down || widget.busy;
     final paper = _PaperInk.of(widget.kind, dark, t);
 
-    final fill = off
+    // Sign-in buttons keep their paper and ink while busy or paused; only
+    // the shadow changes.
+    final keep = paper.offEdge != null;
+    final fill = keep
+        ? paper.fill
+        : off
         ? paper.fill.withValues(alpha: 0.22)
         : pressed
         ? Color.lerp(paper.fill, Colors.black, 0.05)!
         : paper.fill;
-    final ink = off ? t.muted : paper.ink;
+    final ink = off && !keep ? t.muted : paper.ink;
     final radius = BorderRadius.circular(widget.small ? 10 : 13);
     final shadows = off
-        ? const <BoxShadow>[]
+        ? [
+            if (paper.offEdge case final edge?) ...[
+              BoxShadow(color: edge, offset: const Offset(0, 1)),
+              const BoxShadow(
+                color: Color(0x33000000),
+                blurRadius: 3,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ]
         : pressed
         ? const [
             BoxShadow(
@@ -84,15 +127,26 @@ class _PaperButtonState extends State<PaperButton> {
           ];
     final style = Theme.of(context).textTheme.labelLarge?.copyWith(
       color: ink,
+      fontFamily: paper.font,
       fontSize: widget.small ? 14 : 16,
-      fontWeight: FontWeight.w600,
+      fontWeight: paper.weight,
+      letterSpacing: paper.spacing,
       height: 1.3,
     );
+    final lead =
+        widget.leading ??
+        (widget.icon == null
+            ? null
+            : Icon(
+                widget.icon,
+                size: widget.small ? 18 : paper.iconSize,
+                color: ink,
+              ));
 
-    return Semantics(
+    final button = Semantics(
       button: true,
       enabled: enabled,
-      label: widget.label,
+      label: widget.semanticLabel ?? widget.label,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -108,14 +162,14 @@ class _PaperButtonState extends State<PaperButton> {
             color: fill,
             borderRadius: radius,
             boxShadow: shadows,
-            border: off ? Border.all(color: t.separator) : null,
+            border: off && !keep ? Border.all(color: t.separator) : null,
           ),
           child: ClipRRect(
             borderRadius: radius,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                if (!off)
+                if ((!off || keep) && paper.grain)
                   const Positioned.fill(
                     child: Opacity(
                       opacity: 0.45,
@@ -141,15 +195,23 @@ class _PaperButtonState extends State<PaperButton> {
                   ),
                 Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: widget.small ? 14 : 40,
+                    horizontal: widget.small
+                        ? 14
+                        : widget.expand
+                        ? 40
+                        : 22,
                     vertical: widget.small ? 5 : 8,
                   ),
                   child: Row(
-                    mainAxisSize: widget.small
+                    mainAxisSize: widget.small || !widget.expand
                         ? MainAxisSize.min
                         : MainAxisSize.max,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
+                      if (lead != null) ...[
+                        lead,
+                        SizedBox(width: widget.small ? 6 : 10),
+                      ],
                       Flexible(
                         child: Text(
                           widget.label,
@@ -181,6 +243,24 @@ class _PaperButtonState extends State<PaperButton> {
         ),
       ),
     );
+    if (!widget.expand || widget.small) return button;
+    // In a row or other unbounded space it can't stretch: fit the label.
+    return LayoutBuilder(
+      builder: (context, c) => c.hasBoundedWidth
+          ? button
+          : PaperButton(
+              key: widget.key,
+              label: widget.label,
+              onPressed: widget.onPressed,
+              busy: widget.busy,
+              kind: widget.kind,
+              external: widget.external,
+              icon: widget.icon,
+              leading: widget.leading,
+              semanticLabel: widget.semanticLabel,
+              expand: false,
+            ),
+    );
   }
 }
 
@@ -188,7 +268,31 @@ class _PaperButtonState extends State<PaperButton> {
 class _PaperInk {
   final Color fill, ink, edge, rim;
   final List<BoxShadow> lift;
-  const _PaperInk(this.fill, this.ink, this.edge, this.rim, this.lift);
+
+  /// Brand papers (Apple, Google) are plain: no grain.
+  final bool grain;
+
+  /// The brand's own font, or null for the app's.
+  final String? font;
+  final FontWeight weight;
+  final double? spacing;
+  final double iconSize;
+
+  /// Sign-in papers: the edge under a paused button, which keeps its paper.
+  final Color? offEdge;
+  const _PaperInk(
+    this.fill,
+    this.ink,
+    this.edge,
+    this.rim,
+    this.lift, {
+    this.grain = true,
+    this.font,
+    this.weight = FontWeight.w600,
+    this.spacing,
+    this.iconSize = 22,
+    this.offEdge,
+  });
 
   static const _navy = Color(0xFF14304A);
 
@@ -270,6 +374,34 @@ class _PaperInk {
         Color.lerp(t.accent, Colors.black, 0.34)!,
         const Color(0x47FFFFFF),
         _lift(dark, low: false),
+      );
+    }
+    if (kind == PaperButtonKind.apple || kind == PaperButtonKind.google) {
+      final apple = kind == PaperButtonKind.apple;
+      return _PaperInk(
+        apple ? Colors.white : const Color(0xFFF2F2F2),
+        apple ? Colors.black : const Color(0xFF1F1F1F),
+        dark ? const Color(0xFFAEBCCB) : const Color(0xFFD5DEE6),
+        Colors.white,
+        // The sign-in buttons sit high on the open sky.
+        _lift(dark, low: false),
+        grain: false,
+        font: apple ? null : 'GoogleSans',
+        weight: FontWeight.w500,
+        spacing: apple ? -0.3 : null,
+        offEdge: dark ? const Color(0xFFAEBCCB) : const Color(0xFFD5DEE6),
+      );
+    }
+    if (kind == PaperButtonKind.email) {
+      return _PaperInk(
+        dark ? const Color(0xFFF7F1E6) : Paper.skyLight.glass,
+        dark ? const Color(0xFF1D4668) : Paper.skyLight.link,
+        dark ? const Color(0xFFC8BBA2) : const Color(0xFFE3DCCB),
+        Colors.white,
+        _lift(dark, low: false),
+        spacing: -0.1,
+        iconSize: 20,
+        offEdge: dark ? const Color(0xFFAEBCCB) : const Color(0xFFD5DEE6),
       );
     }
     final fill = dark ? const Color(0xFF48485C) : const Color(0xFFFFFCF4);

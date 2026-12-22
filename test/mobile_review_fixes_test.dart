@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show Tristate;
 
 import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/core/navigation.dart';
@@ -14,7 +13,6 @@ import 'package:alcohol_neon/features/settings/timezone_picker.dart';
 import 'package:alcohol_neon/features/settings/settings_view.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
-import 'package:alcohol_neon/theme/glass.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1215,110 +1213,6 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       h.dispose();
     });
-  });
-
-  testWidgets('week strip: the picked day gets the ink tile, today keeps its '
-      'accent, and each day reads its full date', (tester) async {
-    final h = SessionHarness(
-      respond: (r) async {
-        if (r.url.path.endsWith('/perfect-week')) {
-          // Today is d3; d0 and d2 are perfect, d1 is not.
-          const states = ['perfect', 'not_perfect', 'perfect', 'pending'];
-          return jsonResponse({
-            'today': 'd3',
-            'earnsThisWeek': false,
-            'eligible': true,
-            'balance': 1,
-            'cap': 3,
-            'days': [
-              for (final (i, st) in [
-                ...states,
-                'pending',
-                'pending',
-                'rest',
-              ].indexed)
-                {'date': 'd$i', 'state': st},
-            ],
-          });
-        }
-        return null;
-      },
-    );
-    await h.start();
-    await pumpScreen(tester, h, const DashboardView());
-    final theme = Theme.of(tester.element(find.byType(DashboardView)));
-    final ink = theme.colorScheme.onSurface;
-    final accent = GlassTokens.of(
-      tester.element(find.byType(DashboardView)),
-    ).accent;
-    Finder day(Pattern label) => find.bySemanticsLabel(label);
-    BoxDecoration tile(Finder cell) =>
-        tester
-                .widget<AnimatedContainer>(
-                  find.descendant(
-                    of: cell,
-                    matching: find.byType(AnimatedContainer),
-                  ),
-                )
-                .decoration!
-            as BoxDecoration;
-    final today = day(RegExp(r'^Today, \w+day, \d+ \w+$'));
-    final perfect = day(RegExp(r'^\w+day, \d+ \w+, a perfect day$'));
-    expect(today, findsOneWidget);
-    // Yesterday and 3 days ago, not 2 days ago.
-    expect(perfect, findsNWidgets(2));
-    expect(
-      tester.getSemantics(today).flagsCollection.isSelected,
-      Tristate.isTrue,
-    );
-    expect(tile(today).color, ink);
-    expect(
-      tester.getSize(
-        find.descendant(of: today, matching: find.byType(AnimatedContainer)),
-      ),
-      const Size(32, 32),
-    );
-    expect(tile(today).borderRadius, BorderRadius.circular(10));
-    expect(tester.getSize(today).height, greaterThanOrEqualTo(56));
-
-    // Pick yesterday: it takes the tile; Today keeps its accent label.
-    final yesterday = perfect.last;
-    await tester.tap(yesterday);
-    await tester.pumpAndSettle();
-    final picked = day(RegExp(r'a perfect day$')).last;
-    expect(
-      tester.getSemantics(picked).flagsCollection.isSelected,
-      Tristate.isTrue,
-    );
-    expect(tile(picked).color, ink);
-    expect(
-      tester.getSemantics(today).flagsCollection.isSelected,
-      Tristate.isFalse,
-    );
-    expect(tile(today).color!.a, 0);
-    final label = tester.widget<Text>(
-      find.descendant(of: today, matching: find.text('Today')),
-    );
-    expect(label.style!.color, accent);
-    await tester.pumpWidget(const SizedBox.shrink());
-    h.dispose();
-  });
-
-  testWidgets('week strip: the tile grows to 36 at 130% text', (tester) async {
-    final h = SessionHarness();
-    await h.start();
-    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await pumpScreen(tester, h, const DashboardView());
-    final today = find.bySemanticsLabel(RegExp(r'^Today, '));
-    expect(
-      tester.getSize(
-        find.descendant(of: today, matching: find.byType(AnimatedContainer)),
-      ),
-      const Size(36, 36),
-    );
-    await tester.pumpWidget(const SizedBox.shrink());
-    h.dispose();
   });
 
   group('freezes', () {

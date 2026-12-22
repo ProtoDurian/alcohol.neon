@@ -59,11 +59,10 @@ const visitWisp = AssetImage('assets/brand/wisp1.webp');
 ///   settles.
 /// - Reduce Motion: the final count and tick at once, no pop or glow, 1 light
 ///   haptic on entry.
-/// Wisp never moves. Tap opens the visit sheet; × or a sideways swipe closes.
+/// Wisp never moves. Tap opens the visit sheet. It can't be closed.
 class VisitCard extends StatefulWidget {
   final VisitGreeting greeting;
   final VoidCallback onOpen;
-  final VoidCallback onClose;
 
   /// The local hour, for the hello line.
   final int hour;
@@ -72,7 +71,6 @@ class VisitCard extends StatefulWidget {
     super.key,
     required this.greeting,
     required this.onOpen,
-    required this.onClose,
     required this.hour,
   });
 
@@ -108,7 +106,7 @@ class _VisitCardState extends State<VisitCard>
 
   @override
   void dispose() {
-    // Closed early: no buzz.
+    // Gone early: no buzz.
     _buzz?.cancel();
     _t.dispose();
     super.dispose();
@@ -122,100 +120,82 @@ class _VisitCardState extends State<VisitCard>
     final paper = theme.extension<Paper>();
     final glass = paper?.glass ?? t.strongFill;
     final pop = paper?.pop ?? t.accent;
-    return Dismissible(
-      key: const ValueKey('visit-card'),
-      direction: DismissDirection.horizontal,
-      onDismissed: (_) => widget.onClose(),
-      child: Semantics(
-        container: true,
-        label: '${g.legend}, ${visitDays(g.count)}. ${g.subtitle(widget.hour)}',
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 110),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: const Alignment(-0.9, -1),
-                end: const Alignment(0.9, 1),
-                stops: const [0.3, 1],
-                colors: [glass, Color.lerp(glass, pop, 0.27)!],
-              ),
+    return Semantics(
+      container: true,
+      label: '${g.legend}, ${visitDays(g.count)}. ${g.subtitle(widget.hour)}',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 110),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: const Alignment(-0.9, -1),
+              end: const Alignment(0.9, 1),
+              stops: const [0.3, 1],
+              colors: [glass, Color.lerp(glass, pop, 0.27)!],
             ),
-            child: Stack(
-              children: [
-                Positioned(
-                  right: 34,
-                  bottom: 6,
-                  width: 92,
-                  height: 96,
-                  child: const ExcludeSemantics(
-                    child: Image(image: visitWisp, fit: BoxFit.contain),
-                  ),
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                right: 34,
+                bottom: 6,
+                width: 92,
+                height: 96,
+                child: const ExcludeSemantics(
+                  child: Image(image: visitWisp, fit: BoxFit.contain),
                 ),
-                // Grows with larger text, so it never clips.
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 110),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      onTap: widget.onOpen,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 11, 130, 10),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              VisitLegend(label: g.legend),
-                              const SizedBox(height: 4),
-                              ExcludeSemantics(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: AnimatedBuilder(
-                                    animation: _t,
-                                    builder: (context, _) => _Count(
-                                      ms: _t.value * 800,
-                                      from: g.from,
-                                      to: g.count,
-                                    ),
+              ),
+              // Grows with larger text, so it never clips.
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 110),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: widget.onOpen,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 11, 130, 10),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            VisitLegend(label: g.legend),
+                            const SizedBox(height: 4),
+                            ExcludeSemantics(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: AnimatedBuilder(
+                                  animation: _t,
+                                  builder: (context, _) => _Count(
+                                    ms: _t.value * 800,
+                                    from: g.from,
+                                    to: g.count,
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                g.subtitle(widget.hour),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  height: 1.3,
-                                  color: theme.colorScheme.onSurface,
-                                ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              g.subtitle(widget.hour),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.3,
+                                color: theme.colorScheme.onSurface,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  child: IconButton(
-                    tooltip: 'Close visit card',
-                    onPressed: widget.onClose,
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 20,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

@@ -9,6 +9,7 @@ import '../../widgets/app_loader.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
+import '../../widgets/paper_button.dart';
 import '../subscription/tier.dart';
 import '../subscription/upgrade_sheet.dart';
 import 'vacation_controller.dart';
@@ -77,7 +78,6 @@ class _VacationPageState extends State<_VacationPage> {
     final c = context.watch<VacationController>();
     final ready = c.phase == VacationPhase.ready;
     final ios = isCupertino(context);
-    final t = GlassTokens.of(context);
     return GlassPage(
       title: 'Vacations',
       onRefresh: ready ? c.load : null,
@@ -94,13 +94,14 @@ class _VacationPageState extends State<_VacationPage> {
           ),
       ],
       floatingActionButton: ready && !ios && c.items.isNotEmpty
-          ? FloatingActionButton(
-              tooltip: 'Schedule vacation',
-              backgroundColor: c.atLimit ? t.track : t.accent,
-              foregroundColor: c.atLimit ? t.muted : t.onAccent,
-              elevation: 2,
+          ? PaperButton(
+              label: 'Schedule vacation',
+              icon: Icons.add_rounded,
+              expand: false,
+              kind: c.atLimit
+                  ? PaperButtonKind.secondary
+                  : PaperButtonKind.primary,
               onPressed: () => _openCreate(c),
-              child: const Icon(Icons.add_rounded),
             )
           : null,
       children: switch (c.phase) {

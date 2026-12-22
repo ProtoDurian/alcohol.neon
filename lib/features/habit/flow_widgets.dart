@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../../theme/glass.dart';
+import '../../widgets/paper_button.dart';
 import '../../widgets/glass_page.dart';
 import 'habit_draft.dart';
 
@@ -250,13 +251,15 @@ class PickRow extends StatelessWidget {
   );
 }
 
-/// A wide button with an edge, for an action in the page: Scan your tag
-/// now, Move here, Invite a friend.
+/// A wide paper button for an action in the page: Scan your tag now, Move
+/// here, Invite a friend. Warm paper; red ink when [danger].
 class HeroButton extends StatelessWidget {
   final String label;
   final IconData? icon;
   final VoidCallback? onTap;
   final bool danger;
+
+  /// Kept for callers; every HeroButton is the same warm paper now.
   final bool soft;
   const HeroButton(
     this.label, {
@@ -268,53 +271,15 @@ class HeroButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final ink = FlowInk.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Semantics(
-        button: true,
-        enabled: onTap != null,
-        label: label,
-        excludeSemantics: true,
-        child: Pressable(
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: soft ? ink.glass : ink.solid,
-              borderRadius: BorderRadius.circular(
-                isCupertino(context) ? 16 : 24,
-              ),
-              border: Border.all(color: ink.line),
-              boxShadow: _shadow,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 21, color: ink.icon),
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: danger ? ink.red : null,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: PaperButton(
+      label: label,
+      icon: icon,
+      onPressed: onTap,
+      kind: danger ? PaperButtonKind.danger : PaperButtonKind.secondary,
+    ),
+  );
 }
 
 /// An underlined text link: Skip, Change, Remove money, Discard.
@@ -465,7 +430,7 @@ class Stamp extends StatelessWidget {
   }
 }
 
-/// The filled button at the bottom: Next, Create habit, Back to review.
+/// The main button at the bottom: Next, Create habit, Back to review.
 class CtaButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
@@ -473,56 +438,8 @@ class CtaButton extends StatelessWidget {
   const CtaButton(this.label, {super.key, this.onTap, this.busy = false});
 
   @override
-  Widget build(BuildContext context) {
-    final ink = FlowInk.of(context);
-    final enabled = onTap != null && !busy;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: label,
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: enabled ? onTap : null,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 150),
-          opacity: onTap == null ? 0.45 : 1,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 52),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: ink.accent,
-              borderRadius: BorderRadius.circular(
-                isCupertino(context) ? 17 : 30,
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x2202271D),
-                  blurRadius: 16,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: busy
-                ? SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.4,
-                      color: ink.onAccent,
-                    ),
-                  )
-                : Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: ink.onAccent,
-                    ),
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      PaperButton(label: label, onPressed: onTap, busy: busy);
 }
 
 /// The step bar: one segment per step, filled up to [at].
