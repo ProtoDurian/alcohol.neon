@@ -9,6 +9,7 @@
 import 'dart:io';
 
 import 'package:alcohol_neon/auth/auth_service.dart';
+import 'package:alcohol_neon/core/date_format.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/features/auth/sign_in_view.dart';
 import 'package:alcohol_neon/features/friends/friends_view.dart';
@@ -27,11 +28,8 @@ import 'package:provider/provider.dart';
 import '../test/support/session_harness.dart';
 import 'support/qa.dart' show initQaBinding;
 
-String _day(int fromToday) {
-  final d = DateTime.now().add(Duration(days: fromToday));
-  String two(int n) => '$n'.padLeft(2, '0');
-  return '${d.year}-${two(d.month)}-${two(d.day)}';
-}
+String _day(int fromToday) =>
+    formatStandardDate(DateTime.now().add(Duration(days: fromToday)));
 
 Future<http.Response?> _fake(http.Request r) async {
   final path = r.url.path;
@@ -109,7 +107,7 @@ void main() {
         ),
       ),
     );
-    await wait(tester, 2500);
+    await wait(tester, 5000);
     await shot(tester, name);
     await tester.pumpWidget(const SizedBox.shrink());
     await wait(tester, 300);
