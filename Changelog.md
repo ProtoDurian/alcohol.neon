@@ -1,3 +1,15 @@
+## [1.54.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.53.0...v1.54.0) (2026-12-22)
+
+
+### ✨ Features ✨
+
+* continue with Google on iPhone too ([c18fb67](https://github.com/ProtoDurian/alcohol.neon/commit/c18fb675801209155c95fe283fc9f7e0b8c1e553))
+
+
+### 🧪 Tests 🧪
+
+* wait for the username prompt in the draft test ([a498ea7](https://github.com/ProtoDurian/alcohol.neon/commit/a498ea73066317098befd4e00ab5a622fcea9b7d))
+
 ## [1.53.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.52.0...v1.53.0) (2026-12-22)
 
 
