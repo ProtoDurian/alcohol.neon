@@ -1,3 +1,22 @@
+## [1.52.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.51.2...v1.52.0) (2026-12-22)
+
+
+### ✨ Features ✨
+
+* add a screenshot run of every store billing screen ([e54bad2](https://github.com/ProtoDurian/alcohol.neon/commit/e54bad245a3c1a5f47c5bbf214f785ae5e1b24db))
+* regenerate the zinc client for store billing ([57c0308](https://github.com/ProtoDurian/alcohol.neon/commit/57c030801c85392a5afb8cf793af97dcce682402))
+* RevenueCat Test Store key for pichu ([fcc0a4d](https://github.com/ProtoDurian/alcohol.neon/commit/fcc0a4db0b0e28f40ace3c1b7fb7226b9797f09d))
+* sell Pro and Ultimate through the App Store and Google Play ([01e9e8c](https://github.com/ProtoDurian/alcohol.neon/commit/01e9e8c6318cf97ca32bd5ccaefb1fdc6f18cc4f))
+
+
+### 🐛 Bug Fixes 🐛
+
+* drop duplicate Kotlin parcel runtime from RevenueCat ([5dda312](https://github.com/ProtoDurian/alcohol.neon/commit/5dda312c503f0b62c14c03842426e6e1c013ff02))
+* format the zinc OpenAPI spec ([723b649](https://github.com/ProtoDurian/alcohol.neon/commit/723b6492e750629b2af6c73e101ee392f6b55ba4))
+* match billing screens to the mockups ([6867977](https://github.com/ProtoDurian/alcohol.neon/commit/6867977a3e94dc67a8aa8af663d04217173ea956))
+* pin purchases_flutter 11.0.7 so iOS pods resolve ([6a047fe](https://github.com/ProtoDurian/alcohol.neon/commit/6a047fe7550f8fa629bda99f5411e495503bc383))
+* split billing screenshots into 4 emulator runs ([4560c13](https://github.com/ProtoDurian/alcohol.neon/commit/4560c13e6f3b21d10aa1c51225847d5e52795edb))
+
 ## [1.51.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.51.1...v1.51.2) (2026-12-22)
 
 
