@@ -46,6 +46,10 @@ product: stake money on your habits; miss one and the stake goes to charity. Com
 - Talks to the **zinc** REST API; access tokens are minted for the `alcohol-zinc` API resource
 - Tooling installed via **home-manager** (Flutter, CocoaPods, GNU rsync, resvg)
 
+## Wisp, the animated mascot
+
+`const Wisp(WispClip.wave, width: 220)`. How to use and change it: [docs/wisp.md](docs/wisp.md).
+
 ## Getting started (app)
 
 ```bash

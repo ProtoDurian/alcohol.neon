@@ -1,0 +1,4 @@
+# Written by tools/wisp/build.sh
+assets/puppets/
+test/fixtures/puppet/
+tools/wisp/rig/rig.json
