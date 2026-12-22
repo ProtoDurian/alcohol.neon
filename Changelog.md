@@ -1,3 +1,24 @@
+## [1.56.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.55.1...v1.56.0) (2026-12-22)
+
+
+### ✨ Features ✨
+
+* one paper button style across the app ([067bf9a](https://github.com/ProtoDurian/alcohol.neon/commit/067bf9ae2693fd3c0dbf4efbd5067278fa9b2c7f))
+* screenshot test for the main screens and their buttons ([44f433b](https://github.com/ProtoDurian/alcohol.neon/commit/44f433b90c11e179854c57b4f9d2e5c0511d18a0))
+* Today keeps the visit card and drops the week strip ([b97f3bf](https://github.com/ProtoDurian/alcohol.neon/commit/b97f3bffdd9fa001777f122eac08e820b4458098))
+* Wisp with his butterfly is the default habit picture ([bcd3d65](https://github.com/ProtoDurian/alcohol.neon/commit/bcd3d652f1b7425a9df8531d561e9cf433bb57f5))
+
+
+### 🐛 Bug Fixes 🐛
+
+* button screenshots let Today bootstrap once ([79b69fb](https://github.com/ProtoDurian/alcohol.neon/commit/79b69fb336ddd36e94656cc174178574ff0c1240))
+* button screenshots show Today without the notification alert ([2c45b27](https://github.com/ProtoDurian/alcohol.neon/commit/2c45b27c0693e4af2846be772bda70dbba4823c8))
+* button screenshots skip the Add habit notification ask ([9864cd8](https://github.com/ProtoDurian/alcohol.neon/commit/9864cd892fa7528dc2dea8626f47f971555ace39))
+* button screenshots wait for Today and use zinc's date format ([dac4a0c](https://github.com/ProtoDurian/alcohol.neon/commit/dac4a0ca5bdface1688789e73f0372be4d8dcc5e))
+* show safety nets on Today before the first habit ([751bf94](https://github.com/ProtoDurian/alcohol.neon/commit/751bf9494b6cdea483050ce98dc5c234644fee1f))
+* sign-in buttons keep their paper while signing in ([4fa2393](https://github.com/ProtoDurian/alcohol.neon/commit/4fa2393dcd992e2bd0a5d15568fe485a4596539c))
+* sign-in email and Apple buttons match the approved mockup ([c4c1a6e](https://github.com/ProtoDurian/alcohol.neon/commit/c4c1a6eabfb443a11503bffa7b37080b0ddb0030))
+
 ## [1.55.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.55.0...v1.55.1) (2026-12-22)
 
 
