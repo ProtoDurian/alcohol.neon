@@ -239,11 +239,19 @@ void main() {
     });
 
     test('a new user\'s draft returns only for the same account', () async {
+      // The draft is read from a real file, which pumpEventQueue doesn't
+      // wait for: wait for the prompt itself.
+      Future<UsernamePrompt> promptOf(AuthService auth) async {
+        for (var i = 0; i < 500 && auth.usernamePrompt == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        return auth.usernamePrompt!;
+      }
+
       final s = make();
       s.api.identifyErrors.addAll([_notExist, _missingUsername]);
       final run = s.auth.signInWith(SignInMethod.apple);
-      await pumpEventQueue();
-      final prompt = s.auth.usernamePrompt!;
+      final prompt = await promptOf(s.auth);
       expect(prompt.draft, '');
       prompt.keepDraft('sam_ru');
       await pumpEventQueue();
@@ -258,11 +266,11 @@ void main() {
       await store.saveDraft('apple:apple-sub', 'sam_ru');
       s.api.identifyErrors.addAll([_notExist, _missingUsername]);
       final again = s.auth.signInWith(SignInMethod.apple);
-      await pumpEventQueue();
-      expect(s.auth.usernamePrompt!.draft, 'sam_ru');
+      final next = await promptOf(s.auth);
+      expect(next.draft, 'sam_ru');
       expect(await store.draft('google:google-sub'), '');
 
-      expect(await s.auth.usernamePrompt!.save('sam_runs'), UsernameSave.saved);
+      expect(await next.save('sam_runs'), UsernameSave.saved);
       await again;
       expect(s.auth.status, AuthStatus.authenticated);
       expect(await store.draft('apple:apple-sub'), '');
@@ -288,19 +296,22 @@ void main() {
       return auth;
     }
 
-    testWidgets('iPhone shows Apple and email; Android shows Google', (
-      tester,
-    ) async {
+    testWidgets('iPhone shows Apple, Google, email in that order; Android '
+        'shows Google and email', (tester) async {
       final s = make(memory: true);
       await pump(tester, s.auth);
-      expect(find.text('Continue with Apple'), findsOneWidget);
-      expect(find.text('Continue with Google'), findsNothing);
-      expect(find.text('Continue with email'), findsOneWidget);
+      final ys = [
+        'Continue with Apple',
+        'Continue with Google',
+        'Continue with email',
+      ].map((t) => tester.getCenter(find.text(t)).dy).toList();
+      expect(ys[0] < ys[1] && ys[1] < ys[2], isTrue, reason: '$ys');
 
       await pump(tester, s.auth, platform: TargetPlatform.android);
       await tester.pump(const Duration(milliseconds: 400)); // theme change
       expect(find.text('Continue with Google'), findsOneWidget);
       expect(find.text('Continue with Apple'), findsNothing);
+      expect(find.text('Continue with email'), findsOneWidget);
     });
 
     testWidgets('only pichu offers Apple, Google and email; others as before', (
@@ -311,6 +322,7 @@ void main() {
         await pump(tester, s.auth);
         expect(find.text('Sign in'), findsOneWidget, reason: l.name);
         expect(find.text('Continue with Apple'), findsNothing);
+        expect(find.text('Continue with Google'), findsNothing);
         expect(find.text('Continue with email'), findsNothing);
         await pump(tester, s.auth, platform: TargetPlatform.android);
         await tester.pump(const Duration(milliseconds: 400));

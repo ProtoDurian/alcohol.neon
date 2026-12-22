@@ -19,7 +19,7 @@ import 'session_storage.dart';
 
 enum AuthStatus { loading, authenticated, unauthenticated, failed }
 
-/// The sign-in buttons: Apple (iPhone), Google (Android) and email codes in
+/// The sign-in buttons: Apple (iPhone), Google (both) and email codes in
 /// Logto's browser page (both).
 enum SignInMethod {
   apple(SocialMethod.apple, 'Apple'),

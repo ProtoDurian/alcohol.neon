@@ -13,7 +13,7 @@ import '../../widgets/glass_list.dart';
 import '../dev/dev_config_view.dart';
 import 'provider_buttons.dart';
 
-/// Signed-out screen: Continue with Apple (iPhone) or Google (Android), each
+/// Signed-out screen: Continue with Apple (iPhone only) and Google, each
 /// in the phone's own sheet, and Continue with email in Logto's browser page,
 /// as raised paper buttons on the open sky.
 class SignInView extends StatefulWidget {
@@ -68,10 +68,8 @@ class _SignInViewState extends State<SignInView> {
     final isProd = auth.config.landscape == Landscape.raichu;
     final busy = auth.busy;
     final issue = auth.signInIssue;
-    // Apple on iPhone, Google on Android.
-    final provider = theme.platform == TargetPlatform.iOS
-        ? SignInMethod.apple
-        : SignInMethod.google;
+    // iPhone: Apple, then Google. Android: Google only.
+    final apple = theme.platform == TargetPlatform.iOS;
     // While any sign-in runs, every button pauses (screen readers too).
     VoidCallback? start(SignInMethod m) =>
         busy == null ? () => auth.signInWith(m) : null;
@@ -119,16 +117,17 @@ class _SignInViewState extends State<SignInView> {
                     children: [
                       Column(
                         children: [
-                          if (provider == SignInMethod.apple)
+                          if (apple) ...[
                             AppleSignInButton(
                               busy: busy == SignInMethod.apple,
                               onPressed: start(SignInMethod.apple),
-                            )
-                          else
-                            GoogleSignInButton(
-                              busy: busy == SignInMethod.google,
-                              onPressed: start(SignInMethod.google),
                             ),
+                            const SizedBox(height: 16),
+                          ],
+                          GoogleSignInButton(
+                            busy: busy == SignInMethod.google,
+                            onPressed: start(SignInMethod.google),
+                          ),
                           const SizedBox(height: 16),
                           EmailSignInButton(
                             busy: busy == SignInMethod.email,
