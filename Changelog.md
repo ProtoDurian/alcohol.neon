@@ -1,3 +1,10 @@
+## [1.55.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.54.0...v1.55.0) (2026-12-22)
+
+
+### ✨ Features ✨
+
+* add animated Wisp and our own puppet animation engine ([d5eb7ab](https://github.com/ProtoDurian/alcohol.neon/commit/d5eb7ab22a249444eb4033384fccff05c144c69e))
+
 ## [1.54.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.53.0...v1.54.0) (2026-12-22)
 
 
