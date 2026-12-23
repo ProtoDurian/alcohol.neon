@@ -39,6 +39,7 @@ import '../subscription/tier.dart';
 import '../subscription/billing_notices.dart';
 import '../subscription/upgrade_sheet.dart';
 import '../vacation/vacation_list_view.dart';
+import '../visit/flight.dart';
 import '../visit/visit_card.dart';
 import '../visit/visit_controller.dart';
 import '../visit/visit_sheet.dart';
@@ -565,9 +566,10 @@ class _TodayState extends State<_Today> {
 
   final _doneKey = GlobalKey();
 
-  /// Ticks for the streak card's Wisp: the day's last habit (cheer), or the
-  /// last habit of a perfect week (the butterfly flies out).
-  final _cheers = ValueNotifier(0), _flight = ValueNotifier(false);
+  /// The day's last habit: the streak card's Wisp cheers. The last habit of
+  /// a perfect week: the butterfly takes off from the top block instead.
+  final _cheers = ValueNotifier(0);
+  final _takeoff = GlobalKey();
 
   /// This win is a perfect week's: the flight replaces the confetti.
   bool _quietWin = false;
@@ -636,7 +638,6 @@ class _TodayState extends State<_Today> {
   void dispose() {
     widget.c.removeListener(_watchChecks);
     _cheers.dispose();
-    _flight.dispose();
     _openRow.dispose();
     _tick.cancel();
     _offerTimer?.cancel();
@@ -692,7 +693,7 @@ class _TodayState extends State<_Today> {
       // The butterfly is the big moment: its own buzz, no confetti.
       _flownWeek = week;
       setState(() => _quietWin = true);
-      _flight.value = true;
+      flyPerfectWeek(context, _takeoff);
     } else {
       HapticFeedback.successNotification();
     }
@@ -801,7 +802,7 @@ class _TodayState extends State<_Today> {
       title: 'Today',
       win: win,
       dim: c.stale,
-      child: _HeroDay(
+      child: TodayDayBlock(
         done: done,
         total: total,
         title: title,
@@ -810,6 +811,7 @@ class _TodayState extends State<_Today> {
         party: !_quietWin,
         friends: circle.friends,
         onOpen: (at) => _openDay(context, at),
+        takeoff: _takeoff,
       ),
     );
   }
@@ -830,7 +832,6 @@ class _TodayState extends State<_Today> {
       },
       wisp: widget.c.habits.isNotEmpty,
       cheers: _cheers,
-      flight: _flight,
     );
   }
 
@@ -1278,8 +1279,9 @@ class _Hero extends StatelessWidget {
 /// What is left today, in the top block: "5 to go" over the next habit,
 /// friends' faces, and a bar of the day's progress. It opens the day sheet
 /// (the faces open it at the circle). Confetti flies once when the day's
-/// last habit is done here.
-class _HeroDay extends StatefulWidget {
+/// last habit is done here; on a perfect week's, the butterfly takes off
+/// from it instead. Public for the dev menu's flight demo.
+class TodayDayBlock extends StatefulWidget {
   final int done;
   final int total;
   final String title;
@@ -1294,7 +1296,12 @@ class _HeroDay extends StatefulWidget {
   final List<CircleMember>? friends;
   final ValueChanged<DaySection> onOpen;
 
-  const _HeroDay({
+  /// On the progress bar: where a perfect week's butterfly takes off
+  /// ([flyPerfectWeek]).
+  final GlobalKey? takeoff;
+
+  const TodayDayBlock({
+    super.key,
     required this.done,
     required this.total,
     required this.title,
@@ -1303,13 +1310,14 @@ class _HeroDay extends StatefulWidget {
     this.party = true,
     required this.friends,
     required this.onOpen,
+    this.takeoff,
   });
 
   @override
-  State<_HeroDay> createState() => _HeroDayState();
+  State<TodayDayBlock> createState() => _TodayDayBlockState();
 }
 
-class _HeroDayState extends State<_HeroDay>
+class _TodayDayBlockState extends State<TodayDayBlock>
     with SingleTickerProviderStateMixin {
   // At 1 when idle; runs 0 → 1 once when the day turns done here.
   late final AnimationController _party = AnimationController(
@@ -1319,7 +1327,7 @@ class _HeroDayState extends State<_HeroDay>
   );
 
   @override
-  void didUpdateWidget(_HeroDay old) {
+  void didUpdateWidget(TodayDayBlock old) {
     super.didUpdateWidget(old);
     if (!old.win &&
         widget.win &&
@@ -1402,6 +1410,7 @@ class _HeroDayState extends State<_HeroDay>
                 ),
                 const SizedBox(height: 12),
                 ExcludeSemantics(
+                  key: w.takeoff,
                   child: _DayBar(w.total == 0 ? 0 : w.done / w.total),
                 ),
               ],

@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../services/haptics.dart';
 import '../../theme/colour_setting.dart';
 import '../../theme/glass.dart';
 import '../../widgets/wisp.dart';
@@ -91,11 +90,9 @@ const visitLanding = Duration(milliseconds: 2500);
 ///   no haptic.
 /// Wisp sits on the card, alive and mirrored so he faces the count, without
 /// his own butterfly (it is the mark). He daydreams, and cheers once on the
-/// first open of a day and when [cheers] ticks (all done). When [flight]
-/// turns true (a perfect week), the butterfly flies out over the screen
-/// ([PerfectWeekFlight]); the count stays without it until Today opens
-/// again. Off screen, it waits until the card is next on screen. Reduce
-/// Motion: no flight, only the lift-off buzz.
+/// first open of a day and when [cheers] ticks (all done). The perfect
+/// week's flight leaves from Today's top block, not from here
+/// ([flyPerfectWeek]): the card's butterfly stays on the count.
 /// Tap opens the visit sheet. It can't be closed.
 class VisitCard extends StatefulWidget {
   final VisitGreeting greeting;
@@ -110,11 +107,6 @@ class VisitCard extends StatefulWidget {
   /// Ticks when the day's last habit is done here.
   final ValueListenable<int>? cheers;
 
-  /// Set true when that habit finishes a perfect week. The card sets it
-  /// false as the butterfly leaves, so a card built later (scrolled back)
-  /// still flies.
-  final ValueNotifier<bool>? flight;
-
   const VisitCard({
     super.key,
     required this.greeting,
@@ -122,7 +114,6 @@ class VisitCard extends StatefulWidget {
     required this.hour,
     this.wisp = true,
     this.cheers,
-    this.flight,
     this.demo = false,
   });
 
@@ -156,20 +147,10 @@ class _VisitCardState extends State<VisitCard>
   bool _started = false;
   WispClip _clip = WispClip.daydream;
 
-  /// The butterfly flew out on a perfect week; its place stays.
-  bool _gone = false;
-
-  /// A flight waiting for the card to be on screen.
-  ScrollPosition? _waiting;
-
   @override
   void initState() {
     super.initState();
     widget.cheers?.addListener(_cheer);
-    widget.flight?.addListener(_fly);
-    if (widget.flight?.value ?? false) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _fly());
-    }
   }
 
   @override
@@ -179,10 +160,6 @@ class _VisitCardState extends State<VisitCard>
       old.cheers?.removeListener(_cheer);
       widget.cheers?.addListener(_cheer);
     }
-    if (old.flight != widget.flight) {
-      old.flight?.removeListener(_fly);
-      widget.flight?.addListener(_fly);
-    }
   }
 
   bool get _still => MediaQuery.of(context).disableAnimations;
@@ -191,53 +168,6 @@ class _VisitCardState extends State<VisitCard>
     if (mounted && widget.wisp && !_still) {
       setState(() => _clip = WispClip.cheer);
     }
-  }
-
-  void _fly() {
-    if (!mounted || _gone || !(widget.flight?.value ?? false)) return;
-    if (_still) {
-      widget.flight!.value = false;
-      Haptics.liftOff();
-      return;
-    }
-    if (_onScreen()) return _takeOff();
-    _waiting?.removeListener(_whenShown);
-    _waiting = Scrollable.maybeOf(context)?.position?..addListener(_whenShown);
-  }
-
-  /// The scroll moved: once the frame has laid the card out, fly if it is
-  /// on screen.
-  void _whenShown() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (!mounted || _waiting == null || !_onScreen()) return;
-    _waiting?.removeListener(_whenShown);
-    _waiting = null;
-    _takeOff();
-  });
-
-  RenderBox? get _markBox =>
-      _mark.currentContext?.findRenderObject() as RenderBox?;
-
-  /// The whole butterfly is on screen, on the screen in front.
-  bool _onScreen() {
-    final box = _markBox;
-    if (box == null ||
-        !box.hasSize ||
-        !(ModalRoute.of(context)?.isCurrent ?? true)) {
-      return false;
-    }
-    final top = box.localToGlobal(Offset.zero).dy;
-    final pad = MediaQuery.paddingOf(context);
-    return top >= pad.top &&
-        top + box.size.height <= MediaQuery.sizeOf(context).height - pad.bottom;
-  }
-
-  void _takeOff() {
-    final box = _markBox;
-    if (box == null) return;
-    final from = box.localToGlobal(_Butterfly.centre);
-    setState(() => _gone = true);
-    widget.flight?.value = false;
-    PerfectWeekFlight.play(context, from);
   }
 
   @override
@@ -325,8 +255,6 @@ class _VisitCardState extends State<VisitCard>
   @override
   void dispose() {
     widget.cheers?.removeListener(_cheer);
-    widget.flight?.removeListener(_fly);
-    _waiting?.removeListener(_whenShown);
     // Gone early: no buzz.
     _buzz?.cancel();
     _endLanding();
@@ -421,9 +349,7 @@ class _VisitCardState extends State<VisitCard>
                                       // Hidden while the landing flies
                                       // above the screen.
                                       builder: (context, _) => Opacity(
-                                        opacity: _gone || !_t.isCompleted
-                                            ? 0
-                                            : 1,
+                                        opacity: _t.isCompleted ? 1 : 0,
                                         child: const _Butterfly(),
                                       ),
                                     ),

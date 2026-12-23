@@ -29,6 +29,8 @@ VisitGreeting greeting(
 );
 
 void main() {
+  // Stands in for Today's top block, where the perfect-week flight leaves.
+  final block = GlobalKey();
   late List<String> haptics;
   late List<double> taps;
   setUp(() {
@@ -58,7 +60,6 @@ void main() {
     double textScale = 1,
     VoidCallback? onOpen,
     Brightness brightness = Brightness.light,
-    ValueNotifier<bool>? flight,
   }) => tester.pumpWidget(
     MaterialApp(
       theme: brightness == Brightness.light
@@ -73,11 +74,12 @@ void main() {
         child: Scaffold(
           body: Padding(
             padding: const EdgeInsets.all(16),
-            child: VisitCard(
-              greeting: g,
-              hour: 9,
-              onOpen: onOpen ?? () {},
-              flight: flight,
+            child: Column(
+              children: [
+                VisitCard(greeting: g, hour: 9, onOpen: onOpen ?? () {}),
+                // Stands in for Today's top block, where the flight leaves.
+                SizedBox(key: block, height: 8),
+              ],
             ),
           ),
         ),
@@ -93,6 +95,9 @@ void main() {
     final count = tester.getTopRight(days('5 days'));
     return (c.dx - count.dx - 22).abs() < 1;
   }
+
+  void flyFromBlock(WidgetTester tester) =>
+      flyPerfectWeek(tester.element(find.byKey(block)), block);
 
   final fiveDays = [d(17), d(18), d(19), d(20), d(21)];
 
@@ -270,15 +275,15 @@ void main() {
       }
     }
 
-    testWidgets('1 medium buzz at lift-off, then softer wing taps while he '
-        'is on screen; the count keeps his empty place', (tester) async {
-      final flight = ValueNotifier(false);
-      await pump(tester, greeting(fiveDays, counted: true), flight: flight);
+    testWidgets('takes off from the top block, not the card: 1 medium buzz, '
+        'then softer wing taps; the card keeps its butterfly', (tester) async {
+      await pump(tester, greeting(fiveDays, counted: true));
       await tester.pump();
-      flight.value = true;
+      flyFromBlock(tester);
       await tester.pump();
       expect(haptics, ['HapticFeedbackType.mediumImpact']);
-      expect(cardButterfly(tester), 0);
+      expect(flyer(tester), tester.getCenter(find.byKey(block)));
+      expect(cardButterfly(tester), 1);
       await fly(tester);
 
       // Beats at 275, 505, 735 and 965 ms; at 1195 ms he is above the
@@ -287,25 +292,17 @@ void main() {
       for (var i = 1; i < taps.length; i++) {
         expect(taps[i], lessThan(taps[i - 1]));
       }
-      expect(taps.first, lessThanOrEqualTo(0.3));
       expect(haptics, hasLength(1));
       expect(find.image(flightOpen), findsNothing);
-      expect(days('5 days'), findsOneWidget);
-      expect(cardButterfly(tester), 0);
+      expect(cardButterfly(tester), 1);
     });
 
     testWidgets('Reduce Motion: no flight, only the lift-off buzz', (
       tester,
     ) async {
-      final flight = ValueNotifier(false);
-      await pump(
-        tester,
-        greeting(fiveDays, counted: true),
-        reduceMotion: true,
-        flight: flight,
-      );
+      await pump(tester, greeting(fiveDays, counted: true), reduceMotion: true);
       await tester.pump();
-      flight.value = true;
+      flyFromBlock(tester);
       await fly(tester);
       expect(haptics, ['HapticFeedbackType.mediumImpact']);
       expect(taps, isEmpty);
@@ -313,42 +310,62 @@ void main() {
       expect(cardButterfly(tester), 1);
     });
 
-    testWidgets('scrolled off, he waits and flies when the card is next on '
-        'screen', (tester) async {
-      final flight = ValueNotifier(false);
-      final scroll = ScrollController(initialScrollOffset: 900);
+    testWidgets('the block scrolled up out of sight: he leaves from the top '
+        'of the screen', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightFor(AppColour.sky),
-          home: Scaffold(
-            body: ListView(
-              controller: scroll,
-              children: [
-                const SizedBox(height: 40),
-                VisitCard(
-                  greeting: greeting(fiveDays, counted: true),
-                  hour: 9,
-                  onOpen: () {},
-                  flight: flight,
-                ),
-                const SizedBox(height: 2000),
-              ],
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(400, 800),
+              padding: EdgeInsets.only(top: 50),
+            ),
+            child: Scaffold(
+              body: ListView(
+                controller: ScrollController(initialScrollOffset: 600),
+                children: [
+                  const SizedBox(height: 100),
+                  SizedBox(key: block, height: 8),
+                  const SizedBox(height: 2000),
+                ],
+              ),
             ),
           ),
         ),
       );
       await tester.pump();
-      flight.value = true;
-      await fly(tester);
-      expect(haptics, isEmpty);
-
-      scroll.jumpTo(0);
-      await tester.pump();
+      // The list has dropped the block: there is nothing to measure.
+      expect(find.byKey(block), findsNothing);
+      flyPerfectWeek(tester.element(find.byType(ListView)), block);
       await tester.pump();
       expect(haptics, ['HapticFeedbackType.mediumImpact']);
-      await fly(tester);
-      expect(taps, isNotEmpty);
-      expect(flight.value, isFalse);
+      expect(flyer(tester), const Offset(200, 70));
+    });
+
+    testWidgets('a sheet on top holds the flight until Today is in front', (
+      tester,
+    ) async {
+      final nav = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: nav,
+          theme: AppTheme.lightFor(AppColour.sky),
+          home: Scaffold(body: SizedBox(key: block, height: 8)),
+        ),
+      );
+      nav.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      flyPerfectWeek(
+        tester.element(find.byKey(block, skipOffstage: false)),
+        block,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(haptics, isEmpty);
+      nav.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
     });
   });
 
