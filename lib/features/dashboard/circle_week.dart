@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/glass.dart';
+import 'day_sheet.dart' show SheetInk;
 
 /// One ring in "Your circle today": the user or a friend.
 class CircleMember {
@@ -152,6 +153,38 @@ List<CircleMember> circleOrder(Iterable<CircleMember> friends) {
 /// the week.
 enum DaySection { top, circle, week }
 
+/// What a screen reader says for one friend, here and in the day sheet.
+String circleFriendLabel(CircleMember f) => f.rest
+    ? '${f.name}, nothing due today'
+    : '${f.name}, ${f.percent.clamp(0, 100)} percent done today';
+
+/// Friends in Today's faces order: furthest first (done friends lead),
+/// then not yet, then rest day. Ties keep zinc's order. The day sheet
+/// keeps [circleOrder].
+List<CircleMember> facesOrder(Iterable<CircleMember> friends) {
+  int group(CircleMember m) => m.rest
+      ? 2
+      : m.percent <= 0
+      ? 1
+      : 0;
+  final list = friends.indexed.toList()
+    ..sort((a, b) {
+      final g = group(a.$2) - group(b.$2);
+      if (g != 0) return g;
+      final p = b.$2.percent - a.$2.percent;
+      return p != 0 ? p : a.$1 - b.$1;
+    });
+  return [for (final (_, m) in list) m];
+}
+
+/// How much of a face's ring is drawn: 1 to 99 percent stays between 8% and
+/// 92%, so almost done never looks done and a start always shows.
+double ringValue(int percent) => percent <= 0
+    ? 0
+    : percent >= 100
+    ? 1
+    : (percent / 100).clamp(0.08, 0.92);
+
 /// Friends' faces as one button, for the top of Today: it opens the day
 /// sheet at the circle. No friends, or none yet (zinc hasn't answered),
 /// shows nothing: a dashed "+" here read as Add habit. Inviting lives in
@@ -161,17 +194,25 @@ class CircleFaces extends StatelessWidget {
   final VoidCallback onTap;
   const CircleFaces({super.key, required this.friends, required this.onTap});
 
+  /// Up to this many friends show; more show one fewer and "+N".
+  static const _max = 4;
+
   @override
   Widget build(BuildContext context) {
     final friends = this.friends;
     if (friends == null || friends.isEmpty) return const SizedBox.shrink();
-    return _Tap(
-      label:
-          'Your circle: ${friends.length} '
-          'friend${friends.length == 1 ? '' : 's'}',
-      onTap: onTap,
-      child: _Faces(friends),
-    );
+    final ordered = facesOrder(friends);
+    final shown = ordered.length > _max
+        ? ordered.take(_max - 1).toList()
+        : ordered;
+    final more = ordered.length - shown.length;
+    final n = friends.length;
+    final label = [
+      'Your circle: $n friend${n == 1 ? '' : 's'}. '
+          '${shown.map(circleFriendLabel).join('; ')}',
+      if (more > 0) 'and $more more',
+    ].join('; ');
+    return _Tap(label: label, onTap: onTap, child: _Faces(shown, more));
   }
 }
 
@@ -195,72 +236,108 @@ class _Tap extends StatelessWidget {
   );
 }
 
-/// Friends' faces, overlapping, each ringed in its circle color.
+/// Friends' faces side by side, each ringed with how far it is today, then
+/// "+N".
 class _Faces extends StatelessWidget {
-  final List<CircleMember> friends;
-  const _Faces(this.friends);
+  final List<CircleMember> shown;
+  final int more;
+  const _Faces(this.shown, this.more);
 
-  static const _size = 26.0, _overlap = 8.0, _max = 4;
-
-  static const _colors = [
-    Color(0xFFFB923C),
-    Color(0xFFA855F7),
-    Color(0xFF60A5FA),
-    Color(0xFFEC4899),
-    Color(0xFF2DD4BF),
-  ];
+  static const _size = 26.0, _gap = 3.0;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final shown = friends.take(_max).toList();
-    final more = friends.length - shown.length;
-    final count = shown.length + (more > 0 ? 1 : 0);
-    Widget face(Widget child, Color ring) => Container(
-      width: _size,
-      height: _size,
-      alignment: Alignment.center,
+    final ink = SheetInk.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, f) in shown.indexed) ...[
+          if (i > 0) const SizedBox(width: _gap),
+          // Keyed by name, so a ring animates with its friend on reorder.
+          _Face(f, key: ValueKey(f.name)),
+        ],
+        if (more > 0) ...[
+          const SizedBox(width: 4),
+          Text(
+            '+$more',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: ink.mut,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Face extends StatelessWidget {
+  final CircleMember friend;
+  const _Face(this.friend, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SheetInk.of(context);
+    final f = friend;
+    final letter = Text(
+      f.name.isEmpty ? '?' : f.name.characters.first.toUpperCase(),
+      style: TextStyle(
+        fontSize: 11,
+        height: 1,
+        fontWeight: FontWeight.w700,
+        color: f.rest ? ink.mut : ink.ink,
+      ),
+    );
+    const size = _Faces._size;
+    if (f.rest) {
+      return SizedBox.square(
+        dimension: size,
+        child: CustomPaint(
+          painter: _Dashes(ink.dash),
+          child: Center(child: letter),
+        ),
+      );
+    }
+    final accent = GlassTokens.of(context).accent;
+    final glass = ink.paper.glass;
+    return DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: theme.brightness == Brightness.dark
-            ? const Color(0xFF2C2C2E)
-            : Colors.white,
-        border: Border.all(color: ring, width: 2),
+        color: f.percent >= 100 ? ink.pop : glass,
       ),
-      child: child,
-    );
-    return SizedBox(
-      width: _size + (count - 1) * (_size - _overlap),
-      height: _size,
-      child: Stack(
-        children: [
-          for (final (i, f) in shown.indexed)
-            Positioned(
-              left: i * (_size - _overlap),
-              child: face(
-                Text(
-                  f.name.isEmpty ? '?' : f.name.characters.first.toUpperCase(),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                _colors[i % _colors.length],
-              ),
-            ),
-          if (more > 0)
-            Positioned(
-              left: shown.length * (_size - _overlap),
-              child: face(
-                Text(
-                  '+$more',
-                  style: theme.textTheme.labelSmall?.copyWith(fontSize: 9),
-                ),
-                t.track,
-              ),
-            ),
-        ],
+      child: ProgressRing(
+        value: ringValue(f.percent),
+        size: size,
+        stroke: 2.5,
+        track: Color.alphaBlend(accent.withValues(alpha: 0.35), glass),
+        child: letter,
       ),
     );
   }
+}
+
+/// A rest day's ring: 10 even dashes.
+class _Dashes extends CustomPainter {
+  final Color color;
+  const _Dashes(this.color);
+
+  static const _n = 10, _stroke = 1.5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(_stroke / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _stroke
+      ..color = color;
+    const step = 6.2832 / _n;
+    // 4.46 of each 7.69 along the ring, as the mockup draws it.
+    for (var i = 0; i < _n; i++) {
+      canvas.drawArc(rect, -1.5708 + i * step, step * 0.58, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashes old) => old.color != color;
 }
