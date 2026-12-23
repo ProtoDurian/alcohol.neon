@@ -15,15 +15,18 @@ VisitGreeting greeting(
   List<DateTime> dates, {
   bool first = false,
   bool offline = false,
+  bool counted = false,
 }) => VisitGreeting(
   streak: computeVisitStreak(dates, dates.last),
   first: first,
   offline: offline,
+  counted: counted,
 );
 
 void main() {
   late List<String> haptics;
   setUp(() {
+    VisitCard.resetPlayed();
     haptics = [];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -93,6 +96,44 @@ void main() {
     expect(haptics, ['HapticFeedbackType.lightImpact']);
     await tester.pump(const Duration(seconds: 1));
     expect(haptics, hasLength(1));
+  });
+
+  testWidgets('a later open the same day shows the final state at once and '
+      'never buzzes', (tester) async {
+    for (final reduceMotion in [false, true]) {
+      await pump(
+        tester,
+        greeting(fiveDays, counted: true),
+        reduceMotion: reduceMotion,
+      );
+      await tester.pump();
+      expect(days('5 days'), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpWidget(const SizedBox());
+    }
+    expect(haptics, isEmpty);
+  });
+
+  testWidgets('a remount on the first open (refresh, tab switch) does not '
+      'buzz or draw again', (tester) async {
+    await pump(tester, greeting(fiveDays));
+    await tester.pumpAndSettle();
+    expect(haptics, hasLength(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, greeting(fiveDays));
+    await tester.pump();
+    expect(days('5 days'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    expect(haptics, hasLength(1));
+
+    // The next day plays again.
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, greeting([...fiveDays, d(22)]));
+    await tester.pumpAndSettle();
+    expect(haptics, hasLength(2));
   });
 
   testWidgets('leaving before 500 ms cancels the buzz', (tester) async {

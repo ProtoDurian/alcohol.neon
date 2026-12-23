@@ -59,6 +59,9 @@ const visitWisp = AssetImage('assets/brand/wisp1.webp');
 ///   settles.
 /// - Reduce Motion: the final count and tick at once, no pop or glow, 1 light
 ///   haptic on entry.
+/// - A later open the same day ([VisitGreeting.counted]), or the card built
+///   again on the first open (refresh, tab switch): the final state at once,
+///   no haptic.
 /// Wisp never moves. Tap opens the visit sheet. It can't be closed.
 class VisitCard extends StatefulWidget {
   final VisitGreeting greeting;
@@ -73,6 +76,13 @@ class VisitCard extends StatefulWidget {
     required this.onOpen,
     required this.hour,
   });
+
+  // The day the draw-in last played. It outlives the card, so a remount on
+  // the same open never buzzes twice.
+  static DateTime? _played;
+
+  @visibleForTesting
+  static void resetPlayed() => _played = null;
 
   @override
   State<VisitCard> createState() => _VisitCardState();
@@ -92,6 +102,12 @@ class _VisitCardState extends State<VisitCard>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
+    final day = widget.greeting.streak.today;
+    if (widget.greeting.counted || VisitCard._played == day) {
+      _t.value = 1;
+      return;
+    }
+    VisitCard._played = day;
     if (MediaQuery.of(context).disableAnimations) {
       _t.value = 1;
       HapticFeedback.lightImpact();
