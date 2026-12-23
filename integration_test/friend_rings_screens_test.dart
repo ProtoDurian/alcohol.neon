@@ -44,9 +44,6 @@ void main() {
   });
 
   testWidgets('Friend rings on Today', (tester) async {
-    binding.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: false);
-    addTearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
     var converted = false;
 
     Future<void> shot(
