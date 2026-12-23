@@ -1,3 +1,10 @@
+## [1.64.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.64.0...v1.64.1) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* no em dashes in app text ([2b86c73](https://github.com/ProtoDurian/alcohol.neon/commit/2b86c7378340c7532368ea8f0c0e84b0993162f2))
+
 ## [1.64.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.63.0...v1.64.0) (2026-12-23)
 
 
