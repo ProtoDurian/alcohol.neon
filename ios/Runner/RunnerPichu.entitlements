@@ -20,6 +20,11 @@
 	<array>
 		<string>Default</string>
 	</array>
+	<!-- Pichu only (AppConfig.firebase): phone pushes through Firebase. The
+	     Pichu App ID needs the Push Notifications capability. CD's stamp-ios
+	     sets it to production. -->
+	<key>aps-environment</key>
+	<string>development</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:t.lazytax.club</string>

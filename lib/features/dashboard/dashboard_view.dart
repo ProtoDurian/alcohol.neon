@@ -15,6 +15,7 @@ import '../../core/navigation.dart';
 import '../../core/problem.dart';
 import '../../data/visit_repository.dart';
 import '../../generated/zinc/models/habit_overview_habit_res.dart';
+import '../../services/push_service.dart';
 import '../../session/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
@@ -365,6 +366,16 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     _dashboard = context.read<DashboardController>()
       ..addListener(_scanFromWidget);
     WidgetsBinding.instance.addPostFrameCallback((_) => _scanFromWidget());
+    // A tapped push (a Strava cheer) opens Today, with its tick.
+    PushService.instance.addListener(_openTodayFromPush);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openTodayFromPush());
+  }
+
+  void _openTodayFromPush() {
+    if (!mounted || !PushService.instance.takeOpenToday()) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _selectTab(0);
+    _dashboard.load(quiet: true);
   }
 
   NfcDeepLinkService? _links;
@@ -452,6 +463,7 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
       ..removeListener(_reloadOnTimezoneChange);
     _links?.removeListener(_scanFromWidget);
     _dashboard.removeListener(_scanFromWidget);
+    PushService.instance.removeListener(_openTodayFromPush);
     routeObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

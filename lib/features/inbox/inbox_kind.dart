@@ -34,6 +34,14 @@ class FreezePolicyNotice extends InboxKind {
   const FreezePolicyNotice();
 }
 
+/// `strava_done` `{ habitId, localDate, activityId?, sportType? }`: Strava
+/// completed a habit (or, without an activity, it is open again). Tap opens
+/// Today.
+class StravaDoneNotice extends InboxKind {
+  final String? sportType;
+  const StravaDoneNotice({this.sportType});
+}
+
 class PlainNotice extends InboxKind {
   const PlainNotice();
 }
@@ -71,6 +79,8 @@ InboxKind inboxKindOf(InboxNotificationRes n) {
             );
     case 'freeze_policy':
       return const FreezePolicyNotice();
+    case 'strava_done':
+      return StravaDoneNotice(sportType: str('sportType'));
     default:
       return const PlainNotice();
   }

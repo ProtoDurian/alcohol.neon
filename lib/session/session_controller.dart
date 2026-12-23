@@ -8,6 +8,7 @@ import '../core/problem.dart';
 import '../data/cause_repository.dart';
 import '../data/charity_repository.dart';
 import '../data/config_repository.dart';
+import '../data/device_repository.dart';
 import '../data/execution_repository.dart';
 import '../data/habit_repository.dart';
 import '../data/nfc_tag_repository.dart';
@@ -22,6 +23,7 @@ import '../generated/zinc/models/payment_consent_res.dart';
 import '../generated/zinc/models/update_configuration_req.dart';
 import '../networking/api_client.dart';
 import '../services/notification_service.dart';
+import '../services/push_service.dart';
 import '../services/live_activity_service.dart';
 import '../services/widget_service.dart';
 import 'session_cache.dart';
@@ -113,6 +115,7 @@ class SessionController extends ChangeNotifier {
     _deviceWork = _deviceWork.then((_) async {
       await WidgetService.instance.clear();
       await LiveActivityService.instance.end();
+      await PushService.instance.forget();
       try {
         await NotificationService.instance.cancelAll();
       } catch (_) {
@@ -352,6 +355,7 @@ class SessionController extends ChangeNotifier {
     if (uid != null && config != null) cache.saveConfig(uid, config);
     LaunchTimeline.mark('bootstrap-ready');
     _setPhase(SessionPhase.ready);
+    _registerPush(generation);
   }
 
   /// Re-reads `GET /Payment/{userId}/consent` and refreshes the cached consent so
@@ -507,6 +511,19 @@ class SessionController extends ChangeNotifier {
     if (res case Err(:final problem)) {
       debugPrint('Could not give zinc the Apple code: ${problem.title}');
     }
+  }
+
+  /// Sends this phone's push token to zinc, so its pushes reach this phone.
+  void _registerPush(int generation) {
+    final uid = _userId;
+    if (uid == null) return;
+    syncDevice(
+      generation,
+      () => PushService.instance.register(
+        uid,
+        DeviceRepository(auth.makeApiClient()),
+      ),
+    );
   }
 
   void _setPhase(SessionPhase phase) {

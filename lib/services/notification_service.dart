@@ -146,6 +146,7 @@ class NotificationService {
         r.at,
         details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: reminderDay(r.habit.id ?? '', r.at),
       );
     }
   }
@@ -173,6 +174,16 @@ class NotificationService {
       ),
     );
     await _plugin.show(999999, title, body, details);
+  }
+
+  /// Cancels habit [habitId]'s reminders on [localDate] (`yyyy-MM-dd`), as
+  /// when a push says Strava completed it while the app was closed.
+  Future<void> cancelDay(String habitId, String localDate) async {
+    await init();
+    final day = '$habitId|$localDate';
+    for (final r in await _plugin.pendingNotificationRequests()) {
+      if (r.payload == day) await _plugin.cancel(r.id);
+    }
   }
 
   Future<void> cancelAll() async {

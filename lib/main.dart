@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +12,7 @@ import 'core/navigation.dart';
 import 'features/nfc/nfc_deep_links.dart';
 import 'features/dashboard/row_hint.dart';
 import 'features/root/root_view.dart';
+import 'services/push_service.dart';
 import 'session/session_controller.dart';
 import 'theme/app_theme.dart';
 import 'auth/native/social_credentials.dart';
@@ -32,6 +35,8 @@ void main() async {
     RowHint.instance.load(),
   ]);
   LaunchTimeline.mark('config-loaded');
+  // Not awaited: a slow Firebase start must not hold up Today.
+  unawaited(PushService.instance.init(AppConfig.current.firebase));
   runApp(
     MultiProvider(
       providers: [

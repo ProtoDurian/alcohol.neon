@@ -49,6 +49,17 @@ add_sign_in_with_apple "$ENTS" "$(landscape_entitlements_file "$ROOT" pichu)"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.applesignin:0' "$ENTS")" = Default ] ||
   fail "pichu lacks Sign in with Apple"
 
+# Phone pushes: pichu's entitlements add production APNs; raichu's don't.
+PENTS="$WORK/push.entitlements"
+cp "$ROOT/ios/Runner/Runner.entitlements" "$PENTS"
+add_push_notifications "$PENTS" "$(landscape_entitlements_file "$ROOT" raichu)"
+if /usr/libexec/PlistBuddy -c 'Print :aps-environment' "$PENTS" >/dev/null 2>&1; then
+  fail "raichu got push notifications"
+fi
+add_push_notifications "$PENTS" "$(landscape_entitlements_file "$ROOT" pichu)"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$PENTS")" = production ] ||
+  fail "pichu lacks production push notifications"
+
 # Google: the donor's empty GIDClientID and empty scheme (they crashed
 # Continue with Google in 1.58.0) give way to pichu's xcconfig values.
 [ "$(pb 'Print :GIDClientID')" = "" ] || fail "donor plist should have an empty GIDClientID"

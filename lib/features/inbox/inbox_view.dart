@@ -10,6 +10,7 @@ import '../../widgets/app_loader.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_page.dart';
 import '../friends/friends_view.dart';
+import '../strava/strava_activities.dart';
 import 'inbox_controller.dart';
 import 'inbox_kind.dart';
 
@@ -166,6 +167,7 @@ class _Item extends StatelessWidget {
       FriendAcceptedNotice() => (Icons.group_rounded, const Color(0xFF0EA5E9)),
       FriendMissedNotice() => (Icons.campaign_rounded, const Color(0xFFF59E0B)),
       FreezePolicyNotice() => (Icons.ac_unit_rounded, AppColors.freeze),
+      StravaDoneNotice() ||
       PlainNotice() => (Icons.notifications_rounded, t.muted),
     };
     final answer = c.answerFor(n.id);
@@ -176,16 +178,23 @@ class _Item extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: tint.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: SizedBox.square(
+          if (kind is StravaDoneNotice)
+            // The sport's picture, as on the Strava activity list.
+            SizedBox.square(
               dimension: 38,
-              child: Icon(icon, size: 20, color: tint),
+              child: FittedBox(child: ActivityArt(kind.sportType ?? '')),
+            )
+          else
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: tint.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox.square(
+                dimension: 38,
+                child: Icon(icon, size: 20, color: tint),
+              ),
             ),
-          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -271,6 +280,9 @@ class _Item extends StatelessWidget {
             Navigator.of(
               context,
             ).push(MaterialPageRoute(builder: (_) => const FriendsView()));
+          } else if (kind is StravaDoneNotice) {
+            // Today shows the tick and the streak.
+            Navigator.of(context).popUntil((r) => r.isFirst);
           }
         },
         child: content,

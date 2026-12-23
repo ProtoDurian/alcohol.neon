@@ -62,6 +62,18 @@ add_sign_in_with_apple() {
   /usr/libexec/PlistBuddy -c "Add :$key array" -c "Add :$key:0 string Default" "$ents"
 }
 
+# Phone pushes are per landscape too (pichu's RunnerPichu.entitlements has
+# aps-environment) and the raichu donor's signature lacks them. Adds
+# aps-environment = production (TestFlight and the App Store use the
+# production APNs) when <landscape-file> has the key; no-op otherwise.
+add_push_notifications() {
+  local ents=$1 landscape_file=$2 key=aps-environment
+  [ -n "$landscape_file" ] || return 0
+  /usr/libexec/PlistBuddy -c "Print :$key" "$landscape_file" >/dev/null 2>&1 || return 0
+  /usr/libexec/PlistBuddy -c "Delete :$key" "$ents" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :$key string production" "$ents"
+}
+
 # A value from the landscape's xcconfig, such as BUNDLE_DISPLAY_NAME in
 # ios/Flutter/pichuRelease.xcconfig; empty when the file lacks the key.
 xcconfig_value() {

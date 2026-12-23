@@ -14,11 +14,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 HabitOverviewHabitRes habit({
+  String? id,
   String? timezone = 'America/New_York',
   String? time = '09:00:00',
   int day = 0,
   bool enabled = true,
 }) => HabitOverviewHabitRes(
+  id: id,
   name: 'Read',
   timezone: timezone,
   notificationTime: time,
@@ -252,6 +254,39 @@ void main() {
         expect(schedules(), isNotEmpty, reason: zone);
         expect(schedules().first['timeZoneName'], zone);
       }
+    },
+  );
+
+  test(
+    'a Strava push cancels only that habit\'s reminders of that day',
+    () async {
+      await syncAt(DateTime.utc(2026, 1, 4, 1), [
+        habit(id: 'h1', day: 6),
+        habit(id: 'h2', day: 6),
+      ]);
+      expect(schedules().map((s) => s['payload']).toSet(), {
+        'h1|2026-01-10',
+        'h2|2026-01-10',
+      });
+
+      messenger.setMockMethodCallHandler(notifications, (call) async {
+        calls.add(call);
+        if (call.method == 'pendingNotificationRequests') {
+          return [
+            {'id': 0, 'title': 'Read', 'body': '', 'payload': 'h1|2026-01-10'},
+            {'id': 1, 'title': 'Read', 'body': '', 'payload': 'h1|2026-01-17'},
+            {'id': 2, 'title': 'Read', 'body': '', 'payload': 'h2|2026-01-10'},
+            {'id': 3, 'title': 'Read', 'body': '', 'payload': 'h1|2026-01-10'},
+          ];
+        }
+        return true;
+      });
+      calls = [];
+      await NotificationService().cancelDay('h1', '2026-01-10');
+      expect(calls.where((c) => c.method == 'cancel').map((c) => c.arguments), [
+        0,
+        3,
+      ]);
     },
   );
 }

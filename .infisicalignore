@@ -6,3 +6,6 @@
 # ships these inside every app build; they are public identifiers, not secrets.
 8c7573e21b7de59a0133cb4f0148231211240563:config/pichu.yaml:gcp-api-key:17
 8c7573e21b7de59a0133cb4f0148231211240563:config/pichu.yaml:gcp-api-key:20
+# The same keys for Strava done pushes (staged scan, then the history scan).
+config/pichu.yaml:gcp-api-key:29
+config/pichu.yaml:gcp-api-key:32

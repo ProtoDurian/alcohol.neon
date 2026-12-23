@@ -168,6 +168,7 @@ derive_entitlements "$APPEX" "$SCRATCH/widget.entitlements" "$WIDGET_ID"
 derive_entitlements "$APP" "$SCRATCH/app.entitlements" "$NEW_ID"
 LANDSCAPE_ENTS=$(landscape_entitlements_file "$ROOT" "$LANDSCAPE")
 add_sign_in_with_apple "$SCRATCH/app.entitlements" "$LANDSCAPE_ENTS"
+add_push_notifications "$SCRATCH/app.entitlements" "$LANDSCAPE_ENTS"
 
 cp "$SCRATCH/app.mobileprovision" "$APP/embedded.mobileprovision"
 cp "$SCRATCH/widget.mobileprovision" "$APPEX/embedded.mobileprovision"
