@@ -1,3 +1,10 @@
+## [1.66.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.65.0...v1.66.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* new reminder wording and a 9pm last call ([98b4c6f](https://github.com/ProtoDurian/alcohol.neon/commit/98b4c6fe7d2a9189e22daf744187005fae56583f))
+
 ## [1.65.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.64.1...v1.65.0) (2026-12-23)
 
 
