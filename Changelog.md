@@ -1,3 +1,11 @@
+## [1.61.3](https://github.com/ProtoDurian/alcohol.neon/compare/v1.61.2...v1.61.3) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* steady the sign-in busy test on slow CI runners ([d42b3e0](https://github.com/ProtoDurian/alcohol.neon/commit/d42b3e037ca3665bf37d248bb8e75ae9df2a8161))
+* subscription screens closer to the mockup ([9545b91](https://github.com/ProtoDurian/alcohol.neon/commit/9545b91afb640e78996d77c27fc01de04fad0e33))
+
 ## [1.61.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.61.1...v1.61.2) (2026-12-23)
 
 
