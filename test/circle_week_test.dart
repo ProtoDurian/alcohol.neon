@@ -2,6 +2,8 @@ import 'package:alcohol_neon/features/dashboard/circle_week.dart';
 import 'package:alcohol_neon/features/dashboard/circle_week_controller.dart';
 import 'package:alcohol_neon/generated/zinc/models/circle_progress_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/perfect_week_res.dart';
+import 'package:alcohol_neon/theme/app_theme.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The day sheet's words and order, and zinc's circle and week.
@@ -30,6 +32,139 @@ void main() {
       'Zoe',
       'Sam',
     ]);
+  });
+
+  group('Today faces', () {
+    const mixed = [
+      CircleMember('Mei', 0),
+      CircleMember('Jim', 100),
+      CircleMember('Sam', 0, rest: true),
+      CircleMember('Ana', 50),
+      CircleMember('Ben', 75),
+      CircleMember('Kai', 25),
+      CircleMember('Zoe', 100),
+    ];
+
+    test('order: furthest first with done leading, then 0%, then rest', () {
+      expect(facesOrder(mixed).map((m) => m.name), [
+        'Jim',
+        'Zoe',
+        'Ben',
+        'Ana',
+        'Kai',
+        'Mei',
+        'Sam',
+      ]);
+    });
+
+    test('1 to 99 percent draw between 8% and 92%', () {
+      expect(
+        [
+          for (final p in [0, 1, 3, 40, 92, 97, 99, 100]) ringValue(p),
+        ],
+        [0, 0.08, 0.08, 0.4, 0.92, 0.92, 0.92, 1],
+      );
+    });
+
+    Future<void> pump(WidgetTester tester, List<CircleMember> friends) =>
+        tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Center(
+              child: CircleFaces(friends: friends, onTap: () {}),
+            ),
+          ),
+        );
+
+    testWidgets('4 friends all show; 5 or more show 3 and "+N"', (
+      tester,
+    ) async {
+      await pump(tester, mixed.take(4).toList());
+      expect(find.text('M'), findsOneWidget);
+      expect(find.textContaining('+'), findsNothing);
+      await pump(tester, mixed.take(5).toList());
+      expect(find.text('+2'), findsOneWidget);
+      // Jim, Ben, Ana show; Mei and Sam are in the +2.
+      expect(find.text('J'), findsOneWidget);
+      expect(find.text('M'), findsNothing);
+    });
+
+    testWidgets('one button that reads each face, then the rest', (
+      tester,
+    ) async {
+      await pump(tester, const [
+        CircleMember('Jim', 0),
+        CircleMember('Kai', 100),
+        CircleMember('Sam', 0, rest: true),
+        CircleMember('Ana', 40),
+        CircleMember('Ben', 75),
+        CircleMember('Zoe', 10),
+      ]);
+      expect(
+        find.bySemanticsLabel(
+          'Your circle: 6 friends. Kai, 100 percent done today; '
+          'Ben, 75 percent done today; Ana, 40 percent done today; '
+          'and 3 more',
+        ),
+        findsOneWidget,
+      );
+      await pump(tester, const [
+        CircleMember('Sam', 0, rest: true),
+        CircleMember('Jim', 0),
+      ]);
+      expect(
+        find.bySemanticsLabel(
+          'Your circle: 2 friends. Jim, 0 percent done today; '
+          'Sam, nothing due today',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('faces sit side by side, 3 px apart', (tester) async {
+      await pump(tester, mixed.take(4).toList());
+      final xs = [
+        for (final l in ['J', 'A', 'M', 'S']) tester.getCenter(find.text(l)).dx,
+      ];
+      for (var i = 1; i < xs.length; i++) {
+        expect(xs[i] - xs[i - 1], closeTo(29, 0.01));
+      }
+    });
+
+    testWidgets('a ring moves with its friend on reorder and animates from '
+        'where it was', (tester) async {
+      double ring(String name) {
+        final paint = tester.widget<CustomPaint>(
+          find
+              .descendant(
+                of: find.byKey(ValueKey(name)),
+                matching: find.byType(CustomPaint),
+              )
+              .last,
+        );
+        return (paint.painter as dynamic).value as double;
+      }
+
+      await pump(tester, const [
+        CircleMember('Ana', 50),
+        CircleMember('Kai', 20),
+      ]);
+      await tester.pumpAndSettle();
+      expect(ring('Kai'), closeTo(0.2, 0.001));
+      await pump(tester, const [
+        CircleMember('Ana', 50),
+        CircleMember('Kai', 80),
+      ]);
+      await tester.pump(const Duration(milliseconds: 50));
+      // Kai now leads, and his ring grows from 20%, not from 0.
+      expect(
+        tester.getCenter(find.text('K')).dx,
+        lessThan(tester.getCenter(find.text('A')).dx),
+      );
+      expect(ring('Kai'), inExclusiveRange(0.2, 0.8));
+      await tester.pumpAndSettle();
+      expect(ring('Kai'), closeTo(0.8, 0.001));
+    });
   });
 
   group('day sheet week words', () {

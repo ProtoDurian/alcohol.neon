@@ -149,18 +149,12 @@ class _Slot {
 }
 
 const everydayLines = [
-  'Quick question: now, or right now?',
   'You vs "later". Who wins today?',
   'Your excuse called. We hung up.',
   'Psst. This is the sign you were waiting for.',
   'You said today. Today says hi.',
-  'Bet you can start before this screen goes dark.',
   'Future you is watching. Give them a wave.',
-  'Small task. Big smug face after.',
 ];
-
-/// Everyday lines that assume a task you start, wrong for "No sugar".
-const startLines = {0, 5, 7};
 
 const lastCallLines = [
   'Last call. Today closes at midnight.',
@@ -183,13 +177,6 @@ List<String> countLines(int n) => [
   '$n done. ${n + 1} has a nice ring to it.',
   '$n and counting. How far can you take this?',
 ];
-
-/// A habit to stop doing, like "No sugar". zinc has no flag for it, so the
-/// name is the only signal.
-bool isQuitHabit(String? name) => RegExp(
-  r"^(no|quit|stop|don'?t|don’t|do not|avoid|never|less|cut|zero)\b",
-  caseSensitive: false,
-).hasMatch(name?.trim() ?? '');
 
 /// `{habit}. You in?`, or the bare name from 20 characters.
 String reminderTitle(String? name) {
@@ -230,24 +217,16 @@ List<PlannedReminder> _words(List<_Slot> slots) {
           'Wisp: ${(h.name?.trim().isEmpty ?? true) ? 'Habit' : h.name!.trim()}';
       body = wispLines[turn % 3];
     } else {
-      final quit = isQuitHabit(h.name);
       final taken = used.putIfAbsent(day, () => {});
-      bool fits(int i) => !(quit && startLines.contains(i));
-      var pick = -1;
+      var pick = turn % everydayLines.length;
       for (var k = 0; k < everydayLines.length; k++) {
         final i = (turn + k) % everydayLines.length;
-        if (fits(i) && !taken.contains(i)) {
+        if (!taken.contains(i)) {
           pick = i;
           break;
         }
       }
-      // More habits that day than lines: repeat one.
-      if (pick < 0) {
-        pick = turn % everydayLines.length;
-        while (!fits(pick)) {
-          pick = (pick + 1) % everydayLines.length;
-        }
-      }
+      // More habits that day than lines: the first pick repeats.
       taken.add(pick);
       body = everydayLines[pick];
     }
