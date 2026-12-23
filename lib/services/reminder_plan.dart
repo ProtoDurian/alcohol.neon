@@ -23,24 +23,45 @@ const settledDayStatuses = {
 const reminderHorizon = Duration(days: 7);
 
 /// iOS keeps at most 64 pending local notifications and silently drops the
-/// rest, so the plan is capped (soonest first).
+/// rest, so the plan is capped: last calls go first, then the latest.
 const maxPendingReminders = 64;
 
-/// One reminder to schedule, at a wall-clock time in the habit's timezone.
+/// One reminder to schedule, at a wall-clock time in the habit's timezone,
+/// with its words.
 class PlannedReminder {
   final HabitOverviewHabitRes habit;
   final tz.TZDateTime at;
-  const PlannedReminder(this.habit, this.at);
+
+  /// The 9pm second nudge on a day the habit is still open.
+  final bool lastCall;
+  final String title;
+  final String body;
+  const PlannedReminder(
+    this.habit,
+    this.at, {
+    this.lastCall = false,
+    this.title = '',
+    this.body = '',
+  });
 }
 
+/// When the last call fires, in the habit's zone.
+const lastCallTime = (21, 0);
+
+/// A habit whose normal reminder is after this gets no last call.
+const lastCallLatest = (19, 0);
+
 /// The one-shot reminders firing within [horizon] of [now], for the overview's
-/// [habits]. Each habit is planned in its own `timezone` (zinc sends the
-/// user's Configuration.Timezone there); habits without a valid one, paused
-/// habits and unscheduled days get nothing. A habit already settled on the
-/// server's "today" (`status.today` + `todayStatus`, or `isCompleteToday`)
-/// gets no reminder that day but keeps its later days. [todayStatus]
-/// overrides the overview's status, e.g. for an acknowledged complete/skip
-/// whose refetch hasn't landed yet.
+/// [habits]: each habit's reminder on its scheduled days, plus a last call at
+/// 9pm ([lastCallTime]) unless its reminder is after 7pm. Each habit is
+/// planned in its own `timezone` (zinc sends the user's
+/// Configuration.Timezone there); habits without a valid one, paused habits
+/// and unscheduled days get nothing. A habit already settled on the server's
+/// "today" (`status.today` + `todayStatus`, or `isCompleteToday`) gets nothing
+/// that day but keeps its later days. [todayStatus] overrides the overview's
+/// status, e.g. for an acknowledged complete/skip whose refetch hasn't landed
+/// yet. Over [max], last calls go first (latest first), then the latest
+/// reminders. Words come from [_words].
 List<PlannedReminder> planReminders(
   List<HabitOverviewHabitRes> habits, {
   required DateTime now,
@@ -49,8 +70,8 @@ List<PlannedReminder> planReminders(
   int max = maxPendingReminders,
 }) {
   final until = now.add(horizon);
-  final plan = <PlannedReminder>[];
-  for (final h in habits) {
+  final plan = <_Slot>[];
+  for (final (index, h) in habits.indexed) {
     if (!h.enabled) continue;
     final time = parseReminderTime(h.notificationTime);
     final days = h.days;
@@ -72,30 +93,178 @@ List<PlannedReminder> planReminders(
         ? tryParseStandardDate(h.status.today) ??
               DateTime(local.year, local.month, local.day)
         : null;
+    final lastCall =
+        time.$1 * 60 + time.$2 <= lastCallLatest.$1 * 60 + lastCallLatest.$2;
+    // The count is right only up to the first day still open: a later
+    // reminder would show it before that day moves it.
+    var countDay = true;
     for (var offset = 0; offset <= horizon.inDays; offset++) {
       // Calendar days, not 24-hour durations: retain wall time across DST.
-      final at = tz.TZDateTime(
-        location,
-        local.year,
-        local.month,
-        local.day + offset,
-        time.$1,
-        time.$2,
-      );
-      final dayIndex = at.weekday % 7; // DateTime: Mon=1..Sun=7 → Sun=0
+      final day = DateTime(local.year, local.month, local.day + offset);
+      final dayIndex = day.weekday % 7; // DateTime: Mon=1..Sun=7 → Sun=0
       if (dayIndex >= days.length || !days[dayIndex]) continue;
-      if (!at.isAfter(now) || at.isAfter(until)) continue;
       if (settledDay != null &&
-          at.year == settledDay.year &&
-          at.month == settledDay.month &&
-          at.day == settledDay.day) {
+          day.year == settledDay.year &&
+          day.month == settledDay.month &&
+          day.day == settledDay.day) {
         continue;
       }
-      plan.add(PlannedReminder(h, at));
+      for (final (hm, last) in [
+        (time, false),
+        if (lastCall) (lastCallTime, true),
+      ]) {
+        final at = tz.TZDateTime(
+          location,
+          day.year,
+          day.month,
+          day.day,
+          hm.$1,
+          hm.$2,
+        );
+        if (!at.isAfter(now) || at.isAfter(until)) continue;
+        plan.add(_Slot(h, index, at, last, count: countDay && !last));
+      }
+      countDay = false;
     }
   }
   plan.sort((a, b) => a.at.compareTo(b.at));
-  return plan.length > max ? plan.sublist(0, max) : plan;
+  while (plan.length > max) {
+    final last = plan.lastIndexWhere((s) => s.lastCall);
+    if (last < 0) break;
+    plan.removeAt(last);
+  }
+  final kept = plan.length > max ? plan.sublist(0, max) : plan;
+  return _words(kept);
+}
+
+class _Slot {
+  final HabitOverviewHabitRes habit;
+  final int index;
+  final tz.TZDateTime at;
+  final bool lastCall;
+
+  /// The first open day: the habit's count still holds.
+  final bool count;
+  _Slot(this.habit, this.index, this.at, this.lastCall, {required this.count});
+}
+
+const everydayLines = [
+  'Quick question: now, or right now?',
+  'You vs "later". Who wins today?',
+  'Your excuse called. We hung up.',
+  'Psst. This is the sign you were waiting for.',
+  'You said today. Today says hi.',
+  'Bet you can start before this screen goes dark.',
+  'Future you is watching. Give them a wave.',
+  'Small task. Big smug face after.',
+];
+
+/// Everyday lines that assume a task you start, wrong for "No sugar".
+const startLines = {0, 5, 7};
+
+const lastCallLines = [
+  'Last call. Today closes at midnight.',
+  'Midnight shuts the door. Slip in now?',
+];
+const moneyLines = [
+  'Your money wants to stay home. Help it out?',
+  'You bet on yourself. Go and win it.',
+];
+const zeroLines = [
+  'Day 1 is up for grabs. Want it?',
+  "0 is a boring number. Let's make it 1.",
+];
+const wispLines = [
+  "I'm a sloth and even I showed up.",
+  'I came down from my tree for this. Your turn.',
+  "I'm not staring. OK, I'm staring.",
+];
+List<String> countLines(int n) => [
+  '$n done. ${n + 1} has a nice ring to it.',
+  '$n and counting. How far can you take this?',
+];
+
+/// A habit to stop doing, like "No sugar". zinc has no flag for it, so the
+/// name is the only signal.
+bool isQuitHabit(String? name) => RegExp(
+  r"^(no|quit|stop|don'?t|don’t|do not|avoid|never|less|cut|zero)\b",
+  caseSensitive: false,
+).hasMatch(name?.trim() ?? '');
+
+/// `{habit}. You in?`, or the bare name from 20 characters.
+String reminderTitle(String? name) {
+  final habit = (name?.trim().isEmpty ?? true) ? 'Habit' : name!.trim();
+  if (habit.length >= 20) return habit;
+  return RegExp(r'[.!?]$').hasMatch(habit)
+      ? '$habit You in?'
+      : '$habit. You in?';
+}
+
+/// Words for each slot. In order of fit: last call, money stake (about 1 day
+/// in 3), the count on the first open day (3 or more, or 0), Wisp (about 1
+/// in 8), then an everyday line. Lines rotate by date and habit, and 2 habits
+/// on one day get different everyday lines.
+List<PlannedReminder> _words(List<_Slot> slots) {
+  final used = <int, Set<int>>{};
+  final out = <PlannedReminder>[];
+  for (final s in slots) {
+    final h = s.habit;
+    final day =
+        DateTime.utc(s.at.year, s.at.month, s.at.day).millisecondsSinceEpoch ~/
+        Duration.millisecondsPerDay;
+    final turn = day + s.index;
+    final id = h.id ?? h.name ?? '';
+    final streak = h.status.currentStreak;
+    var title = reminderTitle(h.name);
+    final String body;
+    if (s.lastCall) {
+      body = lastCallLines[turn % 2];
+    } else if (h.stake.amount > 0 && _roll(id, day, 'money') % 3 == 0) {
+      body = moneyLines[turn % 2];
+    } else if (s.count && streak >= 3) {
+      body = countLines(streak)[turn % 2];
+    } else if (s.count && streak == 0) {
+      body = zeroLines[turn % 2];
+    } else if (_roll(id, day, 'wisp') % 8 == 0) {
+      title =
+          'Wisp: ${(h.name?.trim().isEmpty ?? true) ? 'Habit' : h.name!.trim()}';
+      body = wispLines[turn % 3];
+    } else {
+      final quit = isQuitHabit(h.name);
+      final taken = used.putIfAbsent(day, () => {});
+      bool fits(int i) => !(quit && startLines.contains(i));
+      var pick = -1;
+      for (var k = 0; k < everydayLines.length; k++) {
+        final i = (turn + k) % everydayLines.length;
+        if (fits(i) && !taken.contains(i)) {
+          pick = i;
+          break;
+        }
+      }
+      // More habits that day than lines: repeat one.
+      if (pick < 0) {
+        pick = turn % everydayLines.length;
+        while (!fits(pick)) {
+          pick = (pick + 1) % everydayLines.length;
+        }
+      }
+      taken.add(pick);
+      body = everydayLines[pick];
+    }
+    out.add(
+      PlannedReminder(h, s.at, lastCall: s.lastCall, title: title, body: body),
+    );
+  }
+  return out;
+}
+
+/// A steady roll for one habit on one day (FNV-1a), the same on every sync.
+int _roll(String id, int day, String salt) {
+  var x = 0x811c9dc5;
+  for (final c in '$id|$day|$salt'.codeUnits) {
+    x = ((x ^ c) * 0x01000193) & 0xffffffff;
+  }
+  return x;
 }
 
 /// Parses zinc's "HH:mm:ss" into (hour, minute).

@@ -141,8 +141,8 @@ class NotificationService {
       if (!r.at.isAfter(_now())) continue;
       await _plugin.zonedSchedule(
         id++,
-        r.habit.name ?? 'Habit',
-        'Time for your habit — keep the streak alive.',
+        r.title,
+        r.body,
         r.at,
         details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
