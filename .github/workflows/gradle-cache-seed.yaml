@@ -1,0 +1,42 @@
+name: Gradle cache seed
+
+# GitHub only lets a run read caches saved on its own ref or on the default
+# branch. CI skips main and a tag run sees only its own tag, so every release
+# build and the first CI run of every new branch started with an empty Gradle
+# cache (600 to 790 s for the donor AAB against about 250 s warm; two CI runs
+# failed on Maven Central answering 429 to a cold download).
+# This saves the two caches on main, and only when a file that changes them
+# changes. Releases and branches read them; see docs/github-actions-release.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**/*.gradle*'
+      - 'android/gradle/wrapper/gradle-wrapper.properties'
+      - 'pubspec.lock'
+      - '.github/workflows/gradle-cache-seed.yaml'
+      - '.github/workflows/⚡reusable-build-android.yaml'
+      - '.github/workflows/⚡reusable-test.yaml'
+  workflow_dispatch:
+
+concurrency:
+  group: gradle-cache-seed
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # The key the release donor build restores (gradle-Linux-...).
+  build:
+    name: Seed donor build cache
+    uses: ./.github/workflows/⚡reusable-build-android.yaml
+    with:
+      save-cache: true
+
+  # The key the Android unit tests of every pull request restore (gradle-test-Linux-...).
+  # The reusable test workflow saves it itself, and on main that is a cache every branch reads.
+  test:
+    name: Seed unit test cache
+    uses: ./.github/workflows/⚡reusable-test.yaml

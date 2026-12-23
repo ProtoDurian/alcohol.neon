@@ -118,7 +118,9 @@ The shells are defined in `nix/shells.nix`:
   with `ANDROID_SDK_ROOT`/`ANDROID_HOME`/`JAVA_HOME`.
 - `.#build-android` — the donor AAB build job's shell: only flutter + Android SDK + JDK17
   (no atomiutils, codemagic, C toolchain or shellHook). That job also skips attic (everything
-  it needs is on cache.nixos.org or built from Google's SDK zips), caches `~/.gradle`, has a
+  it needs is on cache.nixos.org or built from Google's SDK zips), restores `~/.gradle` from the
+  cache that `gradle-cache-seed.yaml` saves on main (a release only reads: a tag run cannot write a
+  cache anyone else can read), has a
   120-minute timeout, and can be run by hand (Actions → ⚡ Reusable Build Android → Run
   workflow) to smoke-test the build without a release.
 
