@@ -50,17 +50,5 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
-    # Pichu uses RevenueCat's Test Store key, also on TestFlight. RevenueCat
-    # ends a Release build that uses one, unless this flag compiles the check
-    # out. Pichu's bundle ID never goes to the App Store; pikachu and raichu
-    # keep the check. When https://github.com/RevenueCat/purchases-flutter/pull/1923
-    # ships, drop this for PurchasesConfiguration.forceAllowTestStoreInReleaseBuilds.
-    next unless target.name == 'RevenueCat'
-    target.build_configurations.each do |config|
-      next unless config.name.end_with?('-pichu')
-      flags = config.build_settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] || '$(inherited)'
-      config.build_settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] =
-        "#{flags} BYPASS_SIMULATED_STORE_RELEASE_CHECK"
-    end
   end
 end
