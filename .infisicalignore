@@ -9,3 +9,5 @@
 # The same keys for Strava done pushes (staged scan, then the history scan).
 config/pichu.yaml:gcp-api-key:29
 config/pichu.yaml:gcp-api-key:32
+f2348d57bd1f979529eeeb456ab37e447246e9af:config/pichu.yaml:gcp-api-key:29
+f2348d57bd1f979529eeeb456ab37e447246e9af:config/pichu.yaml:gcp-api-key:32
