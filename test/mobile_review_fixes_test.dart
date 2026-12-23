@@ -1062,11 +1062,11 @@ void main() {
     expect(find.bySemanticsLabel('Add habit. 6 more on Pro'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel(RegExp('^Longest streak')));
     await tester.pumpAndSettle();
-    expect(find.text('Perfect week'), findsOneWidget);
+    expect(find.text('2 perfect days'), findsOneWidget);
     expect(find.text('Your day'), findsOneWidget);
     // The sheet scrolled the week into view.
     expect(
-      tester.getRect(find.text('Perfect week')).bottom,
+      tester.getRect(find.text('2 perfect days')).bottom,
       lessThan(tester.view.physicalSize.height),
     );
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1437,10 +1437,11 @@ void main() {
     await tester.tap(find.bySemanticsLabel(RegExp(r'^0 of 1 done')));
     await tester.pumpAndSettle();
     expect(find.text('Your circle today'), findsOneWidget);
-    expect(find.bySemanticsLabel('You, 0 percent done today'), findsOneWidget);
-    // The sheet keeps its own Invite circle.
-    expect(find.bySemanticsLabel('Invite a friend'), findsOneWidget);
-    expect(find.text('Perfect week'), findsNothing);
+    expect(find.bySemanticsLabel('You, 0 of 1 done today'), findsOneWidget);
+    // The sheet keeps its own Invite.
+    expect(find.text('Invite a friend'), findsOneWidget);
+    // zinc sent no week: it hides instead of loading forever.
+    expect(find.text('Your week'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });
@@ -1454,8 +1455,10 @@ void main() {
     expect(find.bySemanticsLabel('Invite a friend'), findsNothing);
     await tester.tap(find.bySemanticsLabel(RegExp(r'^0 of 1 done')));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('You, 0 percent done today'), findsOneWidget);
-    expect(find.bySemanticsLabel('Invite a friend'), findsNothing);
+    expect(find.bySemanticsLabel('You, 0 of 1 done today'), findsOneWidget);
+    expect(find.text('Invite a friend'), findsNothing);
+    // A failed circle hides instead of showing it loading.
+    expect(find.text('Your circle today'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });

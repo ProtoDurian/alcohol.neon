@@ -1,8 +1,5 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
 
 /// One ring in "Your circle today": the user or a friend.
@@ -15,289 +12,18 @@ class CircleMember {
 
   /// Nothing due today (zinc's scheduledCount 0).
   final bool rest;
+
+  /// The user's own habits done and counted today, for "3 of 5". Friends
+  /// share only a percent.
+  final int done, counted;
   const CircleMember(
     this.name,
     this.percent, {
     this.me = false,
     this.rest = false,
+    this.done = 0,
+    this.counted = 0,
   });
-}
-
-/// The line under the rings, such as "Jim finished everything." or "You and
-/// Jim finished everything today. Ana is halfway."
-String circleHeadline(List<CircleMember> members) {
-  String who(CircleMember m) => m.me ? 'You' : m.name;
-  String names(List<CircleMember> ms) => switch (ms.length) {
-    1 => who(ms.single),
-    2 => '${who(ms[0])} and ${who(ms[1])}',
-    _ => '${ms.take(ms.length - 1).map(who).join(', ')} and ${who(ms.last)}',
-  };
-  final finished = [
-    ...members.where((m) => m.me && m.percent >= 100),
-    ...members.where((m) => !m.me && m.percent >= 100),
-  ];
-  final friends = members.where((m) => !m.me).toList();
-  final halfway = friends
-      .where((m) => m.percent >= 50 && m.percent < 100)
-      .toList();
-  final parts = [
-    if (finished.isNotEmpty)
-      '${names(finished)} finished everything'
-          '${finished.any((m) => m.me) ? ' today' : ''}.',
-    if (halfway.isNotEmpty)
-      '${names(halfway)} ${halfway.length == 1 ? 'is' : 'are'} halfway.',
-  ];
-  if (parts.isNotEmpty) return parts.join(' ');
-  if (members.every((m) => m.rest)) return 'Nothing due today. A rest day.';
-  return friends.any((m) => m.percent > 0)
-      ? 'Your circle is getting started.'
-      : 'Nobody has started yet today.';
-}
-
-/// "Your circle today": a ring for the user and each friend. With no
-/// friends, the user's ring and a dashed Invite circle.
-class CircleCard extends StatelessWidget {
-  final CircleMember me;
-
-  /// Null until zinc answers (or when it failed): only the user's ring, and
-  /// no Invite, since they may have friends.
-  final List<CircleMember>? friends;
-  final VoidCallback onInvite;
-  const CircleCard({
-    super.key,
-    required this.me,
-    required this.friends,
-    required this.onInvite,
-  });
-
-  static const colors = [
-    Color(0xFFFB923C),
-    Color(0xFFA855F7),
-    Color(0xFF60A5FA),
-    Color(0xFFEC4899),
-    Color(0xFF2DD4BF),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final mine = theme.brightness == Brightness.dark
-        ? AppColors.moneyDark
-        : AppColors.money;
-    final friends = this.friends;
-    final rings = [
-      _Ring(member: me, color: mine),
-      for (final (i, f) in (friends ?? const <CircleMember>[]).indexed)
-        _Ring(member: f, color: colors[i % colors.length]),
-    ];
-    return Glass(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Your circle today',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: t.muted,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (friends == null)
-            Row(children: [rings.single])
-          else if (friends.isEmpty)
-            Row(
-              children: [
-                rings.single,
-                const SizedBox(width: 12),
-                _InviteRing(onTap: onInvite),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Habits stick better with a friend watching. Invite one '
-                    'to see each other’s day.',
-                    style: theme.textTheme.bodySmall?.copyWith(color: t.muted),
-                  ),
-                ),
-              ],
-            )
-          else ...[
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final r in rings)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: r,
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              circleHeadline([me, ...friends]),
-              style: theme.textTheme.bodyMedium,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _Ring extends StatelessWidget {
-  final CircleMember member;
-  final Color color;
-  const _Ring({required this.member, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final name = member.me ? 'You' : member.name;
-    final p = member.percent.clamp(0, 100);
-    return Semantics(
-      label: member.rest
-          ? '$name, nothing due today'
-          : '$name, $p percent done today',
-      excludeSemantics: true,
-      child: SizedBox(
-        width: 56,
-        child: Column(
-          children: [
-            TweenAnimationBuilder<double>(
-              tween: Tween(end: p / 100),
-              duration: GlassMotion.of(context, GlassMotion.slow),
-              curve: GlassMotion.curve,
-              builder: (context, v, _) => CustomPaint(
-                painter: _RingPainter(v, color, t.track),
-                child: SizedBox.square(
-                  dimension: 44,
-                  child: Center(
-                    child: Text(
-                      name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelMedium,
-            ),
-            Text(
-              member.rest ? 'Rest' : '$p%',
-              style: theme.textTheme.labelSmall?.copyWith(color: t.muted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  final double value;
-  final Color color;
-  final Color track;
-  const _RingPainter(this.value, this.color, this.track);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const stroke = 4.0;
-    final rect = (Offset.zero & size).deflate(stroke / 2);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, 0, math.pi * 2, false, paint..color = track);
-    if (value <= 0) return;
-    canvas.drawArc(
-      rect,
-      -math.pi / 2,
-      math.pi * 2 * value.clamp(0, 1),
-      false,
-      paint..color = color,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.value != value || old.color != color || old.track != track;
-}
-
-class _InviteRing extends StatelessWidget {
-  final VoidCallback onTap;
-  const _InviteRing({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    return Semantics(
-      button: true,
-      label: 'Invite a friend',
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: onTap,
-        child: SizedBox(
-          width: 56,
-          child: Column(
-            children: [
-              CustomPaint(
-                painter: _DashedCircle(t.muted),
-                child: SizedBox.square(
-                  dimension: 44,
-                  child: Icon(
-                    Icons.person_add_alt_1_rounded,
-                    size: 20,
-                    color: t.muted,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text('Invite', style: theme.textTheme.labelMedium),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DashedCircle extends CustomPainter {
-  final Color color;
-  const _DashedCircle(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(1);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..color = color;
-    const dashes = 16;
-    for (var i = 0; i < dashes; i++) {
-      canvas.drawArc(
-        rect,
-        i * 2 * math.pi / dashes,
-        math.pi / dashes,
-        false,
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedCircle old) => old.color != color;
 }
 
 /// A day of the perfect week, as zinc reports it. The app never works this
@@ -362,130 +88,68 @@ String perfectWeekLine(
       : '$lead $more for a perfect week.';
 }
 
-/// "Perfect week": 7 blocks Sunday to Saturday, the freeze count and one line.
-class PerfectWeekCard extends StatelessWidget {
-  final List<WeekDayState> days;
+/// The day sheet's week title: "Perfect week!" once every day with habits
+/// is perfect and none is left, else "3 perfect days".
+String weekTitle(List<WeekDayState> days) {
+  final perfect = days.where((d) => d == WeekDayState.perfect).length;
+  final whole =
+      perfect > 0 &&
+      days.every((d) => d == WeekDayState.perfect || d == WeekDayState.rest);
+  if (whole) return 'Perfect week!';
+  return '$perfect perfect day${perfect == 1 ? '' : 's'}';
+}
 
-  /// Today's index in [days], Sunday 0.
-  final int today;
-
-  /// "2 of 3 freezes", or null to show none (Free, or not loaded).
-  final String? freezes;
-
-  /// zinc's earnsThisWeek.
-  final bool earns;
-  const PerfectWeekCard({
-    super.key,
-    required this.days,
-    required this.today,
-    required this.freezes,
-    required this.earns,
-  });
-
-  static const _letters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  static const _names = [
-    'Sunday',
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final green = dark ? AppColors.moneyDark : AppColors.money;
-    final ice = dark ? AppColors.freezeDark : AppColors.freeze;
-    final duration = GlassMotion.of(context, GlassMotion.fast);
-    return Glass(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Perfect week',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              if (freezes case final f?) ...[
-                Icon(Icons.ac_unit_rounded, size: 14, color: ice),
-                const SizedBox(width: 4),
-                Text(
-                  f,
-                  style: theme.textTheme.labelMedium?.copyWith(color: t.muted),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            perfectWeekLine(days, today: today, earns: earns),
-            style: theme.textTheme.bodySmall?.copyWith(color: t.muted),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              for (final (i, d) in days.indexed) ...[
-                if (i > 0) const SizedBox(width: 6),
-                Expanded(
-                  child: Semantics(
-                    label:
-                        '${_names[i]}${i == today ? ', today' : ''}: '
-                        '${switch (d) {
-                          WeekDayState.perfect => 'perfect',
-                          WeekDayState.notPerfect => 'not perfect',
-                          WeekDayState.pending => i == today ? 'still open' : 'not yet',
-                          WeekDayState.rest => 'nothing scheduled',
-                        }}',
-                    excludeSemantics: true,
-                    child: Column(
-                      children: [
-                        AnimatedContainer(
-                          duration: duration,
-                          height: 18,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(7),
-                            color: d == WeekDayState.perfect
-                                ? green
-                                : i == today && d == WeekDayState.pending
-                                ? Colors.transparent
-                                : t.track,
-                            border: i == today && d == WeekDayState.pending
-                                ? Border.all(color: green, width: 1.5)
-                                : null,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          _letters[i],
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: t.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
+/// The day sheet's line under the week. It only promises a freeze when
+/// zinc says this week [earns] one and the user's freezes aren't [full].
+String weekLine(
+  List<WeekDayState> days, {
+  required int today,
+  required bool earns,
+  required bool full,
+}) {
+  final perfect = days.where((d) => d == WeekDayState.perfect).length;
+  if (days.contains(WeekDayState.notPerfect)) {
+    return 'A new week starts Sunday.';
   }
+  if (days[today] == WeekDayState.pending) {
+    return 'Finish today for number\u00a0${perfect + 1}.';
+  }
+  final left = days
+      .skip(today + 1)
+      .where((d) => d == WeekDayState.pending)
+      .length;
+  if (left == 0) {
+    if (perfect == 0) return 'Nothing due this week.';
+    if (!earns) return 'Every day done.';
+    return full
+        ? 'Your freezes are full.'
+        : 'Your freeze comes when the week ends.';
+  }
+  return perfectWeekLine(days, today: today, earns: earns && !full);
+}
+
+/// Friends in the day sheet's order: still going (furthest first), not
+/// yet, all done, rest day. Ties keep zinc's order.
+List<CircleMember> circleOrder(Iterable<CircleMember> friends) {
+  int group(CircleMember m) => m.rest
+      ? 3
+      : m.percent >= 100
+      ? 2
+      : m.percent <= 0
+      ? 1
+      : 0;
+  final list = friends.indexed.toList()
+    ..sort((a, b) {
+      final g = group(a.$2) - group(b.$2);
+      if (g != 0) return g;
+      final p = b.$2.percent - a.$2.percent;
+      return p != 0 ? p : a.$1 - b.$1;
+    });
+  return [for (final (_, m) in list) m];
 }
 
 /// Where the day sheet opens: at the top, at "Your circle today", or at
-/// "Perfect week".
+/// the week.
 enum DaySection { top, circle, week }
 
 /// Friends' faces as one button, for the top of Today: it opens the day
@@ -538,6 +202,14 @@ class _Faces extends StatelessWidget {
 
   static const _size = 26.0, _overlap = 8.0, _max = 4;
 
+  static const _colors = [
+    Color(0xFFFB923C),
+    Color(0xFFA855F7),
+    Color(0xFF60A5FA),
+    Color(0xFFEC4899),
+    Color(0xFF2DD4BF),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -573,7 +245,7 @@ class _Faces extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                CircleCard.colors[i % CircleCard.colors.length],
+                _colors[i % _colors.length],
               ),
             ),
           if (more > 0)
@@ -588,93 +260,6 @@ class _Faces extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// The day sheet: "Your circle today" and "Perfect week" in full. It opens
-/// scrolled to [at].
-class DaySheet extends StatefulWidget {
-  final DaySection at;
-  final Widget circle;
-
-  /// Null while zinc's week is unknown.
-  final Widget? week;
-  const DaySheet({
-    super.key,
-    required this.at,
-    required this.circle,
-    required this.week,
-  });
-
-  @override
-  State<DaySheet> createState() => _DaySheetState();
-}
-
-class _DaySheetState extends State<DaySheet> {
-  final _circle = GlobalKey();
-  final _week = GlobalKey();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = switch (widget.at) {
-        DaySection.top => null,
-        DaySection.circle => _circle,
-        DaySection.week => _week,
-      }?.currentContext;
-      if (target == null || !target.mounted) return;
-      Scrollable.ensureVisible(
-        target,
-        duration: GlassMotion.of(context, GlassMotion.fast),
-        curve: GlassMotion.curve,
-      );
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final week = widget.week;
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-      ),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
-                child: Text(
-                  'Your day',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              KeyedSubtree(key: _circle, child: widget.circle),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-                child: Text(
-                  'Friends see only how many habits you finished, never '
-                  'their names or stakes.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: t.muted),
-                ),
-              ),
-              if (week != null) ...[
-                const SizedBox(height: 16),
-                KeyedSubtree(key: _week, child: week),
-              ],
-            ],
-          ),
-        ),
       ),
     );
   }

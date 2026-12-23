@@ -592,9 +592,19 @@ class _PuppetViewState extends State<PuppetView>
   /// A play-once clip has reached its end, so rebuilds must not replay it.
   bool _done = false;
 
+  /// Paused by a [TickerMode] above; the clip resumes where it stopped.
+  bool _paused = false, _resumed = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final on = TickerMode.valuesOf(context).enabled;
+    if (!on) {
+      _paused = true;
+    } else if (_paused) {
+      _paused = false;
+      _resumed = true;
+    }
     _run();
   }
 
@@ -632,6 +642,11 @@ class _PuppetViewState extends State<PuppetView>
   }
 
   void _tick(Duration now) {
+    // A muted ticker keeps counting; skip the time it spent paused.
+    if (_resumed) {
+      _start += now - _now;
+      _resumed = false;
+    }
     _now = now;
     final clip = widget.clip!,
         t = (now - _start).inMicroseconds / 1e6,

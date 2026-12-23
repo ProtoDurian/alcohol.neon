@@ -60,7 +60,13 @@ CircleMember myMember(TodayPlan plan) {
     return const CircleMember('You', 0, me: true, rest: true);
   }
   final done = counted.where((i) => i.state == TodayState.done).length;
-  return CircleMember('You', (100 * done / counted.length).round(), me: true);
+  return CircleMember(
+    'You',
+    (100 * done / counted.length).round(),
+    me: true,
+    done: done,
+    counted: counted.length,
+  );
 }
 
 /// Loads "Your circle today" and "Perfect week". Reloads whenever Today's
@@ -79,12 +85,20 @@ class CircleWeekController extends ChangeNotifier {
     _onDashboard();
   }
 
-  /// Friends' rings; null until loaded or when the load failed (then no
-  /// Invite circle, since the user may have friends).
+  /// Friends' days; null until loaded or when the load failed (then no
+  /// Invite, since the user may have friends).
   List<CircleMember>? friends;
 
-  /// Null until loaded or when the load failed (the card hides).
+  /// The last friends load failed and none were loaded before: the day
+  /// sheet hides its circle instead of showing it loading.
+  bool friendsFailed = false;
+
+  /// Null until loaded or when the load failed.
   PerfectWeek? week;
+
+  /// The last week load failed (or zinc sent no full week) and none was
+  /// loaded before: the day sheet hides its week.
+  bool weekFailed = false;
 
   bool _disposed = false;
 
@@ -122,7 +136,10 @@ class CircleWeekController extends ChangeNotifier {
     ).wait;
     if (_disposed) return;
     if (circle case Ok(:final value)) friends = value;
+    friendsFailed = friends == null;
     if (wk case Ok(:final value)) week = value;
+    // zinc sending no full week hides it too.
+    weekFailed = week == null;
     notifyListeners();
   }
 
