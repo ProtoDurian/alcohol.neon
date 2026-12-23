@@ -222,6 +222,56 @@ void main() {
     expect(find.byType(VisitCard), findsOneWidget);
   });
 
+  testWidgets('Wisp sits 9 px over the card below and opens the sheet; his '
+      'overlap leaves the card its taps', (tester) async {
+    var opened = 0, card = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightFor(AppColour.sky),
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            // Today's order: the visit streak paints after the day card.
+            child: Column(
+              verticalDirection: VerticalDirection.up,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GestureDetector(
+                  onTap: () => card++,
+                  child: const ColoredBox(
+                    color: Colors.white,
+                    child: SizedBox(height: 120),
+                  ),
+                ),
+                VisitCard(
+                  greeting: greeting(fiveDays, counted: true),
+                  hour: 9,
+                  onOpen: () => opened++,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final visit = tester.getRect(find.byType(VisitCard));
+    final wisp = tester.getRect(find.byType(Wisp));
+    // His drawn body (x 84 to 590, y 137 to 704 of the 720 px canvas,
+    // mirrored): 106 px wide, 42 px in from the right, 9 px over the card.
+    expect(wisp.width * 507 / 720, closeTo(106, 0.5));
+    expect(
+      visit.right - (wisp.left + wisp.width * 636 / 720),
+      closeTo(42, 0.5),
+    );
+    expect(wisp.top + wisp.height * 705 / 720 - visit.bottom, closeTo(9, 0.5));
+
+    await tester.tapAt(Offset(wisp.center.dx, visit.bottom + 5));
+    expect((card, opened), (1, 0));
+    await tester.tapAt(Offset(wisp.center.dx, visit.bottom - 20));
+    expect((card, opened), (1, 1));
+  });
+
   testWidgets('first visit, 1 day off, 9 days off and offline copy', (
     tester,
   ) async {

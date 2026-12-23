@@ -77,10 +77,12 @@ const visitButterfly = AssetImage('assets/brand/visit_butterfly.webp');
 /// hand round the card to the count.
 const visitLanding = Duration(milliseconds: 2500);
 
-/// Today's visit card, option B "butterfly lands" with D's Gaegu count:
+/// Today's visit streak, at the top of Today with no box of its own (layout
+/// D, "Wisp on the card"), with the butterfly landing (option B) and D's
+/// Gaegu count:
 /// - Over [visitLanding]: Wisp's butterfly lifts off his hand, loops round
-///   the card about 1½ times and lands on the count, drawn above the screen
-///   so the card's corners never clip it. As it lands the count steps
+///   the visit area about 1½ times and lands on the count, drawn above the
+///   screen. As it lands the count steps
 ///   N−1 → N (a first visit or a restart shows 1 at once).
 /// - As it lands: 1 light haptic, if the phone allows it.
 /// - Reduce Motion: the butterfly already sits on the count, 1 light haptic
@@ -88,12 +90,15 @@ const visitLanding = Duration(milliseconds: 2500);
 /// - A later open the same day ([VisitGreeting.counted]), or the card built
 ///   again on the first open (refresh, tab switch): the final state at once,
 ///   no haptic.
-/// Wisp sits on the card, alive and mirrored so he faces the count, without
-/// his own butterfly (it is the mark). He daydreams, and cheers once on the
+/// Wisp sits on the card right below (the day card), overlapping its top
+/// edge by 9 px and painted above it, alive and mirrored so he faces the
+/// count, without his own butterfly (it is the mark). Put the visit card
+/// after that card in paint order; Wisp's overlap is outside this widget,
+/// so it never takes the card's taps. He daydreams, and cheers once on the
 /// first open of a day and when [cheers] ticks (all done). The perfect
 /// week's flight leaves from Today's top block, not from here
 /// ([flyPerfectWeek]): the card's butterfly stays on the count.
-/// Tap opens the visit sheet. It can't be closed.
+/// Tap (on the text or Wisp) opens the visit sheet. It can't be closed.
 class VisitCard extends StatefulWidget {
   final VisitGreeting greeting;
   final VoidCallback onOpen;
@@ -249,8 +254,18 @@ class _VisitCardState extends State<VisitCard>
   }
 
   /// Where the sitting puppet's butterfly rests on his hand, in the
-  /// mirrored 126 px Wisp.
-  static const _handAt = Offset(126 * (1 - 551 / 720), 126 * 290 / 720);
+  /// mirrored Wisp.
+  static const _handAt = Offset(
+    _wispSize * (1 - 551 / 720),
+    _wispSize * 290 / 720,
+  );
+
+  // Wisp's drawn body is 106 px wide, 42 px in from the right and 9 px over
+  // the card below. The sitting puppet draws it at x 84 to 590 and y 137 to
+  // 704 of its 720 px canvas, so the canvas is larger and sits further out.
+  static const _wispSize = 106 * 720 / 507;
+  static const _wispRight = 42 - _wispSize * 84 / 720;
+  static const _wispBottom = -9 - _wispSize * 15 / 720;
 
   @override
   void dispose() {
@@ -266,117 +281,95 @@ class _VisitCardState extends State<VisitCard>
   Widget build(BuildContext context) {
     final g = widget.greeting;
     final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final paper = theme.extension<Paper>();
-    final glass = paper?.glass ?? t.strongFill;
-    final pop = paper?.pop ?? t.accent;
     return Semantics(
       container: true,
+      button: true,
       label: '${g.legend}, ${visitDays(g.count)}. ${g.subtitle(widget.hour)}',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 110),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: const Alignment(-0.9, -1),
-              end: const Alignment(0.9, 1),
-              stops: const [0.3, 1],
-              colors: [glass, Color.lerp(glass, pop, 0.27)!],
-            ),
-          ),
-          child: Stack(
-            children: [
-              if (widget.wisp)
-                Positioned(
-                  key: _wisp,
-                  right: 8,
-                  bottom: -5,
-                  width: 126,
-                  height: 126,
-                  child: Transform.flip(
-                    flipX: true,
-                    child: Wisp(
-                      _clip,
-                      width: 126,
-                      semanticLabel: null,
-                      hide: Wisp.butterfly,
-                      onLoop: () {
-                        if (_clip == WispClip.cheer && mounted) {
-                          setState(() => _clip = WispClip.daydream);
-                        }
-                      },
-                    ),
-                  ),
-                ),
-              // Grows with larger text, so it never clips.
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 110),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    onTap: widget.onOpen,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 11, 130, 10),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            VisitLegend(label: g.legend),
-                            const SizedBox(height: 4),
-                            ExcludeSemantics(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    AnimatedBuilder(
-                                      animation: _t,
-                                      builder: (context, _) => _Count(
-                                        n: _t.value < _touchdown
-                                            ? g.from
-                                            : g.count,
-                                        widest: g.count,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    AnimatedBuilder(
-                                      key: _mark,
-                                      animation: _t,
-                                      // Hidden while the landing flies
-                                      // above the screen.
-                                      builder: (context, _) => Opacity(
-                                        opacity: _t.isCompleted ? 1 : 0,
-                                        child: const _Butterfly(),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+      hint: 'Opens your visit streak',
+      excludeSemantics: true,
+      onTap: widget.onOpen,
+      child: Pressable(
+        scale: 0.98,
+        onTap: widget.onOpen,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Grows with larger text, so it never clips.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 98),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 130, 0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    VisitLegend(label: g.legend),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedBuilder(
+                            animation: _t,
+                            builder: (context, _) => _Count(
+                              n: _t.value < _touchdown ? g.from : g.count,
+                              widest: g.count,
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              g.subtitle(widget.hour),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                height: 1.3,
-                                color: theme.colorScheme.onSurface,
-                              ),
+                          ),
+                          const SizedBox(width: 4),
+                          AnimatedBuilder(
+                            key: _mark,
+                            animation: _t,
+                            // Hidden while the landing flies above the
+                            // screen.
+                            builder: (context, _) => Opacity(
+                              opacity: _t.isCompleted ? 1 : 0,
+                              child: const _Butterfly(),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
+                    const SizedBox(height: 4),
+                    Text(
+                      g.subtitle(widget.hour),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 18 / 14,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (widget.wisp)
+              Positioned(
+                key: _wisp,
+                right: _wispRight,
+                bottom: _wispBottom,
+                width: _wispSize,
+                height: _wispSize,
+                child: Transform.flip(
+                  flipX: true,
+                  child: Wisp(
+                    _clip,
+                    width: _wispSize,
+                    semanticLabel: null,
+                    hide: Wisp.butterfly,
+                    onLoop: () {
+                      if (_clip == WispClip.cheer && mounted) {
+                        setState(() => _clip = WispClip.daydream);
+                      }
+                    },
                   ),
                 ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );
