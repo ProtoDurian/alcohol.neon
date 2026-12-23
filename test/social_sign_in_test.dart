@@ -19,6 +19,7 @@ import 'package:alcohol_neon/features/root/root_view.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/widgets/brand_mark.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
+import 'package:alcohol_neon/widgets/wisp.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -657,6 +658,64 @@ void main() {
           'submit',
         ]);
         await tester.pumpWidget(const SizedBox()); // stop the countdown
+      });
+
+      testWidgets('Wisp keeps his size and place; he swings and says '
+          '"Email!" while the box is in use, and a tap outside stops it', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(393, 852); // iPhone 15
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final s = make(memory: true);
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with email'));
+        await settle(tester);
+        final wisp = find.byType(Wisp);
+        final bubble = find.text('Email!');
+        WispClip clip() => tester.widget<Wisp>(wisp).clip;
+
+        expect(clip(), WispClip.swing, reason: 'the box opens in use');
+        expect(bubble, findsOneWidget);
+        final place = tester.getRect(wisp);
+        expect(place.width, 170);
+        // 8 left of the middle, so his body looks centred.
+        expect(place.center.dx, closeTo(393 / 2 - 0.05 * 170, 0.5));
+        expect(
+          find.bySemanticsLabel('Email!'),
+          findsNothing,
+          reason: 'the box has its own label',
+        );
+
+        await tester.tapAt(place.center);
+        await settle(tester);
+        expect(clip(), WispClip.climb);
+        expect(bubble, findsNothing);
+        expect(tester.getRect(wisp), place, reason: 'never moves');
+
+        await tester.tap(find.byType(TextField));
+        await settle(tester);
+        expect(clip(), WispClip.swing);
+        expect(bubble, findsOneWidget);
+        expect(tester.getRect(wisp), place);
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+      });
+
+      testWidgets('a short screen (iPhone SE) has a smaller Wisp', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(375, 667);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final s = make(memory: true);
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with email'));
+        await settle(tester);
+        expect(tester.getSize(find.byType(Wisp)).width, 132);
+        expect(find.text('Email!'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
       });
 
       testWidgets('a bad email shows its message', (tester) async {

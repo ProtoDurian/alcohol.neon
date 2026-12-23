@@ -102,6 +102,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('swinging keeps the branch where the climb left it, and the '
+      'climb carries on from there', (tester) async {
+    await preload(tester);
+    double along() =>
+        (tester.state(find.byType(PuppetView)) as dynamic).current['along']
+            as double;
+    await tester.pumpWidget(app(const Wisp(WispClip.climb, width: 200)));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    final climbed = along();
+    expect(climbed, greaterThan(.2));
+
+    await tester.pumpWidget(app(const Wisp(WispClip.swing, width: 200)));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(along(), closeTo(climbed, .01), reason: 'no slide back');
+    }
+
+    await tester.pumpWidget(app(const Wisp(WispClip.climb, width: 200)));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(along(), closeTo(climbed, .01), reason: 'no jump');
+    await tester.pump(const Duration(seconds: 3));
+    expect(along(), greaterThan(climbed + .05), reason: 'climbs on');
+  });
+
   testWidgets('the dev gallery plays a tapped clip', (tester) async {
     await preload(tester);
     await tester.pumpWidget(
