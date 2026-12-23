@@ -272,7 +272,7 @@ void main() {
       expect(shown, isNotEmpty);
       expect(shown.where((g) => g.first), isEmpty);
       expect(visits.greeting?.count, 3);
-      expect(visits.greeting?.subtitle(9), '☆ 3 days in a row.');
+      expect(visits.greeting?.subtitle(9), 'Good morning!');
       visits.dispose();
     });
   });
@@ -289,7 +289,7 @@ void main() {
       for (var i = 0; i < n; i++) d(2026, 11, 1 + before + gap + i),
     ];
 
-    test('first visit, days off and milestones', () {
+    test('first visit, days off, and a greeting on every other day', () {
       expect(g([d(2026, 12, 21)], first: true).legend, 'New: visit streak');
       expect(
         g([d(2026, 12, 21)], first: true).subtitle(9),
@@ -297,9 +297,10 @@ void main() {
       );
       expect(g(run(1, gap: 1)).subtitle(9), 'Welcome back after 1 day off.');
       expect(g(run(1, gap: 9)).subtitle(9), 'Welcome back after 9 days away.');
-      expect(g(run(2)).subtitle(9), '☆ 3 days in a row.');
-      expect(g(run(6)).subtitle(9), '☆ A whole week.');
-      expect(g(run(29)).subtitle(9), '☆ 30 days together.');
+      // Days 3, 7 and 30 have no milestone line.
+      expect(g(run(2)).subtitle(9), 'Good morning!');
+      expect(g(run(6)).subtitle(14), 'Good afternoon!');
+      expect(g(run(29)).subtitle(19), 'Good evening!');
       expect(g(run(4)).subtitle(9), 'Good morning!');
       expect(g(run(4)).subtitle(19), 'Good evening!');
     });
