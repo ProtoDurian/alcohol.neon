@@ -23,6 +23,11 @@ void main() {
   testWidgets('Today Wisp: daydream, cheer, perfect-week flight', (
     tester,
   ) async {
+    // The Android emulator runs with animations off, which Flutter reads as
+    // Reduce Motion: turn them back on to shoot the motion.
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    addTearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final today = DateTime.now().toUtc();
     final day = DateTime.utc(today.year, today.month, today.day);
     VisitGreeting greeting({bool counted = false}) => VisitGreeting(
