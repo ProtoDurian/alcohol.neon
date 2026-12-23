@@ -18,7 +18,7 @@ bool isStarterWeekly(String? policy) => policy == starterWeeklyPolicy;
   required bool loading,
 }) => switch (balance) {
   null when loading => (value: '…', label: 'Loading freeze balance'),
-  null => (value: '—', label: 'Freeze balance unavailable'),
+  null => (value: '·', label: 'Freeze balance unavailable'),
   ProtectionBalanceRes(cap: <= 0) => (
     value: 'None',
     label: 'No freezes on your plan',
@@ -54,7 +54,7 @@ List<({String from, String to, int adds})> _upgradeSteps(List<PlanRes> paid) =>
 String freezeRules(String? policy, List<PlanRes> plans) {
   if (policy == null) {
     return 'Automatic. If you miss a scheduled day, a freeze is spent for '
-        'you — your streak survives and you’re not charged. You earn them '
+        'you. Your streak survives and you’re not charged. You earn them '
         'over time, and the cap grows as your streak grows.';
   }
   if (!isStarterWeekly(policy)) {

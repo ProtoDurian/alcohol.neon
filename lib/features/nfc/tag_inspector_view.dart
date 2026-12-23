@@ -131,7 +131,7 @@ class _TagInspectorViewState extends State<TagInspectorView> {
     setState(() => _acting = false);
     switch (res) {
       case Ok():
-        showGlassToast(context, 'Tag unlinked — it can be reused.');
+        showGlassToast(context, 'Tag unlinked. It can be reused.');
         setState(() => _phase = _Phase.notYours);
       case Err(:final problem):
         setState(() => _actionError = problem);

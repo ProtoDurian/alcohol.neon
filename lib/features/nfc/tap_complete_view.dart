@@ -93,10 +93,10 @@ class _TapCompleteViewState extends State<TapCompleteView> {
             _phase = _Phase.alreadyDone;
           case 'skip':
             _phase = _Phase.otherStatus;
-            _statusLabel = 'Skipped today — no action needed.';
+            _statusLabel = 'Skipped today. No action needed.';
           case 'vacation':
             _phase = _Phase.otherStatus;
-            _statusLabel = "You're on vacation — the habit is paused.";
+            _statusLabel = "You're on vacation. The habit is paused.";
           case 'frozen':
             _phase = _Phase.otherStatus;
             _statusLabel = 'A freeze already covered today.';
@@ -163,7 +163,7 @@ class _TapCompleteViewState extends State<TapCompleteView> {
         Icons.thumb_up_rounded,
         t.accent,
         'Already done today',
-        '"$name" was already completed — nothing more to do.',
+        '"$name" was already completed. Nothing more to do.',
       ),
       _Phase.notScheduled => (
         Icons.event_available_rounded,
