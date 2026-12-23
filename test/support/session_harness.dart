@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:alcohol_neon/auth/auth_service.dart';
+import 'package:alcohol_neon/auth/email_flow.dart';
 import 'package:alcohol_neon/config/app_config.dart';
 import 'package:alcohol_neon/generated/zinc/models/configuration_principal_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_overview_response.dart';
@@ -155,6 +156,8 @@ class HarnessAuth extends ChangeNotifier implements AuthService {
   // Signed-out screens: no sign-in in flight, no username to choose.
   @override
   UsernamePrompt? get usernamePrompt => null;
+  @override
+  EmailFlow? get emailFlow => null;
   @override
   SignInMethod? get busy => null;
   @override

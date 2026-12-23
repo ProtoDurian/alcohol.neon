@@ -88,6 +88,9 @@ class _SignInViewState extends State<SignInView> {
       glows: paper.glows,
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        // No fields here: a keyboard still closing from the screen before
+        // must not squeeze the buttons.
+        resizeToAvoidBottomInset: false,
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),

@@ -11,6 +11,7 @@ import '../config/app_config.dart';
 import '../core/launch_timeline.dart';
 import '../core/problem.dart';
 import '../networking/api_client.dart';
+import 'email_flow.dart';
 import 'native/native_sign_in.dart';
 import 'native/native_sign_in_store.dart';
 import 'native/social_credentials.dart';
@@ -19,8 +20,8 @@ import 'session_storage.dart';
 
 enum AuthStatus { loading, authenticated, unauthenticated, failed }
 
-/// The sign-in buttons: Apple (iPhone), Google (both) and email codes in
-/// Logto's browser page (both).
+/// The sign-in buttons: Apple (iPhone), Google (both) and email codes (both;
+/// in the app where social sign-in is on, else in Logto's browser page).
 enum SignInMethod {
   apple(SocialMethod.apple, 'Apple'),
   google(SocialMethod.google, 'Google'),
@@ -54,11 +55,17 @@ class UsernamePrompt {
   /// "Use another account": discard the draft, back to the sign-in buttons.
   final VoidCallback cancel;
 
+  /// Email sign-ins only ("Already have an account?"): back to an empty
+  /// email screen, [hint] adding the hidden Apple email endings. Null for
+  /// Apple and Google.
+  final void Function({bool hint})? anotherEmail;
+
   const UsernamePrompt({
     required this.draft,
     required this.save,
     required this.keepDraft,
     required this.cancel,
+    this.anotherEmail,
   });
 }
 
@@ -194,6 +201,35 @@ class AuthService extends ChangeNotifier {
   /// Set while a new user chooses a username.
   UsernamePrompt? get usernamePrompt => _usernamePrompt;
 
+  EmailFlow? _emailFlow;
+  Completer<EmailCodeSession>? _codeDone;
+  bool _emailHint = false;
+
+  /// The email and code screens' state, while an in-app email sign-in asks
+  /// for them.
+  EmailFlow? get emailFlow => _codeDone == null ? null : _emailFlow;
+
+  /// Back on the email screen: ends the email sign-in quietly.
+  void cancelEmail() {
+    final done = _codeDone;
+    if (done == null || done.isCompleted) return;
+    unawaited(nativeStore.saveEmailDraft(null));
+    done.completeError(const SocialCancelled());
+  }
+
+  /// "Continue with Apple" or "Continue with Google" on the "Find your
+  /// account" sheet: ends the email sign-in (making no account), waits for
+  /// it to finish, then starts [method].
+  Future<void> switchTo(SignInMethod method) async {
+    unawaited(nativeStore.saveEmailDraft(null));
+    _usernamePrompt?.cancel();
+    cancelEmail();
+    await _settle(_signInWork);
+    await signInWith(method);
+  }
+
+  Future<void>? _signInWork;
+
   /// Whether [method] signs in with the phone's own sheet (else Logto's
   /// browser page opens that provider directly).
   bool isNative(SignInMethod method) =>
@@ -237,8 +273,12 @@ class AuthService extends ChangeNotifier {
 
   /// Signs in with [method]. A tap while any sign-in is in flight is
   /// ignored; closing the sheet returns quietly to the buttons.
-  Future<void> signInWith(SignInMethod method) async {
-    if (_busy != null) return;
+  Future<void> signInWith(SignInMethod method) {
+    if (_busy != null) return Future.value();
+    return _signInWork = _signIn(method);
+  }
+
+  Future<void> _signIn(SignInMethod method) async {
     _busy = method;
     _issue = null;
     _linkedWith = null;
@@ -250,7 +290,12 @@ class AuthService extends ChangeNotifier {
     _storage?.attach();
     try {
       final social = method.social;
-      if (social == null) {
+      if (social == null && config.socialSignIn) {
+        await (_bridge ?? WebAuthBridge.instance).during(
+          _runEmail,
+          () => _client.signIn(config.redirectUri),
+        );
+      } else if (social == null) {
         await _client.signIn(config.redirectUri);
       } else if (_native.supports(social)) {
         await (_bridge ?? WebAuthBridge.instance).during(
@@ -295,6 +340,8 @@ class AuthService extends ChangeNotifier {
     } finally {
       _busy = null;
       _usernamePrompt = null;
+      _emailFlow = null;
+      _codeDone = null;
     }
     notifyListeners();
   }
@@ -306,7 +353,53 @@ class AuthService extends ChangeNotifier {
     return outcome.callback.toString();
   }
 
-  Future<void> _askUsername(UsernameRequest request) async {
+  /// In-app email sign-in: the email and code screens, then a username for
+  /// a new email.
+  Future<String> _runEmail(Uri url) async {
+    final kept = await nativeStore.emailDraft();
+    final callback = await _native.runEmail(
+      url,
+      askCode: (open) => _askCode(open, kept),
+      askUsername: (request) => _askUsername(request, email: true),
+    );
+    unawaited(nativeStore.saveEmailDraft(null));
+    return callback.toString();
+  }
+
+  Future<EmailCodeSession> _askCode(
+    Future<EmailCodeSession> Function() open,
+    String? kept,
+  ) {
+    final done = _codeDone = Completer<EmailCodeSession>();
+    final flow = _emailFlow;
+    if (flow == null) {
+      _emailFlow = EmailFlow(
+        open: () async {
+          try {
+            return (session: await open(), error: null);
+          } catch (e) {
+            return (session: null, error: e);
+          }
+        },
+        done: (session) {
+          if (!done.isCompleted) done.complete(session);
+        },
+        sent: (email) => nativeStore.saveEmailDraft(email),
+        email: kept ?? '',
+        notice: kept == null ? null : EmailFlow.reopened,
+      );
+    } else {
+      // "Use another email" on the username screen.
+      flow.startOver(hint: _emailHint);
+    }
+    notifyListeners();
+    return done.future;
+  }
+
+  Future<void> _askUsername(
+    UsernameRequest request, {
+    bool email = false,
+  }) async {
     final done = Completer<void>();
     final draft = await nativeStore.draft(request.account);
     _usernamePrompt = UsernamePrompt(
@@ -328,6 +421,16 @@ class AuthService extends ChangeNotifier {
         unawaited(nativeStore.saveDraft(request.account, ''));
         done.completeError(const SocialCancelled());
       },
+      anotherEmail: !email
+          ? null
+          : ({hint = false}) {
+              if (done.isCompleted) return;
+              unawaited(nativeStore.saveDraft(request.account, ''));
+              unawaited(nativeStore.saveEmailDraft(null));
+              _emailHint = hint;
+              _usernamePrompt = null;
+              done.completeError(EmailStartOver(hint: hint));
+            },
     );
     notifyListeners();
     // The prompt stays up (its Continue busy) until the sign-in finishes.
