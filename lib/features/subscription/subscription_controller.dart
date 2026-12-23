@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -78,6 +79,11 @@ class SubscriptionController extends ChangeNotifier {
   /// How long to wait between asking zinc whether a store payment landed.
   final Duration confirmDelay;
 
+  final bool Function()? _showStoreErrors;
+
+  /// Show [pricesError] on screen: on pichu, so a tester can report it.
+  bool get showStoreErrors => _showStoreErrors?.call() ?? false;
+
   SubscriptionController({
     required SubscriptionRepository repository,
     required StorefrontService storefront,
@@ -87,7 +93,9 @@ class SubscriptionController extends ChangeNotifier {
     Future<bool> Function(Uri)? launcher,
     bool? ios,
     this.confirmDelay = const Duration(seconds: 2),
-  }) : _repo = repository,
+    bool Function()? showStoreErrors,
+  }) : _showStoreErrors = showStoreErrors,
+       _repo = repository,
        _storefront = storefront,
        _store = store,
        _protections = protections,
@@ -108,6 +116,7 @@ class SubscriptionController extends ChangeNotifier {
   StorefrontInfo? _storefrontInfo;
   List<PlanRes> _plans = const [];
   Map<String, StorePrice> _prices = const {};
+  String? _pricesError;
   bool _pricesLoaded = false;
   bool _busy = false;
   bool _opening = false;
@@ -187,6 +196,9 @@ class SubscriptionController extends ChangeNotifier {
   }
 
   bool get pricesLoaded => _pricesLoaded;
+
+  /// Why the store gave no price for a plan, when it didn't; null otherwise.
+  String? get pricesError => _pricesError;
   bool get busy => _busy;
   bool get opening => _opening;
   Problem? get openError => _openError;
@@ -366,22 +378,41 @@ class SubscriptionController extends ChangeNotifier {
   /// Store prices for every paid plan. Screen 2.6 shows a plan without one.
   Future<void> loadPrices() async {
     final store = _store;
+    _pricesError = null;
     if (store == null || !await store.signIn(_userId)) {
+      _pricesError = store?.lastError ?? 'This phone has no store.';
+      _logPrices(_pricesError!);
       _pricesLoaded = true;
       _notify();
       return;
     }
+    final wanted = [
+      for (final p in paidPlans)
+        if (p.storeProductId case final id?)
+          (productId: id, basePlanId: p.storeBasePlanId),
+    ];
     try {
-      _prices = await store.prices([
-        for (final p in paidPlans)
-          if (p.storeProductId case final id?)
-            (productId: id, basePlanId: p.storeBasePlanId),
-      ]);
-    } catch (_) {
+      _prices = await store.prices(wanted);
+      final missing = [
+        for (final w in wanted)
+          if (!_prices.containsKey(w.productId)) w.productId,
+      ];
+      if (missing.isNotEmpty) {
+        _pricesError = 'The store has no ${missing.join(' or ')}.';
+        _logPrices(_pricesError!);
+      }
+    } catch (e, stack) {
       _prices = const {};
+      _pricesError = 'Store prices: ${describeStoreError(e)}';
+      _logPrices(_pricesError!, e, stack);
     }
     _pricesLoaded = true;
     _notify();
+  }
+
+  static void _logPrices(String why, [Object? error, StackTrace? stack]) {
+    debugPrint('Store prices failed: $why');
+    developer.log(why, name: 'store', error: error, stackTrace: stack);
   }
 
   /// Buys [tier] on the route zinc picks. [shownPrice] is the price the

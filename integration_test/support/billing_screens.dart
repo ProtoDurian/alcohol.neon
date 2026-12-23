@@ -159,6 +159,8 @@ class _Store implements StoreBilling {
   @override
   Future<bool> signIn(String userId) async => true;
   @override
+  String? get lastError => null;
+  @override
   Future<Map<String, StorePrice>> prices(
     List<({String productId, String? basePlanId})> products,
   ) async => {

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/app_config.dart';
+import '../../config/landscape.dart';
 import '../../generated/zinc/models/plan_res.dart';
 import '../../services/store_billing.dart';
 import '../../services/storefront_service.dart';
@@ -37,6 +39,8 @@ SubscriptionController? subscriptionControllerFor(BuildContext context) {
     store: RevenueCatBilling(),
     protections: session.protections,
     userId: userId,
+    // Read only when a price is missing: tests never set AppConfig.current.
+    showStoreErrors: () => AppConfig.current.landscape == Landscape.pichu,
   );
 }
 
