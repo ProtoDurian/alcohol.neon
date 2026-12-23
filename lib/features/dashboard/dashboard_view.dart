@@ -19,6 +19,7 @@ import '../../session/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
 import '../../theme/habit_colors.dart';
+import '../../widgets/wisp.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_tab_bar.dart';
@@ -560,6 +561,40 @@ class _TodayState extends State<_Today> {
 
   final _doneKey = GlobalKey();
 
+  /// Ticks for the streak card's Wisp: the day's last habit (cheer), or the
+  /// last habit of a perfect week (the butterfly flies out).
+  final _cheers = ValueNotifier(0), _flight = ValueNotifier(false);
+
+  /// This win is a perfect week's: the flight replaces the confetti.
+  bool _quietWin = false;
+
+  /// The week whose flight played, so it plays once.
+  static String? _flownWeek;
+
+  /// The perfect week this check-in finishes, from zinc's week data and
+  /// today's list, or null. Every day so far perfect or a rest day, nothing
+  /// due later this week, and today all done with no skip or freeze.
+  String? _finishesPerfectWeek(TodayPlan plan) {
+    final w = context.read<CircleWeekController>().week;
+    if (w == null) return null;
+    final key =
+        w.start ??
+        DateUtils.dateOnly(
+          DateTime.now(),
+        ).subtract(Duration(days: w.today)).toIso8601String();
+    final days = w.days;
+    final today = days[w.today];
+    final ok =
+        key != _flownWeek &&
+        !days.contains(WeekDayState.notPerfect) &&
+        !days.skip(w.today + 1).contains(WeekDayState.pending) &&
+        (today == WeekDayState.pending || today == WeekDayState.perfect) &&
+        !plan.items.any(
+          (i) => i.state == TodayState.skipped || i.state == TodayState.frozen,
+        );
+    return ok ? key : null;
+  }
+
   /// Opens or closes "Done today". It is often the last thing on screen, so
   /// opening it also scrolls its rows into view.
   void _toggleDone() {
@@ -596,6 +631,8 @@ class _TodayState extends State<_Today> {
   @override
   void dispose() {
     widget.c.removeListener(_watchChecks);
+    _cheers.dispose();
+    _flight.dispose();
     _openRow.dispose();
     _tick.cancel();
     _offerTimer?.cancel();
@@ -619,6 +656,7 @@ class _TodayState extends State<_Today> {
   void _watchChecks() {
     final c = widget.c;
     final plan = c.plan;
+    if (plan.next != null) _quietWin = false;
     for (final i in plan.items) {
       final id = i.habit.id;
       if (id == null || !_busyBefore.contains(id)) continue;
@@ -645,8 +683,17 @@ class _TodayState extends State<_Today> {
   }
 
   void _celebrate(String id, {required bool lastOne}) {
-    HapticFeedback.successNotification();
-    if (lastOne) {
+    final week = lastOne ? _finishesPerfectWeek(widget.c.plan) : null;
+    if (week != null) {
+      // The butterfly is the big moment: its own buzz, no confetti.
+      _flownWeek = week;
+      setState(() => _quietWin = true);
+      _flight.value = true;
+    } else {
+      HapticFeedback.successNotification();
+    }
+    if (lastOne && week == null) {
+      _cheers.value++;
       // The day's last habit gets a second, heavier beat.
       _beat?.cancel();
       _beat = Timer(
@@ -764,6 +811,7 @@ class _TodayState extends State<_Today> {
         title: title,
         subtitle: subtitle,
         win: win,
+        party: !_quietWin,
         friends: circle.friends,
         onOpen: (at) => _openDay(context, at),
       ),
@@ -779,6 +827,9 @@ class _TodayState extends State<_Today> {
       greeting: greeting,
       hour: now.hour,
       onOpen: () => showVisitSheet(context),
+      wisp: widget.c.habits.isNotEmpty,
+      cheers: _cheers,
+      flight: _flight,
     );
   }
 
@@ -1305,6 +1356,10 @@ class _HeroDay extends StatefulWidget {
   final String subtitle;
   final bool win;
 
+  /// Confetti when the day turns done. False on a perfect week's last
+  /// habit: the butterfly's flight replaces it.
+  final bool party;
+
   /// Null until zinc answers: no faces, and no Invite either.
   final List<CircleMember>? friends;
   final ValueChanged<DaySection> onOpen;
@@ -1315,6 +1370,7 @@ class _HeroDay extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.win,
+    this.party = true,
     required this.friends,
     required this.onOpen,
   });
@@ -1335,9 +1391,13 @@ class _HeroDayState extends State<_HeroDay>
   @override
   void didUpdateWidget(_HeroDay old) {
     super.didUpdateWidget(old);
-    if (!old.win && widget.win && !MediaQuery.of(context).disableAnimations) {
+    if (!old.win &&
+        widget.win &&
+        widget.party &&
+        !MediaQuery.of(context).disableAnimations) {
       _party.forward(from: 0);
     }
+    if (old.party && !widget.party) _party.value = 1;
   }
 
   @override
@@ -3506,17 +3566,40 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 156,
-              height: 74,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  card(0, 'run', -7, 0),
-                  card(1, 'read', 6, 6),
-                  card(2, 'water', 15, 0),
-                ],
-              ),
+            // The fan, and Wisp waving next to your first habit.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Center(
+                    child: SizedBox(
+                      width: 156,
+                      height: 74,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          card(0, 'run', -7, 0),
+                          card(1, 'read', 6, 6),
+                          card(2, 'water', 15, 0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Transform.translate(
+                  offset: const Offset(8, 4),
+                  child: const SizedBox(
+                    width: 130,
+                    height: 120,
+                    child: OverflowBox(
+                      maxWidth: 138,
+                      maxHeight: 138,
+                      alignment: Alignment.bottomRight,
+                      child: _WavingWisp(),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             Semantics(
@@ -3550,6 +3633,30 @@ class _EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Wisp on an empty Today: he waves, then daydreams, in turn. His butterfly
+/// sits by the streak count, so he has none of his own.
+class _WavingWisp extends StatefulWidget {
+  const _WavingWisp();
+
+  @override
+  State<_WavingWisp> createState() => _WavingWispState();
+}
+
+class _WavingWispState extends State<_WavingWisp> {
+  var _clip = WispClip.wave;
+
+  @override
+  Widget build(BuildContext context) => Wisp(
+    _clip,
+    width: 138,
+    semanticLabel: null,
+    hide: Wisp.butterfly,
+    onLoop: () => setState(
+      () => _clip = _clip == WispClip.wave ? WispClip.daydream : WispClip.wave,
+    ),
+  );
 }
 
 /// Reports its child's size after each layout that changes it, so Today can

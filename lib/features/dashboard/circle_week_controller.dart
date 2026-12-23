@@ -18,7 +18,10 @@ class PerfectWeek {
   /// Today's index in [days], Sunday 0.
   final int today;
   final bool earns;
-  const PerfectWeek(this.days, this.today, {required this.earns});
+
+  /// The week's Sunday, as zinc sends it.
+  final String? start;
+  const PerfectWeek(this.days, this.today, {required this.earns, this.start});
 
   /// Null when zinc sent no full week (the card hides).
   static PerfectWeek? fromRes(PerfectWeekRes r) {
@@ -30,6 +33,7 @@ class PerfectWeek {
       [for (final d in raw) WeekDayState.parse(d.state)],
       today,
       earns: r.earnsThisWeek,
+      start: r.weekStart,
     );
   }
 }

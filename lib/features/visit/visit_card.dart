@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/haptics.dart';
 import '../../theme/colour_setting.dart';
 import '../../theme/glass.dart';
+import '../../widgets/wisp.dart';
+import 'flight.dart';
 import 'visit_controller.dart';
 
 /// Paper's link colour for calendar marks, else the accent.
@@ -51,10 +55,6 @@ class VisitLegend extends StatelessWidget {
 /// appears without Wisp for a frame.
 const visitWisp = AssetImage('assets/brand/wisp1.webp');
 
-/// The visit card's Wisp, with his butterfly cut out: it sits on the count.
-/// Drawn mirrored, so he faces it.
-const visitCardWisp = AssetImage('assets/brand/visit_wisp.webp');
-
 /// Wisp's butterfly, the visit streak's mark.
 const visitButterfly = AssetImage('assets/brand/visit_butterfly.webp');
 
@@ -68,6 +68,13 @@ const visitButterfly = AssetImage('assets/brand/visit_butterfly.webp');
 /// - A later open the same day ([VisitGreeting.counted]), or the card built
 ///   again on the first open (refresh, tab switch): the final state at once,
 ///   no haptic.
+/// Wisp sits on the card, alive and mirrored so he faces the count, without
+/// his own butterfly (it is the mark). He daydreams, and cheers once on the
+/// first open of a day and when [cheers] ticks (all done). When [flight]
+/// turns true (a perfect week), the butterfly flies out over the screen
+/// ([PerfectWeekFlight]); the count stays without it until Today opens
+/// again. Off screen, it waits until the card is next on screen. Reduce
+/// Motion: no flight, only the lift-off buzz.
 /// Tap opens the visit sheet. It can't be closed.
 class VisitCard extends StatefulWidget {
   final VisitGreeting greeting;
@@ -76,11 +83,25 @@ class VisitCard extends StatefulWidget {
   /// The local hour, for the hello line.
   final int hour;
 
+  /// False on an empty Today, where Wisp waves by the first habit instead.
+  final bool wisp;
+
+  /// Ticks when the day's last habit is done here.
+  final ValueListenable<int>? cheers;
+
+  /// Set true when that habit finishes a perfect week. The card sets it
+  /// false as the butterfly leaves, so a card built later (scrolled back)
+  /// still flies.
+  final ValueNotifier<bool>? flight;
+
   const VisitCard({
     super.key,
     required this.greeting,
     required this.onOpen,
     required this.hour,
+    this.wisp = true,
+    this.cheers,
+    this.flight,
   });
 
   // The day the draw-in last played. It outlives the card, so a remount on
@@ -108,6 +129,91 @@ class _VisitCardState extends State<VisitCard>
   Offset _hand = Offset.zero;
   Timer? _buzz;
   bool _started = false;
+  WispClip _clip = WispClip.daydream;
+
+  /// The butterfly flew out on a perfect week; its place stays.
+  bool _gone = false;
+
+  /// A flight waiting for the card to be on screen.
+  ScrollPosition? _waiting;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.cheers?.addListener(_cheer);
+    widget.flight?.addListener(_fly);
+    if (widget.flight?.value ?? false) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fly());
+    }
+  }
+
+  @override
+  void didUpdateWidget(VisitCard old) {
+    super.didUpdateWidget(old);
+    if (old.cheers != widget.cheers) {
+      old.cheers?.removeListener(_cheer);
+      widget.cheers?.addListener(_cheer);
+    }
+    if (old.flight != widget.flight) {
+      old.flight?.removeListener(_fly);
+      widget.flight?.addListener(_fly);
+    }
+  }
+
+  bool get _still => MediaQuery.of(context).disableAnimations;
+
+  void _cheer() {
+    if (mounted && widget.wisp && !_still) {
+      setState(() => _clip = WispClip.cheer);
+    }
+  }
+
+  void _fly() {
+    if (!mounted || _gone || !(widget.flight?.value ?? false)) return;
+    if (_still) {
+      widget.flight!.value = false;
+      Haptics.liftOff();
+      return;
+    }
+    if (_onScreen()) return _takeOff();
+    _waiting?.removeListener(_whenShown);
+    _waiting = Scrollable.maybeOf(context)?.position?..addListener(_whenShown);
+  }
+
+  /// The scroll moved: once the frame has laid the card out, fly if it is
+  /// on screen.
+  void _whenShown() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || _waiting == null || !_onScreen()) return;
+    _waiting?.removeListener(_whenShown);
+    _waiting = null;
+    _takeOff();
+  });
+
+  RenderBox? get _markBox =>
+      _mark.currentContext?.findRenderObject() as RenderBox?;
+
+  /// The whole butterfly is on screen, on the screen in front.
+  bool _onScreen() {
+    final box = _markBox;
+    if (box == null ||
+        !box.hasSize ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return false;
+    }
+    final top = box.localToGlobal(Offset.zero).dy;
+    final pad = MediaQuery.paddingOf(context);
+    return top >= pad.top &&
+        top + box.size.height <= MediaQuery.sizeOf(context).height - pad.bottom;
+  }
+
+  void _takeOff() {
+    final box = _markBox;
+    if (box == null) return;
+    final from = box.localToGlobal(_Butterfly.centre);
+    setState(() => _gone = true);
+    widget.flight?.value = false;
+    PerfectWeekFlight.play(context, from);
+  }
 
   @override
   void didChangeDependencies() {
@@ -125,24 +231,31 @@ class _VisitCardState extends State<VisitCard>
       HapticFeedback.lightImpact();
       return;
     }
+    if (widget.wisp) _clip = WispClip.cheer;
     // Flies once the first frame has placed Wisp and the count.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final wisp = _wisp.currentContext?.findRenderObject() as RenderBox?;
       final mark = _mark.currentContext?.findRenderObject() as RenderBox?;
       if (wisp != null && mark != null && wisp.hasSize && mark.hasSize) {
-        // The butterfly's spot in Wisp's art, and the butterfly's centre.
+        // Wisp's hand in the mirrored puppet, and the butterfly's centre.
         _hand =
-            mark.globalToLocal(wisp.localToGlobal(const Offset(14.8, 6.2))) -
-            _Butterfly.centre;
+            mark.globalToLocal(wisp.localToGlobal(_handAt)) - _Butterfly.centre;
       }
       _t.forward();
     });
     _buzz = Timer(_flight, HapticFeedback.lightImpact);
   }
 
+  /// Where the sitting puppet's butterfly rests on his hand, in the
+  /// mirrored 126 px Wisp.
+  static const _handAt = Offset(126 * (1 - 551 / 720), 126 * 290 / 720);
+
   @override
   void dispose() {
+    widget.cheers?.removeListener(_cheer);
+    widget.flight?.removeListener(_fly);
+    _waiting?.removeListener(_whenShown);
     // Gone early: no buzz.
     _buzz?.cancel();
     _t.dispose();
@@ -174,22 +287,28 @@ class _VisitCardState extends State<VisitCard>
           ),
           child: Stack(
             children: [
-              Positioned(
-                key: _wisp,
-                right: 34,
-                bottom: 6,
-                width: 92,
-                height: 96,
-                child: ExcludeSemantics(
+              if (widget.wisp)
+                Positioned(
+                  key: _wisp,
+                  right: 8,
+                  bottom: -5,
+                  width: 126,
+                  height: 126,
                   child: Transform.flip(
                     flipX: true,
-                    child: const Image(
-                      image: visitCardWisp,
-                      fit: BoxFit.contain,
+                    child: Wisp(
+                      _clip,
+                      width: 126,
+                      semanticLabel: null,
+                      hide: Wisp.butterfly,
+                      onLoop: () {
+                        if (_clip == WispClip.cheer && mounted) {
+                          setState(() => _clip = WispClip.daydream);
+                        }
+                      },
                     ),
                   ),
                 ),
-              ),
               // Grows with larger text, so it never clips.
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 110),
@@ -227,9 +346,12 @@ class _VisitCardState extends State<VisitCard>
                                     AnimatedBuilder(
                                       key: _mark,
                                       animation: _t,
-                                      builder: (context, _) => _Butterfly(
-                                        flight: _t.value,
-                                        from: _hand,
+                                      builder: (context, _) => Opacity(
+                                        opacity: _gone ? 0 : 1,
+                                        child: _Butterfly(
+                                          flight: _t.value,
+                                          from: _hand,
+                                        ),
                                       ),
                                     ),
                                   ],

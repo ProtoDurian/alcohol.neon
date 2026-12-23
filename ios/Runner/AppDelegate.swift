@@ -39,6 +39,21 @@ import UserNotifications
           result(!client.isEmpty && schemes.contains(reversed))
         }
     }
+    // The perfect-week wing beats: a light impact at a chosen intensity,
+    // which Flutter's HapticFeedback can't set.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NeonHaptics") {
+      let light = UIImpactFeedbackGenerator(style: .light)
+      FlutterMethodChannel(name: "neon/haptics", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          guard call.method == "tap", let strength = call.arguments as? Double else {
+            result(FlutterMethodNotImplemented)
+            return
+          }
+          light.impactOccurred(intensity: CGFloat(max(0, min(1, strength))))
+          light.prepare()
+          result(nil)
+        }
+    }
     // Removes widget keys from the App Group. home_widget can't: it stores a
     // null as NSNull, which UserDefaults rejects by crashing the app.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NeonWidgetStore") {

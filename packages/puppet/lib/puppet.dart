@@ -125,6 +125,7 @@ class _Morph {
 }
 
 class _Part {
+  final String name;
   final int n, from;
   final Float32List xy, uv;
   final Uint16List tri;
@@ -134,6 +135,7 @@ class _Part {
   final List<double> tint;
   final List<_Morph> morphs;
   _Part(
+    this.name,
     this.n,
     this.from,
     this.xy,
@@ -271,6 +273,7 @@ class PuppetData {
                 for (var i = 0; i < a.length; i++) i.isOdd ? a[i] : -a[i],
               ]);
         q = _Part(
+          p['name'] as String,
           s.n,
           v,
           Float32List.fromList([
@@ -287,6 +290,7 @@ class PuppetData {
         );
       } else {
         q = _Part(
+          p['name'] as String,
           p['vertices'] as int,
           v,
           Float32List.fromList([for (final n in _i16(p['xy'])!) n.toDouble()]),
@@ -360,6 +364,10 @@ class Puppet {
   late final Int32List colors = Int32List(data.vertices);
   late final Uint16List indices = Uint16List(data.triangles);
   int count = 0;
+
+  /// Parts not drawn, by name, such as Wisp's own butterfly when it flies
+  /// on its own layer. Takes effect on the next [update].
+  Set<String> hidden = const {};
   late final Paint _paint = Paint()
     ..shader = ui.ImageShader(
       data.image,
@@ -450,6 +458,7 @@ class Puppet {
     count = 0;
     final on = <(double, _Morph)>[];
     for (final q in data._parts) {
+      if (hidden.contains(q.name)) continue;
       final o = _drive(q.opacity, 1).clamp(0.0, 1.0);
       if (o < .003) continue;
       on.clear();
@@ -554,6 +563,9 @@ class PuppetView extends StatefulWidget {
   /// Called at the end of each loop (or once, for clips that play once).
   final void Function(String clip)? onEnd;
   final String? semanticLabel;
+
+  /// Parts not drawn, by name.
+  final Set<String> hide;
   const PuppetView({
     super.key,
     required this.data,
@@ -561,6 +573,7 @@ class PuppetView extends StatefulWidget {
     this.pose = const {},
     this.onEnd,
     this.semanticLabel,
+    this.hide = const {},
   });
   @override
   State<PuppetView> createState() => _PuppetViewState();
@@ -568,7 +581,7 @@ class PuppetView extends StatefulWidget {
 
 class _PuppetViewState extends State<PuppetView>
     with SingleTickerProviderStateMixin {
-  late Puppet _puppet = Puppet(widget.data);
+  late Puppet _puppet = Puppet(widget.data)..hidden = widget.hide;
   late final Ticker _ticker = createTicker(_tick);
   final _frame = ValueNotifier(0);
   Duration _now = Duration.zero, _start = Duration.zero;
@@ -590,6 +603,7 @@ class _PuppetViewState extends State<PuppetView>
     super.didUpdateWidget(old);
     final swapped = old.data != widget.data;
     if (swapped) _puppet = Puppet(widget.data);
+    _puppet.hidden = widget.hide;
     if (swapped || old.clip != widget.clip) {
       // Another character has other controls, so there is nothing to blend from.
       _from = swapped ? null : _pose;
