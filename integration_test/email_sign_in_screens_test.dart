@@ -171,6 +171,7 @@ void main() {
   }
 
   final field = find.byType(TextField);
+  final back = ios ? find.bySemanticsLabel('Back') : find.byTooltip('Back');
 
   testWidgets('email sign-in states', (tester) async {
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
@@ -197,15 +198,18 @@ void main() {
       await tester.tap(find.text('Continue with email'));
       await wait(tester, 900);
       await shot(tester, 'email-01-$m');
+      // The keyboard's Send key: on a phone, the test's typing never
+      // reaches the system keyboard, which answers a tap on the button
+      // with its own (empty) text.
       await tester.enterText(field, 'alex@email');
-      await wait(tester, 300); // Send code turns on
-      await tester.tap(find.text('Send code'));
+      await wait(tester, 300);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
       await wait(tester);
       await shot(tester, 'email-02-$m');
       await tester.enterText(field, 'alex@email.com');
       await wait(tester, 300);
       api.sendGate = Completer<void>();
-      await tester.tap(find.text('Send code'));
+      await tester.testTextInput.receiveAction(TextInputAction.send);
       await wait(tester, 300);
       await shot(tester, 'email-03-$m');
       api.sendGate!.complete();
@@ -306,7 +310,7 @@ void main() {
         await tester.tap(find.text('Type that email'));
         await wait(tester, 900);
         await shot(tester, 'email-17-$m');
-        await tester.tap(find.bySemanticsLabel('Back'));
+        await tester.tap(back);
         await wait(tester, 900);
 
         await toUsername('alex@email.com');
@@ -325,7 +329,7 @@ void main() {
         await wait(tester, 600);
         s.auth.usernamePrompt?.cancel();
       } else {
-        await tester.tap(find.bySemanticsLabel('Back'));
+        await tester.tap(back);
       }
       // End the sign-in, so the next theme starts from the buttons.
       await wait(tester, 900);
