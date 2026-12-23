@@ -910,7 +910,7 @@ class _TodayState extends State<_Today> {
           title: 'Could not refresh the dashboard',
           body:
               'Saved actions are kept. Totals may be out of date. '
-              'Retry refresh — do not submit the action again.',
+              'Retry refresh. Do not submit the action again.',
           action: GlassTextButton(
             label: 'Retry',
             onPressed: () => c.load(quiet: true),
@@ -3036,7 +3036,7 @@ class _SafetyNets extends StatelessWidget {
     final t = GlassTokens.of(context);
     final freezes = freezeSummary(buffers.balance, loading: buffers.loading);
     final vacation = switch (buffers.vacationOn) {
-      null => buffers.loading ? '…' : '—',
+      null => buffers.loading ? '…' : '·',
       true => 'On',
       false => 'Off',
     };
@@ -3185,7 +3185,7 @@ void _showSafetyNets(BuildContext context, BuffersController buffers) {
               null,
               'Skips',
               'You choose these. Swipe a habit right, or tap its name, when '
-                  'you know you won’t do it today — it won’t break your streak '
+                  'you know you won’t do it today. It won’t break your streak '
                   'or charge you. Limited to a monthly allowance.',
             ),
             _infoRow(
