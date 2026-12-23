@@ -58,11 +58,16 @@ const visitWisp = AssetImage('assets/brand/wisp1.webp');
 /// Wisp's butterfly, the visit streak's mark.
 const visitButterfly = AssetImage('assets/brand/visit_butterfly.webp');
 
+/// How long the butterfly flies on the first open of a day, from Wisp's
+/// hand round the card to the count.
+const visitLanding = Duration(milliseconds: 2500);
+
 /// Today's visit card, option B "butterfly lands" with D's Gaegu count:
-/// - 0–600 ms: Wisp's butterfly flies from his hand to the count, in a
-///   small arc with 3 wing beats, growing from 64% to full size. At 250 ms
-///   the count steps N−1 → N (a first visit or a restart shows 1 at once).
-/// - 600 ms, as it lands: 1 light haptic, if the phone allows it.
+/// - Over [visitLanding]: Wisp's butterfly lifts off his hand, loops round
+///   the card about 1½ times and lands on the count, drawn above the screen
+///   so the card's corners never clip it. As it lands the count steps
+///   N−1 → N (a first visit or a restart shows 1 at once).
+/// - As it lands: 1 light haptic, if the phone allows it.
 /// - Reduce Motion: the butterfly already sits on the count, 1 light haptic
 ///   on entry.
 /// - A later open the same day ([VisitGreeting.counted]), or the card built
@@ -102,7 +107,12 @@ class VisitCard extends StatefulWidget {
     this.wisp = true,
     this.cheers,
     this.flight,
+    this.demo = false,
   });
+
+  /// The dev menu's demo card: it plays the landing on every first build and
+  /// never marks today's landing as played.
+  final bool demo;
 
   // The day the draw-in last played. It outlives the card, so a remount on
   // the same open never buzzes twice.
@@ -117,16 +127,15 @@ class VisitCard extends StatefulWidget {
 
 class _VisitCardState extends State<VisitCard>
     with SingleTickerProviderStateMixin {
-  static const _flight = Duration(milliseconds: 600);
   late final AnimationController _t = AnimationController(
     vsync: this,
-    duration: _flight,
+    duration: visitLanding,
   );
   final _wisp = GlobalKey();
   final _mark = GlobalKey();
 
-  /// Where the butterfly starts, from its resting place: Wisp's hand.
-  Offset _hand = Offset.zero;
+  /// The landing flight, above the screen while it flies.
+  OverlayEntry? _landing;
   Timer? _buzz;
   bool _started = false;
   WispClip _clip = WispClip.daydream;
@@ -221,11 +230,11 @@ class _VisitCardState extends State<VisitCard>
     if (_started) return;
     _started = true;
     final day = widget.greeting.streak.today;
-    if (widget.greeting.counted || VisitCard._played == day) {
+    if (widget.greeting.counted || (!widget.demo && VisitCard._played == day)) {
       _t.value = 1;
       return;
     }
-    VisitCard._played = day;
+    if (!widget.demo) VisitCard._played = day;
     if (MediaQuery.of(context).disableAnimations) {
       _t.value = 1;
       HapticFeedback.lightImpact();
@@ -235,16 +244,62 @@ class _VisitCardState extends State<VisitCard>
     // Flies once the first frame has placed Wisp and the count.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final wisp = _wisp.currentContext?.findRenderObject() as RenderBox?;
-      final mark = _mark.currentContext?.findRenderObject() as RenderBox?;
-      if (wisp != null && mark != null && wisp.hasSize && mark.hasSize) {
-        // Wisp's hand in the mirrored puppet, and the butterfly's centre.
-        _hand =
-            mark.globalToLocal(wisp.localToGlobal(_handAt)) - _Butterfly.centre;
-      }
-      _t.forward();
+      _landing = OverlayEntry(
+        builder: (_) => IgnorePointer(
+          child: AnimatedBuilder(animation: _t, builder: _landingFrame),
+        ),
+      );
+      Overlay.of(context, rootOverlay: true).insert(_landing!);
+      _t.forward().whenCompleteOrCancel(_endLanding);
     });
-    _buzz = Timer(_flight, HapticFeedback.lightImpact);
+    _buzz = Timer(visitLanding, HapticFeedback.lightImpact);
+  }
+
+  void _endLanding() {
+    _landing?.remove();
+    _landing = null;
+  }
+
+  /// The landing butterfly at this frame, placed from where the card, Wisp
+  /// and the count are now, so a scroll during the flight never moves its
+  /// landing spot.
+  Widget _landingFrame(BuildContext context, Widget? _) {
+    final card = this.context.findRenderObject() as RenderBox?;
+    final mark = _mark.currentContext?.findRenderObject() as RenderBox?;
+    if (_t.isCompleted ||
+        card == null ||
+        mark == null ||
+        !card.hasSize ||
+        !mark.hasSize) {
+      return const SizedBox.shrink();
+    }
+    final rect = card.localToGlobal(Offset.zero) & card.size;
+    final wisp = _wisp.currentContext?.findRenderObject() as RenderBox?;
+    final start = wisp != null && wisp.hasSize
+        ? wisp.localToGlobal(_handAt)
+        : Offset(rect.right - 40, rect.center.dy);
+    final end = mark.localToGlobal(_Butterfly.centre + const Offset(0, -2));
+    final f = landingAt(_t.value, start, end, rect);
+    return Stack(
+      children: [
+        Positioned(
+          left: f.centre.dx - _Butterfly.centre.dx,
+          top: f.centre.dy - _Butterfly.centre.dy,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..rotateZ(f.tilt)
+              ..scaleByDouble(f.scale * f.flap, f.scale, 1, 1),
+            child: const Image(
+              image: visitButterfly,
+              width: 36,
+              height: 31,
+              fit: BoxFit.contain,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   /// Where the sitting puppet's butterfly rests on his hand, in the
@@ -258,6 +313,7 @@ class _VisitCardState extends State<VisitCard>
     _waiting?.removeListener(_whenShown);
     // Gone early: no buzz.
     _buzz?.cancel();
+    _endLanding();
     _t.dispose();
     super.dispose();
   }
@@ -336,7 +392,7 @@ class _VisitCardState extends State<VisitCard>
                                     AnimatedBuilder(
                                       animation: _t,
                                       builder: (context, _) => _Count(
-                                        n: _t.value * 600 < 250
+                                        n: _t.value < _touchdown
                                             ? g.from
                                             : g.count,
                                         widest: g.count,
@@ -346,12 +402,13 @@ class _VisitCardState extends State<VisitCard>
                                     AnimatedBuilder(
                                       key: _mark,
                                       animation: _t,
+                                      // Hidden while the landing flies
+                                      // above the screen.
                                       builder: (context, _) => Opacity(
-                                        opacity: _gone ? 0 : 1,
-                                        child: _Butterfly(
-                                          flight: _t.value,
-                                          from: _hand,
-                                        ),
+                                        opacity: _gone || !_t.isCompleted
+                                            ? 0
+                                            : 1,
+                                        child: const _Butterfly(),
                                       ),
                                     ),
                                   ],
@@ -418,46 +475,69 @@ class _Count extends StatelessWidget {
   );
 }
 
-/// Wisp's butterfly on the count: its own layer, so it can also fly off
-/// later. [flight] runs 0 → 1 from Wisp's hand ([from], relative to its
-/// resting place) to the count, along a small arc with 3 wing beats,
-/// growing from 64% to full size. At 1 it rests.
+/// Wisp's butterfly resting on the count: its own layer, so it can also
+/// fly off later.
 class _Butterfly extends StatelessWidget {
-  final double flight;
-  final Offset from;
-  const _Butterfly({required this.flight, required this.from});
+  const _Butterfly();
 
   /// The butterfly's centre in its slot, after the 2 px lift.
   static const centre = Offset(18, 13.5);
 
-  // The pivot: the butterfly's body, low on the left.
-  static const _pivot = Offset(36 * 0.32, 31 * 0.8);
-
   @override
-  Widget build(BuildContext context) {
-    final t = flight.clamp(0.0, 1.0);
-    final e = 1 - math.pow(1 - t, 2.2).toDouble();
-    final q = 1 - e;
-    final arc = math.sin(math.pi * e);
-    final beat = t < 1 ? 0.42 * math.sin(math.pi * 3 * t).abs() : 0.0;
-    final scale = 1 - 0.36 * q;
-    final m = Matrix4.identity()
-      ..translateByDouble(from.dx * q, from.dy * q - 16 * arc, 0, 1)
-      ..rotateZ(10 * math.pi / 180 * arc)
-      ..scaleByDouble(scale * (1 - beat), scale, 1, 1);
-    return Transform.translate(
-      // Sits a little high, on the count's x-height.
-      offset: const Offset(0, -2),
-      child: Transform(
-        transform: m,
-        origin: _pivot,
-        child: const Image(
-          image: visitButterfly,
-          width: 36,
-          height: 31,
-          fit: BoxFit.contain,
-        ),
-      ),
-    );
+  Widget build(BuildContext context) => Transform.translate(
+    // Sits a little high, on the count's x-height.
+    offset: const Offset(0, -2),
+    child: const Image(
+      image: visitButterfly,
+      width: 36,
+      height: 31,
+      fit: BoxFit.contain,
+    ),
+  );
+}
+
+/// When the landing butterfly touches the count, as a share of
+/// [visitLanding]: the count steps here.
+const _touchdown = 0.96;
+
+/// Where the landing butterfly is at [t] (0 → 1 over [visitLanding]): from
+/// [start] (Wisp's hand) out to an ellipse just round [card], about 1½
+/// loops round it, then in to [end] (its place on the count). Wings beat 8
+/// times; it grows from 64% to 115% and settles at full size.
+@visibleForTesting
+({Offset centre, double scale, double flap, double tilt}) landingAt(
+  double t,
+  Offset start,
+  Offset end,
+  Rect card,
+) {
+  t = t.clamp(0.0, 1.0);
+  final c = card.center;
+  final rx = card.width / 2 + 12, ry = card.height / 2 + 22;
+  ({double r, double a}) polar(Offset p) {
+    final x = (p.dx - c.dx) / rx, y = (p.dy - c.dy) / ry;
+    return (r: math.sqrt(x * x + y * y), a: math.atan2(y, x));
   }
+
+  double smooth(double a, double b) {
+    final u = ((t - a) / (b - a)).clamp(0.0, 1.0);
+    return u * u * (3 - 2 * u);
+  }
+
+  final s = polar(start), e = polar(end);
+  // Up and over the top first (the angle falls on screen), at least 1 loop.
+  final sweep = 2 * math.pi + (s.a - e.a) % (2 * math.pi);
+  final ease = 0.5 - math.cos(math.pi * t) / 2;
+  final a = s.a - sweep * ease;
+  final r =
+      s.r + (1 - s.r) * smooth(0, 0.22) + (e.r - 1) * smooth(0.72, _touchdown);
+  final grow = math.sin(math.pi * t);
+  return (
+    centre: t >= _touchdown
+        ? end
+        : Offset(c.dx + rx * r * math.cos(a), c.dy + ry * r * math.sin(a)),
+    scale: t >= _touchdown ? 1 : 0.64 + 0.36 * smooth(0, 0.3) + 0.15 * grow,
+    flap: t >= _touchdown ? 1 : 1 - 0.42 * math.sin(math.pi * 8 * t).abs(),
+    tilt: t >= _touchdown ? 0 : 0.14 * math.sin(a),
+  );
 }

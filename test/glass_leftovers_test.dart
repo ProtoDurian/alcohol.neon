@@ -478,6 +478,8 @@ void main() {
               )
               .first,
         );
+        await tester.ensureVisible(find.text('Reset overrides'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Reset overrides'));
         await tester.pumpAndSettle();
         expect(
