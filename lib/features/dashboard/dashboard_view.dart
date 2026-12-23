@@ -3635,7 +3635,8 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-/// Wisp on an empty Today: he waves, then daydreams, in turn.
+/// Wisp on an empty Today: he waves, then daydreams, in turn. His butterfly
+/// sits by the streak count, so he has none of his own.
 class _WavingWisp extends StatefulWidget {
   const _WavingWisp();
 
@@ -3651,6 +3652,7 @@ class _WavingWispState extends State<_WavingWisp> {
     _clip,
     width: 138,
     semanticLabel: null,
+    hide: Wisp.butterfly,
     onLoop: () => setState(
       () => _clip = _clip == WispClip.wave ? WispClip.daydream : WispClip.wave,
     ),

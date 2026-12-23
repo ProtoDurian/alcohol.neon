@@ -12,6 +12,7 @@ import 'package:alcohol_neon/features/visit/visit_streak.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/widgets/glass_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/qa.dart';
@@ -81,21 +82,23 @@ void main() {
         settle: const Duration(milliseconds: 700),
       );
 
-      final flight = ValueNotifier(false);
-      await show(mode, counted: true, flight: flight);
-      await tester.pump(const Duration(seconds: 1));
-      flight.value = true;
-      var at = 0;
+      // A screenshot takes real time while the flight keeps going, so each
+      // frame gets its own flight, 20 times slower, to land the shot on it.
       for (final ms in [0, 160, 275, 505, 735, 965]) {
+        final flight = ValueNotifier(false);
+        await show(mode, counted: true, flight: flight);
+        await tester.pump(const Duration(seconds: 1));
+        timeDilation = 20;
+        flight.value = true;
         await screenshot(
           binding,
           tester,
           'flight-${ms.toString().padLeft(4, '0')}-$m',
-          settle: Duration(milliseconds: ms - at),
+          settle: Duration(milliseconds: ms * 20),
         );
-        at = ms;
+        timeDilation = 1;
+        await tester.pump(const Duration(seconds: 2));
       }
-      await tester.pump(const Duration(seconds: 1));
       await screenshot(binding, tester, 'flight-after-$m');
     }
     if (Platform.isIOS) await tester.pump(const Duration(seconds: 1));
