@@ -1,3 +1,10 @@
+## [1.59.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.4...v1.59.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* Wisp's butterfly lands on the visit streak count ([f7a3e13](https://github.com/ProtoDurian/alcohol.neon/commit/f7a3e13c49a43a96e70f47888a7e8c75f199e538))
+
 ## [1.58.4](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.3...v1.58.4) (2026-12-23)
 
 
