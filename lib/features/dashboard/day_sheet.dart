@@ -12,16 +12,16 @@ import '../visit/visit_card.dart' show visitButterfly;
 import 'circle_week.dart';
 import 'circle_week_controller.dart' show PerfectWeek;
 
-/// The day sheet's colours: the Sky paper plus the few shades the approved
+/// The paper sheets' colours (day and visit): the Sky paper plus the few shades the approved
 /// look adds (muted text, dashes, the flat header of a missed day).
-class _Ink {
+class SheetInk {
   final Paper paper;
   final bool dark;
-  const _Ink(this.paper, this.dark);
+  const SheetInk(this.paper, this.dark);
 
-  static _Ink of(BuildContext context) {
+  static SheetInk of(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return _Ink(
+    return SheetInk(
       Theme.of(context).extension<Paper>() ??
           (dark ? Paper.skyDark : Paper.skyLight),
       dark,
@@ -38,6 +38,10 @@ class _Ink {
   Color get dash => dark ? const Color(0xFF8D8898) : const Color(0xFFA8937F);
   Color get rim => dark ? const Color(0x26FFFFFF) : Colors.white;
   Color get flat => dark ? const Color(0xFF2D2D3E) : const Color(0xFFF3E8D4);
+
+  /// The pages under a calendar page, and its binder tabs.
+  Color get under => dark ? const Color(0xFF454558) : const Color(0xFFF1E6D0);
+  Color get edge => dark ? const Color(0xFF20202E) : const Color(0xFFDCCFB6);
 
   List<BoxShadow> get card => dark
       ? const [
@@ -132,7 +136,7 @@ class _Ink {
 }
 
 /// Wisp's handwriting, as the mockup sets it.
-TextStyle _hand(double size, {Color? color}) => TextStyle(
+TextStyle sheetHand(double size, {Color? color}) => TextStyle(
   fontFamily: 'Gaegu',
   fontWeight: FontWeight.w700,
   fontSize: size,
@@ -142,7 +146,7 @@ TextStyle _hand(double size, {Color? color}) => TextStyle(
   color: color,
 );
 
-const _grain = DecorationImage(
+const sheetGrain = DecorationImage(
   image: AssetImage('assets/brand/grain.png'),
   repeat: ImageRepeat.repeat,
 );
@@ -178,7 +182,7 @@ class _Box extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = _Ink.of(context);
+    final ink = SheetInk.of(context);
     return Container(
       width: width,
       height: height,
@@ -201,7 +205,7 @@ class _Box extends StatelessWidget {
                   child: Opacity(
                     opacity: 0.4,
                     child: DecoratedBox(
-                      decoration: BoxDecoration(image: _grain),
+                      decoration: BoxDecoration(image: sheetGrain),
                     ),
                   ),
                 ),
@@ -328,9 +332,9 @@ class _Fill extends CustomPainter {
 }
 
 /// The sheet's paper: a warm glow low on the left, a cool one top right.
-class _Sky extends CustomPainter {
+class SheetSky extends CustomPainter {
   final Paper paper;
-  const _Sky(this.paper);
+  const SheetSky(this.paper);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -355,7 +359,7 @@ class _Sky extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Sky old) => old.paper != paper;
+  bool shouldRepaint(SheetSky old) => old.paper != paper;
 }
 
 /// The big "You" card: "3 of 5 done", filling with sky from the left.
@@ -365,7 +369,7 @@ class _YouCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = _Ink.of(context);
+    final ink = SheetInk.of(context);
     final all = !me.rest && me.counted > 0 && me.done >= me.counted;
     final (title, line) = me.rest
         ? ('Rest day', 'Nothing due today.')
@@ -398,7 +402,7 @@ class _YouCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, maxLines: 1, style: _hand(36, color: ink.ink)),
+            Text(title, maxLines: 1, style: sheetHand(36, color: ink.ink)),
             const SizedBox(height: 3),
             Text(line, maxLines: 1, overflow: TextOverflow.ellipsis),
           ],
@@ -429,7 +433,7 @@ class _Day extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = _Ink.of(context);
+    final ink = SheetInk.of(context);
     final s = state;
     final radius = const BorderRadius.only(
       topLeft: Radius.circular(4),
@@ -560,7 +564,7 @@ class _FriendCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = _Ink.of(context);
+    final ink = SheetInk.of(context);
     final f = friend;
     final p = f.rest ? 0 : f.percent.clamp(0, 100);
     final quiet = f.rest || p == 0;
@@ -604,7 +608,7 @@ class _FriendCard extends StatelessWidget {
                       : p == 0
                       ? 'Not yet'
                       : '$p%',
-                  style: _hand(
+                  style: sheetHand(
                     quiet ? 21 : 26,
                     color: quiet ? ink.mut : ink.ink,
                   ),
@@ -632,7 +636,7 @@ class _PopButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = _Ink.of(context);
+    final ink = SheetInk.of(context);
     return Semantics(
       button: true,
       child: GestureDetector(
@@ -670,7 +674,7 @@ class _Privacy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = _Ink.of(context);
+    final ink = SheetInk.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Row(
@@ -884,7 +888,7 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-    final ink = _Ink.of(context);
+    final ink = SheetInk.of(context);
     final friends = _friends;
     final body = _list && friends != null
         ? _fullList(context, ink, friends)
@@ -916,7 +920,7 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
     );
   }
 
-  Widget _day(BuildContext context, _Ink ink, List<CircleMember>? friends) {
+  Widget _day(BuildContext context, SheetInk ink, List<CircleMember>? friends) {
     final mq = MediaQuery.of(context);
     final week = widget.week;
     final showWeek = week != null || !widget.weekFailed;
@@ -930,9 +934,9 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
         ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           child: CustomPaint(
-            painter: _Sky(ink.paper),
+            painter: SheetSky(ink.paper),
             child: DecoratedBox(
-              decoration: const BoxDecoration(image: _grain),
+              decoration: const BoxDecoration(image: sheetGrain),
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: mq.size.height * .85),
                 child: SingleChildScrollView(
@@ -970,7 +974,7 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
                                     padding: const EdgeInsets.only(top: 32),
                                     child: Text(
                                       'Your day',
-                                      style: _hand(33, color: ink.ink),
+                                      style: sheetHand(33, color: ink.ink),
                                     ),
                                   ),
                                 ),
@@ -1030,7 +1034,7 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
     );
   }
 
-  Widget _weekPart(_Ink ink, PerfectWeek? week) {
+  Widget _weekPart(SheetInk ink, PerfectWeek? week) {
     final f = widget.freezes;
     var others = 0;
     return Column(
@@ -1041,7 +1045,7 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
             Expanded(
               child: Text(
                 week == null ? 'Your week' : weekTitle(week.days),
-                style: _hand(27, color: ink.ink),
+                style: sheetHand(27, color: ink.ink),
               ),
             ),
             if (f != null)
@@ -1181,7 +1185,7 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
     },
   );
 
-  Widget _note(_Ink ink, List<CircleMember>? friends) {
+  Widget _note(SheetInk ink, List<CircleMember>? friends) {
     final n = friends?.length ?? 0;
     final pad = const EdgeInsets.symmetric(horizontal: 14);
     final ghost = _Box(
@@ -1213,7 +1217,7 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
                   Expanded(
                     child: Text(
                       'Your circle today',
-                      style: _hand(27, color: ink.ink),
+                      style: sheetHand(27, color: ink.ink),
                     ),
                   ),
                   if (n > 3) _PopButton('See all $n', () => _openList(true)),
@@ -1302,7 +1306,7 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
                                 children: [
                                   Text(
                                     '+${n - 5}',
-                                    style: _hand(30, color: ink.ink),
+                                    style: sheetHand(30, color: ink.ink),
                                   ),
                                   const Text(
                                     'more',
@@ -1328,7 +1332,11 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
   }
 
   /// "See all": every friend on Wisp's note, in groups, you first.
-  Widget _fullList(BuildContext context, _Ink ink, List<CircleMember> friends) {
+  Widget _fullList(
+    BuildContext context,
+    SheetInk ink,
+    List<CircleMember> friends,
+  ) {
     final mq = MediaQuery.of(context);
     final me = widget.me;
     const wispWidth = 190.0;
@@ -1341,12 +1349,12 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
               name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: _hand(25, color: ink.ink),
+              style: sheetHand(25, color: ink.ink),
             ),
           ),
           if (p.isNotEmpty) ...[
             const SizedBox(width: 10),
-            Text(p, style: _hand(22, color: mine ? ink.ink : ink.mut)),
+            Text(p, style: sheetHand(22, color: mine ? ink.ink : ink.mut)),
           ],
           if (done) ...[
             const SizedBox(width: 10),
@@ -1379,7 +1387,7 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
       return [
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 15, 10, 0),
-          child: Text(title, style: _hand(20, color: ink.link)),
+          child: Text(title, style: sheetHand(20, color: ink.link)),
         ),
         for (final f in xs)
           row(
@@ -1437,7 +1445,7 @@ class _DaySheetState extends State<DaySheet> with TickerProviderStateMixin {
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
               child: Text(
                 'Your circle today',
-                style: _hand(33, color: ink.ink),
+                style: sheetHand(33, color: ink.ink),
               ),
             ),
             Flexible(
