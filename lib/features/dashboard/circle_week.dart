@@ -489,8 +489,9 @@ class PerfectWeekCard extends StatelessWidget {
 enum DaySection { top, circle, week }
 
 /// Friends' faces as one button, for the top of Today: it opens the day
-/// sheet at the circle. Null [friends] (zinc hasn't answered) shows nothing,
-/// and no Invite either.
+/// sheet at the circle. No friends, or none yet (zinc hasn't answered),
+/// shows nothing: a dashed "+" here read as Add habit. Inviting lives in
+/// the Friends tab and the day sheet.
 class CircleFaces extends StatelessWidget {
   final List<CircleMember>? friends;
   final VoidCallback onTap;
@@ -499,12 +500,11 @@ class CircleFaces extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final friends = this.friends;
-    if (friends == null) return const SizedBox.shrink();
+    if (friends == null || friends.isEmpty) return const SizedBox.shrink();
     return _Tap(
-      label: friends.isEmpty
-          ? 'Invite a friend'
-          : 'Your circle: ${friends.length} '
-                'friend${friends.length == 1 ? '' : 's'}',
+      label:
+          'Your circle: ${friends.length} '
+          'friend${friends.length == 1 ? '' : 's'}',
       onTap: onTap,
       child: _Faces(friends),
     );
@@ -531,8 +531,7 @@ class _Tap extends StatelessWidget {
   );
 }
 
-/// Friends' faces, overlapping, each ringed in its circle color. No friends
-/// is a dashed "+".
+/// Friends' faces, overlapping, each ringed in its circle color.
 class _Faces extends StatelessWidget {
   final List<CircleMember> friends;
   const _Faces(this.friends);
@@ -543,15 +542,6 @@ class _Faces extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
-    if (friends.isEmpty) {
-      return CustomPaint(
-        painter: _DashedCircle(t.muted),
-        child: SizedBox.square(
-          dimension: _size,
-          child: Icon(Icons.add_rounded, size: 16, color: t.muted),
-        ),
-      );
-    }
     final shown = friends.take(_max).toList();
     final more = friends.length - shown.length;
     final count = shown.length + (more > 0 ? 1 : 0);
