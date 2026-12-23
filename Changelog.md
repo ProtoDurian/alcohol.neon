@@ -1,3 +1,15 @@
+## [1.62.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.61.3...v1.62.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* day sheet look D with day cards, friend cards and the butterfly ([0c461fd](https://github.com/ProtoDurian/alcohol.neon/commit/0c461fde304ab3b751c9c9707adf60e023194522))
+
+
+### 🐛 Bug Fixes 🐛
+
+* friend cards show their whole status line ([5aaf045](https://github.com/ProtoDurian/alcohol.neon/commit/5aaf045bdc128dc08ad156fd6460b65c56eefd58))
+
 ## [1.61.3](https://github.com/ProtoDurian/alcohol.neon/compare/v1.61.2...v1.61.3) (2026-12-23)
 
 
