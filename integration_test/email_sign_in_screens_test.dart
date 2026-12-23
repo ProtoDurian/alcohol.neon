@@ -325,7 +325,8 @@ void main() {
         await tester.tap(find.text('Copy email'));
         await wait(tester, 400);
         await shot(tester, 'email-20-$m');
-        Navigator.of(tester.element(find.text('Copied'))).pop();
+        // "Copied" turns back after 2 seconds; close by the title.
+        Navigator.of(tester.element(find.text('Email us'))).pop();
         await wait(tester, 600);
         s.auth.usernamePrompt?.cancel();
       } else {
