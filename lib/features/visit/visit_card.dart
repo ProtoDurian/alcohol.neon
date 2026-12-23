@@ -294,9 +294,13 @@ class _VisitCardState extends State<VisitCard>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            // Grows with larger text, so it never clips.
+            // Full width, so Wisp sits by the right edge; grows with larger
+            // text, so it never clips.
             ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 98),
+              constraints: const BoxConstraints(
+                minWidth: double.infinity,
+                minHeight: 98,
+              ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(4, 6, 130, 0),
                 child: Column(
