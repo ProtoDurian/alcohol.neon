@@ -194,6 +194,15 @@ class _PlanPickerViewState extends State<PlanPickerView> {
           textAlign: TextAlign.center,
           style: style,
         ),
+        if (dead && c.showStoreErrors && c.pricesError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              c.pricesError!,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: t.muted),
+            ),
+          ),
         const SizedBox(height: 10),
         if (dead)
           PaperButton(label: 'Reload prices', onPressed: c.loadPrices)

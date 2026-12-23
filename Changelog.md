@@ -1,3 +1,10 @@
+## [1.61.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.61.0...v1.61.1) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* say why the store gave no price instead of hiding it ([7f3102e](https://github.com/ProtoDurian/alcohol.neon/commit/7f3102eb5831f65aa8dc3c4af5a2fbc03a664a9e))
+
 ## [1.61.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.60.0...v1.61.0) (2026-12-23)
 
 

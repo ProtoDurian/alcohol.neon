@@ -1,3 +1,4 @@
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -58,6 +59,10 @@ abstract class StoreBilling {
   /// is the LazyTax user ID. Call before any other method.
   Future<bool> signIn(String userId);
 
+  /// Why the last [signIn] failed, such as RevenueCat's error code and
+  /// message; null when it worked.
+  String? get lastError;
+
   /// Store prices for zinc's product IDs, keyed by that ID. A product the
   /// store didn't return is missing from the map.
   Future<Map<String, StorePrice>> prices(
@@ -85,12 +90,20 @@ abstract class StoreBilling {
   Future<Uri> manageUrl();
 }
 
+/// A store error in one line: RevenueCat's code and message.
+String describeStoreError(Object e) =>
+    e is PlatformException ? '${e.code} ${e.message ?? ''}'.trim() : '$e';
+
 /// [StoreBilling] on RevenueCat's SDK.
 class RevenueCatBilling implements StoreBilling {
   RevenueCatBilling({AppConfig? config}) : _config = config;
 
   final AppConfig? _config;
   static String? _signedIn;
+  String? _lastError;
+
+  @override
+  String? get lastError => _lastError;
 
   AppConfig get _cfg => _config ?? AppConfig.current;
   String get _key =>
@@ -101,7 +114,10 @@ class RevenueCatBilling implements StoreBilling {
 
   @override
   Future<bool> signIn(String userId) async {
-    if (_key.isEmpty) return false;
+    if (_key.isEmpty) {
+      _lastError = 'This build has no RevenueCat key.';
+      return false;
+    }
     try {
       if (!await Purchases.isConfigured) {
         await Purchases.configure(
@@ -111,8 +127,11 @@ class RevenueCatBilling implements StoreBilling {
         await Purchases.logIn(userId);
       }
       _signedIn = userId;
+      _lastError = null;
       return true;
-    } on PlatformException {
+    } on PlatformException catch (e) {
+      _lastError = 'RevenueCat sign-in: ${describeStoreError(e)}';
+      developer.log(_lastError!, name: 'store', error: e);
       return false;
     }
   }
