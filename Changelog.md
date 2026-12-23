@@ -1,3 +1,16 @@
+## [1.63.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.62.0...v1.63.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* **auth:** put Wisp under the box on the email sign-in screens ([77036d9](https://github.com/ProtoDurian/alcohol.neon/commit/77036d92f315c2fad7f1a457836c4a01e0c18111))
+
+
+### 🐛 Bug Fixes 🐛
+
+* **auth:** open the keyboard on the email code screen ([c61c2de](https://github.com/ProtoDurian/alcohol.neon/commit/c61c2def84b859acf4854407a431937af522461d))
+* **auth:** shorten the email sign-in messages ([e89b924](https://github.com/ProtoDurian/alcohol.neon/commit/e89b924a3a9720703ec463ba8a7b21d04b36640c))
+
 ## [1.62.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.61.3...v1.62.0) (2026-12-23)
 
 
