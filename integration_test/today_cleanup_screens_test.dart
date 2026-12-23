@@ -5,6 +5,7 @@
 //   -f account=none -f peer_account=none
 // iOS simulator: flutter drive --driver test_driver/integration_test.dart \
 //   --target integration_test/today_cleanup_screens_test.dart --flavor pichu
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:alcohol_neon/auth/auth_service.dart';
@@ -21,9 +22,6 @@ import 'package:provider/provider.dart';
 
 import '../test/support/session_harness.dart';
 import 'support/qa.dart' show initQaBinding;
-
-String _day(int fromToday) =>
-    formatStandardDate(DateTime.now().add(Duration(days: fromToday)));
 
 void main() {
   final binding = initQaBinding();
@@ -55,13 +53,19 @@ void main() {
           }
           if (path.contains('/Visit/')) {
             // 2 days to yesterday; recording today's visit makes it 3.
-            final today = r.method == 'POST';
+            // Today is the app's (the user's timezone), not this phone's.
+            final today = r.method == 'POST'
+                ? tryParseStandardDate(jsonDecode(r.body)['date'] as String)!
+                : null;
+            final last = today ?? DateTime.now().add(const Duration(days: -1));
+            String day(int ago) =>
+                formatStandardDate(last.subtract(Duration(days: ago)));
             return jsonResponse({
-              'current': today ? 3 : 2,
+              'current': today != null ? 3 : 2,
               'best': 3,
-              'today': today ? _day(0) : null,
-              'lastVisit': _day(today ? 0 : -1),
-              'previousVisit': _day(today ? -1 : -2),
+              'today': today != null ? day(0) : null,
+              'lastVisit': day(0),
+              'previousVisit': day(1),
             });
           }
           return null;
