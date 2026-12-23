@@ -774,7 +774,7 @@ void main() {
         }
         expect(find.text('Could not refresh the dashboard'), findsOneWidget);
         expect(
-          find.textContaining('do not submit the action again'),
+          find.textContaining('Do not submit the action again'),
           findsOneWidget,
         );
         // It left the list for the row of habits finished today.

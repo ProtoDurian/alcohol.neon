@@ -39,7 +39,8 @@ void main() {
     await tester.tap(find.byType(VisitCard));
     await waitFor(tester, find.byType(VisitSheet));
     await both('sheet');
-    await tester.tap(find.text('Done'));
+    // No Done button: tap outside the sheet.
+    await tester.tapAt(const Offset(20, 80));
     await waitForGone(tester, find.byType(VisitSheet));
 
     await tester.tap(find.byTooltip('Close visit card'));
