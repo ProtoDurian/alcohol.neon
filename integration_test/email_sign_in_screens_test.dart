@@ -184,10 +184,10 @@ void main() {
       // A new email, from the code to the username screen.
       Future<void> toUsername(String email) async {
         await tester.tap(find.text('Continue with email'));
-        await wait(tester, 800);
+        await wait(tester, 1200);
         await tester.enterText(field, email);
-        await tester.tap(find.text('Send code'));
-        await wait(tester, 900);
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await wait(tester, 1200);
         api.identifyErrors.addAll([_newEmail, _missingUsername]);
         await tester.enterText(field, '123456');
         await wait(tester, 1200);
@@ -198,10 +198,12 @@ void main() {
       await wait(tester, 900);
       await shot(tester, 'email-01-$m');
       await tester.enterText(field, 'alex@email');
+      await wait(tester, 300); // Send code turns on
       await tester.tap(find.text('Send code'));
       await wait(tester);
       await shot(tester, 'email-02-$m');
       await tester.enterText(field, 'alex@email.com');
+      await wait(tester, 300);
       api.sendGate = Completer<void>();
       await tester.tap(find.text('Send code'));
       await wait(tester, 300);
@@ -244,6 +246,7 @@ void main() {
       await tester.enterText(field, 'alex_runs');
       api.usernameGate = Completer<void>();
       api.usernameErrors.add(http.ClientException('offline'));
+      await wait(tester, 300); // Continue turns on
       await tester.tap(find.text('Continue'));
       await wait(tester, 300);
       await shot(tester, 'email-10-$m');
@@ -251,7 +254,7 @@ void main() {
       api.usernameGate = null;
       await wait(tester);
       await tester.enterText(field, '');
-      await wait(tester);
+      await wait(tester, 900);
       await tester.tap(find.text('Already have an account?'));
       await wait(tester, 900);
       await shot(tester, 'email-11-$m');
@@ -284,7 +287,7 @@ void main() {
       await wait(tester, 1500);
       await shot(tester, 'email-${n++}-$m');
       await tester.tap(find.text('Use another account'));
-      await wait(tester, 900);
+      await wait(tester, 1500);
 
       await toUsername('typo@email.com');
       await tester.tap(find.text('Already have an account?'));

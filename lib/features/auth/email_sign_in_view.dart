@@ -548,7 +548,12 @@ class _Field extends StatelessWidget {
           controller: controller,
           focusNode: focusNode,
           autofocus: true,
-          readOnly: !enabled,
+          // Locked while sending, keyboard still up (readOnly would close it).
+          inputFormatters: [
+            TextInputFormatter.withFunction(
+              (old, value) => enabled ? value : old,
+            ),
+          ],
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.send,
           autofillHints: const [AutofillHints.email],
@@ -557,6 +562,8 @@ class _Field extends StatelessWidget {
           textCapitalization: TextCapitalization.none,
           onChanged: onChanged,
           onSubmitted: onSubmitted,
+          // The keyboard's Send keeps the keyboard up, as the button does.
+          onEditingComplete: () {},
           cursorColor: ink.accent,
           cursorWidth: 2,
           cursorHeight: 26,
@@ -580,7 +587,10 @@ class _Field extends StatelessWidget {
             border: edge(ink.line),
             enabledBorder: error ? edge(ink.error, 2) : edge(ink.line),
             disabledBorder: edge(ink.line),
-            focusedBorder: edge(error ? ink.error : ink.accent, 2),
+            // Locked while sending: the plain edge, keyboard still up.
+            focusedBorder: enabled
+                ? edge(error ? ink.error : ink.accent, 2)
+                : edge(ink.line),
           ),
         ),
       ),
@@ -702,7 +712,9 @@ class _CodeStepState extends State<_CodeStep> {
       _clears = flow.clears;
       _code.clear();
     }
-    if (_dead) _focus.unfocus();
+    // A dead code, or no answer (the digits stay for Check code again):
+    // the keyboard goes away.
+    if (_dead || flow.canRecheck) _focus.unfocus();
     final issue = flow.codeIssue;
     if (issue != null && issue != _said) _announce(context, _issueText(issue));
     if (flow.newCode) {
@@ -971,11 +983,15 @@ class _CodeBoxes extends StatelessWidget {
                 controller: controller,
                 focusNode: focusNode,
                 autofocus: true,
-                readOnly: locked || dead,
-                enabled: !dead,
+                // Locked while checking, keyboard still up; a dead code
+                // closes it.
+                readOnly: dead,
                 keyboardType: TextInputType.number,
                 autofillHints: const [AutofillHints.oneTimeCode],
                 inputFormatters: [
+                  TextInputFormatter.withFunction(
+                    (old, value) => locked ? old : value,
+                  ),
                   FilteringTextInputFormatter.digitsOnly,
                   LengthLimitingTextInputFormatter(6),
                 ],
@@ -983,8 +999,15 @@ class _CodeBoxes extends StatelessWidget {
                 showCursor: false,
                 cursorColor: Colors.transparent,
                 style: const TextStyle(color: Colors.transparent, fontSize: 1),
+                // Invisible: the boxes beside it draw the code.
                 decoration: const InputDecoration(
+                  filled: false,
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
                   counterText: '',
                   contentPadding: EdgeInsets.zero,
                 ),

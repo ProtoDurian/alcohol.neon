@@ -551,6 +551,23 @@ void main() {
         await tester.pumpWidget(const SizedBox()); // stop the countdown
       });
 
+      testWidgets('a bad email shows its message', (tester) async {
+        final s = make(memory: true);
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with email'));
+        await settle(tester);
+        await tester.enterText(find.byType(TextField), 'alex@email');
+        await tester.pump();
+        await tester.tap(find.text('Send code'));
+        await settle(tester);
+        expect(
+          find.text('Check your email. It should look like name@email.com.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+      });
+
       testWidgets('a wrong code names itself; Back goes one step back, '
           'then quietly to the sign-in buttons', (tester) async {
         final s = make(memory: true);
