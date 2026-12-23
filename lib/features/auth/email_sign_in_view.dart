@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -30,10 +31,27 @@ class EmailSignInView extends StatefulWidget {
 
 class _EmailSignInViewState extends State<EmailSignInView> {
   EmailFlow get flow => widget.flow;
+  double _keyboard = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    // Android's Back hides the keyboard but keeps the box focused; let go,
+    // so Wisp stops talking.
+    if (_keyboard > 0 && keyboard == 0 && !isCupertino(context)) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => FocusManager.instance.primaryFocus?.unfocus(),
+      );
+    }
+    _keyboard = keyboard;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // The Scaffold hides the keyboard from its body, so read it here.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return ListenableBuilder(
       listenable: flow,
       builder: (context, _) {
@@ -72,11 +90,13 @@ class _EmailSignInViewState extends State<EmailSignInView> {
                           key: const ValueKey('code'),
                           flow: flow,
                           onBack: back,
+                          keyboard: keyboard,
                         )
                       : _EmailStep(
                           key: const ValueKey('email'),
                           flow: flow,
                           onBack: back,
+                          keyboard: keyboard,
                         ),
                 ),
               ),
@@ -153,16 +173,37 @@ class _Ink {
   }
 }
 
-/// The page frame both steps share: back, Wisp, then [top] (scrolling when
-/// large text needs it) and [bottom] at the foot.
+/// The screen's height under the status bar, which sets Wisp's size and
+/// the layout: the same typing or not.
+double _tall(BuildContext context) =>
+    MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top;
+
+/// Short screens put the title in the back button's row, unless large text
+/// needs the room.
+bool _oneRow(BuildContext context) =>
+    _tall(context) < 770 && MediaQuery.textScalerOf(context).scale(24) <= 29;
+
+/// The page frame both steps share: back, the title, then [top], Wisp in
+/// the space left (all scrolling when large text needs it) and [bottom] at
+/// the foot. A tap outside the box closes the keyboard.
 class _StepPage extends StatelessWidget {
   final VoidCallback onBack;
-  final Widget wisp;
+  final String title;
+
+  /// The box Wisp watches: he talks while it is in use.
+  final FocusNode focusNode;
+
+  /// Wisp's word: "Email!" or "Code!".
+  final String line;
+  final double keyboard;
   final List<Widget> top;
   final List<Widget> bottom;
   const _StepPage({
     required this.onBack,
-    required this.wisp,
+    required this.title,
+    required this.focusNode,
+    required this.line,
+    required this.keyboard,
     required this.top,
     required this.bottom,
   });
@@ -170,20 +211,23 @@ class _StepPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ios = isCupertino(context);
-    return SafeArea(
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: 44,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: ios
+    final one = _oneRow(context);
+    final small = _tall(context) < 700;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: focusNode.unfocus,
+      child: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(24, 4, 24, keyboard > 0 ? 8 : 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 44,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    ios
                         ? GlassIconButton(
                             icon: Icons.chevron_left_rounded,
                             label: 'Back',
@@ -199,41 +243,283 @@ class _StepPage extends StatelessWidget {
                               icon: const Icon(Icons.arrow_back_rounded),
                             ),
                           ),
-                  ),
+                    if (one)
+                      Padding(
+                        padding: EdgeInsets.only(left: ios ? 46 : 38),
+                        child: _Title(title, inRow: true),
+                      ),
+                  ],
                 ),
-                // Large text scrolls; the buttons stay above the keyboard.
-                Expanded(
-                  child: SingleChildScrollView(
-                    clipBehavior: Clip.none,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: top,
+              ),
+              // Large text scrolls; the buttons stay above the keyboard.
+              Expanded(
+                child: CustomScrollView(
+                  clipBehavior: Clip.none,
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (one) const SizedBox(height: 8) else _Title(title),
+                          ...top,
+                        ],
+                      ),
                     ),
-                  ),
+                    SliverLayoutBuilder(
+                      builder: (context, c) => SliverToBoxAdapter(
+                        child: _WispSpot(
+                          height: math.max(
+                            0,
+                            c.viewportMainAxisExtent - c.precedingScrollExtent,
+                          ),
+                          small: small,
+                          focusNode: focusNode,
+                          line: line,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                ...bottom,
-              ],
-            ),
+              ),
+              ...bottom,
+            ],
           ),
-          wisp,
-        ],
+        ),
       ),
     );
   }
 }
 
-/// The page heading: 24, semibold, 42 under the back button.
-class _Title extends StatelessWidget {
-  final String text;
-  const _Title(this.text);
+/// Wisp in the space under the box: 170 wide (132 on short screens), a
+/// touch left of the middle so his body looks centred, the same size and
+/// place typing or not. He climbs; while [focusNode] is in use he swings
+/// and says [line]. With no room for all of him, he and the bubble hide.
+class _WispSpot extends StatelessWidget {
+  final double height;
+  final bool small;
+  final FocusNode focusNode;
+  final String line;
+  const _WispSpot({
+    required this.height,
+    required this.small,
+    required this.focusNode,
+    required this.line,
+  });
+
+  /// Room kept to Wisp's right for the bubble.
+  static const bubbleRoom = 96.0;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(0, 42, 0, 8),
-    child: Semantics(
+  Widget build(BuildContext context) {
+    final w = small ? 132.0 : 170.0;
+    if (height < w * 484 / 776 + 4) return SizedBox(height: height);
+    return SizedBox(
+      height: height,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // The bubble's room ends at least 12 from the screen edge (the
+          // page has 24 sides), so on narrow screens he moves left.
+          final left = math.min(
+            box.maxWidth / 2 - 0.55 * w,
+            box.maxWidth + 24 - 12 - bubbleRoom - 3 - w,
+          );
+          return ListenableBuilder(
+            listenable: focusNode,
+            builder: (context, _) {
+              final talk = focusNode.hasFocus;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: left,
+                    top: 4,
+                    width: w,
+                    child: _BranchFade(
+                      child: Wisp(
+                        talk ? WispClip.swing : WispClip.climb,
+                        semanticLabel: null,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: left + w + 3,
+                    top: small ? 24 : 36,
+                    child: _Bubble(line, show: talk),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Wisp's speech bubble: PaperButton's secondary paper, Gaegu Bold 25, its
+/// tail pointing left at his mouth. Pops in 120 ms after the box is in use,
+/// with a small bounce; fades out when it isn't.
+class _Bubble extends StatefulWidget {
+  final String text;
+  final bool show;
+  const _Bubble(this.text, {required this.show});
+
+  @override
+  State<_Bubble> createState() => _BubbleState();
+}
+
+class _BubbleState extends State<_Bubble> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this);
+  late final _scale = CurvedAnimation(
+    parent: _c,
+    curve: const Cubic(0.34, 1.45, 0.64, 1),
+    reverseCurve: Curves.easeIn,
+  );
+  late final _fade = CurvedAnimation(
+    parent: _c,
+    curve: const Interval(0, 150 / 280, curve: Curves.easeOut),
+    reverseCurve: Curves.easeIn,
+  );
+  Timer? _wait;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _c
+      ..duration = GlassMotion.of(context, const Duration(milliseconds: 280))
+      ..reverseDuration = GlassMotion.of(
+        context,
+        const Duration(milliseconds: 160),
+      );
+    if (widget.show) _go();
+  }
+
+  @override
+  void didUpdateWidget(_Bubble old) {
+    super.didUpdateWidget(old);
+    if (old.show != widget.show) _go();
+  }
+
+  void _go() {
+    _wait?.cancel();
+    if (!widget.show) {
+      _c.reverse();
+      return;
+    }
+    final wait = GlassMotion.of(context, const Duration(milliseconds: 120));
+    if (wait == Duration.zero) {
+      _c.forward();
+    } else {
+      _wait = Timer(wait, _c.forward);
+    }
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    _scale.dispose();
+    _fade.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ExcludeSemantics(
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, child) => _c.value == 0
+            ? const SizedBox.shrink()
+            : Opacity(
+                opacity: _fade.value.clamp(0.0, 1.0),
+                child: Transform.scale(
+                  scale: 0.6 + 0.4 * _scale.value,
+                  alignment: Alignment.centerLeft,
+                  origin: const Offset(-10, 0),
+                  child: child,
+                ),
+              ),
+        child: CustomPaint(
+          painter: _BubblePaper(dark),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(13, 9, 13, 10),
+            child: Text(
+              widget.text,
+              maxLines: 1,
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontFamily: 'Gaegu',
+                fontSize: 25,
+                fontWeight: FontWeight.w700,
+                height: 1.1,
+                letterSpacing: 0.2,
+                wordSpacing: -3,
+                color: dark ? const Color(0xFFFFF3E2) : const Color(0xFF513523),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The bubble's paper with its tail, its edge and soft shadow.
+class _BubblePaper extends CustomPainter {
+  final bool dark;
+  const _BubblePaper(this.dark);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final dy = size.height / 2 - 6;
+    final shape = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(18)),
+      )
+      ..addPath(
+        Path()
+          ..moveTo(14, 0)
+          ..cubicTo(12, 6, 7, 9, 0, 10)
+          ..relativeCubicTo(5, 3, 10, 3, 14, 1)
+          ..close(),
+        Offset(-11, dy),
+      );
+    canvas.drawPath(
+      shape.shift(const Offset(0, 4)),
+      Paint()
+        ..color = dark ? const Color(0x99000000) : const Color(0x3314304A)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, dark ? 3.5 : 3),
+    );
+    canvas.drawPath(
+      shape.shift(const Offset(0, 1.5)),
+      Paint()..color = dark ? const Color(0xFF1F1F2D) : const Color(0xFFE3DCCB),
+    );
+    canvas.drawPath(
+      shape,
+      Paint()..color = dark ? const Color(0xFF48485C) : const Color(0xFFFFFCF4),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BubblePaper old) => old.dark != dark;
+}
+
+/// The page heading: 24, semibold, 10 under the back button, or in its row
+/// ([inRow]) on short screens.
+class _Title extends StatelessWidget {
+  final String text;
+  final bool inRow;
+  const _Title(this.text, {this.inRow = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final heading = Semantics(
       header: true,
       child: Text(
         text,
+        maxLines: inRow ? 1 : null,
+        overflow: inRow ? TextOverflow.ellipsis : null,
         style: TextStyle(
           color: _Ink.of(context).ink,
           fontSize: 24,
@@ -242,8 +528,14 @@ class _Title extends StatelessWidget {
           height: 1.2,
         ),
       ),
-    ),
-  );
+    );
+    return inRow
+        ? heading
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
+            child: heading,
+          );
+  }
 }
 
 TextStyle _sub(_Ink ink) =>
@@ -272,7 +564,7 @@ class _Message extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: busy
                   ? SizedBox.square(
-                      dimension: 18,
+                      dimension: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: color,
@@ -280,7 +572,7 @@ class _Message extends StatelessWidget {
                     )
                   : Icon(
                       ok ? Icons.check_circle_rounded : Icons.error_rounded,
-                      size: 18,
+                      size: 16,
                       color: color,
                     ),
             ),
@@ -290,7 +582,7 @@ class _Message extends StatelessWidget {
                 text,
                 style: TextStyle(
                   color: color,
-                  fontSize: 16,
+                  fontSize: 14,
                   height: 1.4,
                   fontWeight: FontWeight.w600,
                 ),
@@ -303,9 +595,27 @@ class _Message extends StatelessWidget {
   }
 }
 
+/// Everything under the box, in room that is always kept (a two-line
+/// message, plus [extra]), so a message never moves Wisp.
+class _Under extends StatelessWidget {
+  final double extra;
+  final List<Widget> children;
+  const _Under({this.extra = 0, required this.children});
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      minHeight: 10 + MediaQuery.textScalerOf(context).scale(45) + extra,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
+}
+
 String _locked(BuildContext context) =>
-    'Email sign-in is locked for 1 hour. You can go back and use '
-    '${isCupertino(context) ? 'Apple or Google' : 'Google'}.';
+    'Locked for 1 hour. Try ${isCupertino(context) ? 'Apple or Google' : 'Google'}.';
 
 void _announce(BuildContext context, String message) => unawaited(
   SemanticsService.sendAnnouncement(
@@ -319,7 +629,13 @@ void _announce(BuildContext context, String message) => unawaited(
 class _EmailStep extends StatefulWidget {
   final EmailFlow flow;
   final VoidCallback onBack;
-  const _EmailStep({super.key, required this.flow, required this.onBack});
+  final double keyboard;
+  const _EmailStep({
+    super.key,
+    required this.flow,
+    required this.onBack,
+    required this.keyboard,
+  });
 
   @override
   State<_EmailStep> createState() => _EmailStepState();
@@ -377,17 +693,14 @@ class _EmailStepState extends State<_EmailStep> {
     final retry = issue == EmailIssue.offline || issue == EmailIssue.failed;
     return _StepPage(
       onBack: widget.onBack,
-      wisp: const Positioned(
-        right: 24,
-        top: 51,
-        width: 126,
-        child: _BranchFade(child: Wisp(WispClip.swing, semanticLabel: null)),
-      ),
+      title: 'What’s your email?',
+      focusNode: _focus,
+      line: 'Email!',
+      keyboard: widget.keyboard,
       top: [
-        const _Title('What’s your email?'),
         Text('We’ll send you a 6-digit code.', style: _sub(ink)),
         Padding(
-          padding: const EdgeInsets.fromLTRB(0, 18, 0, 6),
+          padding: EdgeInsets.fromLTRB(0, _oneRow(context) ? 14 : 18, 0, 6),
           child: Text(
             'Email',
             style: TextStyle(
@@ -410,39 +723,44 @@ class _EmailStepState extends State<_EmailStep> {
             onSubmitted: (_) => _send(),
           ),
         ),
-        if (issue != null) _Message(_issueText(issue)),
-        if (flow.notice case final notice?) _Message(notice, ok: true),
-        if (flow.relayHint)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              'Hidden Apple emails end in\n'
-              'privaterelay.appleid.com or private.icloud.com',
-              style: TextStyle(
-                color: ink.muted,
-                fontSize: 15,
-                height: 1.4,
-                letterSpacing: -0.1,
+        _Under(
+          extra: ios ? 0 : 44,
+          children: [
+            if (issue != null) _Message(_issueText(issue)),
+            if (flow.notice case final notice?) _Message(notice, ok: true),
+            if (flow.relayHint)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  'Hidden Apple emails end in\n'
+                  'privaterelay.appleid.com or private.icloud.com',
+                  style: TextStyle(
+                    color: ink.muted,
+                    fontSize: 15,
+                    height: 1.4,
+                    letterSpacing: -0.1,
+                  ),
+                ),
               ),
-            ),
-          ),
-        if (!ios)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Opacity(
-              opacity: sending ? 0.45 : 1,
-              child: _QuietLink(
-                text: 'Joined with Apple? ',
-                link: 'Find your email',
-                onTap: sending
-                    ? null
-                    : () => showAppleEmailSheet(
-                        context,
-                        typeIt: () => flow.startOver(hint: true),
-                      ),
+            if (!ios)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Opacity(
+                  opacity: sending ? 0.45 : 1,
+                  child: _QuietLink(
+                    text: 'Joined with Apple? ',
+                    link: 'Find your email',
+                    onTap: sending
+                        ? null
+                        : () => showAppleEmailSheet(
+                            context,
+                            typeIt: () => flow.startOver(hint: true),
+                          ),
+                  ),
+                ),
               ),
-            ),
-          ),
+          ],
+        ),
       ],
       bottom: [
         PaperButton(
@@ -486,7 +804,7 @@ class _BranchFade extends StatelessWidget {
           ),
       );
       canvas.drawRect(
-        Rect.fromLTWH(0, size.height * 0.24, size.width, size.height * 0.76),
+        Rect.fromLTWH(0, size.height * 0.21, size.width, size.height * 0.79),
         Paint()..color = const Color(0xFF000000),
       );
       _mask = recorder.endRecording().toImageSync(
@@ -651,7 +969,13 @@ class _QuietLink extends StatelessWidget {
 class _CodeStep extends StatefulWidget {
   final EmailFlow flow;
   final VoidCallback onBack;
-  const _CodeStep({super.key, required this.flow, required this.onBack});
+  final double keyboard;
+  const _CodeStep({
+    super.key,
+    required this.flow,
+    required this.onBack,
+    required this.keyboard,
+  });
 
   @override
   State<_CodeStep> createState() => _CodeStepState();
@@ -678,6 +1002,9 @@ class _CodeStepState extends State<_CodeStep> {
     unawaited(_findMail());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // The email box keeps focus while it slides away, so autofocus alone
+      // would leave the keyboard down.
+      _focus.requestFocus();
       _announce(
         context,
         'Code sent. You can send a new code in '
@@ -724,16 +1051,8 @@ class _CodeStepState extends State<_CodeStep> {
     _said = issue;
   }
 
-  String _issueText(CodeIssue issue) => switch (issue) {
-    CodeIssue.wrong =>
-      '${_spaced(flow.wrongCode ?? '')} isn’t right. '
-          'Check the email and type it again.',
-    CodeIssue.locked => _locked(context),
-    _ => issue.message,
-  };
-
-  static String _spaced(String code) =>
-      code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
+  String _issueText(CodeIssue issue) =>
+      issue == CodeIssue.locked ? _locked(context) : issue.message;
 
   /// The code can't be used: send a new one (or wait out a lock).
   bool get _dead => switch (flow.codeIssue) {
@@ -830,16 +1149,16 @@ class _CodeStepState extends State<_CodeStep> {
         );
       }
     }
+    // Short of room while typing: the spam line waits for the keyboard to
+    // close.
+    final hush = _tall(context) - widget.keyboard < 500;
     return _StepPage(
       onBack: widget.onBack,
-      wisp: const Positioned(
-        right: -10,
-        top: 33.5,
-        width: 162,
-        child: Wisp(WispClip.lookAround, semanticLabel: null),
-      ),
+      title: 'Enter your code',
+      focusNode: _focus,
+      line: 'Code!',
+      keyboard: widget.keyboard,
       top: [
-        const _Title('Enter your code'),
         Text.rich(
           TextSpan(
             text: 'We sent it to ',
@@ -871,7 +1190,7 @@ class _CodeStepState extends State<_CodeStep> {
           ),
           style: _sub(ink),
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: _oneRow(context) ? 14 : 20),
         _CodeBoxes(
           controller: _code,
           focusNode: _focus,
@@ -880,12 +1199,16 @@ class _CodeStepState extends State<_CodeStep> {
           dead: dead,
           onChanged: _typed,
         ),
-        if (checking)
-          const _Message('Checking…', ok: true, busy: true)
-        else if (issue != null)
-          _Message(_issueText(issue))
-        else if (flow.newCode)
-          const _Message('New code sent. Use the newest email.', ok: true),
+        _Under(
+          children: [
+            if (checking)
+              const _Message('Checking…', ok: true, busy: true)
+            else if (issue != null)
+              _Message(_issueText(issue))
+            else if (flow.newCode)
+              const _Message('New code sent.', ok: true),
+          ],
+        ),
       ],
       bottom: [
         if (action != null) ...[
@@ -907,16 +1230,20 @@ class _CodeStepState extends State<_CodeStep> {
             icon: Icons.mail_outline,
             onPressed: _openMail,
           ),
-        Padding(
-          padding: const EdgeInsets.only(top: 14),
-          child: Text(
-            'No email? Check your spam folder.',
-            style: foot,
-            textAlign: TextAlign.center,
+        if (!hush)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              'No email? Check your spam folder.',
+              style: foot,
+              textAlign: TextAlign.center,
+            ),
           ),
-        ),
         if (resend != null)
-          Padding(padding: const EdgeInsets.only(top: 6), child: resend),
+          Padding(
+            padding: EdgeInsets.only(top: hush ? 10 : 6),
+            child: resend,
+          ),
       ],
     );
   }

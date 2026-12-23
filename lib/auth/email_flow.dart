@@ -7,11 +7,13 @@ enum EmailStep { email, code }
 
 /// Why screen A can't send a code.
 enum EmailIssue {
-  invalid('Check your email. It should look like name@email.com.'),
-  offline('You’re offline. Check your connection and try again.'),
-  failed('We couldn’t send the code. Please try again.'),
-  tooMany('Too many codes sent. Try again in 10 minutes.'),
-  locked('Email sign-in is locked for 1 hour.');
+  invalid('Check your email address.'),
+  offline('You’re offline. Try again.'),
+  failed('Couldn’t send the code. Try again.'),
+  tooMany('Too many codes. Wait 10 minutes.'),
+
+  /// The screen adds where to go instead (see `_locked`).
+  locked('Locked for 1 hour.');
 
   final String message;
   const EmailIssue(this.message);
@@ -19,16 +21,17 @@ enum EmailIssue {
 
 /// Why screen B stopped.
 enum CodeIssue {
-  /// "482 691 isn't right…": the message names the code (see [EmailFlow.wrongCode]).
-  wrong(''),
-  expired('This code is too old. Get a new one.'),
-  tooManyTries('Too many wrong codes. Get a new one.'),
-  locked('Email sign-in is locked for 1 hour.'),
-  offline('You’re offline. Check your connection and try again.'),
-  failed('Something went wrong. Please try again.'),
+  wrong('Wrong code. Try again.'),
+  expired('Code expired. Get a new one.'),
+  tooManyTries('Too many tries. Get a new code.'),
+
+  /// The screen adds where to go instead (see `_locked`).
+  locked('Locked for 1 hour.'),
+  offline('You’re offline. Try again.'),
+  failed('Something went wrong. Try again.'),
 
   /// A resend hit Logto's limit; the newest code still works.
-  tooManySent('Too many codes sent. Try again in 10 minutes.');
+  tooManySent('Too many codes. Wait 10 minutes.');
 
   final String message;
   const CodeIssue(this.message);
@@ -125,11 +128,7 @@ class EmailFlow extends ChangeNotifier {
     return null;
   }
 
-  /// The wrong code, as typed, for "482 691 isn't right."
-  String? _wrongCode;
-  String? get wrongCode => _wrongCode;
-
-  /// "New code sent. Use the newest email." after a resend.
+  /// "New code sent." after a resend.
   bool _newCode = false;
   bool get newCode => _newCode;
 
@@ -235,7 +234,6 @@ class EmailFlow extends ChangeNotifier {
         _nextSend = _sentAt!.add(_sends == 0 ? firstWait : laterWait);
         _sends++;
         _codeIssue = null;
-        _wrongCode = null;
         _clears++;
         _sent?.call(address);
       }
@@ -261,7 +259,6 @@ class EmailFlow extends ChangeNotifier {
         _codeIssue = null;
       case CodeCheck.wrong:
         _codeIssue = CodeIssue.wrong;
-        _wrongCode = code;
         _clears++;
       case CodeCheck.expired:
         _codeIssue = CodeIssue.expired;
@@ -334,7 +331,6 @@ class EmailFlow extends ChangeNotifier {
     _nextSend = null;
     _sends = 0;
     _codeIssue = null;
-    _wrongCode = null;
     _newCode = false;
     _checking = false;
     notice = null;

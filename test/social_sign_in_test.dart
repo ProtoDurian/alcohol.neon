@@ -19,6 +19,7 @@ import 'package:alcohol_neon/features/root/root_view.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/widgets/brand_mark.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
+import 'package:alcohol_neon/widgets/wisp.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -659,6 +660,64 @@ void main() {
         await tester.pumpWidget(const SizedBox()); // stop the countdown
       });
 
+      testWidgets('Wisp keeps his size and place; he swings and says '
+          '"Email!" while the box is in use, and a tap outside stops it', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(393, 852); // iPhone 15
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final s = make(memory: true);
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with email'));
+        await settle(tester);
+        final wisp = find.byType(Wisp);
+        final bubble = find.text('Email!');
+        WispClip clip() => tester.widget<Wisp>(wisp).clip;
+
+        expect(clip(), WispClip.swing, reason: 'the box opens in use');
+        expect(bubble, findsOneWidget);
+        final place = tester.getRect(wisp);
+        expect(place.width, 170);
+        // 8 left of the middle, so his body looks centred.
+        expect(place.center.dx, closeTo(393 / 2 - 0.05 * 170, 0.5));
+        expect(
+          find.bySemanticsLabel('Email!'),
+          findsNothing,
+          reason: 'the box has its own label',
+        );
+
+        await tester.tapAt(place.center);
+        await settle(tester);
+        expect(clip(), WispClip.climb);
+        expect(bubble, findsNothing);
+        expect(tester.getRect(wisp), place, reason: 'never moves');
+
+        await tester.tap(find.byType(TextField));
+        await settle(tester);
+        expect(clip(), WispClip.swing);
+        expect(bubble, findsOneWidget);
+        expect(tester.getRect(wisp), place);
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+      });
+
+      testWidgets('a short screen (iPhone SE) has a smaller Wisp', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(375, 667);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final s = make(memory: true);
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with email'));
+        await settle(tester);
+        expect(tester.getSize(find.byType(Wisp)).width, 132);
+        expect(find.text('Email!'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+      });
+
       testWidgets('a bad email shows its message', (tester) async {
         final s = make(memory: true);
         await pump(tester, s.auth);
@@ -668,41 +727,40 @@ void main() {
         await tester.pump();
         await tester.tap(find.text('Send code'));
         await settle(tester);
-        expect(
-          find.text('Check your email. It should look like name@email.com.'),
-          findsOneWidget,
-        );
+        expect(find.text('Check your email address.'), findsOneWidget);
         await tester.tap(find.bySemanticsLabel('Back'));
         await settle(tester);
       });
 
-      testWidgets('a wrong code names itself; Back goes one step back, '
-          'then quietly to the sign-in buttons', (tester) async {
-        final s = make(memory: true);
-        await pump(tester, s.auth);
-        await toCode(tester, 'alex@email.com');
-        s.api.checkErrors.add(
-          const LogtoApiException(400, 'verification_code.code_mismatch'),
-        );
-        await tester.enterText(find.byType(TextField), '482691');
-        await settle(tester);
-        expect(
-          find.text('482 691 isn’t right. Check the email and type it again.'),
-          findsOneWidget,
-        );
+      testWidgets(
+        'a wrong code says so without the code; Back goes one step back, '
+        'then quietly to the sign-in buttons',
+        (tester) async {
+          final s = make(memory: true);
+          await pump(tester, s.auth);
+          await toCode(tester, 'alex@email.com');
+          expect(find.text('Code!'), findsOneWidget, reason: 'boxes in use');
+          s.api.checkErrors.add(
+            const LogtoApiException(400, 'verification_code.code_mismatch'),
+          );
+          await tester.enterText(find.byType(TextField), '482691');
+          await settle(tester);
+          expect(find.text('Wrong code. Try again.'), findsOneWidget);
+          expect(find.textContaining('482'), findsNothing);
 
-        await tester.tap(find.bySemanticsLabel('Back'));
-        await settle(tester);
-        expect(find.text('What’s your email?'), findsOneWidget);
-        expect(find.text('alex@email.com'), findsOneWidget, reason: 'kept');
+          await tester.tap(find.bySemanticsLabel('Back'));
+          await settle(tester);
+          expect(find.text('What’s your email?'), findsOneWidget);
+          expect(find.text('alex@email.com'), findsOneWidget, reason: 'kept');
 
-        await tester.tap(find.bySemanticsLabel('Back'));
-        await settle(tester);
-        expect(find.text('Continue with email'), findsOneWidget);
-        expect(s.auth.status, AuthStatus.unauthenticated);
-        expect(s.auth.signInIssue, isNull);
-        expect(s.auth.busy, isNull);
-      });
+          await tester.tap(find.bySemanticsLabel('Back'));
+          await settle(tester);
+          expect(find.text('Continue with email'), findsOneWidget);
+          expect(s.auth.status, AuthStatus.unauthenticated);
+          expect(s.auth.signInIssue, isNull);
+          expect(s.auth.busy, isNull);
+        },
+      );
 
       testWidgets('a new email picks a username; "Already have an account?" '
           'then Google signs in with Google and makes no email account', (

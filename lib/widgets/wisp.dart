@@ -119,6 +119,8 @@ class Wisp extends StatelessWidget {
                 onEnd: onLoop == null ? null : (_) => onLoop!(),
                 semanticLabel: semanticLabel,
                 hide: hide,
+                // Climbing and swinging share the branch: it stays put.
+                resume: pose == WispPose.hanging,
               );
               return pose == WispPose.hanging ? _FadedEnds(child: view) : view;
             },

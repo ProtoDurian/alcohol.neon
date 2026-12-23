@@ -95,7 +95,6 @@ void main() {
       final clears = flow.clears;
       await flow.check('482691');
       expect(flow.codeIssue, CodeIssue.wrong);
-      expect(flow.wrongCode, '482691');
       expect(flow.clears, clears + 1);
       expect(done, isEmpty);
 

@@ -566,6 +566,11 @@ class PuppetView extends StatefulWidget {
 
   /// Parts not drawn, by name.
   final Set<String> hide;
+
+  /// A clip played again carries on from where it stopped, and controls the
+  /// new clip doesn't drive stay where they were (a branch climbed along
+  /// doesn't slide back while the climber swings).
+  final bool resume;
   const PuppetView({
     super.key,
     required this.data,
@@ -574,6 +579,7 @@ class PuppetView extends StatefulWidget {
     this.onEnd,
     this.semanticLabel,
     this.hide = const {},
+    this.resume = false,
   });
   @override
   State<PuppetView> createState() => _PuppetViewState();
@@ -584,10 +590,19 @@ class _PuppetViewState extends State<PuppetView>
   late Puppet _puppet = Puppet(widget.data)..hidden = widget.hide;
   late final Ticker _ticker = createTicker(_tick);
   final _frame = ValueNotifier(0);
-  Duration _now = Duration.zero, _start = Duration.zero;
+  Duration _now = Duration.zero, _start = Duration.zero, _blend = Duration.zero;
   Pose _pose = const {};
   Pose? _from;
   int _loops = 0;
+
+  /// With [PuppetView.resume]: where each clip stopped, in seconds, and the
+  /// controls held from the clips before.
+  final _stopped = <String, double>{};
+  Pose _held = const {};
+
+  /// The pose last drawn.
+  @visibleForTesting
+  Pose get current => _pose;
 
   /// A play-once clip has reached its end, so rebuilds must not replay it.
   bool _done = false;
@@ -617,8 +632,21 @@ class _PuppetViewState extends State<PuppetView>
     if (swapped || old.clip != widget.clip) {
       // Another character has other controls, so there is nothing to blend from.
       _from = swapped ? null : _pose;
-      _start = _now;
-      _loops = 0;
+      var from = 0.0;
+      if (widget.resume && !swapped) {
+        if (old.clip != null) {
+          _stopped[old.clip!] = (_now - _start).inMicroseconds / 1e6;
+        }
+        _held = _pose;
+        from = _stopped[widget.clip] ?? 0;
+      } else {
+        _stopped.clear();
+        _held = const {};
+      }
+      _start = _now - Duration(microseconds: (from * 1e6).round());
+      _blend = _now;
+      final c = widget.data.clips[widget.clip];
+      _loops = c == null ? 0 : from ~/ c.duration;
       _done = false;
     }
     _run();
@@ -628,7 +656,7 @@ class _PuppetViewState extends State<PuppetView>
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (widget.clip != null && !still) {
       if (!_ticker.isActive && !_done) {
-        _now = _start = Duration.zero;
+        _now = _start = _blend = Duration.zero;
         _ticker.start();
       }
     } else {
@@ -654,7 +682,8 @@ class _PuppetViewState extends State<PuppetView>
             widget.data.clips[clip] ??
             (throw ArgumentError.value(clip, 'clip', 'not in this puppet'));
     var p = _puppet.sample(clip, t);
-    final f = t / .35;
+    if (_held.isNotEmpty) p = {..._held, ...p};
+    final f = (now - _blend).inMicroseconds / 1e6 / .35;
     if (_from != null && f < 1) {
       p = _puppet.mix(_from!, p, f * f * (3 - 2 * f));
     } else {
