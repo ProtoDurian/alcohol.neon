@@ -80,7 +80,7 @@ Future<bool> runLinkTagFlow(
   switch (scan.kind) {
     case NfcTagKind.unusable:
       toast(
-        "This tag can't be used — it's locked by another app. "
+        "This tag can't be used. It's locked by another app. "
         'Use a blank NFC sticker instead.',
       );
       return false;
@@ -130,7 +130,7 @@ Future<bool> runLinkTagFlow(
   if (!context.mounted) return false;
   switch (linked) {
     case Ok():
-      toast('✅ Tag linked to "$habitName" — tap it any day to complete.');
+      toast('✅ Tag linked to "$habitName". Tap it any day to complete.');
       return true;
     case Err(:final problem):
       toast(
