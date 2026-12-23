@@ -51,18 +51,24 @@ class VisitLegend extends StatelessWidget {
 /// appears without Wisp for a frame.
 const visitWisp = AssetImage('assets/brand/wisp1.webp');
 
-/// Today's visit card, from the approved v1 spec:
-/// - 0–500 ms: the tick draws left to right; at 250 ms the count steps
-///   N−1 → N (a first visit or a restart shows 1 at once).
-/// - 500 ms: 1 light haptic, if the phone allows it.
-/// - 500–800 ms: the tick pops to 112% at 620 ms with a soft glow, then
-///   settles.
-/// - Reduce Motion: the final count and tick at once, no pop or glow, 1 light
-///   haptic on entry.
+/// The visit card's Wisp, with his butterfly cut out: it sits on the count.
+/// Drawn mirrored, so he faces it.
+const visitCardWisp = AssetImage('assets/brand/visit_wisp.webp');
+
+/// Wisp's butterfly, the visit streak's mark.
+const visitButterfly = AssetImage('assets/brand/visit_butterfly.webp');
+
+/// Today's visit card, option B "butterfly lands" with D's Gaegu count:
+/// - 0–600 ms: Wisp's butterfly flies from his hand to the count, in a
+///   small arc with 3 wing beats, growing from 64% to full size. At 250 ms
+///   the count steps N−1 → N (a first visit or a restart shows 1 at once).
+/// - 600 ms, as it lands: 1 light haptic, if the phone allows it.
+/// - Reduce Motion: the butterfly already sits on the count, 1 light haptic
+///   on entry.
 /// - A later open the same day ([VisitGreeting.counted]), or the card built
 ///   again on the first open (refresh, tab switch): the final state at once,
 ///   no haptic.
-/// Wisp never moves. Tap opens the visit sheet. It can't be closed.
+/// Tap opens the visit sheet. It can't be closed.
 class VisitCard extends StatefulWidget {
   final VisitGreeting greeting;
   final VoidCallback onOpen;
@@ -90,10 +96,16 @@ class VisitCard extends StatefulWidget {
 
 class _VisitCardState extends State<VisitCard>
     with SingleTickerProviderStateMixin {
+  static const _flight = Duration(milliseconds: 600);
   late final AnimationController _t = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 800),
+    duration: _flight,
   );
+  final _wisp = GlobalKey();
+  final _mark = GlobalKey();
+
+  /// Where the butterfly starts, from its resting place: Wisp's hand.
+  Offset _hand = Offset.zero;
   Timer? _buzz;
   bool _started = false;
 
@@ -111,13 +123,22 @@ class _VisitCardState extends State<VisitCard>
     if (MediaQuery.of(context).disableAnimations) {
       _t.value = 1;
       HapticFeedback.lightImpact();
-    } else {
-      _t.forward();
-      _buzz = Timer(
-        const Duration(milliseconds: 500),
-        HapticFeedback.lightImpact,
-      );
+      return;
     }
+    // Flies once the first frame has placed Wisp and the count.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final wisp = _wisp.currentContext?.findRenderObject() as RenderBox?;
+      final mark = _mark.currentContext?.findRenderObject() as RenderBox?;
+      if (wisp != null && mark != null && wisp.hasSize && mark.hasSize) {
+        // The butterfly's spot in Wisp's art, and the butterfly's centre.
+        _hand =
+            mark.globalToLocal(wisp.localToGlobal(const Offset(14.8, 6.2))) -
+            _Butterfly.centre;
+      }
+      _t.forward();
+    });
+    _buzz = Timer(_flight, HapticFeedback.lightImpact);
   }
 
   @override
@@ -154,12 +175,19 @@ class _VisitCardState extends State<VisitCard>
           child: Stack(
             children: [
               Positioned(
+                key: _wisp,
                 right: 34,
                 bottom: 6,
                 width: 92,
                 height: 96,
-                child: const ExcludeSemantics(
-                  child: Image(image: visitWisp, fit: BoxFit.contain),
+                child: ExcludeSemantics(
+                  child: Transform.flip(
+                    flipX: true,
+                    child: const Image(
+                      image: visitCardWisp,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                 ),
               ),
               // Grows with larger text, so it never clips.
@@ -183,13 +211,28 @@ class _VisitCardState extends State<VisitCard>
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.centerLeft,
-                                child: AnimatedBuilder(
-                                  animation: _t,
-                                  builder: (context, _) => _Count(
-                                    ms: _t.value * 800,
-                                    from: g.from,
-                                    to: g.count,
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AnimatedBuilder(
+                                      animation: _t,
+                                      builder: (context, _) => _Count(
+                                        n: _t.value * 600 < 250
+                                            ? g.from
+                                            : g.count,
+                                        widest: g.count,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    AnimatedBuilder(
+                                      key: _mark,
+                                      animation: _t,
+                                      builder: (context, _) => _Butterfly(
+                                        flight: _t.value,
+                                        from: _hand,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -219,103 +262,80 @@ class _VisitCardState extends State<VisitCard>
   }
 }
 
-/// "N days" and the tick seal at [ms] into the animation.
+/// "N days" in Gaegu. It keeps the width of [widest], so the butterfly
+/// never shifts when the count steps.
 class _Count extends StatelessWidget {
-  final double ms;
-  final int from;
-  final int to;
-  const _Count({required this.ms, required this.from, required this.to});
+  final int n;
+  final int widest;
+  const _Count({required this.n, required this.widest});
+
+  static Widget _text(BuildContext context, int n) => Text(
+    n == 1 ? '1 day' : '$n days',
+    maxLines: 1,
+    softWrap: false,
+    style: TextStyle(
+      fontFamily: 'Gaegu',
+      fontSize: 42,
+      height: 36.5 / 42,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.5,
+      wordSpacing: -9,
+      color: Theme.of(context).colorScheme.onSurface,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Transform.translate(
+    offset: const Offset(0, -2),
+    child: Stack(
+      children: [
+        if (n != widest) Opacity(opacity: 0, child: _text(context, widest)),
+        _text(context, n),
+      ],
+    ),
+  );
+}
+
+/// Wisp's butterfly on the count: its own layer, so it can also fly off
+/// later. [flight] runs 0 → 1 from Wisp's hand ([from], relative to its
+/// resting place) to the count, along a small arc with 3 wing beats,
+/// growing from 64% to full size. At 1 it rests.
+class _Butterfly extends StatelessWidget {
+  final double flight;
+  final Offset from;
+  const _Butterfly({required this.flight, required this.from});
+
+  /// The butterfly's centre in its slot, after the 2 px lift.
+  static const centre = Offset(18, 13.5);
+
+  // The pivot: the butterfly's body, low on the left.
+  static const _pivot = Offset(36 * 0.32, 31 * 0.8);
 
   @override
   Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    final n = ms < 250 ? from : to;
-    final draw = math.min(1.0, ms / 500);
-    // 0 → 1 between 500 and 620 ms, back to 0 by 800 ms, eased.
-    final pop = ms < 500
-        ? 0.0
-        : ms < 620
-        ? (ms - 500) / 120
-        : math.max(0.0, (800 - ms) / 180);
-    final ease = 0.5 - 0.5 * math.cos(math.pi * pop);
-    final style = TextStyle(
-      fontSize: 32,
-      height: 1.14,
-      fontWeight: FontWeight.w600,
-      letterSpacing: -0.8,
-      color: Theme.of(context).colorScheme.onSurface,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: '$n',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              TextSpan(text: n == 1 ? ' day' : ' days'),
-            ],
-          ),
-          style: style,
+    final t = flight.clamp(0.0, 1.0);
+    final e = 1 - math.pow(1 - t, 2.2).toDouble();
+    final q = 1 - e;
+    final arc = math.sin(math.pi * e);
+    final beat = t < 1 ? 0.42 * math.sin(math.pi * 3 * t).abs() : 0.0;
+    final scale = 1 - 0.36 * q;
+    final m = Matrix4.identity()
+      ..translateByDouble(from.dx * q, from.dy * q - 16 * arc, 0, 1)
+      ..rotateZ(10 * math.pi / 180 * arc)
+      ..scaleByDouble(scale * (1 - beat), scale, 1, 1);
+    return Transform.translate(
+      // Sits a little high, on the count's x-height.
+      offset: const Offset(0, -2),
+      child: Transform(
+        transform: m,
+        origin: _pivot,
+        child: const Image(
+          image: visitButterfly,
+          width: 36,
+          height: 31,
+          fit: BoxFit.contain,
         ),
-        const SizedBox(width: 12),
-        Transform.scale(
-          scale: 1 + 0.12 * ease,
-          child: Container(
-            width: 29,
-            height: 29,
-            decoration: BoxDecoration(
-              color: t.accent,
-              shape: BoxShape.circle,
-              boxShadow: [
-                if (ease > 0)
-                  BoxShadow(
-                    color: t.accent.withValues(alpha: 0.55 * ease),
-                    blurRadius: 9,
-                    spreadRadius: 4,
-                  ),
-              ],
-            ),
-            child: CustomPaint(painter: _Tick(draw, t.onAccent)),
-          ),
-        ),
-      ],
+      ),
     );
   }
-}
-
-/// The tick, drawn left to right up to [progress].
-class _Tick extends CustomPainter {
-  final double progress;
-  final Color color;
-  _Tick(this.progress, this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (progress <= 0) return;
-    // The spec's path, M4 12.5 9.2 18 20 6 on a 24 box, at 78% of the seal.
-    final s = size.width * 0.78 / 24;
-    final o = Offset(size.width * 0.11, size.height * 0.11);
-    final path = Path()
-      ..moveTo(o.dx + 4 * s, o.dy + 12.5 * s)
-      ..lineTo(o.dx + 9.2 * s, o.dy + 18 * s)
-      ..lineTo(o.dx + 20 * s, o.dy + 6 * s);
-    final metric = path.computeMetrics().first;
-    canvas.drawPath(
-      metric.extractPath(0, metric.length * progress),
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.8 * s
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Tick old) =>
-      old.progress != progress || old.color != color;
 }
