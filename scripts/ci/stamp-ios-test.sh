@@ -15,6 +15,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 PLIST="$WORK/Info.plist"
 sed -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$OLD/g" -e "s/\$(NEON_APP_GROUP)/group.$OLD/g" \
+  -e 's/[$](GOOGLE_[A-Z_]*)//g' \
   "$ROOT/ios/Runner/Info.plist" >"$PLIST"
 pb() { /usr/libexec/PlistBuddy -c "$1" "$PLIST"; }
 fail() {
@@ -47,5 +48,33 @@ fi
 add_sign_in_with_apple "$ENTS" "$(landscape_entitlements_file "$ROOT" pichu)"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.applesignin:0' "$ENTS")" = Default ] ||
   fail "pichu lacks Sign in with Apple"
+
+# Google: the donor's empty GIDClientID and empty scheme (they crashed
+# Continue with Google in 1.58.0) give way to pichu's xcconfig values.
+[ "$(pb 'Print :GIDClientID')" = "" ] || fail "donor plist should have an empty GIDClientID"
+XC="$ROOT/ios/Flutter/pichuRelease.xcconfig"
+CLIENT=$(xcconfig_value "$XC" GOOGLE_IOS_CLIENT_ID)
+REVERSED=$(xcconfig_value "$XC" GOOGLE_REVERSED_CLIENT_ID)
+[ -n "$CLIENT" ] && [ -n "$REVERSED" ] || fail "pichuRelease.xcconfig lacks the Google client"
+[ "$REVERSED" = "$(printf '%s' "$CLIENT" | awk -F. '{for(i=NF;i>0;i--) printf "%s%s",$i,(i>1?".":"")}')" ] ||
+  fail "GOOGLE_REVERSED_CLIENT_ID is not GOOGLE_IOS_CLIENT_ID reversed"
+GPLIST="$WORK/google.plist"
+cp "$PLIST" "$GPLIST"
+stamp_google_sign_in "$GPLIST" "$CLIENT" "$REVERSED"
+stamp_google_sign_in "$GPLIST" "$CLIENT" "$REVERSED" # twice: still one scheme
+gp() { /usr/libexec/PlistBuddy -c "$1" "$GPLIST"; }
+[ "$(gp 'Print :GIDClientID')" = "$CLIENT" ] || fail "GIDClientID not stamped"
+[ "$(gp 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0')" = "$NEW" ] || fail "app scheme moved"
+[ "$(gp 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:1')" = "$REVERSED" ] || fail "Google scheme not stamped"
+if gp 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:2' >/dev/null 2>&1; then fail "extra URL scheme"; fi
+
+# Raichu (no Google client): no GIDClientID and no empty scheme.
+cp "$PLIST" "$GPLIST"
+stamp_google_sign_in "$GPLIST" \
+  "$(xcconfig_value "$ROOT/ios/Flutter/raichuRelease.xcconfig" GOOGLE_IOS_CLIENT_ID)" \
+  "$(xcconfig_value "$ROOT/ios/Flutter/raichuRelease.xcconfig" GOOGLE_REVERSED_CLIENT_ID)"
+if gp 'Print :GIDClientID' >/dev/null 2>&1; then fail "raichu got a GIDClientID"; fi
+[ "$(gp 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0')" = "$NEW" ] || fail "raichu lost its app scheme"
+if gp 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:1' >/dev/null 2>&1; then fail "raichu kept an empty scheme"; fi
 
 echo "stamp-ios-test: ok"

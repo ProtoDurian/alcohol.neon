@@ -157,6 +157,8 @@ class HarnessAuth extends ChangeNotifier implements AuthService {
   @override
   UsernamePrompt? get usernamePrompt => null;
   @override
+  bool get offersGoogle => true;
+  @override
   EmailFlow? get emailFlow => null;
   @override
   SignInMethod? get busy => null;
