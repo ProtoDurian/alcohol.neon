@@ -30,17 +30,29 @@ abstract class StorefrontService {
 /// alpha-2), Play Billing config country on Android. A failure or timeout
 /// gives null, never the phone's locale: only a store-confirmed US storefront
 /// may see web checkout, and zinc sends everyone else to the store.
+///
+/// The store is asked once per app session, because StoreKit can take longer
+/// than [_storeTimeout] and every billing screen asks. A caller waits at
+/// most [_storeTimeout]; an answer that comes later is kept for the next
+/// caller. An error is not kept, so the next caller asks the store again.
 class StoreStorefrontService implements StorefrontService {
   static const _storeTimeout = Duration(seconds: 2);
   static bool _androidRegistered = false;
+  static Future<String?>? _session;
 
   @override
   Future<StorefrontInfo> resolve() async {
     final platform = Platform.isIOS ? 'ios' : 'android';
     String? country;
     try {
-      final raw = await (Platform.isIOS ? _iosCountry() : _androidCountry())
-          .timeout(_storeTimeout);
+      final raw =
+          await (_session ??=
+                  (Platform.isIOS ? _iosCountry() : _androidCountry())
+                      .catchError((Object e) {
+                        _session = null;
+                        throw e;
+                      }))
+              .timeout(_storeTimeout);
       if (raw != null && raw.isNotEmpty) {
         // iOS answers alpha-3 (unmapped -> null), Android alpha-2.
         country = raw.length == 3

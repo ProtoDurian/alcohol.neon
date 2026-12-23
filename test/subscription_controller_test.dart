@@ -185,6 +185,27 @@ void main() {
       expect(c.status!.tier, 'pro');
     });
 
+    // The Subscription page under the picker shows the new plan as soon as
+    // zinc confirms it; its "You pay through …" actions must come with it.
+    test('a confirmed purchase never shows the new plan with the old '
+        'actions', () async {
+      store.onBuy = () {
+        zinc.storeHas = 'ultimate';
+        return const StoreResult(StoreOutcome.purchased, {'ultimate'});
+      };
+      final c = buyer();
+      await c.load();
+      final seen = <String>[];
+      c.addListener(
+        () => seen.add('${c.status?.tier} manage=${c.actions.manageStore}'),
+      );
+
+      expect(await c.buy('ultimate'), BillingEnd.confirmed);
+
+      expect(seen, contains('ultimate manage=true'));
+      expect(seen, isNot(contains('ultimate manage=false')));
+    });
+
     test('an old purchase found by the sync confirms without a second '
         'payment', () async {
       store.syncEntitlements = {'pro'};

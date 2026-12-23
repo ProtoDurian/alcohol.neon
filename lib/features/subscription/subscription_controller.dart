@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -208,15 +209,11 @@ class SubscriptionController extends ChangeNotifier {
     _error = null;
     _notify();
 
+    // All three at once: the CTA waits only for the storefront, not for the
+    // plan. The screen shows both together, so it waits for the slower.
     final plans = _plans.isEmpty ? _repo.plans() : null;
     final current = _repo.current(_userId);
-    final info = await _storefront.resolve();
-    _storefrontInfo = info;
-    final cta = await _repo.cta(
-      _userId,
-      platform: info.platform,
-      storefront: info.countryCode,
-    );
+    final cta = await _fetchCta();
     if (await plans case Ok(:final value)) _plans = value;
     switch (await current) {
       case Ok(:final value):
@@ -238,8 +235,37 @@ class SubscriptionController extends ChangeNotifier {
     }
     _loading = false;
     _notify();
-    await loadPreview();
-    if (actions.checkoutStore || actions.changePlan) await loadPrices();
+    await Future.wait([
+      loadPreview(),
+      if (actions.checkoutStore || actions.changePlan) loadPrices(),
+    ]);
+  }
+
+  /// zinc's CTA for this phone's storefront: [known] when this screen has
+  /// it already, else asked now.
+  Future<Result<SubscriptionCtaRes>> _fetchCta([StorefrontInfo? known]) async {
+    final info = _storefrontInfo = known ?? await _storefront.resolve();
+    return _repo.cta(
+      _userId,
+      platform: info.platform,
+      storefront: info.countryCode,
+    );
+  }
+
+  /// Shows a plan zinc sent after a purchase, plan change, restore or cancel.
+  /// What the screen offers depends on the plan, so when the plan changed
+  /// the CTA is fetched first and both show together; the actions never pop
+  /// in after the plan card.
+  Future<void> _applyStatus(SubscriptionRes r) async {
+    String plan(SubscriptionRes? r) =>
+        jsonEncode(r == null ? null : (r.toJson()..remove('checkedAt')));
+    if (plan(r) != plan(_statusRes) && _cta != null) {
+      if (await _fetchCta(_storefrontInfo) case Ok(:final value)) {
+        _cta = value;
+      }
+    }
+    _setStatus(r);
+    _notify();
   }
 
   /// Only the plan from zinc, for Today's notices and the delete warning:
@@ -257,7 +283,10 @@ class SubscriptionController extends ChangeNotifier {
     _notify();
   }
 
+  SubscriptionRes? _statusRes;
+
   void _setStatus(SubscriptionRes r) {
+    _statusRes = r;
     final before = _lastKnown?.state;
     _status = BillingStatus.from(r);
     if (_status!.state == BillingState.active &&
@@ -460,7 +489,7 @@ class SubscriptionController extends ChangeNotifier {
         if (await _repo.updateCheckout(_userId, c.attemptId, 'pending') case Ok(
           :final value,
         )) {
-          _setStatus(value);
+          await _applyStatus(value);
         }
         return BillingEnd.pending;
       case StoreOutcome.otherAccount:
@@ -490,8 +519,7 @@ class SubscriptionController extends ChangeNotifier {
 
   Future<bool> _confirmOnce(String tier, {bool booked = false}) async {
     if (await _repo.sync(_userId) case Ok(:final value)) {
-      _setStatus(value);
-      _notify();
+      await _applyStatus(value);
       final s = _status!;
       return booked ? s.nextTier == tier : s.tier == tier && s.hasAccess;
     }
@@ -501,8 +529,7 @@ class SubscriptionController extends ChangeNotifier {
   /// Asks zinc again (Check status). True when zinc shows a paid plan.
   Future<bool> checkStatus() async {
     if (await _repo.sync(_userId) case Ok(:final value)) {
-      _setStatus(value);
-      _notify();
+      await _applyStatus(value);
       return _status!.paid;
     }
     await load();
@@ -528,7 +555,7 @@ class SubscriptionController extends ChangeNotifier {
     }
     switch (await _repo.sync(_userId)) {
       case Ok(:final value):
-        _setStatus(value);
+        await _applyStatus(value);
       case Err():
         return BillingEnd.checkFailed;
     }
@@ -558,10 +585,10 @@ class SubscriptionController extends ChangeNotifier {
     _busy = true;
     _notify();
     final res = await _repo.cancel(_userId);
+    if (res case Ok(:final value)) await _applyStatus(value);
     _busy = false;
     switch (res) {
-      case Ok(:final value):
-        _setStatus(value);
+      case Ok():
         _notify();
         return null;
       case Err(:final problem):
