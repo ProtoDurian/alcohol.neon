@@ -10,12 +10,15 @@ import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
 import '../../widgets/paper_button.dart';
+import '../../widgets/wisp.dart';
 import 'billing_pages.dart';
 import 'billing_status.dart';
-import 'billing_widgets.dart';
+import 'billing_widgets.dart' hide WispPose;
+import 'billing_widgets.dart' as still show WispPose;
 import 'change_plan_view.dart';
 import 'freeze_policy.dart';
 import 'keep_habits_view.dart';
+import 'plan_looks.dart';
 import 'plan_perks.dart';
 import 'plan_picker_view.dart';
 import 'subscription_controller.dart';
@@ -69,6 +72,8 @@ class _SubscriptionViewState extends State<SubscriptionView>
       return;
     }
     _controller = subscriptionControllerFor(context)?..load();
+    // Wisp lies on the note: load him while the plan loads.
+    Wisp.preload(WispPose.crawling).ignore();
     _owned = _controller != null;
   }
 
@@ -91,7 +96,7 @@ class _SubscriptionViewState extends State<SubscriptionView>
     final c = _controller;
     if (c == null) {
       return BillingMessagePage(
-        wisp: WispPose.wave,
+        wisp: still.WispPose.wave,
         happy: true,
         title: 'Hello there',
         body: 'Sign in to see your plan.',
@@ -108,7 +113,7 @@ class _SubscriptionViewState extends State<SubscriptionView>
       builder: (context, _) {
         if (c.loading) {
           return const BillingMessagePage(
-            wisp: WispPose.search,
+            wisp: still.WispPose.search,
             busy: true,
             title: 'Checking your plan…',
             body: 'This only takes a moment.',
@@ -169,23 +174,10 @@ class _SubscriptionViewState extends State<SubscriptionView>
       line = 'Until ${longDate(until)}';
     }
 
+    line ??= shown == 'free' ? 'You can keep using Free.' : null;
     final status = _notice(context, c, notice, paidName, until);
-    final includes = plan == null
-        ? null
-        : GlassSection(
-            title: '$name includes',
-            footer: freezeNote(plan, c.plans),
-            children: [
-              for (final p in [...planPerks(plan), ?freezePerk(plan)])
-                GlassRow(
-                  leading: Icon(
-                    Icons.check_rounded,
-                    color: GlassTokens.of(context).accent,
-                  ),
-                  title: p,
-                ),
-            ],
-          );
+    final paidPlan = shown != 'free';
+    final starter = plan != null && isStarterWeekly(plan.freezePolicy);
 
     return [
       if (c.offline)
@@ -203,14 +195,30 @@ class _SubscriptionViewState extends State<SubscriptionView>
               'Open it yourself. Use the account you paid with. Choose '
               'Subscriptions, then LazyTax.',
         ),
-      const SizedBox(height: 4),
-      PlanCard(name: '$name plan', line: line, free: shown == 'free'),
       ?status,
+      PlanNote(
+        tier: shown,
+        // Gaegu's curly apostrophe is as wide as a letter.
+        title: "You're on $name${paidPlan ? '!' : ''}",
+        line: line,
+        perks: plan == null
+            ? const []
+            : [...planPerks(plan), if (paidPlan) ?freezePerk(plan)],
+        ps: paidPlan && starter && plan.freezeBase > 0
+            ? 'P.S. Do every habit for a week. Get 1 freeze!'
+            : null,
+      ),
       if (notice == PlanNotice.cancelled || notice == PlanNotice.changeBooked)
-        ..._comingRows(context, c, until)
-      else
-        ?includes,
-      ?_billing(context, c, notice),
+        ..._comingRows(context, c, until),
+      ..._actions(context, c, notice),
+      if (_dock(context, c) == null) ...[
+        const SizedBox(height: 12),
+        LegalLinks(
+          onRestore: a.restore || s.store
+              ? () => openRestore(context, c)
+              : null,
+        ),
+      ],
     ];
   }
 
@@ -240,7 +248,6 @@ class _SubscriptionViewState extends State<SubscriptionView>
       return StatusCard(
         title: 'Payment received',
         body: '$paidName is active again.',
-        wisp: WispPose.cheer,
       );
     }
     if (s.waiting) {
@@ -249,7 +256,6 @@ class _SubscriptionViewState extends State<SubscriptionView>
         body: c.ios
             ? 'A parent needs to say yes in Ask to Buy.'
             : 'Follow the steps in Google Play to finish.',
-        wisp: WispPose.nap,
         action: PaperButton(
           label: 'Check status',
           kind: PaperButtonKind.secondary,
@@ -266,7 +272,6 @@ class _SubscriptionViewState extends State<SubscriptionView>
           warn: true,
           title: 'We found another payment',
           body: 'Please talk to us before you pay again.',
-          wisp: WispPose.puzzled,
           action: PaperButton(
             label: 'Get help',
             onPressed: () => openOutside(supportUrl),
@@ -300,7 +305,6 @@ class _SubscriptionViewState extends State<SubscriptionView>
         return StatusCard(
           title: 'Your plan pauses on ${dayMonth(s.pauseAt!)}',
           body: 'You have $paidName until then.',
-          wisp: WispPose.nap,
           action: PaperButton(
             label: 'Manage in Google Play',
             external: true,
@@ -325,7 +329,6 @@ class _SubscriptionViewState extends State<SubscriptionView>
         return StatusCard(
           title: 'Cancelled',
           body: 'You have $paidName until $day. Then you go to Free.',
-          wisp: WispPose.wave,
           action: relink
               ? PaperButton(
                   label: 'Turn renewal back on',
@@ -344,7 +347,6 @@ class _SubscriptionViewState extends State<SubscriptionView>
           body: c.habitsOver > 0 && max != null && have != null
               ? 'You have $have habits. Choose $max to keep.'
               : 'You keep $paidName until then.',
-          wisp: WispPose.sit,
           action: c.habitsOver > 0
               ? PaperButton(
                   label: 'Choose habits',
@@ -359,7 +361,6 @@ class _SubscriptionViewState extends State<SubscriptionView>
               ? '$paidName ended'
               : '$paidName ended on ${dayMonth(end)}',
           body: 'You’re on Free.',
-          wisp: WispPose.sit,
         );
       case PlanNotice.refunded || PlanNotice.revoked:
         return StatusCard(
@@ -410,101 +411,79 @@ class _SubscriptionViewState extends State<SubscriptionView>
     ];
   }
 
-  /// Who bills the plan, and what the person may do about it.
-  Widget? _billing(
+  /// What the person may do about the plan, and who bills it.
+  List<Widget> _actions(
     BuildContext context,
     SubscriptionController c,
     PlanNotice notice,
   ) {
     final s = c.status!;
     final a = c.actions;
-    final t = GlassTokens.of(context);
-    final restore = a.restore || s.store
-        ? GlassRow(
-            leading: Icon(Icons.restore_rounded, color: t.muted),
-            title: 'Restore purchases',
-            onTap: () => openRestore(context, c),
-          )
-        : null;
-    final manageStore = GlassRow(
-      leading: Icon(Icons.credit_card_rounded, color: t.muted),
-      title: c.manageFailed ? 'Try again' : 'Manage or cancel',
-      subtitle: 'Opens ${c.storeName}',
-      chevron: false,
-      trailing: Icon(Icons.open_in_new_rounded, size: 20, color: t.muted),
-      onTap: c.manageStore,
-    );
-    final ended = !s.hasAccess;
-    // A failed payment: the notice's button fixes it; only Restore stays.
-    if (s.store && !ended && notice == PlanNotice.paymentFailed) {
-      return restore == null ? null : GlassSection(children: [restore]);
-    }
-    if (s.store && !ended && a.manageStore) {
+    if (!s.hasAccess || notice == PlanNotice.paymentFailed) return const [];
+    final List<Widget> buttons;
+    final String by;
+    if (s.store && a.manageStore) {
       final changing =
           notice == PlanNotice.changeBooked || notice == PlanNotice.cancelled;
-      return GlassSection(
-        title: notice == PlanNotice.cancelled
-            ? null
-            : 'You pay through ${c.company}',
-        children: [
-          if (a.changePlan && !changing && notice != PlanNotice.pauseBooked)
-            GlassRow(
-              leading: Icon(Icons.swap_horiz_rounded, color: t.muted),
-              title: 'Change plan',
-              onTap: () => openChangePlan(context, c),
-            ),
-          if (notice != PlanNotice.cancelled &&
-              notice != PlanNotice.pauseBooked &&
-              notice != PlanNotice.paymentFailed)
-            manageStore,
-          ?restore,
-        ],
-      );
+      final change =
+          a.changePlan && !changing && notice != PlanNotice.pauseBooked;
+      final manage =
+          notice != PlanNotice.cancelled && notice != PlanNotice.pauseBooked;
+      buttons = [
+        if (change)
+          PaperButton(
+            label: 'Change plan',
+            onPressed: () => openChangePlan(context, c),
+          ),
+        if (manage)
+          PaperButton(
+            label: c.manageFailed ? 'Try again' : 'Manage or cancel',
+            kind: change ? PaperButtonKind.secondary : PaperButtonKind.primary,
+            external: true,
+            onPressed: c.manageStore,
+          ),
+      ];
+      by = 'You pay through ${c.company}.';
+    } else if (s.source == BillingSource.web && a.manageWeb) {
+      buttons = [
+        if (notice != PlanNotice.cancelled)
+          PaperButton(
+            label: 'Manage subscription',
+            kind: PaperButtonKind.secondary,
+            external: true,
+            onPressed: c.opening ? null : c.openPortal,
+          ),
+      ];
+      by = 'You pay on the web.';
+    } else if (s.source == BillingSource.web && a.cancelInApp) {
+      buttons = [
+        PaperButton(
+          label: 'See plans',
+          kind: PaperButtonKind.secondary,
+          onPressed: () => openWebPlans(context, c),
+        ),
+        if (s.autoRenew && notice != PlanNotice.cancelled)
+          PaperButton(
+            label: 'Cancel subscription',
+            kind: PaperButtonKind.danger,
+            onPressed: () => _cancelWeb(context, c),
+          ),
+      ];
+      by = 'You subscribed on the web.';
+    } else {
+      return const [];
     }
-    if (s.source == BillingSource.web && !ended && a.manageWeb) {
-      return GlassSection(
-        title: notice == PlanNotice.cancelled ? null : 'You pay on the web',
-        children: [
-          if (notice != PlanNotice.paymentFailed &&
-              notice != PlanNotice.cancelled)
-            GlassRow(
-              leading: Icon(Icons.credit_card_rounded, color: t.muted),
-              title: 'Manage subscription',
-              subtitle: 'Opens in your browser',
-              chevron: false,
-              trailing: Icon(
-                Icons.open_in_new_rounded,
-                size: 20,
-                color: t.muted,
-              ),
-              onTap: c.opening ? null : c.openPortal,
-            ),
-          ?restore,
-        ],
-      );
-    }
-    if (s.source == BillingSource.web && !ended && a.cancelInApp) {
-      return GlassSection(
-        title: notice == PlanNotice.cancelled
-            ? null
-            : 'You subscribed on the web',
-        children: [
-          if (s.autoRenew)
-            GlassRow(
-              leading: Icon(
-                Icons.block_rounded,
-                color: Theme.of(context).colorScheme.error,
-              ),
-              title: 'Cancel subscription',
-              destructive: true,
-              onTap: () => _cancelWeb(context, c),
-            ),
-          ?restore,
-        ],
-      );
-    }
-    if (restore == null || a.canBuy) return null;
-    return GlassSection(children: [restore]);
+    if (buttons.isEmpty) return const [];
+    final t = GlassTokens.of(context);
+    return [
+      const SizedBox(height: 20),
+      for (final b in buttons) ...[b, const SizedBox(height: 12)],
+      Text(
+        by,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 15, color: t.muted),
+      ),
+    ];
   }
 
   Future<void> _cancelWeb(

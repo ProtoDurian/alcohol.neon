@@ -9,7 +9,9 @@ import 'package:path_provider/path_provider.dart';
 ///   comes back only when the same account signs in again;
 /// - the address an unfinished email sign-in sent its code to, for an hour;
 /// - which LazyTax users signed in with Apple on this phone (deleting one
-///   of them asks Apple again when zinc holds no Apple token).
+///   of them asks Apple again when zinc holds no Apple token);
+/// - whether the current session signed in without the browser, so its
+///   sign-out can skip Logto's end-session page.
 class NativeSignInStore {
   final Future<File> Function() _file;
 
@@ -92,4 +94,14 @@ class NativeSignInStore {
 
   Future<void> markSignedInWithApple(String userId) =>
       _write('apple:$userId', true);
+
+  /// Whether the current session signed in without the browser. False when
+  /// unknown, such as a session from before this was saved.
+  Future<bool> signedInInApp() async {
+    await _queue;
+    return (await _read())['inApp'] == true;
+  }
+
+  Future<void> saveSignedInInApp(bool inApp) =>
+      _write('inApp', inApp ? true : null);
 }

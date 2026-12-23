@@ -83,25 +83,10 @@ String freezeRules(String? policy, List<PlanRes> plans) {
   ].join(' ');
 }
 
-/// The plan perk line: "Start with 3 freezes · hold up to 3", or for an
-/// unknown policy only "Up to 3 freezes". Null under zinc's old policy, whose
-/// cap grows with the streak, so a number would mislead.
+/// The plan perk line: "Up to 3 freezes". Null under zinc's old policy,
+/// whose cap grows with the streak, so a number would mislead.
 String? freezePerk(PlanRes p) {
   if (p.freezePolicy == null) return null;
   final n = p.freezeBase;
-  if (n <= 0) return 'No freezes';
-  return isStarterWeekly(p.freezePolicy)
-      ? 'Start with ${_freezes(n)} · hold up to $n'
-      : 'Up to ${_freezes(n)}';
-}
-
-/// The note under the plan perks when the policy is on: "Once per account.
-/// Earn 1 per perfect week. First Pro→Ultimate upgrade adds 2."
-String? freezeNote(PlanRes plan, List<PlanRes> plans) {
-  if (!isStarterWeekly(plan.freezePolicy) || plan.freezeBase <= 0) return null;
-  return [
-    'Freezes: once per account. Earn 1 per perfect week.',
-    for (final s in _upgradeSteps(_freezePlans(plans)))
-      'First ${s.from}→${s.to} upgrade adds ${s.adds}.',
-  ].join(' ');
+  return n <= 0 ? 'No freezes' : 'Up to ${_freezes(n)}';
 }

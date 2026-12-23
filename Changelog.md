@@ -1,3 +1,17 @@
+## [1.60.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.59.1...v1.60.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* subscription screens with Wisp on the note and plan cards ([635f255](https://github.com/ProtoDurian/alcohol.neon/commit/635f2555c631b328baffbf10b99bfc5a6a829561))
+
+## [1.59.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.59.0...v1.59.1) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **auth:** skip Android's sign-out browser hop after in-app sign-in ([89879df](https://github.com/ProtoDurian/alcohol.neon/commit/89879df80b6df94ed12f5b9d0b2ddfab5d83d588))
+
 ## [1.59.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.4...v1.59.0) (2026-12-23)
 
 

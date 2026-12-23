@@ -160,7 +160,7 @@ class AuthService extends ChangeNotifier {
       notifyListeners();
       await _dropSavedSession();
       try {
-        await _client.signOut(config.redirectUri);
+        await _sdkSignOut();
       } catch (_) {
         // Best-effort: revoking an already-dead session may itself fail.
       }
@@ -293,8 +293,13 @@ class AuthService extends ChangeNotifier {
     // Let the last sign-out finish clearing the SDK's token storage first.
     await _settle(_signOutWork);
     _storage?.attach();
+    // Until this sign-in ends in the app, its sign-out opens the browser.
+    if (config.socialSignIn) await nativeStore.saveSignedInInApp(false);
     try {
       final social = method.social;
+      final inApp = social == null
+          ? config.socialSignIn
+          : _native.supports(social);
       if (social == null && config.socialSignIn) {
         await (_bridge ?? WebAuthBridge.instance).during(
           _runEmail,
@@ -317,7 +322,12 @@ class AuthService extends ChangeNotifier {
       _status = (await _client.isAuthenticated)
           ? AuthStatus.authenticated
           : AuthStatus.unauthenticated;
-      if (_status == AuthStatus.authenticated) _announce('Signed in');
+      if (_status == AuthStatus.authenticated) {
+        if (inApp && config.socialSignIn) {
+          await nativeStore.saveSignedInInApp(true);
+        }
+        _announce('Signed in');
+      }
     } catch (e) {
       if (isAlreadySigningIn(e)) {
         // The SDK is still finishing an earlier attempt, which owns the
@@ -494,10 +504,27 @@ class AuthService extends ChangeNotifier {
     // account never inherits it.
     await _settle(Future.wait(_sdkTokenWork.toList()));
     try {
-      await _client.signOut(config.redirectUri);
+      await _sdkSignOut();
     } catch (_) {
       // Best-effort; we're already signed out locally.
     }
+  }
+
+  /// The SDK's sign-out: it revokes the refresh token, clears its token
+  /// storage, then on Android opens Logto's end-session page to clear
+  /// Chrome's Logto cookie. A session that signed in in the app (email
+  /// codes, Apple or Google sheets) never left a cookie in Chrome, so that
+  /// page is answered at once instead of opening the browser. Without
+  /// social sign-in every session used the browser.
+  Future<void> _sdkSignOut() async {
+    if (!config.socialSignIn || !await nativeStore.signedInInApp()) {
+      return _client.signOut(config.redirectUri);
+    }
+    await (_bridge ?? WebAuthBridge.instance).during(
+      (_) async => config.redirectUri,
+      () => _client.signOut(config.redirectUri),
+    );
+    await nativeStore.saveSignedInInApp(false);
   }
 
   /// Waits for [work] to end, at most [tokenTimeout]; never throws.
@@ -595,7 +622,7 @@ class AuthService extends ChangeNotifier {
         notifyListeners();
         await _dropSavedSession();
         try {
-          await _client.signOut(config.redirectUri);
+          await _sdkSignOut();
         } catch (_) {
           // Best-effort: revoking an already-dead session may itself fail.
         }
