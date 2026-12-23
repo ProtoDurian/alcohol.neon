@@ -206,9 +206,9 @@ class _FlightState extends State<_Flight> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Plays the perfect-week flight from Today's top block ("6 to go", then
-/// "All done"), whose progress bar carries [takeoff]: the butterfly leaves
-/// the middle of the bar, or the top of the screen when the block has
+/// Plays the perfect-week flight from Today's day card ("6 to go", then
+/// "All done"), whose title carries [takeoff]: the butterfly leaves the
+/// middle of the title, or the top of the screen when the card has
 /// scrolled up out of sight (or out of the list). A screen on top (a sheet)
 /// holds it until [context]'s screen is in front again. Reduce Motion: no
 /// flight, only the lift-off buzz.

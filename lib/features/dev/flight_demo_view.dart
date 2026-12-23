@@ -9,8 +9,8 @@ import '../visit/visit_controller.dart';
 import '../visit/visit_streak.dart';
 
 /// The dev menu's flight demos with their real haptics and Reduce Motion:
-/// the daily landing on Today's real visit card ([landing]), or the
-/// perfect-week flight from Today's real top block, under the card. A
+/// the daily landing on Today's real visit streak ([landing]), or the
+/// perfect-week flight from Today's real day card, under it. A
 /// made-up 7-day streak; no visit or week is saved, so it plays again on
 /// every tap.
 class FlightDemoView extends StatefulWidget {
@@ -50,35 +50,40 @@ class _FlightDemoViewState extends State<FlightDemoView> {
     return GlassPage(
       title: widget.landing ? 'Streak landing' : 'Butterfly flight',
       children: [
-        VisitCard(
+        // Today's top, layout D: the day card under the visit streak, with
+        // Wisp sitting on it.
+        Column(
           key: ValueKey(_run),
-          greeting: VisitGreeting(
-            streak: computeVisitStreak([
-              for (var i = 6; i >= 0; i--) today.subtract(Duration(days: i)),
-            ], today),
-            first: false,
-            offline: false,
-            counted: !widget.landing,
-          ),
-          hour: DateTime.now().hour,
-          onOpen: () {},
-          demo: true,
+          verticalDirection: VerticalDirection.up,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TodayDayBlock(
+              done: 5,
+              total: 5,
+              title: 'All done',
+              subtitle: 'See you tomorrow.',
+              win: true,
+              party: false,
+              friends: null,
+              onOpen: (_) {},
+              takeoff: _takeoff,
+            ),
+            VisitCard(
+              greeting: VisitGreeting(
+                streak: computeVisitStreak([
+                  for (var i = 6; i >= 0; i--)
+                    today.subtract(Duration(days: i)),
+                ], today),
+                first: false,
+                offline: false,
+                counted: !widget.landing,
+              ),
+              hour: DateTime.now().hour,
+              onOpen: () {},
+              demo: true,
+            ),
+          ],
         ),
-        if (!widget.landing) ...[
-          const SizedBox(height: 12),
-          TodayDayBlock(
-            key: ValueKey(_run),
-            done: 5,
-            total: 5,
-            title: 'All done',
-            subtitle: 'See you tomorrow.',
-            win: true,
-            party: false,
-            friends: null,
-            onOpen: (_) {},
-            takeoff: _takeoff,
-          ),
-        ],
         const SizedBox(height: 24),
         PaperButton(label: 'Play again', onPressed: _play),
       ],
