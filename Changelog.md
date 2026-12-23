@@ -1,3 +1,16 @@
+## [1.67.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.66.1...v1.67.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* friend rings on Today show each friend's progress ([6676408](https://github.com/ProtoDurian/alcohol.neon/commit/66764089736441926f177f34d7ae91013bc7565f))
+
+
+### 🐛 Bug Fixes 🐛
+
+* friend rings screenshot test keeps animations off ([fed9b1b](https://github.com/ProtoDurian/alcohol.neon/commit/fed9b1b8a65b2a16ae9ea3767cd2c32626bf5f35))
+* friend rings screenshot test narrows the phone without rebuilding itself ([caa67e9](https://github.com/ProtoDurian/alcohol.neon/commit/caa67e9831ccc260115740f2de74947df728ee45))
+
 ## [1.66.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.66.0...v1.66.1) (2026-12-23)
 
 
