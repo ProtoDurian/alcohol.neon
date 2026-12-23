@@ -569,9 +569,7 @@ class _FriendCard extends StatelessWidget {
     final p = f.rest ? 0 : f.percent.clamp(0, 100);
     final quiet = f.rest || p == 0;
     return Semantics(
-      label: f.rest
-          ? '${f.name}, nothing due today'
-          : '${f.name}, $p percent done today',
+      label: circleFriendLabel(f),
       excludeSemantics: true,
       child: _Box(
         radius: BorderRadius.circular(18),
