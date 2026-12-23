@@ -6,6 +6,7 @@ import 'package:alcohol_neon/features/subscription/subscription_controller.dart'
 import 'package:alcohol_neon/networking/api_client.dart';
 import 'package:alcohol_neon/services/store_billing.dart';
 import 'package:alcohol_neon/services/storefront_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -159,6 +160,27 @@ void main() {
     setUp(() {
       zinc = _Zinc();
       store = _Store(zinc);
+    });
+
+    test('a store that gives no price says why instead of hiding it', () async {
+      Future<String?> why() async {
+        final c = buyer();
+        await c.load();
+        await c.loadPrices();
+        expect(c.pricesLoaded, isTrue);
+        return c.pricesError;
+      }
+
+      expect(await why(), isNull);
+      store.stocked = {'pro_monthly'};
+      expect(await why(), 'The store has no ultimate_monthly.');
+      store.pricesError = PlatformException(
+        code: '10',
+        message: 'Error performing request.',
+      );
+      expect(await why(), 'Store prices: 10 Error performing request.');
+      store.signInError = 'RevenueCat sign-in: 23 Invalid credentials.';
+      expect(await why(), 'RevenueCat sign-in: 23 Invalid credentials.');
     });
 
     test('syncs the store account before the store sheet, then waits for '
@@ -576,28 +598,38 @@ class _Store implements StoreBilling {
   Set<String> syncEntitlements = {};
   StoreOutcome syncOutcome = StoreOutcome.purchased;
   StoreResult Function() onBuy = () => const StoreResult(StoreOutcome.failed);
+  String? signInError;
+  Object? pricesError;
+  Set<String>? stocked;
 
   @override
   String get company => 'Apple';
 
   @override
+  String? get lastError => signInError;
+
+  @override
   Future<bool> signIn(String userId) async {
     calls.add('signIn:$userId');
-    return true;
+    return signInError == null;
   }
 
   @override
   Future<Map<String, StorePrice>> prices(
     List<({String productId, String? basePlanId})> products,
-  ) async => {
-    for (final p in products)
-      p.productId: StorePrice(
-        productId: p.productId,
-        text: price,
-        amount: 6.98,
-        currency: 'SGD',
-      ),
-  };
+  ) async {
+    if (pricesError case final e?) throw e;
+    return {
+      for (final p in products)
+        if (stocked?.contains(p.productId) ?? true)
+          p.productId: StorePrice(
+            productId: p.productId,
+            text: price,
+            amount: 6.98,
+            currency: 'SGD',
+          ),
+    };
+  }
 
   @override
   Future<StoreResult> sync() async {
