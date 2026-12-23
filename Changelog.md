@@ -1,3 +1,10 @@
+## [1.58.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.0...v1.58.1) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* Continue with Google no longer crashes the iPhone app ([c9cb565](https://github.com/ProtoDurian/alcohol.neon/commit/c9cb5653e25a267df87b8c5673739bc108793529))
+
 ## [1.58.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.57.1...v1.58.0) (2026-12-23)
 
 
