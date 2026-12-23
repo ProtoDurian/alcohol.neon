@@ -1,3 +1,10 @@
+## [1.58.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.1...v1.58.2) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* Today shows no Invite circle when you have no friends ([629a212](https://github.com/ProtoDurian/alcohol.neon/commit/629a212fab59d1e3a9ddc81977807807626dfa25))
+
 ## [1.58.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.0...v1.58.1) (2026-12-23)
 
 
