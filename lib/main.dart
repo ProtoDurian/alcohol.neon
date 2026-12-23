@@ -12,6 +12,7 @@ import 'features/dashboard/row_hint.dart';
 import 'features/root/root_view.dart';
 import 'session/session_controller.dart';
 import 'theme/app_theme.dart';
+import 'auth/native/social_credentials.dart';
 import 'theme/appearance_setting.dart';
 import 'theme/colour_setting.dart';
 
@@ -26,6 +27,7 @@ void main() async {
   // Independent local reads; run them together.
   await Future.wait([
     AppConfig.load(),
+    GoogleSetup.load(),
     AppearanceSetting.instance.load(),
     RowHint.instance.load(),
   ]);

@@ -148,7 +148,8 @@ class _FindAccountState extends State<_FindAccount> {
           AppleSignInButton(onPressed: () => _switch(SignInMethod.apple)),
           const SizedBox(height: 16),
         ],
-        GoogleSignInButton(onPressed: () => _switch(SignInMethod.google)),
+        if (context.read<AuthService>().offersGoogle)
+          GoogleSignInButton(onPressed: () => _switch(SignInMethod.google)),
         if (!ios) ...[
           const SizedBox(height: 16),
           PaperButton(

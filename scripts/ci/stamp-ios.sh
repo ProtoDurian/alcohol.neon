@@ -35,7 +35,8 @@ GROUP="group.$NEW_ID"
 
 # Display name comes from the flavor's xcconfig — the file that defines it for
 # real per-flavor builds — so the stamp can never drift from Xcode's output.
-NEW_NAME=$(sed -n 's/^BUNDLE_DISPLAY_NAME=\(.*\)$/\1/p' "$ROOT/ios/Flutter/${LANDSCAPE}Release.xcconfig")
+XCCONFIG="$ROOT/ios/Flutter/${LANDSCAPE}Release.xcconfig"
+NEW_NAME=$(sed -n 's/^BUNDLE_DISPLAY_NAME=\(.*\)$/\1/p' "$XCCONFIG")
 [ -n "$NEW_NAME" ] || {
   echo "stamp-ios: no BUNDLE_DISPLAY_NAME in ${LANDSCAPE}Release.xcconfig" >&2
   exit 1
@@ -67,6 +68,9 @@ APPEX="$APP/PlugIns/NeonWidgetExtension.appex"
 
 # shellcheck source=scripts/ci/stamp-ios-lib.sh disable=SC1091
 source "$ROOT/scripts/ci/stamp-ios-lib.sh"
+# Google sign-in's iOS client, like the display name, from the xcconfig.
+GOOGLE_CLIENT=$(xcconfig_value "$XCCONFIG" GOOGLE_IOS_CLIENT_ID)
+GOOGLE_REVERSED=$(xcconfig_value "$XCCONFIG" GOOGLE_REVERSED_CLIENT_ID)
 
 pb() { /usr/libexec/PlistBuddy -c "$1" "$2"; }
 pbq() { /usr/libexec/PlistBuddy -c "$1" "$2" 2>/dev/null || true; }
@@ -121,6 +125,7 @@ OLD_ID=$(pb "Print :CFBundleIdentifier" "$INFO")
 pb "Set :CFBundleIdentifier $NEW_ID" "$INFO"
 # The app's own URL scheme (Strava/OAuth redirects) is its bundle id.
 restamp_url_schemes "$INFO" "$OLD_ID" "$NEW_ID"
+stamp_google_sign_in "$INFO" "$GOOGLE_CLIENT" "$GOOGLE_REVERSED"
 pb "Set :CFBundleName $NEW_NAME" "$INFO"
 pbq "Set :CFBundleDisplayName $NEW_NAME" "$INFO"
 pb "Set :CFBundleVersion $BUILD_NUMBER" "$INFO"
@@ -212,6 +217,25 @@ for check in "${checks[@]}"; do
     exit 1
   }
 done
+# Google: both keys or neither, and never an empty URL scheme (each crashed
+# Continue with Google on iPhone in 1.58.0).
+if [ -n "$GOOGLE_CLIENT" ] && [ -n "$GOOGLE_REVERSED" ]; then
+  [ "$(pbq "Print :GIDClientID" "$INFO")" = "$GOOGLE_CLIENT" ] || {
+    echo "stamp-ios doctor: GIDClientID is not $GOOGLE_CLIENT" >&2
+    exit 1
+  }
+  plutil -extract CFBundleURLTypes xml1 -o - "$INFO" | grep -qF "<string>$GOOGLE_REVERSED</string>" || {
+    echo "stamp-ios doctor: no Google URL scheme $GOOGLE_REVERSED" >&2
+    exit 1
+  }
+elif pbq "Print :GIDClientID" "$INFO" | grep -q .; then
+  echo "stamp-ios doctor: GIDClientID set without a Google client for $LANDSCAPE" >&2
+  exit 1
+fi
+if plutil -extract CFBundleURLTypes xml1 -o - "$INFO" | grep -qE '<string></string>|<string/>'; then
+  echo "stamp-ios doctor: empty URL scheme in $INFO" >&2
+  exit 1
+fi
 if [ "$OLD_ID" != "$NEW_ID" ]; then
   assert_no_donor_id "$INFO" "$OLD_ID"
   assert_no_donor_id "$WINFO" "$OLD_ID"
