@@ -28,6 +28,8 @@ class _AuthedGateState extends State<AuthedGate> {
       if (!mounted) return;
       context.read<SessionController>().bootstrap();
       precacheImage(visitWisp, context);
+      precacheImage(visitCardWisp, context);
+      precacheImage(visitButterfly, context);
     });
   }
 

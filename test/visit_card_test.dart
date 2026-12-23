@@ -1,5 +1,6 @@
-// Today's visit card: the approved timing (count steps at 250 ms, 1 light
-// haptic at 500 ms), Reduce Motion, closing, and its copy per state.
+// Today's visit card: the approved timing (the butterfly flies from Wisp's
+// hand to the count, the count steps at 250 ms, 1 light haptic as it lands
+// at 600 ms), Reduce Motion, once a day, closing, and its copy per state.
 import 'package:alcohol_neon/features/visit/visit_card.dart';
 import 'package:alcohol_neon/features/visit/visit_controller.dart';
 import 'package:alcohol_neon/features/visit/visit_streak.dart';
@@ -65,25 +66,49 @@ void main() {
   );
 
   Finder days(String text) => find.text(text, findRichText: true);
+  Finder butterfly() =>
+      find.byWidgetPredicate((w) => w is Image && w.image == visitButterfly);
+  // The butterfly's resting place: on the count, left of Wisp.
+  Offset rest(WidgetTester tester) => tester.getCenter(butterfly());
+  bool resting(WidgetTester tester) {
+    final c = tester.getCenter(butterfly());
+    final count = tester.getTopRight(days('5 days'));
+    return (c.dx - count.dx - 22).abs() < 1;
+  }
+
   final fiveDays = [d(17), d(18), d(19), d(20), d(21)];
 
-  testWidgets('steps 4 → 5 at 250 ms and buzzes once at 500 ms', (
-    tester,
-  ) async {
+  testWidgets('first open: the butterfly flies from Wisp to the count, the '
+      'count steps 4 → 5 at 250 ms, 1 buzz as it lands', (tester) async {
     await pump(tester, greeting(fiveDays));
+    await tester
+        .pump(); // the flight starts once Wisp and the count are laid out
+    final wisp = tester.getCenter(
+      find.byWidgetPredicate((w) => w is Image && w.image == visitCardWisp),
+    );
+    // It takes off from Wisp's hand, on the right of the card.
+    final start = rest(tester);
+    expect((start.dx - wisp.dx).abs(), lessThan(46));
     await tester.pump(const Duration(milliseconds: 100));
     expect(days('4 days'), findsOneWidget);
+    final early = rest(tester);
+    expect(early.dx, lessThan(start.dx));
     expect(haptics, isEmpty);
 
     await tester.pump(const Duration(milliseconds: 200)); // 300 ms
     expect(days('5 days'), findsOneWidget);
+    expect(rest(tester).dx, lessThan(early.dx));
     expect(haptics, isEmpty);
 
     await tester.pump(const Duration(milliseconds: 250)); // 550 ms
+    expect(haptics, isEmpty);
+    await tester.pump(const Duration(milliseconds: 100)); // 650 ms
     expect(haptics, ['HapticFeedbackType.lightImpact']);
 
     await tester.pumpAndSettle();
     expect(days('5 days'), findsOneWidget);
+    expect(resting(tester), isTrue);
+    expect(start.dx - rest(tester).dx, greaterThan(150));
     expect(haptics, hasLength(1));
     expect(find.text('Good morning!'), findsOneWidget);
   });
@@ -93,6 +118,8 @@ void main() {
     await pump(tester, greeting(fiveDays), reduceMotion: true);
     await tester.pump();
     expect(days('5 days'), findsOneWidget);
+    expect(resting(tester), isTrue);
+    expect(tester.hasRunningAnimations, isFalse);
     expect(haptics, ['HapticFeedbackType.lightImpact']);
     await tester.pump(const Duration(seconds: 1));
     expect(haptics, hasLength(1));
@@ -108,6 +135,7 @@ void main() {
       );
       await tester.pump();
       expect(days('5 days'), findsOneWidget);
+      expect(resting(tester), isTrue);
       expect(tester.hasRunningAnimations, isFalse);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpWidget(const SizedBox());
@@ -125,6 +153,7 @@ void main() {
     await pump(tester, greeting(fiveDays));
     await tester.pump();
     expect(days('5 days'), findsOneWidget);
+    expect(resting(tester), isTrue);
     expect(tester.hasRunningAnimations, isFalse);
     await tester.pump(const Duration(seconds: 1));
     expect(haptics, hasLength(1));
@@ -136,7 +165,7 @@ void main() {
     expect(haptics, hasLength(2));
   });
 
-  testWidgets('leaving before 500 ms cancels the buzz', (tester) async {
+  testWidgets('leaving before it lands cancels the buzz', (tester) async {
     await pump(tester, greeting(fiveDays));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpWidget(const SizedBox());
