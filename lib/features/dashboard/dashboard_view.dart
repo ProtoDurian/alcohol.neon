@@ -549,7 +549,7 @@ class _Today extends StatefulWidget {
 class _TodayState extends State<_Today> {
   late final Timer _tick;
 
-  /// The day sheet is open: Wisp on Today holds still under it.
+  /// The day or visit sheet is open: Wisp on Today holds still under it.
   bool _daySheet = false;
 
   /// Whether the rows under "Done today" show.
@@ -830,7 +830,12 @@ class _TodayState extends State<_Today> {
       key: ValueKey(greeting.streak.today),
       greeting: greeting,
       hour: now.hour,
-      onOpen: () => showVisitSheet(context),
+      onOpen: () async {
+        // Today holds still under the sheet: 1 thing moves at a time.
+        setState(() => _daySheet = true);
+        await showVisitSheet(context);
+        if (mounted) setState(() => _daySheet = false);
+      },
       wisp: widget.c.habits.isNotEmpty,
       cheers: _cheers,
       flight: _flight,

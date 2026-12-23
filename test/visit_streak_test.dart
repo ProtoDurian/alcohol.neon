@@ -258,10 +258,15 @@ void main() {
         ..rows.addAll([d(2026, 12, 19), d(2026, 12, 20)]);
       final visits = launch(zinc, () => DateTime.utc(2026, 12, 21, 1));
       final shown = <VisitGreeting>[];
+      // What the sheet and Me would show at each change: never "1 day".
+      final counts = <int?>[];
       visits.addListener(() {
         if (visits.greeting case final g?) shown.add(g);
+        counts.add(visits.loading ? null : visits.streak?.current);
       });
       await visits.open();
+      expect(counts.first, isNull);
+      expect(counts.whereType<int>().toSet(), {3});
       // The phone has no visits before today, so the card waits for zinc
       // and never flashes the first-visit copy.
       expect(shown, isNotEmpty);
