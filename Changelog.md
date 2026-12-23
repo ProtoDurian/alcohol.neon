@@ -1,3 +1,11 @@
+## [1.65.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.64.1...v1.65.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* week button is a plain calendar ([c3a4bb7](https://github.com/ProtoDurian/alcohol.neon/commit/c3a4bb7f8a0a33d628448cc99392dba8c413c976))
+* week button replaces the streak pill on Today ([0cde30a](https://github.com/ProtoDurian/alcohol.neon/commit/0cde30a7fe1595f95d2abc6af9729280b29c94c9))
+
 ## [1.64.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.64.0...v1.64.1) (2026-12-23)
 
 
