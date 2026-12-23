@@ -6,8 +6,9 @@ import 'package:flutter_web_auth_2_platform_interface/flutter_web_auth_2_platfor
 /// `FlutterWebAuth2.authenticate` and swaps the callback's code for tokens,
 /// which it stores. [during] serves that one `authenticate` call with a
 /// handler instead of the browser, so a native Apple or Google sign-in ends
-/// with the SDK's own token exchange and storage. Every other call (the
-/// email sign-in, Android's sign-out page) still goes to the browser.
+/// with the SDK's own token exchange and storage. The same way, a sign-out
+/// can answer Android's end-session page without opening it. Every other
+/// call still goes to the browser.
 class WebAuthBridge extends FlutterWebAuth2Platform {
   final FlutterWebAuth2Platform _browser;
   Future<String> Function(Uri url)? _handler;

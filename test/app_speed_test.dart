@@ -23,6 +23,7 @@ import 'package:logto_dart_sdk/logto_dart_sdk.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
+import 'support/native_fakes.dart';
 import 'support/session_harness.dart';
 
 /// Like [_GatedLogto], with one gate per token request.
@@ -431,7 +432,12 @@ void main() {
       tester,
     ) async {
       final logto = _ManyGatesLogto();
-      final auth = AuthService(AppConfig.current, client: logto);
+      // Fake time: real file reads never finish, so keep the store in memory.
+      final auth = AuthService(
+        AppConfig.current,
+        client: logto,
+        store: MemoryStore(),
+      );
       await tester.pump();
       final first = auth.zincAccessToken();
       await tester.pump(AuthService.tokenTimeout + const Duration(seconds: 1));
