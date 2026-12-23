@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../../widgets/app_loader.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../auth/auth_service.dart';

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../widgets/app_loader.dart';
+
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:provider/provider.dart';
 
