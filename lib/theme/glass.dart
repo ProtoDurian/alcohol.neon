@@ -416,6 +416,9 @@ class ProgressRing extends StatelessWidget {
   final double value;
   final double size;
   final double stroke;
+
+  /// Defaults to [GlassTokens.track], which is too faint on a small ring.
+  final Color? track;
   final Widget? child;
 
   const ProgressRing({
@@ -423,6 +426,7 @@ class ProgressRing extends StatelessWidget {
     required this.value,
     this.size = 40,
     this.stroke = 4,
+    this.track,
     this.child,
   });
 
@@ -436,7 +440,7 @@ class ProgressRing extends StatelessWidget {
       builder: (context, v, _) => SizedBox.square(
         dimension: size,
         child: CustomPaint(
-          painter: _RingPainter(v, stroke, t.track, t.accent),
+          painter: _RingPainter(v, stroke, track ?? t.track, t.accent),
           child: Center(child: child),
         ),
       ),
