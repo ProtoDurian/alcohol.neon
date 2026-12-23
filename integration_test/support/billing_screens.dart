@@ -52,6 +52,7 @@ const _plans = [
     'vacationWindowsYearly': 0,
     'vacationMaxDays': 0,
     'freezeBase': 0,
+    'freezePolicy': 'starter-weekly-v1',
     'features': ['stake.money'],
   },
   {
@@ -64,6 +65,7 @@ const _plans = [
     'vacationWindowsYearly': 2,
     'vacationMaxDays': 14,
     'freezeBase': 3,
+    'freezePolicy': 'starter-weekly-v1',
     'features': ['proof.strava'],
     'storeProductId': 'pro_monthly',
     'storeBasePlanId': 'monthly',
@@ -77,6 +79,7 @@ const _plans = [
     'vacationWindowsYearly': 5,
     'vacationMaxDays': 30,
     'freezeBase': 5,
+    'freezePolicy': 'starter-weekly-v1',
     'features': ['proof.strava'],
     'storeProductId': 'ultimate_monthly',
     'storeBasePlanId': 'monthly',
@@ -276,7 +279,11 @@ void runBillingScreens(Set<int> sections) {
     await binding.takeScreenshot('billing-$name');
   }
 
-  Future<void> show(WidgetTester tester, Widget home) async {
+  Future<void> show(
+    WidgetTester tester,
+    Widget home, {
+    ThemeMode mode = ThemeMode.light,
+  }) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(
       ChangeNotifierProvider<AuthService>.value(
@@ -285,7 +292,7 @@ void runBillingScreens(Set<int> sections) {
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
-          themeMode: ThemeMode.light,
+          themeMode: mode,
           home: home,
         ),
       ),
@@ -750,5 +757,55 @@ void runBillingScreens(Set<int> sections) {
     await shot(tester, '10.1-store-renews');
     await show(tester, DeleteWarningView(controller: cancelled));
     await shot(tester, '10.2-renewal-off');
+
+    // 11 The approved subscription looks, in both themes.
+    final pay = ios ? 'apple' : 'google';
+    final proStore = await _controller(
+      actions: const ['manage_store', 'change_plan', 'restore'],
+      variant: 'manage',
+      status: _paid(pay),
+    );
+    final ultStore = await _controller(
+      actions: const ['manage_store', 'change_plan', 'restore'],
+      variant: 'manage',
+      status: _paid(pay, tier: 'ultimate'),
+      preview: _preview(15, count: 18, tier: 'pro'),
+    );
+    final looks = <(String, Widget)>[
+      ('free', SubscriptionView(controller: store)),
+      ('pro', SubscriptionView(controller: proStore)),
+      ('ultimate', SubscriptionView(controller: ultStore)),
+      ('web', SubscriptionView(controller: webNoLink)),
+      ('pick-pro', PlanPickerView(controller: store)),
+      (
+        'pick-ultimate',
+        PlanPickerView(controller: store, selected: 'ultimate'),
+      ),
+      (
+        'change-up',
+        ChangePlanView(
+          controller: proStore,
+          from: proStore.planFor('pro')!,
+          to: proStore.planFor('ultimate')!,
+        ),
+      ),
+      (
+        'change-down',
+        ChangePlanView(
+          controller: ultStore,
+          from: ultStore.planFor('ultimate')!,
+          to: ultStore.planFor('pro')!,
+        ),
+      ),
+      ('web-plans', WebPlansView(controller: webNoLink)),
+      ('cancelled', SubscriptionView(controller: cancelled)),
+    ];
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      for (final (i, (name, page)) in looks.indexed) {
+        await show(tester, page, mode: mode);
+        await wait(tester, 1500); // Wisp loads
+        await shot(tester, '11.${i + 1}-$name-${mode.name}');
+      }
+    }
   });
 }

@@ -338,7 +338,7 @@ void main() {
     testWidgets('lists what the plan includes, and See plans where the app '
         'may sell', (tester) async {
       await pump(tester, 'subscribe');
-      expect(find.text('Free includes'), findsOneWidget);
+      expect(find.text("You're on Free"), findsOneWidget);
       expect(find.text('Up to 3 habits'), findsOneWidget);
       expect(find.text('2 skips each month'), findsOneWidget);
       expect(find.text('1 vacation a year'), findsOneWidget);
@@ -349,7 +349,7 @@ void main() {
       tester,
     ) async {
       await pump(tester, 'neutral');
-      expect(find.text('Free includes'), findsOneWidget);
+      expect(find.text("You're on Free"), findsOneWidget);
       expect(find.text('Up to 3 habits'), findsOneWidget);
       expect(find.text('Unlimited habits'), findsNothing);
       expect(find.byType(PaperButton), findsNothing);
@@ -383,12 +383,9 @@ void main() {
         planList: freezePlans('starter-weekly-v1'),
         tier: 'pro',
       );
-      expect(find.text('Start with 4 freezes · hold up to 4'), findsOneWidget);
+      expect(find.text('Up to 4 freezes'), findsOneWidget);
       expect(
-        find.text(
-          'Freezes: once per account. Earn 1 per perfect week. '
-          'First Pro→Ultimate upgrade adds 5.',
-        ),
+        find.text('P.S. Do every habit for a week. Get 1 freeze!'),
         findsOneWidget,
       );
     });
@@ -401,16 +398,14 @@ void main() {
         tier: 'pro',
       );
       expect(find.text('Up to 4 freezes'), findsOneWidget);
-      expect(find.textContaining('Start with'), findsNothing);
-      expect(find.textContaining('perfect week'), findsNothing);
+      expect(find.textContaining('Get 1 freeze'), findsNothing);
     });
 
-    testWidgets('neutral: freeze facts, no purchase button or next plan', (
+    testWidgets('neutral Free: no freeze line, purchase button or next plan', (
       tester,
     ) async {
       await pump(tester, 'neutral', planList: freezePlans('starter-weekly-v1'));
-      expect(find.text('No freezes'), findsOneWidget);
-      expect(find.textContaining('Start with'), findsNothing);
+      expect(find.textContaining('freeze'), findsNothing);
       expect(find.byType(PaperButton), findsNothing);
     });
   });

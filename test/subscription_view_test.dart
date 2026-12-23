@@ -89,6 +89,10 @@ SubscriptionController _controller({
 
 Future<void> _pump(WidgetTester tester, SubscriptionController c) async {
   await c.load();
+  // Tall enough for the whole page: the list builds lazily.
+  tester.view.physicalSize = const Size(1170, 6000);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(home: SubscriptionView(controller: c)));
   await tester.pump();
 }
@@ -127,7 +131,7 @@ void main() {
         reason: '"$banned" is steering copy',
       );
     }
-    expect(find.text('Free plan'), findsOneWidget);
+    expect(find.text("You're on Free"), findsOneWidget);
     c.dispose();
   });
 
@@ -142,7 +146,7 @@ void main() {
     );
     await _pump(tester, c);
     expect(find.widgetWithText(PaperButton, 'See plans'), findsOneWidget);
-    expect(find.text('Restore purchases'), findsOneWidget);
+    expect(find.text('Restore'), findsOneWidget);
     c.dispose();
   });
 
@@ -158,12 +162,15 @@ void main() {
       status: _paid(source: 'apple'),
     );
     await _pump(tester, c);
-    expect(find.text('Pro plan'), findsOneWidget);
+    expect(find.text("You're on Pro!"), findsOneWidget);
     expect(find.text('Renews on 22 January 2027'), findsOneWidget);
-    expect(find.text('You pay through Apple'), findsOneWidget);
-    expect(find.text('Change plan'), findsOneWidget);
-    expect(find.text('Manage or cancel'), findsOneWidget);
-    expect(find.text('Opens the App Store'), findsOneWidget);
+    expect(find.text('You pay through Apple.'), findsOneWidget);
+    expect(find.widgetWithText(PaperButton, 'Change plan'), findsOneWidget);
+    expect(
+      find.widgetWithText(PaperButton, 'Manage or cancel'),
+      findsOneWidget,
+    );
+    expect(find.text('Restore'), findsOneWidget);
     c.dispose();
   });
 
@@ -179,7 +186,8 @@ void main() {
       status: _paid(source: 'web'),
     );
     await _pump(tester, c);
-    expect(find.text('You subscribed on the web'), findsOneWidget);
+    expect(find.text('You subscribed on the web.'), findsOneWidget);
+    expect(find.widgetWithText(PaperButton, 'See plans'), findsOneWidget);
     expect(find.text('Cancel subscription'), findsOneWidget);
     expect(find.text('Manage subscription'), findsNothing);
     expect(find.text('Change plan'), findsNothing);
@@ -200,7 +208,7 @@ void main() {
       status: _paid(source: 'web'),
     );
     await _pump(tester, c);
-    expect(find.text('You pay on the web'), findsOneWidget);
+    expect(find.text('You pay on the web.'), findsOneWidget);
     expect(find.text('Manage subscription'), findsOneWidget);
     expect(find.text('Cancel subscription'), findsNothing);
     c.dispose();
@@ -275,7 +283,7 @@ void main() {
       status: _paid(source: 'apple', state: 'retrying'),
     );
     await _pump(tester, c);
-    expect(find.text('Free plan'), findsOneWidget);
+    expect(find.text("You're on Free"), findsOneWidget);
     expect(find.text('Apple is retrying your payment'), findsOneWidget);
     expect(
       find.text('You’re on Free for now. Don’t subscribe again.'),

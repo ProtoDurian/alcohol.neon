@@ -211,63 +211,6 @@ class GlassBackButton extends StatelessWidget {
   }
 }
 
-/// "Your plan" with the plan's name and its next date. Screens 2.7 and 4.x.
-class PlanCard extends StatelessWidget {
-  final String name;
-  final String? line;
-  final bool free;
-  const PlanCard({super.key, required this.name, this.line, this.free = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final small = theme.textTheme.bodySmall?.copyWith(
-      color: t.muted,
-      fontSize: 14,
-    );
-    return Glass(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: free ? const Color(0xFF71717A) : const Color(0xFFB9700A),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: const Icon(
-              Icons.workspace_premium_rounded,
-              size: 24,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Your plan', style: small),
-                Text(
-                  name,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontSize: 23,
-                    height: 1.2,
-                    letterSpacing: -0.4,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (line != null) Text(line!, style: small),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// The notice card under the plan: one reason, one button. [warn] tints it
 /// orange for a problem.
 class StatusCard extends StatelessWidget {
@@ -451,7 +394,7 @@ final privacyUrl = Uri.parse('https://lazytax.club/legal/privacy');
 Future<void> openOutside(Uri uri) =>
     launchUrl(uri, mode: LaunchMode.externalApplication);
 
-/// Restore purchases, Terms of Use and Privacy Policy, under the buy button.
+/// One small grey line under a screen's actions: Restore · Terms · Privacy.
 class LegalLinks extends StatelessWidget {
   final VoidCallback? onRestore;
   const LegalLinks({super.key, this.onRestore});
@@ -459,39 +402,36 @@ class LegalLinks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = GlassTokens.of(context);
-    Widget link(String label, VoidCallback? onTap) => Semantics(
+    final style = TextStyle(fontSize: 14, color: t.muted);
+    Widget link(String label, String hint, VoidCallback onTap) => Semantics(
       link: true,
+      label: hint,
+      excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 36),
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                color: t.muted,
-                decoration: TextDecoration.underline,
-                decorationColor: t.muted,
-              ),
-            ),
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Center(widthFactor: 1, child: Text(label, style: style)),
           ),
         ),
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Row(
-        mainAxisAlignment: onRestore == null
-            ? MainAxisAlignment.spaceEvenly
-            : MainAxisAlignment.spaceBetween,
-        children: [
-          if (onRestore != null) link('Restore purchases', onRestore),
-          link('Terms of Use', () => openOutside(termsUrl)),
-          link('Privacy Policy', () => openOutside(privacyUrl)),
+    final dot = Text('·', style: style);
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (onRestore != null) ...[
+          link('Restore', 'Restore purchases', onRestore!),
+          dot,
         ],
-      ),
+        link('Terms', 'Terms of Use', () => openOutside(termsUrl)),
+        dot,
+        link('Privacy', 'Privacy Policy', () => openOutside(privacyUrl)),
+      ],
     );
   }
 }
