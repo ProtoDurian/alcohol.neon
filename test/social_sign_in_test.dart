@@ -668,41 +668,39 @@ void main() {
         await tester.pump();
         await tester.tap(find.text('Send code'));
         await settle(tester);
-        expect(
-          find.text('Check your email. It should look like name@email.com.'),
-          findsOneWidget,
-        );
+        expect(find.text('Check your email address.'), findsOneWidget);
         await tester.tap(find.bySemanticsLabel('Back'));
         await settle(tester);
       });
 
-      testWidgets('a wrong code names itself; Back goes one step back, '
-          'then quietly to the sign-in buttons', (tester) async {
-        final s = make(memory: true);
-        await pump(tester, s.auth);
-        await toCode(tester, 'alex@email.com');
-        s.api.checkErrors.add(
-          const LogtoApiException(400, 'verification_code.code_mismatch'),
-        );
-        await tester.enterText(find.byType(TextField), '482691');
-        await settle(tester);
-        expect(
-          find.text('482 691 isn’t right. Check the email and type it again.'),
-          findsOneWidget,
-        );
+      testWidgets(
+        'a wrong code says so without the code; Back goes one step back, '
+        'then quietly to the sign-in buttons',
+        (tester) async {
+          final s = make(memory: true);
+          await pump(tester, s.auth);
+          await toCode(tester, 'alex@email.com');
+          s.api.checkErrors.add(
+            const LogtoApiException(400, 'verification_code.code_mismatch'),
+          );
+          await tester.enterText(find.byType(TextField), '482691');
+          await settle(tester);
+          expect(find.text('Wrong code. Try again.'), findsOneWidget);
+          expect(find.textContaining('482'), findsNothing);
 
-        await tester.tap(find.bySemanticsLabel('Back'));
-        await settle(tester);
-        expect(find.text('What’s your email?'), findsOneWidget);
-        expect(find.text('alex@email.com'), findsOneWidget, reason: 'kept');
+          await tester.tap(find.bySemanticsLabel('Back'));
+          await settle(tester);
+          expect(find.text('What’s your email?'), findsOneWidget);
+          expect(find.text('alex@email.com'), findsOneWidget, reason: 'kept');
 
-        await tester.tap(find.bySemanticsLabel('Back'));
-        await settle(tester);
-        expect(find.text('Continue with email'), findsOneWidget);
-        expect(s.auth.status, AuthStatus.unauthenticated);
-        expect(s.auth.signInIssue, isNull);
-        expect(s.auth.busy, isNull);
-      });
+          await tester.tap(find.bySemanticsLabel('Back'));
+          await settle(tester);
+          expect(find.text('Continue with email'), findsOneWidget);
+          expect(s.auth.status, AuthStatus.unauthenticated);
+          expect(s.auth.signInIssue, isNull);
+          expect(s.auth.busy, isNull);
+        },
+      );
 
       testWidgets('a new email picks a username; "Already have an account?" '
           'then Google signs in with Google and makes no email account', (

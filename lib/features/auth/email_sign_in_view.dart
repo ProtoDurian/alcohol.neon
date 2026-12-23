@@ -272,7 +272,7 @@ class _Message extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: busy
                   ? SizedBox.square(
-                      dimension: 18,
+                      dimension: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: color,
@@ -280,7 +280,7 @@ class _Message extends StatelessWidget {
                     )
                   : Icon(
                       ok ? Icons.check_circle_rounded : Icons.error_rounded,
-                      size: 18,
+                      size: 16,
                       color: color,
                     ),
             ),
@@ -290,7 +290,7 @@ class _Message extends StatelessWidget {
                 text,
                 style: TextStyle(
                   color: color,
-                  fontSize: 16,
+                  fontSize: 14,
                   height: 1.4,
                   fontWeight: FontWeight.w600,
                 ),
@@ -304,8 +304,7 @@ class _Message extends StatelessWidget {
 }
 
 String _locked(BuildContext context) =>
-    'Email sign-in is locked for 1 hour. You can go back and use '
-    '${isCupertino(context) ? 'Apple or Google' : 'Google'}.';
+    'Locked for 1 hour. Try ${isCupertino(context) ? 'Apple or Google' : 'Google'}.';
 
 void _announce(BuildContext context, String message) => unawaited(
   SemanticsService.sendAnnouncement(
@@ -724,16 +723,8 @@ class _CodeStepState extends State<_CodeStep> {
     _said = issue;
   }
 
-  String _issueText(CodeIssue issue) => switch (issue) {
-    CodeIssue.wrong =>
-      '${_spaced(flow.wrongCode ?? '')} isn’t right. '
-          'Check the email and type it again.',
-    CodeIssue.locked => _locked(context),
-    _ => issue.message,
-  };
-
-  static String _spaced(String code) =>
-      code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
+  String _issueText(CodeIssue issue) =>
+      issue == CodeIssue.locked ? _locked(context) : issue.message;
 
   /// The code can't be used: send a new one (or wait out a lock).
   bool get _dead => switch (flow.codeIssue) {
@@ -885,7 +876,7 @@ class _CodeStepState extends State<_CodeStep> {
         else if (issue != null)
           _Message(_issueText(issue))
         else if (flow.newCode)
-          const _Message('New code sent. Use the newest email.', ok: true),
+          const _Message('New code sent.', ok: true),
       ],
       bottom: [
         if (action != null) ...[
