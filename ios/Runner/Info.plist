@@ -50,6 +50,11 @@
     <key>LSApplicationQueriesSchemes</key>
     <array>
       <string>strava</string>
+      <string>message</string>
+      <string>googlegmail</string>
+      <string>ms-outlook</string>
+      <string>ymail</string>
+      <string>readdle-spark</string>
     </array>
     <key>NeonAppGroup</key>
     <string>$(NEON_APP_GROUP)</string>

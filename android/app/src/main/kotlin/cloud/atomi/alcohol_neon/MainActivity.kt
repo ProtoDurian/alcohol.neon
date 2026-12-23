@@ -40,6 +40,28 @@ class MainActivity : FlutterFragmentActivity() {
                         startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
                         result.success(null)
                     }
+                    // Email sign-in: "Open email app" shows only when the
+                    // phone has one, and opens it (or the phone's list).
+                    "hasMailApp" -> {
+                        val mail = Intent(Intent.ACTION_MAIN)
+                            .addCategory(Intent.CATEGORY_APP_EMAIL)
+                        result.success(
+                            packageManager.queryIntentActivities(mail, 0).isNotEmpty(),
+                        )
+                    }
+                    "openMailApp" -> {
+                        try {
+                            startActivity(
+                                Intent.makeMainSelectorActivity(
+                                    Intent.ACTION_MAIN,
+                                    Intent.CATEGORY_APP_EMAIL,
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

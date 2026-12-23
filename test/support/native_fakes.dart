@@ -58,6 +58,40 @@ class FakeApi implements ExperienceApi {
     );
   }
 
+  /// Errors [sendEmailCode] and [verifyEmailCode] throw, oldest first.
+  final sendErrors = <Object?>[];
+  final checkErrors = <Object?>[];
+  int _sends = 0;
+
+  /// Hold a send, a code check or a username save until completed.
+  Completer<void>? sendGate, checkGate, usernameGate;
+
+  @override
+  Future<String> sendEmailCode(String email) async {
+    calls.add('send $email');
+    await sendGate?.future;
+    if (sendErrors.isNotEmpty) {
+      final error = sendErrors.removeAt(0);
+      if (error != null) throw error;
+    }
+    return 'v-email-${++_sends}';
+  }
+
+  @override
+  Future<String> verifyEmailCode(
+    String email,
+    String verificationId,
+    String code,
+  ) async {
+    calls.add('check $verificationId $code');
+    await checkGate?.future;
+    if (checkErrors.isNotEmpty) {
+      final error = checkErrors.removeAt(0);
+      if (error != null) throw error;
+    }
+    return verificationId;
+  }
+
   @override
   void setCookie(String name, String value) => cookies[name] = value;
 
@@ -89,6 +123,7 @@ class FakeApi implements ExperienceApi {
   @override
   Future<void> setUsername(String username) async {
     calls.add('username $username');
+    await usernameGate?.future;
     if (usernameErrors.isNotEmpty) {
       final e = usernameErrors.removeAt(0);
       if (e != null) throw e;
@@ -147,6 +182,14 @@ class MemoryStore implements NativeSignInStore {
   Future<void> saveDraft(String account, String text) async => text.isEmpty
       ? values.remove('draft:$account')
       : values['draft:$account'] = text;
+
+  @override
+  Future<String?> emailDraft({DateTime? now}) async =>
+      values['email'] as String?;
+
+  @override
+  Future<void> saveEmailDraft(String? email, {DateTime? at}) async =>
+      email == null ? values.remove('email') : values['email'] = email;
 
   @override
   Future<bool> signedInWithApple(String userId) async =>

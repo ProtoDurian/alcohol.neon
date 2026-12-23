@@ -199,7 +199,10 @@ class NativeSignIn {
         rethrow;
       }
     }
-    await askUsername(
+    await askUsername(_usernameRequest(api, account));
+  }
+
+  static UsernameRequest _usernameRequest(ExperienceApi api, String account) =>
       UsernameRequest(account, (name) async {
         try {
           await api.setUsername(name);
@@ -217,8 +220,44 @@ class NativeSignIn {
           if (isOffline(e)) return UsernameSave.offline;
           return UsernameSave.expired;
         }
-      }),
-    );
+      });
+
+  /// Signs in with a code emailed by Logto, for the SDK's [authorizeUrl].
+  ///
+  /// [askCode] runs the email and code screens. It gets `open`, which starts
+  /// a Logto session (one serves every code until Logto ends it), and
+  /// returns the session whose code [EmailCodeSession.check] accepted; it
+  /// throws [SocialCancelled] when the user leaves. An unknown email then
+  /// registers after [askUsername], which may throw [EmailStartOver] to go
+  /// back to the email screen.
+  Future<Uri> runEmail(
+    Uri authorizeUrl, {
+    required Future<EmailCodeSession> Function(
+      Future<EmailCodeSession> Function() open,
+    )
+    askCode,
+    required UsernameAsker askUsername,
+  }) async {
+    Future<EmailCodeSession> open() async {
+      final api = _newApi();
+      await api.open(authorizeUrl);
+      await api.start('SignIn');
+      return EmailCodeSession(api);
+    }
+
+    while (true) {
+      final session = await askCode(open);
+      if (session._needsUsername) {
+        try {
+          await askUsername(
+            _usernameRequest(session._api, 'email:${session.email}'),
+          );
+        } on EmailStartOver {
+          continue;
+        }
+      }
+      return session._api.submit();
+    }
   }
 
   static String _random() {
@@ -238,6 +277,166 @@ class NativeSignIn {
     } catch (_) {
       return 'unknown';
     }
+  }
+}
+
+/// "Use another email" on the username screen: back to an empty email
+/// screen; Logto makes no account.
+class EmailStartOver implements Exception {
+  /// Shows the hidden Apple email endings under the field.
+  final bool hint;
+  const EmailStartOver({this.hint = false});
+}
+
+/// How sending an email code went.
+enum CodeSend {
+  sent,
+
+  /// Logto refused the address.
+  invalid,
+
+  /// 10 codes to this address in 10 minutes.
+  tooMany,
+
+  /// 100 wrong codes in an hour: email sign-in is off for an hour.
+  locked,
+
+  offline,
+  failed,
+
+  /// Logto's session ended (it lasts an hour): start a new one.
+  expired,
+}
+
+/// How checking an email code went.
+enum CodeCheck {
+  /// Right: the user is known, or registers after choosing a username.
+  ok,
+  wrong,
+
+  /// Older than 10 minutes, or Logto's session ended.
+  expired,
+
+  /// 10 wrong tries on this code.
+  tooManyTries,
+
+  /// 100 wrong codes in an hour.
+  locked,
+
+  offline,
+  failed,
+}
+
+/// One email sign-in's Logto session: send codes, check one.
+class EmailCodeSession {
+  final ExperienceApi _api;
+  EmailCodeSession(this._api);
+
+  /// The address the newest code went to.
+  String? email;
+  String? _verificationId;
+
+  /// The accepted code's verification; a retry after it skips the check,
+  /// as Logto uses a code up.
+  String? _verified;
+  bool _identified = false;
+  bool _registering = false;
+  bool _needsUsername = false;
+
+  /// Whether Logto's session ended, so this one can do nothing more.
+  bool gone = false;
+
+  /// Sends a new code to [address]; the last code stops working.
+  Future<CodeSend> send(String address) async {
+    try {
+      _verificationId = await _api.sendEmailCode(address);
+      email = address;
+      _verified = null;
+      _identified = false;
+      _needsUsername = false;
+      return CodeSend.sent;
+    } on LogtoApiException catch (e) {
+      return switch (e.code) {
+        'request.message_rate_limited' ||
+        'connector.rate_limit_exceeded' => CodeSend.tooMany,
+        'session.verification_blocked_too_many_attempts' => CodeSend.locked,
+        _ when _sessionEnded(e) => _end(CodeSend.expired),
+        _ when e.code.startsWith('guard.') => CodeSend.invalid,
+        _ => CodeSend.failed,
+      };
+    } catch (e) {
+      return isOffline(e) ? CodeSend.offline : CodeSend.failed;
+    }
+  }
+
+  /// Checks [code] (6 digits) and identifies the user. After [CodeCheck.ok]
+  /// the sign-in goes on by itself.
+  Future<CodeCheck> check(String code) async {
+    final address = email, id = _verificationId;
+    if (address == null || id == null) return CodeCheck.expired;
+    try {
+      _verified ??= await _api.verifyEmailCode(address, id, code);
+    } on LogtoApiException catch (e) {
+      return switch (e.code) {
+        'verification_code.code_mismatch' => CodeCheck.wrong,
+        'verification_code.exceed_max_try' => CodeCheck.tooManyTries,
+        'session.verification_blocked_too_many_attempts' => CodeCheck.locked,
+        'verification_code.expired' ||
+        'verification_code.not_found' ||
+        'session.verification_session_not_found' => CodeCheck.expired,
+        _ when _sessionEnded(e) => _end(CodeCheck.expired),
+        _ => CodeCheck.failed,
+      };
+    } catch (e) {
+      return isOffline(e) ? CodeCheck.offline : CodeCheck.failed;
+    }
+    try {
+      if (!_identified) await _identify(_verified!);
+      return CodeCheck.ok;
+    } on LogtoApiException catch (e) {
+      return _sessionEnded(e) ? _end(CodeCheck.expired) : CodeCheck.failed;
+    } catch (e) {
+      return isOffline(e) ? CodeCheck.offline : CodeCheck.failed;
+    }
+  }
+
+  /// Signs the user in, or for an unknown email switches to registering,
+  /// which needs a username before Logto makes the account.
+  Future<void> _identify(String verificationId) async {
+    try {
+      // A retry after the switch to registering goes straight on.
+      if (_registering) {
+        throw const LogtoApiException(404, 'user.user_not_exist');
+      }
+      await _api.identify(verificationId: verificationId);
+    } on LogtoApiException catch (e) {
+      if (e.code != 'user.user_not_exist') rethrow;
+      if (!_registering) await _api.changeEvent('Register');
+      _registering = true;
+      try {
+        await _api.identify(verificationId: verificationId);
+      } on LogtoApiException catch (e) {
+        final missing = e.data is Map
+            ? (e.data as Map)['missingProfile']
+            : null;
+        if (e.code != 'user.missing_profile' ||
+            missing is! List ||
+            !missing.contains('username')) {
+          rethrow;
+        }
+        _needsUsername = true;
+      }
+    }
+    _identified = true;
+  }
+
+  static bool _sessionEnded(LogtoApiException e) =>
+      e.code == 'session.not_found' ||
+      e.code == 'session.interaction_not_found';
+
+  T _end<T>(T result) {
+    gone = true;
+    return result;
   }
 }
 

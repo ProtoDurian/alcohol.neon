@@ -50,6 +50,18 @@ abstract interface class ExperienceApi {
     String? verificationId,
   });
 
+  /// Emails a 6-digit code to [email]; returns the verification ID. A new
+  /// code replaces the last one, whose ID then stops working.
+  Future<String> sendEmailCode(String email);
+
+  /// Checks [code] against the code [verificationId] sent to [email];
+  /// returns the verification ID to identify with.
+  Future<String> verifyEmailCode(
+    String email,
+    String verificationId,
+    String code,
+  );
+
   /// Identifies the user from [verificationId]; when registering without
   /// one, creates the user from the profile given so far.
   Future<void> identify({String? verificationId, bool linkSocial = false});
@@ -222,6 +234,37 @@ class HttpExperienceApi implements ExperienceApi {
       'POST',
       'api/experience/verification/social/$connectorId/verify',
       {'connectorData': connectorData, 'verificationId': ?verificationId},
+    );
+    return body['verificationId'] as String;
+  }
+
+  @override
+  Future<String> sendEmailCode(String email) async {
+    final body = await _api(
+      'POST',
+      'api/experience/verification/verification-code',
+      {
+        'identifier': {'type': 'email', 'value': email},
+        'interactionEvent': 'SignIn',
+      },
+    );
+    return body['verificationId'] as String;
+  }
+
+  @override
+  Future<String> verifyEmailCode(
+    String email,
+    String verificationId,
+    String code,
+  ) async {
+    final body = await _api(
+      'POST',
+      'api/experience/verification/verification-code/verify',
+      {
+        'identifier': {'type': 'email', 'value': email},
+        'verificationId': verificationId,
+        'code': code,
+      },
     );
     return body['verificationId'] as String;
   }

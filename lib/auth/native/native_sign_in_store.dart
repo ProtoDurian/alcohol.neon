@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 ///
 /// - the username a new user was typing, per Apple or Google account, so it
 ///   comes back only when the same account signs in again;
+/// - the address an unfinished email sign-in sent its code to, for an hour;
 /// - which LazyTax users signed in with Apple on this phone (deleting one
 ///   of them asks Apple again when zinc holds no Apple token).
 class NativeSignInStore {
@@ -58,6 +59,30 @@ class NativeSignInStore {
   /// Saves [text] for [account]; empty removes it.
   Future<void> saveDraft(String account, String text) =>
       _write('draft:$account', text.isEmpty ? null : text);
+
+  /// How long an email sign-in's address waits for the app to come back.
+  static const emailDraftLife = Duration(hours: 1);
+
+  /// The address an unfinished email sign-in sent its last code to, when
+  /// that was within [emailDraftLife]; null otherwise.
+  Future<String?> emailDraft({DateTime? now}) async {
+    await _queue;
+    final saved = (await _read())['email'];
+    if (saved is! Map) return null;
+    final at = DateTime.tryParse(saved['at'] as String? ?? '');
+    final email = saved['email'];
+    if (at == null || email is! String) return null;
+    final age = (now ?? DateTime.now()).difference(at);
+    return age.isNegative || age >= emailDraftLife ? null : email;
+  }
+
+  /// Keeps [email] for [emailDraft]; null forgets it.
+  Future<void> saveEmailDraft(String? email, {DateTime? at}) => _write(
+    'email',
+    email == null
+        ? null
+        : {'email': email, 'at': (at ?? DateTime.now()).toIso8601String()},
+  );
 
   /// Whether [userId] signed in with Apple on this phone.
   Future<bool> signedInWithApple(String userId) async {

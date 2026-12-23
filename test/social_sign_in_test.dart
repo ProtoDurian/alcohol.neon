@@ -191,8 +191,8 @@ void main() {
       expect(s.api.calls, isEmpty);
     });
 
-    test('the bridge leaves the email sign-in to the browser', () async {
-      final s = make();
+    test('without social sign-in, email stays in the browser', () async {
+      final s = make(landscape: Landscape.pikachu);
       await s.auth.signInWith(SignInMethod.email);
       expect(s.logto.callback, '$redirect?code=browser&state=s');
       expect(s.api.calls, isEmpty);
@@ -483,6 +483,171 @@ void main() {
       expect(find.byType(UsernameView), findsNothing);
       expect(find.text('Continue with Apple'), findsOneWidget);
       expect(find.text('Check your connection and try again.'), findsNothing);
+    });
+
+    group('in-app email', () {
+      // Today needs the signed-in providers; a stand-in shows it opened.
+      Future<void> pump(WidgetTester tester, AuthService auth) async {
+        await tester.pumpWidget(
+          ChangeNotifierProvider.value(
+            value: auth,
+            child: MaterialApp(
+              theme: AppTheme.dark.copyWith(platform: TargetPlatform.iOS),
+              home: Consumer<AuthService>(
+                builder: (_, a, _) => a.status == AuthStatus.authenticated
+                    ? const Text('Today')
+                    : const RootView(),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      Future<void> settle(WidgetTester tester) async {
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      Future<void> toCode(WidgetTester tester, String email) async {
+        await tester.tap(find.text('Continue with email'));
+        await settle(tester);
+        expect(find.text('What’s your email?'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), email);
+        await tester.pump();
+        await tester.tap(find.text('Send code'));
+        await settle(tester);
+        expect(find.text('Enter your code'), findsOneWidget);
+      }
+
+      testWidgets('a known email signs in with its code, no browser', (
+        tester,
+      ) async {
+        final s = make(memory: true);
+        await pump(tester, s.auth);
+        await toCode(tester, 'alex@email.com');
+        expect(
+          find.textContaining('alex@email.com', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Send a new code in 0:30', findRichText: true),
+          findsOneWidget,
+        );
+
+        await tester.enterText(find.byType(TextField), '12-34 56');
+        await settle(tester);
+        expect(s.auth.status, AuthStatus.authenticated);
+        expect(s.logto.callback, '$redirect?code=c0de&state=s');
+        expect(s.api.calls, [
+          'open https://logto.test/oidc/auth?state=s',
+          'start SignIn',
+          'send alex@email.com',
+          'check v-email-1 123456',
+          'identify v-email-1 (SignIn)',
+          'submit',
+        ]);
+        await tester.pumpWidget(const SizedBox()); // stop the countdown
+      });
+
+      testWidgets('a wrong code names itself; Back goes one step back, '
+          'then quietly to the sign-in buttons', (tester) async {
+        final s = make(memory: true);
+        await pump(tester, s.auth);
+        await toCode(tester, 'alex@email.com');
+        s.api.checkErrors.add(
+          const LogtoApiException(400, 'verification_code.code_mismatch'),
+        );
+        await tester.enterText(find.byType(TextField), '482691');
+        await settle(tester);
+        expect(
+          find.text('482 691 isn’t right. Check the email and type it again.'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+        expect(find.text('What’s your email?'), findsOneWidget);
+        expect(find.text('alex@email.com'), findsOneWidget, reason: 'kept');
+
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+        expect(find.text('Continue with email'), findsOneWidget);
+        expect(s.auth.status, AuthStatus.unauthenticated);
+        expect(s.auth.signInIssue, isNull);
+        expect(s.auth.busy, isNull);
+      });
+
+      testWidgets('a new email picks a username; "Already have an account?" '
+          'then Google signs in with Google and makes no email account', (
+        tester,
+      ) async {
+        final s = make(memory: true);
+        s.api.identifyErrors.addAll([
+          const LogtoApiException(404, 'user.user_not_exist'),
+          _missingUsername,
+        ]);
+        await pump(tester, s.auth);
+        await toCode(tester, 'typo@email.com');
+        await tester.enterText(find.byType(TextField), '123456');
+        await settle(tester);
+        expect(find.byType(UsernameView), findsOneWidget);
+        expect(find.text('Use another account'), findsNothing);
+
+        await tester.tap(find.text('Already have an account?'));
+        await settle(tester);
+        expect(find.text('Find your account'), findsOneWidget);
+        expect(find.text('Continue with Apple'), findsOneWidget);
+
+        s.api.calls.clear();
+        await tester.tap(find.text('Continue with Google'));
+        await settle(tester);
+        expect(s.auth.status, AuthStatus.authenticated);
+        expect(s.api.calls, contains('verify google-id'));
+        expect(s.api.calls, isNot(contains(startsWith('username'))));
+      });
+
+      testWidgets('"Use another email" goes back to an empty email screen', (
+        tester,
+      ) async {
+        final s = make(memory: true);
+        s.api.identifyErrors.addAll([
+          const LogtoApiException(404, 'user.user_not_exist'),
+          _missingUsername,
+        ]);
+        await pump(tester, s.auth);
+        await toCode(tester, 'typo@email.com');
+        await tester.enterText(find.byType(TextField), '123456');
+        await settle(tester);
+        await tester.tap(find.text('Already have an account?'));
+        await settle(tester);
+        await tester.tap(find.text('Use another email'));
+        await settle(tester);
+        expect(find.text('What’s your email?'), findsOneWidget);
+        expect(find.text('typo@email.com'), findsNothing);
+        expect(s.auth.usernamePrompt, isNull);
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+        expect(s.auth.busy, isNull);
+      });
+
+      testWidgets('after the app closed mid sign-in, the email comes back '
+          'with a note', (tester) async {
+        final s = make(memory: true);
+        await s.auth.nativeStore.saveEmailDraft('alex@email.com');
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with email'));
+        await settle(tester);
+        expect(find.text('alex@email.com'), findsOneWidget);
+        expect(
+          find.text('Let’s send you a new code. Use the newest email.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+        expect(await s.auth.nativeStore.emailDraft(), isNull);
+      });
     });
   });
 }

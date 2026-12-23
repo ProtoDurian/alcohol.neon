@@ -4,6 +4,7 @@ import '../../widgets/glass_list.dart';
 import 'package:provider/provider.dart';
 
 import '../../auth/auth_service.dart';
+import '../auth/email_sign_in_view.dart';
 import '../auth/sign_in_view.dart';
 import '../auth/username_view.dart';
 import 'authed_gate.dart';
@@ -18,6 +19,9 @@ class RootView extends StatelessWidget {
     // A new user's first Apple or Google sign-in waits for a username.
     final prompt = auth.usernamePrompt;
     if (prompt != null) return UsernameView(prompt: prompt);
+    // In-app email sign-in: the email and code screens.
+    final email = auth.emailFlow;
+    if (email != null) return EmailSignInView(flow: email);
     switch (auth.status) {
       case AuthStatus.loading:
         return const GlassLoadingScreen.launch();

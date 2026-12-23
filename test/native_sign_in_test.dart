@@ -271,6 +271,31 @@ void main() {
       );
     });
 
+    test('email codes: send and verify bodies', () async {
+      final bodies = <String, Object?>{};
+      final api = HttpExperienceApi(
+        endpoint: 'https://logto.test',
+        redirectUri: redirect,
+        client: MockClient((r) async {
+          bodies[r.url.path] = jsonDecode(r.body);
+          return json({'verificationId': 'v1'});
+        }),
+      );
+      expect(await api.sendEmailCode('a@b.co'), 'v1');
+      expect(await api.verifyEmailCode('a@b.co', 'v1', '123456'), 'v1');
+      expect(bodies, {
+        '/api/experience/verification/verification-code': {
+          'identifier': {'type': 'email', 'value': 'a@b.co'},
+          'interactionEvent': 'SignIn',
+        },
+        '/api/experience/verification/verification-code/verify': {
+          'identifier': {'type': 'email', 'value': 'a@b.co'},
+          'verificationId': 'v1',
+          'code': '123456',
+        },
+      });
+    });
+
     test('turns Logto error bodies into LogtoApiException', () async {
       final api = HttpExperienceApi(
         endpoint: 'https://logto.test/',
@@ -403,6 +428,176 @@ void main() {
         error = e;
       }
       expect(isOffline(error!), isTrue);
+    });
+  });
+
+  group('email codes', () {
+    const userNotExist = LogtoApiException(404, 'user.user_not_exist');
+
+    /// The screens, scripted: send to [email], check each of [codes] until
+    /// one is accepted, and return that session.
+    Future<EmailCodeSession> Function(Future<EmailCodeSession> Function())
+    typing(String email, List<String> codes, {List<Object>? results}) =>
+        (open) async {
+          final session = await open();
+          expect(await session.send(email), CodeSend.sent);
+          for (final code in codes) {
+            final result = await session.check(code);
+            results?.add(result);
+            if (result == CodeCheck.ok) return session;
+          }
+          throw const SocialCancelled();
+        };
+
+    test('a known email signs in with its code', () async {
+      final (native, api, _) = make();
+      final callback = await native.runEmail(
+        authorize,
+        askCode: typing('a@b.co', ['123456']),
+        askUsername: noUsername,
+      );
+      expect(callback.queryParameters['code'], 'c0de');
+      expect(api.calls, [
+        'open $authorize',
+        'start SignIn',
+        'send a@b.co',
+        'check v-email-1 123456',
+        'identify v-email-1 (SignIn)',
+        'submit',
+      ]);
+    });
+
+    test('a wrong code can be typed again; Logto codes map to the screen '
+        'states', () async {
+      final (native, api, _) = make();
+      api.checkErrors.addAll([
+        const LogtoApiException(400, 'verification_code.code_mismatch'),
+        const LogtoApiException(400, 'verification_code.exceed_max_try'),
+        const LogtoApiException(
+          400,
+          'session.verification_blocked_too_many_attempts',
+        ),
+        const LogtoApiException(400, 'verification_code.expired'),
+        http.ClientException('offline'),
+      ]);
+      final results = <Object>[];
+      await native.runEmail(
+        authorize,
+        askCode: typing('a@b.co', [
+          '111111',
+          '222222',
+          '333333',
+          '444444',
+          '555555',
+          '666666',
+        ], results: results),
+        askUsername: noUsername,
+      );
+      expect(results, [
+        CodeCheck.wrong,
+        CodeCheck.tooManyTries,
+        CodeCheck.locked,
+        CodeCheck.expired,
+        CodeCheck.offline,
+        CodeCheck.ok,
+      ]);
+    });
+
+    test(
+      'after an accepted code, a retry skips the check Logto used up',
+      () async {
+        final (native, api, _) = make();
+        api.identifyErrors.add(http.ClientException('dropped'));
+        final results = <Object>[];
+        await native.runEmail(
+          authorize,
+          askCode: typing('a@b.co', ['123456', '123456'], results: results),
+          askUsername: noUsername,
+        );
+        expect(results, [CodeCheck.offline, CodeCheck.ok]);
+        expect(api.calls.where((c) => c.startsWith('check')), hasLength(1));
+      },
+    );
+
+    test('sending maps rate limits, a lockout and a bad address', () async {
+      final (native, api, _) = make();
+      api.sendErrors.addAll([
+        const LogtoApiException(429, 'request.message_rate_limited'),
+        const LogtoApiException(
+          400,
+          'session.verification_blocked_too_many_attempts',
+        ),
+        const LogtoApiException(400, 'guard.invalid_input'),
+        const LogtoApiException(400, 'session.not_found'),
+        http.ClientException('offline'),
+      ]);
+      await expectLater(
+        native.runEmail(
+          authorize,
+          askCode: (open) async {
+            final session = await open();
+            final sent = [
+              for (var i = 0; i < 5; i++) await session.send('a@b.co'),
+            ];
+            expect(sent, [
+              CodeSend.tooMany,
+              CodeSend.locked,
+              CodeSend.invalid,
+              CodeSend.expired,
+              CodeSend.offline,
+            ]);
+            expect(session.gone, isTrue, reason: 'Logto ended the session');
+            throw const SocialCancelled();
+          },
+          askUsername: noUsername,
+        ),
+        throwsA(isA<SocialCancelled>()),
+      );
+    });
+
+    test('a new email registers once a username is saved', () async {
+      final (native, api, _) = make();
+      api.identifyErrors.addAll([userNotExist, _missingUsername]);
+      String? account;
+      await native.runEmail(
+        authorize,
+        askCode: typing('new@b.co', ['123456']),
+        askUsername: (request) async {
+          account = request.account;
+          expect(await request.save('alex_runs'), UsernameSave.saved);
+        },
+      );
+      expect(account, 'email:new@b.co');
+      expect(api.calls, [
+        'open $authorize',
+        'start SignIn',
+        'send new@b.co',
+        'check v-email-1 123456',
+        'identify v-email-1 (SignIn)',
+        'event Register',
+        'identify v-email-1 (Register)',
+        'username alex_runs',
+        'identify - (Register)',
+        'submit',
+      ]);
+    });
+
+    test('"Use another email" on the username screen starts a new Logto '
+        'session and makes no account', () async {
+      final (native, api, _) = make();
+      api.identifyErrors.addAll([userNotExist, _missingUsername]);
+      final emails = ['typo@b.co', 'real@b.co'];
+      var asked = 0;
+      await native.runEmail(
+        authorize,
+        askCode: (open) => typing(emails[asked++], ['123456'])(open),
+        askUsername: (_) async => throw const EmailStartOver(),
+      );
+      expect(asked, 2);
+      expect(api.calls.where((c) => c.startsWith('open')), hasLength(2));
+      expect(api.calls, isNot(contains(startsWith('username'))));
+      expect(api.calls.last, 'submit');
+      expect(api.calls, contains('send real@b.co'));
     });
   });
 
