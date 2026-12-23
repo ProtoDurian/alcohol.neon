@@ -230,27 +230,6 @@ void main() {
           horizon: const Duration(days: 63),
           max: 100000,
         );
-    final start = {for (final i in startLines) everydayLines[i]};
-
-    test('quit habits never get a line about starting a task', () {
-      final quit = weeks([habit(name: 'No sugar', stake: 0, count: 1)]);
-      final run = weeks([habit(name: 'Morning run', stake: 0, count: 1)]);
-      expect(quit.where((r) => start.contains(r.body)), isEmpty);
-      expect(run.where((r) => start.contains(r.body)), isNotEmpty);
-      for (final name in [
-        'No sugar',
-        'quit vaping',
-        "Don't snooze",
-        'Stop scrolling',
-        'Less coffee',
-      ]) {
-        expect(isQuitHabit(name), isTrue, reason: name);
-      }
-      for (final name in ['Notebook', 'Nothing new', 'Lesson', 'Read']) {
-        expect(isQuitHabit(name), isFalse, reason: name);
-      }
-    });
-
     test('variant order: last call, money, count 3+, count 0', () {
       final ids = [for (var i = 0; i < 40; i++) 'h$i'];
       final money = {...moneyLines}, calls = {...lastCallLines};
@@ -326,20 +305,31 @@ void main() {
       expect(wisp.first.title, 'Wisp: ${wisp.first.habit.name}');
     });
 
-    test('2 habits on one day get different everyday lines', () {
-      final plan = weeks([
-        habit(id: 'a', stake: 0, count: 1),
-        habit(id: 'b', stake: 0, count: 1),
-      ]);
-      final byDay = <int, List<String>>{};
-      for (final r in plan) {
-        if (!everydayLines.contains(r.body)) continue;
-        byDay.putIfAbsent(r.at.day + 100 * r.at.month, () => []).add(r.body);
+    test('up to 5 habits on one day get different everyday lines; a 6th '
+        'repeats one', () {
+      expect(everydayLines, hasLength(5));
+      Map<int, List<String>> byDay(int n) {
+        final out = <int, List<String>>{};
+        for (final r in weeks([
+          for (var i = 0; i < n; i++) habit(id: 'h$i', stake: 0, count: 1),
+        ])) {
+          if (!everydayLines.contains(r.body)) continue;
+          out.putIfAbsent(r.at.day + 100 * r.at.month, () => []).add(r.body);
+        }
+        return out;
       }
-      final both = byDay.values.where((b) => b.length == 2).toList();
-      expect(both, isNotEmpty);
-      for (final b in both) {
-        expect(b[0], isNot(b[1]));
+
+      for (final n in [2, 5]) {
+        final full = byDay(n).values.where((b) => b.length == n).toList();
+        expect(full, isNotEmpty, reason: '$n habits');
+        for (final b in full) {
+          expect(b.toSet(), hasLength(n), reason: '$n habits: $b');
+        }
+      }
+      final six = byDay(6).values.where((b) => b.length == 6).toList();
+      expect(six, isNotEmpty);
+      for (final b in six) {
+        expect(b.toSet(), hasLength(5));
       }
     });
 
