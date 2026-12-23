@@ -1,3 +1,10 @@
+## [1.57.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.57.0...v1.57.1) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* allow pichu's Test Store key in the stamped iOS build ([3e43d3c](https://github.com/ProtoDurian/alcohol.neon/commit/3e43d3cf1e9b5e05a874f5266d336559c49f17f2))
+
 ## [1.57.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.56.0...v1.57.0) (2026-12-22)
 
 
