@@ -480,45 +480,56 @@ class VisitRow extends StatelessWidget {
             begin: const Alignment(-0.9, -1),
             end: const Alignment(0.9, 1),
             stops: const [0.3, 1],
-            colors: [glass, Color.lerp(glass, ink.pop, 0.27)!],
+            colors: [glass, Color.lerp(glass, ink.pop, 0.6)!],
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  const Image(image: visitButterfly, width: 34),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Visit streak',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, color: ink.ink),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        n == null ? '…' : visitDays(n),
-                        style: sheetHand(
-                          visitNumberSize(n ?? 0, VisitNumberAt.row),
-                          color: ink.ink,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final half = box.maxWidth * 0.45;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      const Image(image: visitButterfly, width: 34),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Visit streak',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 16, color: ink.ink),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 12),
+                      // Its own width, so it sits by the chevron, and at most
+                      // about half the row: it shrinks there with large text.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: half),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            n == null ? '…' : visitDays(n),
+                            style: sheetHand(
+                              visitNumberSize(n ?? 0, VisitNumberAt.row),
+                              color: ink.ink,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        '›',
+                        style: TextStyle(
+                          fontSize: 22,
+                          height: 1,
+                          color: t.muted,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Text(
-                    '›',
-                    style: TextStyle(fontSize: 22, height: 1, color: t.muted),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ),

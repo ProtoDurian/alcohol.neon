@@ -1,3 +1,15 @@
+## [1.64.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.63.0...v1.64.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* visit streak sheet look A with 1 number size rule ([02c82c1](https://github.com/ProtoDurian/alcohol.neon/commit/02c82c14633e22a996b3aa078f674fd0219ec38b))
+
+
+### 🐛 Bug Fixes 🐛
+
+* Me visit row keeps its number by the chevron, with the mockup's blue wash ([103eb52](https://github.com/ProtoDurian/alcohol.neon/commit/103eb523569f10ce10b23ea83f8003019abd0b49))
+
 ## [1.63.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.62.0...v1.63.0) (2026-12-23)
 
 
