@@ -17,8 +17,36 @@ Color visitLink(BuildContext context) =>
     Theme.of(context).extension<Paper>()?.link ??
     GlassTokens.of(context).accent;
 
+/// A visit streak number, with a comma from 1,000.
+String visitNumber(int n) {
+  final s = '$n';
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0 && s[i - 1] != '-') b.write(',');
+    b.write(s[i]);
+  }
+  return b.toString();
+}
+
 /// "N days" for the visit streak.
-String visitDays(int n) => n == 1 ? '1 day' : '$n days';
+String visitDays(int n) => n == 1 ? '1 day' : '${visitNumber(n)} days';
+
+/// Where a visit streak number shows.
+enum VisitNumberAt { page, card, row, line }
+
+/// The 1 size rule for the visit streak number, in Gaegu: the paper never
+/// grows, so the number steps down with each digit past 2 (5 or more is
+/// the smallest). [VisitNumberAt.line] sizes the sheet's 1 line by the
+/// number it names.
+double visitNumberSize(int n, VisitNumberAt at) {
+  const sizes = {
+    2: [150.0, 42.0, 28.0, 25.0],
+    3: [100.0, 42.0, 28.0, 25.0],
+    4: [64.0, 34.0, 24.0, 22.0],
+    5: [52.0, 30.0, 22.0, 22.0],
+  };
+  return sizes['${n.abs()}'.length.clamp(2, 5)]![at.index];
+}
 
 /// The calendar mark and "Visit streak" label.
 class VisitLegend extends StatelessWidget {
@@ -448,14 +476,15 @@ class _Count extends StatelessWidget {
   final int widest;
   const _Count({required this.n, required this.widest});
 
-  static Widget _text(BuildContext context, int n) => Text(
-    n == 1 ? '1 day' : '$n days',
+  Widget _text(BuildContext context, int n) => Text(
+    visitDays(n),
     maxLines: 1,
     softWrap: false,
     style: TextStyle(
       fontFamily: 'Gaegu',
-      fontSize: 42,
-      height: 36.5 / 42,
+      fontSize: visitNumberSize(widest, VisitNumberAt.card),
+      // The same line height at every size: the card never changes height.
+      height: 36.5 / visitNumberSize(widest, VisitNumberAt.card),
       fontWeight: FontWeight.w700,
       letterSpacing: -0.5,
       wordSpacing: -9,

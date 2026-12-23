@@ -96,6 +96,10 @@ class VisitController extends ChangeNotifier {
   // can't tell a first visit from a return on a new phone.
   bool _waiting = false;
 
+  /// No streak to show yet: nothing read, or a phone with no visits before
+  /// today waiting for zinc. Shows "Getting your streak…", never "1 day".
+  bool get loading => _streak == null || _waiting;
+
   VisitStreak? _streak;
 
   /// The streak as this phone knows it: zinc's answer plus queued visits.

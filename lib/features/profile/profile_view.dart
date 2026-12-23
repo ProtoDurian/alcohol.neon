@@ -30,7 +30,6 @@ import '../settings/settings_view.dart';
 import '../strava/strava_view.dart';
 import '../subscription/subscription_view.dart';
 import '../vacation/vacation_list_view.dart';
-import '../visit/visit_card.dart';
 import '../visit/visit_controller.dart';
 import '../visit/visit_sheet.dart';
 import '../subscription/delete_warning.dart';
@@ -700,6 +699,7 @@ class _AppearanceChoice extends StatelessWidget {
 /// The visit streak (days in a row the app was opened) on a raised paper
 /// card with Wisp, tinted like Today's visit card. It opens the visit sheet
 /// with the last 7 days and the best.
+/// The visit streak on Me: the number only; it opens the visit sheet.
 class _VisitRow extends StatelessWidget {
   const _VisitRow();
 
@@ -707,100 +707,11 @@ class _VisitRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final visits = context.watch<VisitController?>();
     if (visits == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final paper = theme.extension<Paper>();
-    final glass = paper?.glass ?? t.strongFill;
-    final pop = paper?.pop ?? t.accent;
-    final link = paper?.link ?? t.accent;
-    final days = visitDays(visits.streak?.current ?? 0);
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: Semantics(
-        button: true,
-        label: 'Visit streak, $days',
-        excludeSemantics: true,
-        child: Pressable(
-          scale: 0.98,
-          onTap: () => showVisitSheet(context),
-          child: PaperCard(
-            gradient: LinearGradient(
-              begin: const Alignment(-0.9, -1),
-              end: const Alignment(0.9, 1),
-              stops: const [0.3, 1],
-              colors: [glass, Color.lerp(glass, pop, 0.27)!],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(22),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 110),
-                child: Stack(
-                  children: [
-                    const Positioned(
-                      right: 34,
-                      bottom: 4,
-                      width: 92,
-                      height: 98,
-                      child: Image(image: visitWisp, fit: BoxFit.contain),
-                    ),
-                    if (isCupertino(context))
-                      Positioned(
-                        right: 14,
-                        top: 45,
-                        child: Icon(
-                          Icons.chevron_right_rounded,
-                          size: 20,
-                          color: t.muted.withValues(alpha: 0.75),
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 130, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Visit streak',
-                            style: TextStyle(
-                              fontSize: 15,
-                              height: 1.3,
-                              fontWeight: FontWeight.w600,
-                              color: link,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  days,
-                                  style: const TextStyle(
-                                    fontSize: 32,
-                                    height: 1.2,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.6,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Icon(
-                                  Icons.verified_rounded,
-                                  size: 29,
-                                  color: t.accent,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+      child: VisitRow(
+        days: visits.loading ? null : visits.streak?.current ?? 0,
+        onTap: () => showVisitSheet(context),
       ),
     );
   }
