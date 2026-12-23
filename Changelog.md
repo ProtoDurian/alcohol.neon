@@ -1,3 +1,10 @@
+## [1.59.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.59.0...v1.59.1) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **auth:** skip Android's sign-out browser hop after in-app sign-in ([89879df](https://github.com/ProtoDurian/alcohol.neon/commit/89879df80b6df94ed12f5b9d0b2ddfab5d83d588))
+
 ## [1.59.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.4...v1.59.0) (2026-12-23)
 
 
