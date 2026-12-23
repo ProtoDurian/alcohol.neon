@@ -1,3 +1,10 @@
+## [1.58.4](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.3...v1.58.4) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* show Subscription actions together with the plan ([c17ea81](https://github.com/ProtoDurian/alcohol.neon/commit/c17ea81bb1c67cbd8d87398735f2fa81dc835b40))
+
 ## [1.58.3](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.2...v1.58.3) (2026-12-23)
 
 
