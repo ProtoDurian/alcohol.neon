@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
@@ -83,6 +86,28 @@ class DeviceSocialCredentials implements SocialCredentials {
         throw const SocialCancelled();
       }
       rethrow;
+    }
+  }
+}
+
+/// Whether this build can open Google's sheet. On iPhone, GoogleSignIn
+/// crashes the app when Info.plist lacks GIDClientID or its URL scheme, so
+/// Continue with Google shows only when both are there.
+class GoogleSetup {
+  /// Android needs no Info.plist; tests may set it.
+  static bool ready = true;
+
+  /// Asks the iPhone app once, before the first screen.
+  static Future<void> load() async {
+    if (!Platform.isIOS) return;
+    try {
+      ready =
+          await const MethodChannel(
+            'neon/google',
+          ).invokeMethod<bool>('ready') ??
+          false;
+    } catch (_) {
+      ready = false;
     }
   }
 }

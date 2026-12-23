@@ -314,6 +314,21 @@ void main() {
       expect(find.text('Continue with email'), findsOneWidget);
     });
 
+    testWidgets('an iPhone build without Google\'s client hides Google', (
+      tester,
+    ) async {
+      addTearDown(() => GoogleSetup.ready = true);
+      GoogleSetup.ready = false;
+      final s = make(memory: true);
+      await pump(tester, s.auth);
+      expect(find.text('Continue with Apple'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsNothing);
+      expect(find.text('Continue with email'), findsOneWidget);
+      await s.auth.signInWith(SignInMethod.google);
+      expect(s.creds.asked, isFalse);
+      expect(s.api.calls, isEmpty, reason: 'Google never starts');
+    });
+
     testWidgets('only pichu offers Apple, Google and email; others as before', (
       tester,
     ) async {

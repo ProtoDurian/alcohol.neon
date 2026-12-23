@@ -127,11 +127,13 @@ class _SignInViewState extends State<SignInView> {
                             ),
                             const SizedBox(height: 16),
                           ],
-                          GoogleSignInButton(
-                            busy: busy == SignInMethod.google,
-                            onPressed: start(SignInMethod.google),
-                          ),
-                          const SizedBox(height: 16),
+                          if (auth.offersGoogle) ...[
+                            GoogleSignInButton(
+                              busy: busy == SignInMethod.google,
+                              onPressed: start(SignInMethod.google),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
                           EmailSignInButton(
                             busy: busy == SignInMethod.email,
                             onPressed: start(SignInMethod.email),

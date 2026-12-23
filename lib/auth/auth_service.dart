@@ -230,6 +230,10 @@ class AuthService extends ChangeNotifier {
 
   Future<void>? _signInWork;
 
+  /// Whether Continue with Google shows: off on an iPhone build without
+  /// Google's client (GoogleSignIn would crash it).
+  bool get offersGoogle => GoogleSetup.ready;
+
   /// Whether [method] signs in with the phone's own sheet (else Logto's
   /// browser page opens that provider directly).
   bool isNative(SignInMethod method) =>
@@ -275,6 +279,7 @@ class AuthService extends ChangeNotifier {
   /// ignored; closing the sheet returns quietly to the buttons.
   Future<void> signInWith(SignInMethod method) {
     if (_busy != null) return Future.value();
+    if (method == SignInMethod.google && !offersGoogle) return Future.value();
     return _signInWork = _signIn(method);
   }
 

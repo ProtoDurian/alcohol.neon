@@ -21,6 +21,24 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NeonLiveActivity") {
       LiveActivityBridge.register(messenger: registrar.messenger())
     }
+    // Whether Google's sheet can open: GoogleSignIn throws an Objective-C
+    // exception, which crashes the app, when Info.plist lacks GIDClientID or
+    // its reversed URL scheme (a bad stamp once shipped both empty).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NeonGoogleSetup") {
+      FlutterMethodChannel(name: "neon/google", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          guard call.method == "ready" else {
+            result(FlutterMethodNotImplemented)
+            return
+          }
+          let info = Bundle.main.infoDictionary ?? [:]
+          let client = (info["GIDClientID"] as? String) ?? ""
+          let schemes = ((info["CFBundleURLTypes"] as? [[String: Any]]) ?? [])
+            .flatMap { ($0["CFBundleURLSchemes"] as? [String]) ?? [] }
+          let reversed = client.split(separator: ".").reversed().joined(separator: ".")
+          result(!client.isEmpty && schemes.contains(reversed))
+        }
+    }
     // Removes widget keys from the App Group. home_widget can't: it stores a
     // null as NSNull, which UserDefaults rejects by crashing the app.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NeonWidgetStore") {

@@ -61,3 +61,41 @@ add_sign_in_with_apple() {
   /usr/libexec/PlistBuddy -c "Delete :$key" "$ents" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :$key array" -c "Add :$key:0 string Default" "$ents"
 }
+
+# A value from the landscape's xcconfig, such as BUNDLE_DISPLAY_NAME in
+# ios/Flutter/pichuRelease.xcconfig; empty when the file lacks the key.
+xcconfig_value() {
+  local file=$1 key=$2
+  sed -n "s/^$key=\(.*\)\$/\1/p" "$file" | tail -1
+}
+
+# Google sign-in on iPhone. Info.plist takes GIDClientID and the Google URL
+# scheme from GOOGLE_IOS_CLIENT_ID and GOOGLE_REVERSED_CLIENT_ID, which only
+# pichu*.xcconfig sets, so the raichu donor carries an empty GIDClientID and
+# an empty scheme, and GoogleSignIn crashes the app when Google is tapped.
+# Drops the empty scheme, then sets both from <client-id> and <reversed-id>;
+# with either empty, Google stays out (no GIDClientID, so the app hides it).
+stamp_google_sign_in() {
+  local plist=$1 client=$2 reversed=$3 i=0 j cur
+  while [ -n "$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:$i" "$plist" 2>/dev/null)" ]; do
+    # Count by Print succeeding: an empty scheme prints as nothing.
+    j=0
+    while /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:$i:CFBundleURLSchemes:$j" "$plist" >/dev/null 2>&1; do
+      j=$((j + 1))
+    done
+    j=$((j - 1))
+    while [ "$j" -ge 0 ]; do
+      cur=$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:$i:CFBundleURLSchemes:$j" "$plist" 2>/dev/null || true)
+      if [ -z "$cur" ] || [ "$cur" = "$reversed" ]; then
+        /usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes:$i:CFBundleURLSchemes:$j" "$plist"
+      fi
+      j=$((j - 1))
+    done
+    i=$((i + 1))
+  done
+  /usr/libexec/PlistBuddy -c "Delete :GIDClientID" "$plist" 2>/dev/null || true
+  if [ -n "$client" ] && [ -n "$reversed" ]; then
+    /usr/libexec/PlistBuddy -c "Add :GIDClientID string $client" "$plist"
+    /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes: string $reversed" "$plist"
+  fi
+}
