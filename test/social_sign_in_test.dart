@@ -73,9 +73,24 @@ class _Logto extends LogtoClient {
     _authed = true;
   }
 
+  /// Like the SDK on Android: revoke, clear the tokens, then open Logto's
+  /// end-session page.
   @override
-  Future<void> signOut([String? redirectUri]) async => _authed = false;
+  Future<void> signOut([String? redirectUri]) async {
+    _authed = false;
+    await FlutterWebAuth2Platform.instance.authenticate(
+      url: 'https://logto.test/oidc/session/end',
+      callbackUrlScheme: 'cloud.durian.pichu.alcohol.neon.app',
+      options: const {},
+    );
+  }
+
+  /// A session saved on the phone by an earlier run.
+  void restore() => _authed = true;
 }
+
+/// Every page the browser opened.
+final _opened = <String>[];
 
 /// Stands in for the browser plugin behind the bridge.
 class _Browser extends FlutterWebAuth2Platform {
@@ -84,7 +99,10 @@ class _Browser extends FlutterWebAuth2Platform {
     required String url,
     required String callbackUrlScheme,
     required Map<String, dynamic> options,
-  }) async => '$redirect?code=browser&state=s';
+  }) async {
+    _opened.add(url);
+    return '$redirect?code=browser&state=s';
+  }
 
   @override
   Future clearAllDanglingCalls() async {}
@@ -103,7 +121,10 @@ void main() {
     FlutterWebAuth2Platform.instance = _Browser();
     bridge = WebAuthBridge.install();
   });
-  setUp(() => tmp = Directory.systemTemp.createTempSync('neon-native'));
+  setUp(() {
+    _opened.clear();
+    tmp = Directory.systemTemp.createTempSync('neon-native');
+  });
   tearDown(() => tmp.deleteSync(recursive: true));
 
   AppConfig config({
@@ -125,8 +146,10 @@ void main() {
     String google = 'web-id',
     bool memory = false,
     Landscape landscape = Landscape.pichu,
+    bool restored = false,
   }) {
     final logto = _Logto();
+    if (restored) logto.restore();
     final api = FakeApi();
     final creds = FakeCredentials();
     final auth = AuthService(
@@ -189,6 +212,72 @@ void main() {
       expect(s.logto.directSignIns, ['social:google']);
       expect(s.logto.callback, '$redirect?code=browser&state=s');
       expect(s.api.calls, isEmpty);
+    });
+
+    group('sign-out opens Logto\'s end-session page only after a browser '
+        'sign-in', () {
+      const end = 'https://logto.test/oidc/session/end';
+
+      Future<List<String>> signInThenOut(
+        SignInMethod method, {
+        String google = 'web-id',
+        Landscape landscape = Landscape.pichu,
+      }) async {
+        final s = make(google: google, landscape: landscape);
+        await pumpEventQueue();
+        await s.auth.signInWith(method);
+        expect(s.auth.status, AuthStatus.authenticated);
+        _opened.clear();
+        await s.auth.signOut();
+        expect(await s.logto.isAuthenticated, isFalse, reason: 'tokens gone');
+        return _opened.toList();
+      }
+
+      test('Google and Apple sheets: no browser', () async {
+        expect(await signInThenOut(SignInMethod.google), isEmpty);
+        expect(await signInThenOut(SignInMethod.apple), isEmpty);
+      });
+
+      test('in-app email codes: no browser', () async {
+        final s = make();
+        await pumpEventQueue();
+        s.logto.emailGate = Completer<void>()..complete();
+        await s.auth.signInWith(SignInMethod.email);
+        expect(s.auth.status, AuthStatus.authenticated);
+        _opened.clear();
+        await s.auth.signOut();
+        expect(_opened, isEmpty);
+      });
+
+      test('Logto\'s page (Google without a web client ID, or social '
+          'sign-in off): opens it', () async {
+        expect(await signInThenOut(SignInMethod.google, google: ''), [end]);
+        expect(
+          await signInThenOut(SignInMethod.email, landscape: Landscape.pikachu),
+          [end],
+        );
+      });
+
+      test('after a restart it remembers how the session signed in', () async {
+        final first = make();
+        await pumpEventQueue();
+        await first.auth.signInWith(SignInMethod.google);
+
+        // The next run starts signed in from the saved session.
+        final next = make(restored: true);
+        await pumpEventQueue();
+        expect(next.auth.status, AuthStatus.authenticated);
+        _opened.clear();
+        await next.auth.signOut();
+        expect(_opened, isEmpty);
+
+        // A session the phone knows nothing about (saved before this
+        // version) still clears Chrome.
+        final old = make(restored: true);
+        await pumpEventQueue();
+        await old.auth.signOut();
+        expect(_opened, [end]);
+      });
     });
 
     test('without social sign-in, email stays in the browser', () async {

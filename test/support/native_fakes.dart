@@ -198,4 +198,11 @@ class MemoryStore implements NativeSignInStore {
   @override
   Future<void> markSignedInWithApple(String userId) async =>
       values['apple:$userId'] = true;
+
+  @override
+  Future<bool> signedInInApp() async => values['inApp'] == true;
+
+  @override
+  Future<void> saveSignedInInApp(bool inApp) async =>
+      inApp ? values['inApp'] = true : values.remove('inApp');
 }
