@@ -102,6 +102,7 @@ void main() {
         home: const DashboardView(),
       );
       if (width != null) {
+        final phone = app;
         app = Builder(
           builder: (context) {
             final mq = MediaQuery.of(context);
@@ -112,7 +113,7 @@ void main() {
                   width: width,
                   child: MediaQuery(
                     data: mq.copyWith(size: Size(width, mq.size.height)),
-                    child: app,
+                    child: phone,
                   ),
                 ),
               ),
