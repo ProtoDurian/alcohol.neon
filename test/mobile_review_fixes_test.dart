@@ -1010,8 +1010,8 @@ void main() {
     },
   );
 
-  testWidgets('tapping the streak opens the sheet at Perfect week, and '
-      'Add counts what the plan has left', (tester) async {
+  testWidgets('the top block opens the day sheet, its week is reachable, '
+      'and Add counts what the plan has left', (tester) async {
     final h = SessionHarness(
       respond: (r) async {
         final path = r.url.path;
@@ -1060,11 +1060,17 @@ void main() {
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
     expect(find.bySemanticsLabel('Add habit. 6 more on Pro'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Your week'));
+    // The header has only the inbox now: the top block is the way in.
+    expect(find.bySemanticsLabel('Your week'), findsNothing);
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^\d+ of \d+ done')));
     await tester.pumpAndSettle();
-    expect(find.text('2 perfect days'), findsOneWidget);
     expect(find.text('Your day'), findsOneWidget);
-    // The sheet scrolled the week into view.
+    await tester.scrollUntilVisible(
+      find.text('2 perfect days'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
     expect(
       tester.getRect(find.text('2 perfect days')).bottom,
       lessThan(tester.view.physicalSize.height),

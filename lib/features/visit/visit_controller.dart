@@ -48,14 +48,6 @@ class VisitGreeting {
     final off = count == 1 ? streak.daysOff : 0;
     if (off == 1) return 'Welcome back after 1 day off.';
     if (off > 1) return 'Welcome back after $off days away.';
-    switch (count) {
-      case 3:
-        return '☆ 3 days in a row.';
-      case 7:
-        return '☆ A whole week.';
-      case 30:
-        return '☆ 30 days together.';
-    }
     return hour < 12
         ? 'Good morning!'
         : hour < 18

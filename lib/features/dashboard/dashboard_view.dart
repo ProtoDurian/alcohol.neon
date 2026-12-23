@@ -50,7 +50,6 @@ import 'dashboard_controller.dart';
 import 'owed.dart';
 import 'row_hint.dart';
 import 'tag_check_in_sheet.dart';
-import 'week_button.dart';
 import 'today_plan.dart';
 
 /// Opens the habit editor (create when [habitId] is null, else edit) and reloads
@@ -802,7 +801,6 @@ class _TodayState extends State<_Today> {
       title: 'Today',
       win: win,
       dim: c.stale,
-      onWeek: () => _openDay(context, DaySection.week),
       child: _HeroDay(
         done: done,
         total: total,
@@ -1147,7 +1145,7 @@ class _StatusShade extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(_StatusShade old) => old.top != top;
 }
 
-/// Today's top block: the title with the week and the inbox, the visit
+/// Today's top block: the title with the inbox, the visit
 /// card, then [child] (what is left today).
 /// A wash of the accent over the glass, edge to edge with round lower
 /// corners; it turns brighter once the day is done ([win]).
@@ -1161,8 +1159,6 @@ class _Hero extends StatelessWidget {
   /// until today's arrives.
   final bool dim;
 
-  /// Opens the day sheet at the perfect week.
-  final VoidCallback onWeek;
   final Widget child;
 
   const _Hero({
@@ -1170,7 +1166,6 @@ class _Hero extends StatelessWidget {
     required this.title,
     required this.win,
     required this.dim,
-    required this.onWeek,
     required this.child,
   });
 
@@ -1233,8 +1228,6 @@ class _Hero extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    WeekButton(onTap: onWeek),
-                    const SizedBox(width: 10),
                     const InboxBell(),
                   ],
                 ),

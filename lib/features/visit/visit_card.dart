@@ -48,35 +48,23 @@ double visitNumberSize(int n, VisitNumberAt at) {
   return sizes['${n.abs()}'.length.clamp(2, 5)]![at.index];
 }
 
-/// The calendar mark and "Visit streak" label.
+/// The card's "Visit streak" label.
 class VisitLegend extends StatelessWidget {
   final String label;
   final double size;
   const VisitLegend({super.key, this.label = 'Visit streak', this.size = 15});
 
   @override
-  Widget build(BuildContext context) {
-    final link = visitLink(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.event_available_rounded, size: size * 1.24, color: link),
-        SizedBox(width: size * 0.38),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: size,
-              fontWeight: FontWeight.w600,
-              color: link,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Text(
+    label,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      fontSize: size,
+      fontWeight: FontWeight.w600,
+      color: visitLink(context),
+    ),
+  );
 }
 
 /// Wisp on the card. The session bootstrap preloads it, so the card never
