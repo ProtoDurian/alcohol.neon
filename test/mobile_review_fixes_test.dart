@@ -1060,7 +1060,7 @@ void main() {
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
     expect(find.bySemanticsLabel('Add habit. 6 more on Pro'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel(RegExp('^Longest streak')));
+    await tester.tap(find.bySemanticsLabel('Your week'));
     await tester.pumpAndSettle();
     expect(find.text('2 perfect days'), findsOneWidget);
     expect(find.text('Your day'), findsOneWidget);
