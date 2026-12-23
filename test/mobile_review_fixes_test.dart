@@ -1412,8 +1412,8 @@ void main() {
     });
   });
 
-  testWidgets('no friends: Invite on the summary opens the circle with your '
-      'ring; no week until zinc answers', (tester) async {
+  testWidgets('no friends: no Invite on the summary; the circle shows your '
+      'ring and its own Invite; no week until zinc answers', (tester) async {
     final h = SessionHarness(
       respond: (r) async => r.url.path.endsWith('/Friend/user-1/today')
           ? jsonResponse([
@@ -1430,14 +1430,16 @@ void main() {
     );
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
-    expect(find.bySemanticsLabel('Invite a friend'), findsOneWidget);
+    // A dashed "+" here read as Add habit.
+    expect(find.bySemanticsLabel('Invite a friend'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Your circle')), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^Perfect week')), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Invite a friend'));
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^0 of 1 done')));
     await tester.pumpAndSettle();
     expect(find.text('Your circle today'), findsOneWidget);
     expect(find.bySemanticsLabel('You, 0 percent done today'), findsOneWidget);
-    // The sheet's own Invite circle, beside the summary's.
-    expect(find.bySemanticsLabel('Invite a friend'), findsNWidgets(2));
+    // The sheet keeps its own Invite circle.
+    expect(find.bySemanticsLabel('Invite a friend'), findsOneWidget);
     expect(find.text('Perfect week'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
