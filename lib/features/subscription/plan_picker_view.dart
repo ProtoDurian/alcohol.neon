@@ -3,13 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../../auth/auth_service.dart';
 import '../../generated/zinc/models/plan_res.dart';
-import '../../theme/colour_setting.dart';
 import '../../theme/glass.dart';
 import '../../widgets/glass_page.dart';
 import '../../widgets/paper_button.dart';
 import 'billing_pages.dart';
 import 'billing_widgets.dart';
-import 'plan_perks.dart';
+import 'plan_looks.dart';
 import 'subscription_controller.dart';
 import 'tier.dart';
 
@@ -118,26 +117,16 @@ class _PlanPickerViewState extends State<PlanPickerView> {
         dock: plan == null ? null : _dock(context, plan),
         children: [
           ?_bannerWidget(),
-          _Hero(lead: 'You can keep using Free.'),
-          Row(
-            children: [
-              for (final (i, p) in paid.indexed) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: _PlanChoice(
-                    name: tierLabel(p.key ?? ''),
-                    price: c.pricesLoaded || _web ? c.priceOf(p) : '…',
-                    selected: p.key == plan?.key,
-                    onTap: () => setState(() => _sel = p.key ?? _sel),
-                  ),
-                ),
-              ],
-            ],
+          PlanCards(
+            plans: paid,
+            lit: plan?.key,
+            lead: 'You can keep using Free.',
+            price: (p) => c.pricesLoaded || _web ? c.priceOf(p) ?? '–' : null,
+            onSelect: (k) => setState(() => _sel = k),
           ),
-          const SizedBox(height: 12),
-          _CompareTable(
+          CompareCard(
             plans: [...c.plans.where((p) => p.priceCents == 0), ...paid],
-            selected: plan?.key,
+            lit: plan?.key,
             why: widget.why,
           ),
           _AccountRow(email: _email),
@@ -242,229 +231,6 @@ class _PlanPickerViewState extends State<PlanPickerView> {
   }
 }
 
-/// "You can keep using Free." with Wisp waving at the side.
-class _Hero extends StatelessWidget {
-  final String lead;
-  const _Hero({required this.lead});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    return SizedBox(
-      height: 104,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          const Positioned(
-            right: 16,
-            bottom: -14,
-            child: WispPicture(WispPose.hello, height: 124),
-          ),
-          Positioned(
-            left: 4,
-            bottom: 12,
-            width: 200,
-            child: Text(
-              lead,
-              style: TextStyle(color: t.muted, fontSize: 17, height: 1.35),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One plan to pick: its name, price and a tick.
-class _PlanChoice extends StatelessWidget {
-  final String name;
-  final String? price;
-  final bool selected;
-  final VoidCallback onTap;
-  const _PlanChoice({
-    required this.name,
-    required this.price,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final glass = theme.colorScheme.surface;
-    final pop = theme.extension<Paper>()?.pop ?? t.highlight;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$name, ${price ?? 'price unavailable'}',
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: GlassMotion.of(context, GlassMotion.fast),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: selected ? t.accent : t.separator,
-              width: selected ? 2.5 : 1,
-            ),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              stops: const [0.3, 1],
-              colors: [glass, selected ? Color.lerp(glass, pop, 0.45)! : glass],
-            ),
-          ),
-          child: Stack(
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    price ?? 'Price unavailable',
-                    style: price == null
-                        ? TextStyle(
-                            fontSize: 16,
-                            color: t.muted,
-                            fontWeight: FontWeight.w600,
-                            height: 1.5,
-                          )
-                        : const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
-                            height: 1.2,
-                          ),
-                  ),
-                  Text(
-                    price == null ? ' ' : 'a month',
-                    style: TextStyle(fontSize: 14, color: t.muted),
-                  ),
-                ],
-              ),
-              Positioned(
-                right: -2,
-                top: -2,
-                child: Icon(
-                  selected
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  size: 24,
-                  color: selected ? t.accent : t.muted,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Free, Pro and Ultimate side by side, with the picked plan's column lit.
-class _CompareTable extends StatelessWidget {
-  final List<PlanRes> plans;
-  final String? selected;
-  final String? why;
-  const _CompareTable({required this.plans, this.selected, this.why});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final pop = theme.extension<Paper>()?.pop ?? t.highlight;
-    final lit = pop.withValues(alpha: 0.42);
-    final rows = compareRows(plans);
-    final head = TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-      color: t.muted,
-      height: 1.2,
-    );
-    Widget cell(Object v, int i, {bool header = false, bool bold = false}) {
-      final on = plans[i].key == selected;
-      final Widget child = switch (v) {
-        true => Icon(Icons.check_rounded, size: 20, color: t.accent),
-        false => const Text('–'),
-        _ => Text(
-          '$v',
-          textAlign: TextAlign.center,
-          style: header
-              ? head.copyWith(color: on ? theme.colorScheme.onSurface : t.muted)
-              : TextStyle(
-                  fontSize: 15,
-                  fontWeight: on || bold ? FontWeight.w700 : FontWeight.w400,
-                ),
-        ),
-      };
-      return Container(
-        height: header ? 46 : 37,
-        color: on ? lit : null,
-        alignment: Alignment.center,
-        child: child,
-      );
-    }
-
-    final last = plans.length - 1;
-    return Glass(
-      padding: EdgeInsets.zero,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: Table(
-          columnWidths: {
-            0: const FlexColumnWidth(),
-            for (var i = 0; i < plans.length; i++)
-              i + 1: FixedColumnWidth(i == last ? 76 : 60),
-          },
-          border: TableBorder(
-            horizontalInside: BorderSide(color: t.separator, width: 0.5),
-          ),
-          children: [
-            TableRow(
-              children: [
-                const SizedBox(height: 46),
-                for (final (i, p) in plans.indexed)
-                  cell(tierLabel(p.key ?? ''), i, header: true),
-              ],
-            ),
-            for (final r in rows)
-              TableRow(
-                children: [
-                  Container(
-                    height: 37,
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.only(left: 14),
-                    child: Text(
-                      r.label,
-                      style: TextStyle(
-                        fontSize: 15,
-                        height: 1.2,
-                        fontWeight: r.key == why
-                            ? FontWeight.w700
-                            : FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                  for (final (i, v) in r.values.indexed) cell(v, i),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// "LazyTax account: mei@example.com · Switch", so the person buys for the
 /// right account.
 class _AccountRow extends StatelessWidget {
@@ -499,6 +265,53 @@ class _AccountRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Opens Plans for a web plan outside the US iPhone: to read only.
+Future<void> openWebPlans(BuildContext context, SubscriptionController c) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => WebPlansView(controller: c)),
+    );
+
+/// Plans, to read only, for a web plan the app can only cancel: no prices
+/// and no buy button. Changing plan means cancelling first.
+class WebPlansView extends StatelessWidget {
+  final SubscriptionController controller;
+  const WebPlansView({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final mine = c.status?.planTier ?? c.status?.tier;
+    return GlassPage(
+      title: 'Plans',
+      children: [
+        PlanCards(plans: c.paidPlans, lit: mine, mine: mine),
+        CompareCard(plans: c.plans, lit: mine),
+        const SizedBox(height: 14),
+        PlanPanel(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'You subscribed on the web',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              Text(
+                'You can’t change plan here. Want another one? Cancel first. '
+                'When ${tierLabel(mine ?? '')} ends, you can pick a new plan '
+                'here.',
+                style: const TextStyle(fontSize: 16),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        LegalLinks(onRestore: () => openRestore(context, c)),
+      ],
     );
   }
 }

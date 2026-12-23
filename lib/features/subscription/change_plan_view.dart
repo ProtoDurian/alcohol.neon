@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../generated/zinc/models/downgrade_preview_res.dart';
 import '../../generated/zinc/models/plan_res.dart';
-import '../../theme/colour_setting.dart';
-import '../../theme/glass.dart';
-import '../../widgets/glass_list.dart';
 import '../../widgets/glass_page.dart';
 import '../../widgets/paper_button.dart';
 import 'billing_pages.dart';
 import 'billing_widgets.dart';
-import 'plan_perks.dart';
+import 'freeze_policy.dart';
+import 'plan_looks.dart';
 import 'subscription_controller.dart';
 import 'subscription_view.dart';
 import 'tier.dart';
@@ -85,7 +83,6 @@ class _ChangePlanViewState extends State<ChangePlanView> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: c,
     builder: (context, _) {
-      final t = GlassTokens.of(context);
       final from = tierLabel(widget.from.key ?? '');
       final to = tierLabel(widget.to.key ?? '');
       final price = c.priceOf(widget.to);
@@ -96,6 +93,9 @@ class _ChangePlanViewState extends State<ChangePlanView> {
           (_preview?.habits?.length ?? 0) > _preview!.habitsMax!;
       final freezeCap = widget.to.freezeBase;
       final loseFreezes = !_up && _freezes != null && _freezes! > freezeCap;
+      final bonus = _up && isStarterWeekly(widget.to.freezePolicy)
+          ? widget.to.freezeBase - widget.from.freezeBase
+          : 0;
       return GlassPage(
         title: 'Change plan',
         dock: Column(
@@ -144,176 +144,61 @@ class _ChangePlanViewState extends State<ChangePlanView> {
           ],
         ),
         children: [
-          _Hero(
+          PlanCards(
+            plans: c.paidPlans,
+            lit: widget.to.key,
+            mine: widget.from.key,
             lead: _up
                 ? 'More room. Same streaks.'
                 : 'You keep $from until ${day == null ? 'your next renewal' : dayMonth(day)}.',
-            wisp: _up ? WispPose.hello : WispPose.sit,
+            price: c.priceOf,
           ),
-          _TwoPlans(from: widget.from, to: widget.to),
-          if (_up)
-            GlassSection(
-              children: [
-                GlassRow(
-                  leading: Icon(Icons.schedule_rounded, color: t.muted),
-                  title: 'Starts right away',
-                  subtitle: '${c.company} shows today’s charge before you pay',
-                ),
-              ],
-            )
-          else if (over || loseFreezes)
-            GlassSection(
-              title: 'What changes',
-              children: [
-                if (over)
-                  GlassRow(
-                    leading: Icon(Icons.task_alt_rounded, color: t.muted),
-                    title: 'You can keep ${_preview!.habitsMax} habits',
-                    subtitle:
-                        'You have ${_preview!.habits!.length}. You choose '
-                        'which ones.',
-                  ),
-                if (loseFreezes)
-                  GlassRow(
-                    leading: Icon(Icons.ac_unit_rounded, color: t.muted),
-                    title:
-                        'You can hold $freezeCap '
-                        'freeze${freezeCap == 1 ? '' : 's'}',
-                    subtitle:
-                        'You have $_freezes. You lose ${_freezes! - freezeCap}.',
-                  ),
-              ],
+          CompareCard(plans: c.paidPlans, lit: widget.to.key),
+          if (_up || over || loseFreezes) ...[
+            const SizedBox(height: 12),
+            PlanPanel(
+              child: Column(
+                children: _up
+                    ? [
+                        PlanFact(
+                          icon: Icons.schedule_rounded,
+                          title: 'Starts right away',
+                          subtitle:
+                              '${c.company} shows today’s charge before you pay',
+                        ),
+                        if (bonus > 0)
+                          PlanFact(
+                            icon: Icons.ac_unit_rounded,
+                            title:
+                                '+$bonus freeze${bonus == 1 ? '' : 's'} on your '
+                                'first upgrade',
+                          ),
+                      ]
+                    : [
+                        if (over)
+                          PlanFact(
+                            icon: Icons.task_alt_rounded,
+                            title: 'You can keep ${_preview!.habitsMax} habits',
+                            subtitle:
+                                'You have ${_preview!.habits!.length}. You '
+                                'choose which ones.',
+                          ),
+                        if (loseFreezes)
+                          PlanFact(
+                            icon: Icons.ac_unit_rounded,
+                            title:
+                                'You can hold $freezeCap '
+                                'freeze${freezeCap == 1 ? '' : 's'}',
+                            subtitle:
+                                'You have $_freezes. You lose '
+                                '${_freezes! - freezeCap}.',
+                          ),
+                      ],
+              ),
             ),
+          ],
         ],
       );
     },
   );
-}
-
-class _Hero extends StatelessWidget {
-  final String lead;
-  final WispPose wisp;
-  const _Hero({required this.lead, required this.wisp});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    return SizedBox(
-      height: 104,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            right: 16,
-            bottom: -14,
-            child: WispPicture(wisp, height: 124),
-          ),
-          Positioned(
-            left: 4,
-            bottom: 12,
-            width: 200,
-            child: Text(
-              lead,
-              style: TextStyle(color: t.muted, fontSize: 17, height: 1.35),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The current plan ("now") next to the new one, which is lit.
-class _TwoPlans extends StatelessWidget {
-  final PlanRes from, to;
-  const _TwoPlans({required this.from, required this.to});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final pop = theme.extension<Paper>()?.pop ?? t.highlight;
-    final lit = pop.withValues(alpha: 0.42);
-    final rows = compareRows([from, to]);
-    Widget cell(Object v, {bool on = false, double h = 37}) => Container(
-      height: h,
-      color: on ? lit : null,
-      alignment: Alignment.center,
-      child: switch (v) {
-        true => Icon(Icons.check_rounded, size: 20, color: t.accent),
-        false => const Text('–'),
-        Widget w => w,
-        _ => Text(
-          '$v',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: on ? FontWeight.w700 : FontWeight.w400,
-          ),
-        ),
-      },
-    );
-    final head = TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-      color: t.muted,
-      height: 1.2,
-    );
-    return Glass(
-      padding: EdgeInsets.zero,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: Table(
-          columnWidths: const {
-            0: FlexColumnWidth(),
-            1: FixedColumnWidth(86),
-            2: FixedColumnWidth(86),
-          },
-          border: TableBorder(
-            horizontalInside: BorderSide(color: t.separator, width: 0.5),
-          ),
-          children: [
-            TableRow(
-              children: [
-                const SizedBox(height: 46),
-                cell(
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(tierLabel(from.key ?? ''), style: head),
-                        Text('now', style: head.copyWith(fontSize: 12)),
-                      ],
-                    ),
-                  ),
-                  h: 46,
-                ),
-                cell(
-                  Text(
-                    tierLabel(to.key ?? ''),
-                    style: head.copyWith(color: theme.colorScheme.onSurface),
-                  ),
-                  on: true,
-                  h: 46,
-                ),
-              ],
-            ),
-            for (final r in rows)
-              TableRow(
-                children: [
-                  Container(
-                    height: 37,
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.only(left: 14),
-                    child: Text(r.label, style: const TextStyle(fontSize: 15)),
-                  ),
-                  cell(r.values[0]),
-                  cell(r.values[1], on: true),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }

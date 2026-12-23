@@ -137,7 +137,6 @@ class _BillingNoticesState extends State<BillingNotices> {
         body:
             'You have ${tierLabel(s.planTier ?? s.tier)}'
             '${until == null ? '' : ' until ${dayMonth(until)}'}.',
-        wisp: WispPose.puzzled,
         onClose: () {
           BillingNoticeMemory.instance.closePaymentCard();
           setState(() => _show = false);
