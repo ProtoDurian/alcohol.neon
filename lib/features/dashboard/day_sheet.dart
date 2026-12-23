@@ -582,6 +582,8 @@ class _FriendCard extends StatelessWidget {
           painter: _Fill(p.toDouble(), side: wide, color: ink.pop),
         ),
         child: SizedBox(
+          // The full width, so the status line is not as narrow as the name.
+          width: double.infinity,
           height: 86,
           child: Stack(
             children: [
