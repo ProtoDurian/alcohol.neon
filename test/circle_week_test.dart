@@ -4,49 +4,81 @@ import 'package:alcohol_neon/generated/zinc/models/circle_progress_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/perfect_week_res.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Today's \"Your circle today\" and \"Perfect week\" cards.
+/// The day sheet's words and order, and zinc's circle and week.
 void main() {
   const p = WeekDayState.perfect,
       n = WeekDayState.notPerfect,
       o = WeekDayState.pending,
       r = WeekDayState.rest;
 
-  group('circle headline', () {
-    test('names who finished, then who is halfway', () {
+  test('friends go still going (furthest first), not yet, done, rest', () {
+    final order = circleOrder(const [
+      CircleMember('Mei', 0),
+      CircleMember('Jim', 100),
+      CircleMember('Sam', 0, rest: true),
+      CircleMember('Ana', 50),
+      CircleMember('Ben', 75),
+      CircleMember('Kai', 25),
+      CircleMember('Zoe', 100),
+    ]);
+    expect(order.map((m) => m.name), [
+      'Ben',
+      'Ana',
+      'Kai',
+      'Mei',
+      'Jim',
+      'Zoe',
+      'Sam',
+    ]);
+  });
+
+  group('day sheet week words', () {
+    test('a perfect week may include days with nothing due', () {
+      expect(weekTitle([r, p, p, p, p, p, r]), 'Perfect week!');
+      expect(weekTitle([p, p, p, p, o, o, o]), '4 perfect days');
+      expect(weekTitle([p, n, o, o, o, o, o]), '1 perfect day');
+    });
+    test('today open asks for the next perfect day', () {
       expect(
-        circleHeadline(const [
-          CircleMember('You', 25, me: true),
-          CircleMember('Jim', 100),
-          CircleMember('Ana', 50),
-        ]),
-        'Jim finished everything. Ana is halfway.',
+        weekLine([p, p, p, o, o, o, o], today: 3, earns: true, full: false),
+        'Finish today for number\u00a04.',
       );
     });
-    test('the user finishing comes first and says today', () {
+    test('a dash ends the week, without saying missed', () {
+      final line = weekLine(
+        [p, n, p, o, o, o, o],
+        today: 3,
+        earns: true,
+        full: false,
+      );
+      expect(line, 'A new week starts Sunday.');
+    });
+    test('a finished week promises a freeze only when it earns one and '
+        'there is room', () {
+      const week = [p, p, p, p, p, p, p];
       expect(
-        circleHeadline(const [
-          CircleMember('You', 100, me: true),
-          CircleMember('Jim', 100),
-        ]),
-        'You and Jim finished everything today.',
+        weekLine(week, today: 6, earns: true, full: false),
+        'Your freeze comes when the week ends.',
+      );
+      expect(
+        weekLine(week, today: 6, earns: true, full: true),
+        'Your freezes are full.',
+      );
+      expect(
+        weekLine(week, today: 6, earns: false, full: false),
+        'Every day done.',
       );
     });
-    test('everyone resting is a rest day, not a slow start', () {
+    test('today done with days left keeps the old line, and full freezes '
+        'promise none', () {
+      const week = [p, p, p, p, o, o, o];
       expect(
-        circleHeadline(const [
-          CircleMember('You', 0, me: true, rest: true),
-          CircleMember('qa3', 0, rest: true),
-        ]),
-        'Nothing due today. A rest day.',
+        weekLine(week, today: 3, earns: true, full: false),
+        perfectWeekLine(week, today: 3, earns: true),
       );
-    });
-    test('nobody started', () {
       expect(
-        circleHeadline(const [
-          CircleMember('You', 0, me: true),
-          CircleMember('Jim', 0),
-        ]),
-        'Nobody has started yet today.',
+        weekLine(week, today: 3, earns: true, full: true),
+        isNot(contains('freeze')),
       );
     });
   });
