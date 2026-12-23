@@ -50,6 +50,7 @@ import 'dashboard_controller.dart';
 import 'owed.dart';
 import 'row_hint.dart';
 import 'tag_check_in_sheet.dart';
+import 'week_button.dart';
 import 'today_plan.dart';
 
 /// Opens the habit editor (create when [habitId] is null, else edit) and reloads
@@ -796,19 +797,12 @@ class _TodayState extends State<_Today> {
         ? 'See you tomorrow.'
         : 'Next: ${next!.habit.name ?? 'Habit'}'
               '${when.isEmpty ? '' : ' · $when'}';
-    // zinc keeps a streak per habit, not one for the day: show the longest.
-    final streak = c.habits.fold(
-      0,
-      (best, h) => h.enabled ? math.max(best, h.status.currentStreak) : best,
-    );
     return _Hero(
       greeting: _visitCard(context, now),
       title: 'Today',
       win: win,
       dim: c.stale,
-      streak: streak,
-      lit: plan.items.any((i) => i.state == TodayState.done),
-      onStreak: () => _openDay(context, DaySection.week),
+      onWeek: () => _openDay(context, DaySection.week),
       child: _HeroDay(
         done: done,
         total: total,
@@ -910,7 +904,7 @@ class _TodayState extends State<_Today> {
           title: 'Could not refresh the dashboard',
           body:
               'Saved actions are kept. Totals may be out of date. '
-              'Retry refresh — do not submit the action again.',
+              'Retry refresh. Do not submit the action again.',
           action: GlassTextButton(
             label: 'Retry',
             onPressed: () => c.load(quiet: true),
@@ -1153,7 +1147,7 @@ class _StatusShade extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(_StatusShade old) => old.top != top;
 }
 
-/// Today's top block: the title with the streak and the inbox, the visit
+/// Today's top block: the title with the week and the inbox, the visit
 /// card, then [child] (what is left today).
 /// A wash of the accent over the glass, edge to edge with round lower
 /// corners; it turns brighter once the day is done ([win]).
@@ -1167,12 +1161,8 @@ class _Hero extends StatelessWidget {
   /// until today's arrives.
   final bool dim;
 
-  /// The longest current streak, in days; 0 hides the pill.
-  final int streak;
-
-  /// A habit is done today, so the flame is lit.
-  final bool lit;
-  final VoidCallback onStreak;
+  /// Opens the day sheet at the perfect week.
+  final VoidCallback onWeek;
   final Widget child;
 
   const _Hero({
@@ -1180,9 +1170,7 @@ class _Hero extends StatelessWidget {
     required this.title,
     required this.win,
     required this.dim,
-    required this.streak,
-    required this.lit,
-    required this.onStreak,
+    required this.onWeek,
     required this.child,
   });
 
@@ -1245,10 +1233,8 @@ class _Hero extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    if (streak > 0) ...[
-                      _StreakPill(days: streak, lit: lit, onTap: onStreak),
-                      const SizedBox(width: 10),
-                    ],
+                    WeekButton(onTap: onWeek),
+                    const SizedBox(width: 10),
                     const InboxBell(),
                   ],
                 ),
@@ -1292,60 +1278,6 @@ class _Hero extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// The streak beside the title: a flame, amber once a habit is done today,
-/// and the days. It opens the day sheet at the perfect week.
-class _StreakPill extends StatelessWidget {
-  final int days;
-  final bool lit;
-  final VoidCallback onTap;
-  const _StreakPill({
-    required this.days,
-    required this.lit,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    return Pressable(
-      onTap: onTap,
-      child: Semantics(
-        button: true,
-        label: 'Longest streak: $days day${days == 1 ? '' : 's'}',
-        excludeSemantics: true,
-        child: Glass(
-          strong: true,
-          soft: true,
-          radius: const BorderRadius.all(Radius.circular(18)),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: SizedBox(
-            height: 36,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.local_fire_department_rounded,
-                  size: 18,
-                  color: lit ? AppColors.streakOf(context) : t.muted,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '$days',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -3036,7 +2968,7 @@ class _SafetyNets extends StatelessWidget {
     final t = GlassTokens.of(context);
     final freezes = freezeSummary(buffers.balance, loading: buffers.loading);
     final vacation = switch (buffers.vacationOn) {
-      null => buffers.loading ? '…' : '—',
+      null => buffers.loading ? '…' : '·',
       true => 'On',
       false => 'Off',
     };
@@ -3185,7 +3117,7 @@ void _showSafetyNets(BuildContext context, BuffersController buffers) {
               null,
               'Skips',
               'You choose these. Swipe a habit right, or tap its name, when '
-                  'you know you won’t do it today — it won’t break your streak '
+                  'you know you won’t do it today. It won’t break your streak '
                   'or charge you. Limited to a monthly allowance.',
             ),
             _infoRow(

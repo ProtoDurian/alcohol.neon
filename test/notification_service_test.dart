@@ -5,6 +5,7 @@ import 'package:alcohol_neon/generated/zinc/models/habit_version_meta_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/stake_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/week_status_res.dart';
 import 'package:alcohol_neon/services/notification_service.dart';
+import 'package:alcohol_neon/services/reminder_plan.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -53,10 +54,16 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<MethodCall> calls;
 
-  List<Map<dynamic, dynamic>> schedules() => calls
+  List<Map<dynamic, dynamic>> all() => calls
       .where((call) => call.method == 'zonedSchedule')
       .map((call) => call.arguments as Map<dynamic, dynamic>)
       .toList();
+
+  /// The habits' own reminders, without the 9pm last calls.
+  List<Map<dynamic, dynamic>> schedules() => [
+    for (final s in all())
+      if (!(s['scheduledDateTime'] as String).endsWith('T21:00:00')) s,
+  ];
 
   setUp(() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -95,6 +102,23 @@ void main() {
       expect(emitted[0]['scheduledDateTime'], '2026-01-10T09:00:00');
       expect(emitted[1]['timeZoneName'], 'Asia/Singapore');
       expect(emitted[1]['scheduledDateTime'], '2026-01-11T09:00:00');
+      expect(emitted[0]['title'], 'Read. You in?');
+      // Count 0 and a money stake on the first open day.
+      expect([...moneyLines, ...zeroLines], contains(emitted[0]['body']));
+      // Last calls: New York's Saturday is past 9am but still open, so
+      // tonight's comes first; Singapore's 9am is now, its 9pm still ahead.
+      final last = all().where((s) => !schedules().contains(s)).toList();
+      expect(
+        [
+          for (final s in last)
+            '${s['timeZoneName']} ${s['scheduledDateTime']}',
+        ],
+        [
+          'America/New_York 2026-01-03T21:00:00',
+          'Asia/Singapore 2026-01-04T21:00:00',
+        ],
+      );
+      expect(lastCallLines, contains(last[0]['body']));
       // One-shots (re-planned every sync), so a settled day can be skipped.
       for (final schedule in emitted) {
         expect(schedule['matchDateTimeComponents'], isNull);

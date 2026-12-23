@@ -1,3 +1,25 @@
+## [1.66.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.65.0...v1.66.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* new reminder wording and a 9pm last call ([98b4c6f](https://github.com/ProtoDurian/alcohol.neon/commit/98b4c6fe7d2a9189e22daf744187005fae56583f))
+
+## [1.65.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.64.1...v1.65.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* week button is a plain calendar ([c3a4bb7](https://github.com/ProtoDurian/alcohol.neon/commit/c3a4bb7f8a0a33d628448cc99392dba8c413c976))
+* week button replaces the streak pill on Today ([0cde30a](https://github.com/ProtoDurian/alcohol.neon/commit/0cde30a7fe1595f95d2abc6af9729280b29c94c9))
+
+## [1.64.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.64.0...v1.64.1) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* no em dashes in app text ([2b86c73](https://github.com/ProtoDurian/alcohol.neon/commit/2b86c7378340c7532368ea8f0c0e84b0993162f2))
+
 ## [1.64.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.63.0...v1.64.0) (2026-12-23)
 
 

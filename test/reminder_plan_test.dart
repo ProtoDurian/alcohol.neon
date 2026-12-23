@@ -17,6 +17,9 @@ void main() {
 
   HabitOverviewHabitRes habit({
     String id = 'h1',
+    String? name,
+    double stake = 1,
+    int count = 0,
     bool enabled = true,
     String? time = '09:00:00',
     List<bool>? days = everyDay,
@@ -26,15 +29,15 @@ void main() {
     String? todayStatus = 'not_applicable',
   }) => HabitOverviewHabitRes(
     id: id,
-    name: id,
+    name: name ?? id,
     notificationTime: time,
     days: days,
     timezone: timezone,
-    stake: const StakeRes(amount: 1),
+    stake: StakeRes(amount: stake),
     enabled: enabled,
     charity: const HabitCharityRefRes(),
     status: HabitStatusRes(
-      currentStreak: 0,
+      currentStreak: count,
       maxStreak: 0,
       isCompleteToday: doneToday,
       week: const WeekStatusRes(),
@@ -48,8 +51,10 @@ void main() {
   // Monday 15 June 2026, 08:00 in Singapore (UTC+8) — before 09:00 reminders.
   final monday8am = DateTime.utc(2026, 6, 15, 0);
 
+  /// The normal reminders' times; last calls are checked on their own.
   List<String> wallTimes(List<PlannedReminder> plan) => [
-    for (final r in plan) r.at.toIso8601String().substring(0, 16),
+    for (final r in plan)
+      if (!r.lastCall) r.at.toIso8601String().substring(0, 16),
   ];
 
   String day(int d) => '2026-06-${d.toString().padLeft(2, '0')}T09:00';
@@ -72,7 +77,7 @@ void main() {
       habit(doneToday: true, todayStatus: null),
     ], now: monday8am);
     expect(wallTimes(plan).first, day(16));
-    expect(plan, hasLength(6));
+    expect(wallTimes(plan), hasLength(6));
   });
 
   test('not_applicable, missing or unknown status stays open', () {
@@ -149,7 +154,224 @@ void main() {
 
   test('crosses month boundaries', () {
     final plan = planReminders([habit()], now: DateTime.utc(2026, 6, 30, 0));
-    expect(plan.last.at.toIso8601String().substring(0, 16), '2026-07-06T09:00');
+    expect(wallTimes(plan).last, '2026-07-06T09:00');
+  });
+
+  group('last call', () {
+    List<String> lastCalls(List<PlannedReminder> plan) => [
+      for (final r in plan)
+        if (r.lastCall) r.at.toIso8601String().substring(0, 16),
+    ];
+    String nine(int d) => '2026-06-${d.toString().padLeft(2, '0')}T21:00';
+
+    test('9pm on each open scheduled day, in the habit zone', () {
+      // Mon, Wed, Fri.
+      final plan = planReminders([
+        habit(days: const [false, true, false, true, false, true, false]),
+      ], now: monday8am);
+      expect(lastCalls(plan), [nine(15), nine(17), nine(19)]);
+      expect(
+        plan.firstWhere((r) => r.lastCall).at.location.name,
+        'Asia/Singapore',
+      );
+    });
+
+    test('skipped when the reminder is after 7pm, kept at 7pm sharp', () {
+      for (final (time, has) in [
+        ('18:59:00', true),
+        ('19:00:00', true),
+        ('19:01:00', false),
+        ('20:00:00', false),
+      ]) {
+        final plan = planReminders([habit(time: time)], now: monday8am);
+        expect(lastCalls(plan).isNotEmpty, has, reason: time);
+      }
+    });
+
+    test('gone on a day the habit is settled, kept when only the reminder '
+        'has passed', () {
+      final done = planReminders([
+        habit(todayStatus: 'succeeded'),
+      ], now: monday8am);
+      expect(lastCalls(done).first, nine(16));
+      // Monday 10:00 Singapore: 9am has passed, the day is still open.
+      final open = planReminders([habit()], now: DateTime.utc(2026, 6, 15, 2));
+      expect(lastCalls(open).first, nine(15));
+      expect(wallTimes(open).first, day(16));
+    });
+
+    test('under 64: last calls go first, latest first', () {
+      List<HabitOverviewHabitRes> many(int n) => [
+        for (var i = 0; i < n; i++) habit(id: 'h$i'),
+      ];
+      // 4 habits: 28 + 28 fit.
+      expect(planReminders(many(4), now: monday8am), hasLength(56));
+      // 5 habits: 35 + 35, so the 6 latest last calls go.
+      final five = planReminders(many(5), now: monday8am);
+      expect(five, hasLength(64));
+      expect(wallTimes(five), hasLength(35));
+      final calls = five.where((r) => r.lastCall).toList();
+      expect(calls, hasLength(29));
+      expect(calls.last.at.day, 20, reason: 'Sunday 21st has none left');
+      // 10 habits: 70 reminders alone are too many, soonest kept.
+      final ten = planReminders(many(10), now: monday8am);
+      expect(ten, hasLength(maxPendingReminders));
+      expect(ten.where((r) => r.lastCall), isEmpty);
+      expect(ten.last.at.day, 21);
+    });
+  });
+
+  group('words', () {
+    // 9 weeks, so the rolls and rotations get many days.
+    List<PlannedReminder> weeks(List<HabitOverviewHabitRes> habits) =>
+        planReminders(
+          habits,
+          now: monday8am,
+          horizon: const Duration(days: 63),
+          max: 100000,
+        );
+    final start = {for (final i in startLines) everydayLines[i]};
+
+    test('quit habits never get a line about starting a task', () {
+      final quit = weeks([habit(name: 'No sugar', stake: 0, count: 1)]);
+      final run = weeks([habit(name: 'Morning run', stake: 0, count: 1)]);
+      expect(quit.where((r) => start.contains(r.body)), isEmpty);
+      expect(run.where((r) => start.contains(r.body)), isNotEmpty);
+      for (final name in [
+        'No sugar',
+        'quit vaping',
+        "Don't snooze",
+        'Stop scrolling',
+        'Less coffee',
+      ]) {
+        expect(isQuitHabit(name), isTrue, reason: name);
+      }
+      for (final name in ['Notebook', 'Nothing new', 'Lesson', 'Read']) {
+        expect(isQuitHabit(name), isFalse, reason: name);
+      }
+    });
+
+    test('variant order: last call, money, count 3+, count 0', () {
+      final ids = [for (var i = 0; i < 40; i++) 'h$i'];
+      final money = {...moneyLines}, calls = {...lastCallLines};
+      // Count 5, money stake: the first open day is money or the count.
+      final staked = planReminders(
+        [for (final id in ids) habit(id: id, count: 5)],
+        now: monday8am,
+        max: 100000,
+      );
+      final firsts = [
+        for (final id in ids)
+          staked.firstWhere((r) => r.habit.id == id && !r.lastCall).body,
+      ];
+      expect(firsts.where(money.contains), isNotEmpty);
+      expect(firsts.where(countLines(5).contains), isNotEmpty);
+      expect(
+        firsts.where((b) => !money.contains(b) && !countLines(5).contains(b)),
+        isEmpty,
+      );
+      // Last call wins over money; money never shows without a stake.
+      expect(staked.where((r) => r.lastCall).map((r) => r.body).toSet(), calls);
+      final free = planReminders([
+        for (final id in ids) habit(id: id, count: 0, stake: 0),
+      ], now: monday8am);
+      expect(free.where((r) => money.contains(r.body)), isEmpty);
+      for (final id in ids) {
+        expect(
+          zeroLines,
+          contains(free.firstWhere((r) => r.habit.id == id).body),
+        );
+      }
+    });
+
+    test('the count only on the first open day, and never stale', () {
+      final count = {...countLines(5), ...zeroLines};
+      final plan = weeks([habit(count: 5, stake: 0)]);
+      expect(countLines(5), contains(plan.first.body));
+      expect(plan.skip(1).where((r) => count.contains(r.body)), isEmpty);
+      // 10:00: Monday's reminder passed and Monday is still open, so
+      // Tuesday's count could be wrong either way.
+      final late = planReminders([
+        habit(count: 5, stake: 0),
+      ], now: DateTime.utc(2026, 6, 15, 2));
+      expect(late.where((r) => count.contains(r.body)), isEmpty);
+      // Done today: tomorrow is the first open day, after today counted.
+      final done = planReminders([
+        habit(count: 5, stake: 0, todayStatus: 'succeeded'),
+      ], now: monday8am);
+      expect(countLines(5), contains(done.first.body));
+      // 1 and 2 have no count line.
+      for (final n in [1, 2]) {
+        final plan = planReminders([habit(count: n, stake: 0)], now: monday8am);
+        expect(countLines(n).contains(plan.first.body), isFalse);
+        expect(zeroLines.contains(plan.first.body), isFalse);
+      }
+    });
+
+    test('money about 1 day in 3, Wisp about 1 in 8 and never on a last '
+        'call', () {
+      final plan = weeks([
+        for (var i = 0; i < 6; i++) habit(id: 'h$i', count: 1),
+      ]);
+      final normal = plan.where((r) => !r.lastCall).toList();
+      final money = normal.where((r) => moneyLines.contains(r.body)).length;
+      expect(money / normal.length, inInclusiveRange(0.22, 0.45));
+      final wisp = plan.where((r) => r.title.startsWith('Wisp: ')).toList();
+      expect(
+        wisp.length / (normal.length - money),
+        inInclusiveRange(0.06, 0.2),
+      );
+      expect(wisp.where((r) => r.lastCall), isEmpty);
+      expect(wisp.every((r) => wispLines.contains(r.body)), isTrue);
+      expect(wisp.first.title, 'Wisp: ${wisp.first.habit.name}');
+    });
+
+    test('2 habits on one day get different everyday lines', () {
+      final plan = weeks([
+        habit(id: 'a', stake: 0, count: 1),
+        habit(id: 'b', stake: 0, count: 1),
+      ]);
+      final byDay = <int, List<String>>{};
+      for (final r in plan) {
+        if (!everydayLines.contains(r.body)) continue;
+        byDay.putIfAbsent(r.at.day + 100 * r.at.month, () => []).add(r.body);
+      }
+      final both = byDay.values.where((b) => b.length == 2).toList();
+      expect(both, isNotEmpty);
+      for (final b in both) {
+        expect(b[0], isNot(b[1]));
+      }
+    });
+
+    test('titles', () {
+      expect(reminderTitle('Morning run'), 'Morning run. You in?');
+      expect(reminderTitle('Read!'), 'Read! You in?');
+      expect(reminderTitle('Practise piano scales'), 'Practise piano scales');
+      // 19 characters keep the question; 20 do not.
+      expect(
+        reminderTitle('Walk the dog at 7am'),
+        'Walk the dog at 7am. You in?',
+      );
+      expect(reminderTitle('Walk the dog at 7 am'), 'Walk the dog at 7 am');
+      expect(reminderTitle(null), 'Habit. You in?');
+    });
+
+    test('no dash, streak talk, butterfly or money words', () {
+      for (final line in [
+        ...everydayLines,
+        ...lastCallLines,
+        ...moneyLines,
+        ...zeroLines,
+        ...wispLines,
+        ...countLines(12),
+      ]) {
+        expect(
+          line,
+          isNot(matches(RegExp(r'—|streak|in a row|🦋|\$|\d+\.\d'))),
+          reason: line,
+        );
+      }
+    });
   });
 
   test('parseReminderTime', () {
