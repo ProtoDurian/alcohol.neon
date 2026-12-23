@@ -1,3 +1,10 @@
+## [1.61.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.61.1...v1.61.2) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* the daily butterfly loops round the streak card before it lands ([271d95e](https://github.com/ProtoDurian/alcohol.neon/commit/271d95edf6709417cd1c6a88bf8a611b53fc9599))
+
 ## [1.61.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.61.0...v1.61.1) (2026-12-23)
 
 
