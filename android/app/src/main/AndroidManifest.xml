@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The perfect-week wing beats: light vibration primitives (WingHaptics.kt). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- In-app NFC tag read/write/lock (nfc_manager). required=false so devices
          without NFC can still install; the feature degrades gracefully. -->
     <uses-permission android:name="android.permission.NFC" />

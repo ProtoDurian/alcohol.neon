@@ -1,11 +1,13 @@
 // Today's visit card: the approved timing (the butterfly flies from Wisp's
 // hand to the count, the count steps at 250 ms, 1 light haptic as it lands
 // at 600 ms), Reduce Motion, once a day, closing, and its copy per state.
+import 'package:alcohol_neon/features/visit/flight.dart';
 import 'package:alcohol_neon/features/visit/visit_card.dart';
 import 'package:alcohol_neon/features/visit/visit_controller.dart';
 import 'package:alcohol_neon/features/visit/visit_streak.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/theme/colour_setting.dart';
+import 'package:alcohol_neon/widgets/wisp.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,16 +28,25 @@ VisitGreeting greeting(
 
 void main() {
   late List<String> haptics;
+  late List<double> taps;
   setUp(() {
     VisitCard.resetPlayed();
     haptics = [];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-          if (call.method == 'HapticFeedback.vibrate') {
-            haptics.add(call.arguments as String);
-          }
-          return null;
-        });
+    taps = [];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') {
+        haptics.add(call.arguments as String);
+      }
+      return null;
+    });
+    messenger.setMockMethodCallHandler(const MethodChannel('neon/haptics'), (
+      call,
+    ) async {
+      if (call.method == 'tap') taps.add(call.arguments as double);
+      return null;
+    });
   });
 
   Future<void> pump(
@@ -45,6 +56,7 @@ void main() {
     double textScale = 1,
     VoidCallback? onOpen,
     Brightness brightness = Brightness.light,
+    ValueNotifier<bool>? flight,
   }) => tester.pumpWidget(
     MaterialApp(
       theme: brightness == Brightness.light
@@ -52,13 +64,19 @@ void main() {
           : AppTheme.darkFor(AppColour.sky),
       home: MediaQuery(
         data: MediaQueryData(
+          size: const Size(800, 600),
           disableAnimations: reduceMotion,
           textScaler: TextScaler.linear(textScale),
         ),
         child: Scaffold(
           body: Padding(
             padding: const EdgeInsets.all(16),
-            child: VisitCard(greeting: g, hour: 9, onOpen: onOpen ?? () {}),
+            child: VisitCard(
+              greeting: g,
+              hour: 9,
+              onOpen: onOpen ?? () {},
+              flight: flight,
+            ),
           ),
         ),
       ),
@@ -83,9 +101,7 @@ void main() {
     await pump(tester, greeting(fiveDays));
     await tester
         .pump(); // the flight starts once Wisp and the count are laid out
-    final wisp = tester.getCenter(
-      find.byWidgetPredicate((w) => w is Image && w.image == visitCardWisp),
-    );
+    final wisp = tester.getCenter(find.byType(Wisp));
     // It takes off from Wisp's hand, on the right of the card.
     final start = rest(tester);
     expect((start.dx - wisp.dx).abs(), lessThan(46));
@@ -215,5 +231,125 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(VisitCard)).height, greaterThan(110));
+  });
+
+  group('perfect week', () {
+    // The butterfly on the count, not the one flying in the overlay.
+    double cardButterfly(WidgetTester tester) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.descendant(
+                  of: find.byType(VisitCard),
+                  matching: butterfly(),
+                ),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    Future<void> fly(WidgetTester tester) async {
+      for (var ms = 0; ms < 1500; ms += 20) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    testWidgets('1 medium buzz at lift-off, then softer wing taps while he '
+        'is on screen; the count keeps his empty place', (tester) async {
+      final flight = ValueNotifier(false);
+      await pump(tester, greeting(fiveDays, counted: true), flight: flight);
+      await tester.pump();
+      flight.value = true;
+      await tester.pump();
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
+      expect(cardButterfly(tester), 0);
+      await fly(tester);
+
+      // Beats at 275, 505, 735 and 965 ms; at 1195 ms he is above the
+      // screen, so no tap.
+      expect(taps, hasLength(4));
+      for (var i = 1; i < taps.length; i++) {
+        expect(taps[i], lessThan(taps[i - 1]));
+      }
+      expect(taps.first, lessThanOrEqualTo(0.3));
+      expect(haptics, hasLength(1));
+      expect(find.image(flightOpen), findsNothing);
+      expect(days('5 days'), findsOneWidget);
+      expect(cardButterfly(tester), 0);
+    });
+
+    testWidgets('Reduce Motion: no flight, only the lift-off buzz', (
+      tester,
+    ) async {
+      final flight = ValueNotifier(false);
+      await pump(
+        tester,
+        greeting(fiveDays, counted: true),
+        reduceMotion: true,
+        flight: flight,
+      );
+      await tester.pump();
+      flight.value = true;
+      await fly(tester);
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
+      expect(taps, isEmpty);
+      expect(find.image(flightOpen), findsNothing);
+      expect(cardButterfly(tester), 1);
+    });
+
+    testWidgets('scrolled off, he waits and flies when the card is next on '
+        'screen', (tester) async {
+      final flight = ValueNotifier(false);
+      final scroll = ScrollController(initialScrollOffset: 900);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightFor(AppColour.sky),
+          home: Scaffold(
+            body: ListView(
+              controller: scroll,
+              children: [
+                const SizedBox(height: 40),
+                VisitCard(
+                  greeting: greeting(fiveDays, counted: true),
+                  hour: 9,
+                  onOpen: () {},
+                  flight: flight,
+                ),
+                const SizedBox(height: 2000),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      flight.value = true;
+      await fly(tester);
+      expect(haptics, isEmpty);
+
+      scroll.jumpTo(0);
+      await tester.pump();
+      await tester.pump();
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
+      await fly(tester);
+      expect(taps, isNotEmpty);
+      expect(flight.value, isFalse);
+    });
+  });
+
+  test('the approved keys: from the count, down to the middle, then over '
+      'the top, wider than the phone', () {
+    const from = Offset(150, 140);
+    final start = flightAt(0, from, 376);
+    expect(start.centre, from);
+    expect(start.width, 36);
+    final swoop = flightAt(700, from, 376);
+    expect(swoop.centre, const Offset(186, 272));
+    final end = flightAt(1300, from, 376);
+    expect(end.centre.dy, -230);
+    expect(end.width, greaterThan(376));
+    // A wider phone scales x and width, not y.
+    expect(flightAt(700, from, 752).centre, const Offset(372, 272));
+    expect(wingBeats, [275, 505, 735, 965, 1195]);
   });
 }

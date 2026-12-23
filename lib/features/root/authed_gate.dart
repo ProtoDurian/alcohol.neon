@@ -8,6 +8,8 @@ import '../../auth/auth_service.dart';
 import '../../session/session_controller.dart';
 import '../dashboard/dashboard_view.dart';
 import '../nfc/nfc_deep_links.dart';
+import '../../widgets/wisp.dart';
+import '../visit/flight.dart';
 import '../visit/visit_card.dart';
 
 /// Shown once the user is authenticated. Runs the session bootstrap, then shows
@@ -28,8 +30,9 @@ class _AuthedGateState extends State<AuthedGate> {
       if (!mounted) return;
       context.read<SessionController>().bootstrap();
       precacheImage(visitWisp, context);
-      precacheImage(visitCardWisp, context);
+      Wisp.preload(WispPose.sitting).ignore();
       precacheImage(visitButterfly, context);
+      precacheImage(flightOpen, context);
     });
   }
 

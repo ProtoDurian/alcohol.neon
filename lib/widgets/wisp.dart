@@ -58,12 +58,19 @@ class Wisp extends StatelessWidget {
   /// Null hides Wisp from screen readers, for when text nearby says it all.
   final String? semanticLabel;
 
+  /// Puppet parts not drawn, such as [butterfly] when it flies on its own.
+  final Set<String> hide;
+
+  /// The sitting Wisp's own butterfly.
+  static const butterfly = {'wingFar', 'bug', 'wingNear'};
+
   const Wisp(
     this.clip, {
     super.key,
     this.width,
     this.onLoop,
     this.semanticLabel = 'Wisp the sloth',
+    this.hide = const {},
   });
 
   static final _loading = <WispPose, Future<PuppetData>>{};
@@ -111,6 +118,7 @@ class Wisp extends StatelessWidget {
                 clip: clip.key,
                 onEnd: onLoop == null ? null : (_) => onLoop!(),
                 semanticLabel: semanticLabel,
+                hide: hide,
               );
               return pose == WispPose.hanging ? _FadedEnds(child: view) : view;
             },
