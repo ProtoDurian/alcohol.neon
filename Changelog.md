@@ -1,3 +1,16 @@
+## [1.69.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.68.0...v1.69.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* screenshot test for Today layout D ([45657c1](https://github.com/ProtoDurian/alcohol.neon/commit/45657c1c4004e832d2331b1139f56e84ec12b010))
+* Today's top is layout D, Wisp on the day card ([4fb02f9](https://github.com/ProtoDurian/alcohol.neon/commit/4fb02f908bd66366572a0eece83c2c969cc92f48))
+
+
+### 🐛 Bug Fixes 🐛
+
+* Today's visit streak lines up with the title ([f02d8a2](https://github.com/ProtoDurian/alcohol.neon/commit/f02d8a2ad686f32b213370e97141ceaec70d15f4))
+
 ## [1.68.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.67.0...v1.68.0) (2026-12-23)
 
 
