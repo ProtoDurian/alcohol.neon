@@ -340,6 +340,21 @@ class PlanCards extends StatelessWidget {
     final cost = price?.call(p);
     final dark = _dark(context);
     final ink = theme.colorScheme.onSurface;
+    final tag = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF215078) : const Color(0xFFD4EFFF),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Text(
+        'Your plan',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: dark ? const Color(0xFFB3E3FF) : const Color(0xFF235B82),
+        ),
+      ),
+    );
     final card = AnimatedContainer(
       duration: GlassMotion.of(context, GlassMotion.fast),
       padding: EdgeInsets.symmetric(
@@ -374,31 +389,19 @@ class PlanCards extends StatelessWidget {
                 height: 1.3,
               ),
             ),
-            Text('a month', style: TextStyle(fontSize: 14, color: t.muted)),
-          ],
-          if (key == mine)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: dark
-                      ? const Color(0xFF215078)
-                      : const Color(0xFFD4EFFF),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Text(
-                  'Your plan',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: dark
-                        ? const Color(0xFFB3E3FF)
-                        : const Color(0xFF235B82),
-                  ),
-                ),
-              ),
+            // The tag follows "a month" on its line, as in the mockup,
+            // and wraps below it when the card is too narrow.
+            Wrap(
+              spacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('a month', style: TextStyle(fontSize: 14, color: t.muted)),
+                if (key == mine) tag,
+              ],
             ),
+          ],
+          if (key == mine && price == null)
+            Padding(padding: const EdgeInsets.only(top: 6), child: tag),
         ],
       ),
     );

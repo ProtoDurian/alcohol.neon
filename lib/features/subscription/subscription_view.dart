@@ -142,9 +142,20 @@ class _SubscriptionViewState extends State<SubscriptionView>
           title: 'Subscription',
           onRefresh: c.load,
           dock: _dock(context, c),
+          footer: _dock(context, c) == null ? _legal(context, c) : null,
           children: _body(context, c),
         );
       },
+    );
+  }
+
+  /// Restore · Terms · Privacy, at the bottom when there is no dock.
+  Widget _legal(BuildContext context, SubscriptionController c) {
+    final s = c.status!;
+    return LegalLinks(
+      onRestore: c.actions.restore || s.store
+          ? () => openRestore(context, c)
+          : null,
     );
   }
 
@@ -215,14 +226,6 @@ class _SubscriptionViewState extends State<SubscriptionView>
       if (notice == PlanNotice.cancelled || notice == PlanNotice.changeBooked)
         ..._comingRows(context, c, until),
       ..._actions(context, c, notice),
-      if (_dock(context, c) == null) ...[
-        const SizedBox(height: 12),
-        LegalLinks(
-          onRestore: a.restore || s.store
-              ? () => openRestore(context, c)
-              : null,
-        ),
-      ],
     ];
   }
 

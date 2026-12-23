@@ -316,7 +316,11 @@ void main() {
       final s = make();
       s.logto.emailGate = Completer<void>();
       final first = s.auth.signInWith(SignInMethod.email);
-      await pumpEventQueue();
+      // The email sign-in passes several awaits before it reaches Logto; a
+      // fixed number of turns is too few on a slow CI runner.
+      for (var i = 0; i < 50 && s.logto.directSignIns.isEmpty; i++) {
+        await pumpEventQueue();
+      }
       await s.auth.signInWith(SignInMethod.apple);
       await s.auth.signInWith(SignInMethod.email);
       expect(s.logto.directSignIns, [null]);

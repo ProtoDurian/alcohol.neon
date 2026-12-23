@@ -296,6 +296,7 @@ class WebPlansView extends StatelessWidget {
     final mine = c.status?.planTier ?? c.status?.tier;
     return GlassPage(
       title: 'Plans',
+      footer: LegalLinks(onRestore: () => openRestore(context, c)),
       children: [
         PlanCards(plans: c.paidPlans, lit: mine, mine: mine),
         CompareCard(plans: c.plans, lit: mine),
@@ -318,8 +319,6 @@ class WebPlansView extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        LegalLinks(onRestore: () => openRestore(context, c)),
       ],
     );
   }

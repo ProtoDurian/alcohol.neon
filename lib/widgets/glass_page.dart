@@ -24,7 +24,8 @@ bool isCupertino(BuildContext context) => switch (Theme.of(context).platform) {
 /// or a close icon on Android. [dock] floats a primary action at the bottom.
 /// With [tab], the page is one of the home tabs: there is nothing to go back
 /// to, so it has no top bar (and so no [actions]). Its large title sits where
-/// Today's does and scrolls away under a frosted status bar.
+/// Today's does and scrolls away under a frosted status bar. [footer] sits
+/// at the bottom of a short page and after the content of a long one.
 class GlassPage extends StatelessWidget {
   final String title;
   final List<Widget> children;
@@ -33,6 +34,7 @@ class GlassPage extends StatelessWidget {
   final Widget? dock;
   final Widget? floatingActionButton;
   final List<Widget> actions;
+  final Widget? footer;
 
   /// Pull to refresh, when the page shows server data.
   final Future<void> Function()? onRefresh;
@@ -46,6 +48,7 @@ class GlassPage extends StatelessWidget {
     this.dock,
     this.floatingActionButton,
     this.actions = const [],
+    this.footer,
     this.onRefresh,
   });
 
@@ -79,10 +82,26 @@ class GlassPage extends StatelessWidget {
                   16,
                   4,
                   16,
-                  32 + (dock == null ? bottom : 0),
+                  footer != null ? 0 : 32 + (dock == null ? bottom : 0),
                 ),
                 sliver: SliverList.list(children: children),
               ),
+              if (footer case final footer?)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      12,
+                      16,
+                      8 + (dock == null ? bottom : 0),
+                    ),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: footer,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
