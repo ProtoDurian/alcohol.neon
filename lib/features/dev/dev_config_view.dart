@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../widgets/app_loader.dart';
+
 import 'package:flutter/services.dart';
 
 import '../../config/app_config.dart';
@@ -10,6 +12,7 @@ import '../../theme/glass.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
+import 'flight_demo_view.dart';
 import 'wisp_gallery_view.dart';
 
 /// Prompts for the dev password ("iitm") then opens [DevConfigView]. Pass
@@ -398,6 +401,24 @@ class _DevConfigViewState extends State<DevConfigView> {
               title: 'Wisp animations',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const WispGalleryView()),
+              ),
+            ),
+            GlassRow(
+              leading: const Icon(Icons.flutter_dash_outlined),
+              title: 'Play butterfly flight',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const FlightDemoView(landing: false),
+                ),
+              ),
+            ),
+            GlassRow(
+              leading: const Icon(Icons.event_available_outlined),
+              title: 'Play streak landing',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const FlightDemoView(landing: true),
+                ),
               ),
             ),
           ],

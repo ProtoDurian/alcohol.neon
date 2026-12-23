@@ -1,6 +1,8 @@
-// Today's visit card: the approved timing (the butterfly flies from Wisp's
-// hand to the count, the count steps at 250 ms, 1 light haptic as it lands
-// at 600 ms), Reduce Motion, once a day, closing, and its copy per state.
+// Today's visit card: the landing (the butterfly flies from Wisp's hand
+// round the card to the count over visitLanding, the count steps and 1
+// light haptic as it lands), Reduce Motion, once a day, closing, and its
+// copy per state.
+import 'package:alcohol_neon/features/dev/flight_demo_view.dart';
 import 'package:alcohol_neon/features/visit/flight.dart';
 import 'package:alcohol_neon/features/visit/visit_card.dart';
 import 'package:alcohol_neon/features/visit/visit_controller.dart';
@@ -86,8 +88,6 @@ void main() {
   Finder days(String text) => find.text(text, findRichText: true);
   Finder butterfly() =>
       find.byWidgetPredicate((w) => w is Image && w.image == visitButterfly);
-  // The butterfly's resting place: on the count, left of Wisp.
-  Offset rest(WidgetTester tester) => tester.getCenter(butterfly());
   bool resting(WidgetTester tester) {
     final c = tester.getCenter(butterfly());
     final count = tester.getTopRight(days('5 days'));
@@ -96,35 +96,50 @@ void main() {
 
   final fiveDays = [d(17), d(18), d(19), d(20), d(21)];
 
-  testWidgets('first open: the butterfly flies from Wisp to the count, the '
-      'count steps 4 → 5 at 250 ms, 1 buzz as it lands', (tester) async {
+  // The flying butterfly: the one above the screen, not the card's own.
+  Offset flyer(WidgetTester tester) {
+    final own = find
+        .descendant(of: find.byType(VisitCard), matching: butterfly())
+        .evaluate()
+        .toSet();
+    final e = butterfly().evaluate().singleWhere((e) => !own.contains(e));
+    return tester.getCenter(find.byElementPredicate((x) => x == e));
+  }
+
+  testWidgets('first open: the butterfly lifts off Wisp, loops round the '
+      'card and lands on the count; the count steps and 1 buzz as it lands', (
+    tester,
+  ) async {
     await pump(tester, greeting(fiveDays));
-    await tester
-        .pump(); // the flight starts once Wisp and the count are laid out
+    await tester.pump(); // it flies once Wisp and the count are laid out
     final wisp = tester.getCenter(find.byType(Wisp));
+    final card = tester.getRect(find.byType(VisitCard));
     // It takes off from Wisp's hand, on the right of the card.
-    final start = rest(tester);
-    expect((start.dx - wisp.dx).abs(), lessThan(46));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(days('4 days'), findsOneWidget);
-    final early = rest(tester);
-    expect(early.dx, lessThan(start.dx));
-    expect(haptics, isEmpty);
+    expect((flyer(tester).dx - wisp.dx).abs(), lessThan(46));
+    expect(visitLanding, const Duration(milliseconds: 2500));
 
-    await tester.pump(const Duration(milliseconds: 200)); // 300 ms
+    var above = false, below = false, left = false;
+    for (var ms = 50; ms <= 2300; ms += 50) {
+      await tester.pump(const Duration(milliseconds: 50));
+      final at = flyer(tester);
+      above |= at.dy < card.top;
+      below |= at.dy > card.bottom;
+      left |= at.dx < card.left;
+      expect(days('4 days'), findsOneWidget);
+      expect(haptics, isEmpty);
+    }
+    // Round the card: over it, past its left edge and under it.
+    expect(above && below && left, isTrue);
+
+    await tester.pump(const Duration(milliseconds: 150)); // 2450 ms
     expect(days('5 days'), findsOneWidget);
-    expect(rest(tester).dx, lessThan(early.dx));
     expect(haptics, isEmpty);
-
-    await tester.pump(const Duration(milliseconds: 250)); // 550 ms
-    expect(haptics, isEmpty);
-    await tester.pump(const Duration(milliseconds: 100)); // 650 ms
+    await tester.pump(const Duration(milliseconds: 100)); // 2550 ms
     expect(haptics, ['HapticFeedbackType.lightImpact']);
 
     await tester.pumpAndSettle();
-    expect(days('5 days'), findsOneWidget);
+    expect(butterfly(), findsOneWidget); // the flight is gone
     expect(resting(tester), isTrue);
-    expect(start.dx - rest(tester).dx, greaterThan(150));
     expect(haptics, hasLength(1));
     expect(find.text('Good morning!'), findsOneWidget);
   });
@@ -351,5 +366,52 @@ void main() {
     // A wider phone scales x and width, not y.
     expect(flightAt(700, from, 752).centre, const Offset(372, 272));
     expect(wingBeats, [275, 505, 735, 965, 1195]);
+  });
+
+  group('dev menu demos', () {
+    Future<void> open(WidgetTester tester, {required bool landing}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightFor(AppColour.sky),
+            home: FlightDemoView(landing: landing),
+          ),
+        );
+    Future<void> again(WidgetTester tester) async {
+      await tester.tap(find.text('Play again'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+    }
+
+    testWidgets('the flight plays with its real haptics on every tap', (
+      tester,
+    ) async {
+      await open(tester, landing: false);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
+      expect(taps, isNotEmpty);
+      await again(tester);
+      expect(haptics, hasLength(2));
+    });
+
+    testWidgets('the landing plays on every tap and leaves today alone', (
+      tester,
+    ) async {
+      await open(tester, landing: true);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(haptics, ['HapticFeedbackType.lightImpact']);
+      await again(tester);
+      expect(haptics, hasLength(2));
+
+      // Today's real card still lands on its first open.
+      final now = DateTime.now().toUtc();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, greeting([today]));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(haptics, hasLength(3));
+    });
   });
 }
