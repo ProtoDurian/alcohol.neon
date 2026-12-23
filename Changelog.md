@@ -1,3 +1,21 @@
+## [1.58.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.57.1...v1.58.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* sign in with an email code inside the app ([4aa1e36](https://github.com/ProtoDurian/alcohol.neon/commit/4aa1e361dd6203702168ebd63e02cbc22ea48b8a))
+
+
+### 🐛 Bug Fixes 🐛
+
+* email sign-in keeps the keyboard up and shows the code boxes ([c872aca](https://github.com/ProtoDurian/alcohol.neon/commit/c872aca8b7b08472fe76bf71f0209a7836e29d1b))
+
+
+### 🧪 Tests 🧪
+
+* email sign-in shots close the Email us sheet by its title ([d04fc7d](https://github.com/ProtoDurian/alcohol.neon/commit/d04fc7df9a6860f63ad9ce7b1249dbbae60dafdc))
+* email sign-in shots use the Send key and Android Back ([c80c898](https://github.com/ProtoDurian/alcohol.neon/commit/c80c8982e6263f72f367526c969908ef73a64eb0))
+
 ## [1.57.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.57.0...v1.57.1) (2026-12-23)
 
 
