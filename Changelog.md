@@ -1,3 +1,10 @@
+## [1.66.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.66.0...v1.66.1) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* drop the 3 start reminder lines for every habit ([0bcbb8b](https://github.com/ProtoDurian/alcohol.neon/commit/0bcbb8b543728a1498d1a18bd0821132e88410e4))
+
 ## [1.66.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.65.0...v1.66.0) (2026-12-23)
 
 
