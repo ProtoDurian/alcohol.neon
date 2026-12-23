@@ -44,6 +44,7 @@ import '../visit/visit_controller.dart';
 import '../visit/visit_sheet.dart';
 import 'buffers_controller.dart';
 import 'circle_week.dart';
+import 'day_sheet.dart';
 import 'circle_week_controller.dart';
 import 'dashboard_controller.dart';
 import 'owed.dart';
@@ -548,6 +549,9 @@ class _Today extends StatefulWidget {
 class _TodayState extends State<_Today> {
   late final Timer _tick;
 
+  /// The day sheet is open: Wisp on Today holds still under it.
+  bool _daySheet = false;
+
   /// Whether the rows under "Done today" show.
   bool _showDone = false;
 
@@ -833,45 +837,38 @@ class _TodayState extends State<_Today> {
     );
   }
 
-  static String? _freezes(BuffersController buffers) {
+  static ({int have, int cap})? _freezes(BuffersController buffers) {
     final b = buffers.balance;
-    return b == null || b.cap <= 0 ? null : '${b.balance} of ${b.cap} freezes';
+    return b == null || b.cap <= 0 ? null : (have: b.balance, cap: b.cap);
   }
 
   /// The day sheet, kept live: a check-in or a friend's progress updates it
   /// while it is open.
-  void _openDay(BuildContext context, DaySection at) {
+  Future<void> _openDay(BuildContext context, DaySection at) async {
     HapticFeedback.selectionClick();
     final c = widget.c;
     final circle = context.read<CircleWeekController>();
     final buffers = context.read<BuffersController>();
-    showGlassSheet<void>(
+    setState(() => _daySheet = true);
+    await showDaySheet(
       context,
       (ctx) => ListenableBuilder(
         listenable: Listenable.merge([c, circle, buffers]),
-        builder: (ctx, _) {
-          final week = circle.week;
-          return DaySheet(
-            at: at,
-            circle: CircleCard(
-              me: myMember(c.plan),
-              friends: circle.friends,
-              onInvite: () => Navigator.of(
-                ctx,
-              ).push(MaterialPageRoute(builder: (_) => const FriendsView())),
-            ),
-            week: week == null
-                ? null
-                : PerfectWeekCard(
-                    days: week.days,
-                    today: week.today,
-                    earns: week.earns,
-                    freezes: _freezes(buffers),
-                  ),
-          );
-        },
+        builder: (ctx, _) => DaySheet(
+          at: at,
+          me: myMember(c.plan),
+          friends: circle.friends,
+          friendsFailed: circle.friendsFailed,
+          week: circle.week,
+          weekFailed: circle.weekFailed,
+          freezes: _freezes(buffers),
+          onInvite: () => Navigator.of(
+            ctx,
+          ).push(MaterialPageRoute(builder: (_) => const FriendsView())),
+        ),
       ),
     );
+    if (mounted) setState(() => _daySheet = false);
   }
 
   @override
@@ -1047,60 +1044,63 @@ class _TodayState extends State<_Today> {
       ],
     );
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: NotificationListener<ScrollUpdateNotification>(
-            onNotification: _onScroll,
-            child: _OpenRow(open: _openRow, child: scroll),
+    return TickerMode(
+      enabled: !_daySheet,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: _onScroll,
+              child: _OpenRow(open: _openRow, child: scroll),
+            ),
           ),
-        ),
-        if (pill)
+          if (pill)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 12 + bottom,
+              child: Center(
+                child: _AddHabitPill(
+                  label: addLabel,
+                  shown: pillShown,
+                  onTap: add,
+                ),
+              ),
+            ),
+          // For 5 seconds after a manual check-in, 12 above Add habit.
           Positioned(
             left: 16,
             right: 16,
-            bottom: 12 + bottom,
-            child: Center(
-              child: _AddHabitPill(
-                label: addLabel,
-                shown: pillShown,
-                onTap: add,
+            bottom: 12 + bottom + pillSpace,
+            child: AnimatedSwitcher(
+              duration: GlassMotion.of(context, GlassMotion.fast),
+              transitionBuilder: (child, a) => FadeTransition(
+                opacity: a,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, 0.3),
+                    end: Offset.zero,
+                  ).animate(a),
+                  child: child,
+                ),
               ),
-            ),
-          ),
-        // For 5 seconds after a manual check-in, 12 above Add habit.
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 12 + bottom + pillSpace,
-          child: AnimatedSwitcher(
-            duration: GlassMotion.of(context, GlassMotion.fast),
-            transitionBuilder: (child, a) => FadeTransition(
-              opacity: a,
-              child: SlideTransition(
-                position: Tween(
-                  begin: const Offset(0, 0.3),
-                  end: Offset.zero,
-                ).animate(a),
-                child: child,
-              ),
-            ),
-            child: offer == null
-                ? const SizedBox.shrink()
-                : _SizeReport(
-                    key: ValueKey(offer.id ?? offer.name),
-                    onSize: _undoSized,
-                    child: _UndoBar(
-                      name: offer.name ?? 'Habit',
-                      onUndo: () {
-                        HapticFeedback.lightImpact();
-                        c.undo(offer);
-                      },
+              child: offer == null
+                  ? const SizedBox.shrink()
+                  : _SizeReport(
+                      key: ValueKey(offer.id ?? offer.name),
+                      onSize: _undoSized,
+                      child: _UndoBar(
+                        name: offer.name ?? 'Habit',
+                        onUndo: () {
+                          HapticFeedback.lightImpact();
+                          c.undo(offer);
+                        },
+                      ),
                     ),
-                  ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
