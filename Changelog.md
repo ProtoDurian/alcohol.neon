@@ -1,3 +1,15 @@
+## [1.61.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.60.0...v1.61.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* live Wisp on Today and the perfect-week butterfly flight ([cb6367f](https://github.com/ProtoDurian/alcohol.neon/commit/cb6367fde26963650124c3b018c31f4c731f3ae4))
+
+
+### 🐛 Bug Fixes 🐛
+
+* no butterfly on the waving Wisp of an empty Today ([5a3cc95](https://github.com/ProtoDurian/alcohol.neon/commit/5a3cc95bf829b19e60255c247b2be4b55dc1f468))
+
 ## [1.60.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.59.1...v1.60.0) (2026-12-23)
 
 
