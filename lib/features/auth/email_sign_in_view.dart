@@ -1002,6 +1002,9 @@ class _CodeStepState extends State<_CodeStep> {
     unawaited(_findMail());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // The email box keeps focus while it slides away, so autofocus alone
+      // would leave the keyboard down.
+      _focus.requestFocus();
       _announce(
         context,
         'Code sent. You can send a new code in '

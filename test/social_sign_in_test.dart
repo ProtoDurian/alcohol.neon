@@ -739,6 +739,7 @@ void main() {
           final s = make(memory: true);
           await pump(tester, s.auth);
           await toCode(tester, 'alex@email.com');
+          expect(find.text('Code!'), findsOneWidget, reason: 'boxes in use');
           s.api.checkErrors.add(
             const LogtoApiException(400, 'verification_code.code_mismatch'),
           );
