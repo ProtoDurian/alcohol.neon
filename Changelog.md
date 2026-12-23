@@ -1,3 +1,10 @@
+## [1.58.3](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.2...v1.58.3) (2026-12-23)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **visit:** buzz and draw the visit card once a day ([387c13d](https://github.com/ProtoDurian/alcohol.neon/commit/387c13d851bb163a01379de20bc295ab7794fc2c))
+
 ## [1.58.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.58.1...v1.58.2) (2026-12-23)
 
 
