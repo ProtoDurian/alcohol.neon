@@ -232,7 +232,8 @@ elif pbq "Print :GIDClientID" "$INFO" | grep -q .; then
   echo "stamp-ios doctor: GIDClientID set without a Google client for $LANDSCAPE" >&2
   exit 1
 fi
-if plutil -extract CFBundleURLTypes xml1 -o - "$INFO" | grep -qE '<string></string>|<string/>'; then
+url_types=$(plutil -extract CFBundleURLTypes xml1 -o - "$INFO" 2>/dev/null || true)
+if grep -qE '<string></string>|<string/>' <<<"$url_types"; then
   echo "stamp-ios doctor: empty URL scheme in $INFO" >&2
   exit 1
 fi
@@ -256,7 +257,11 @@ if [ -n "$LANDSCAPE_ENTS" ] && grep -qF com.apple.developer.applesignin "$LANDSC
   echo "stamp-ios doctor: app signature lacks Sign in with Apple" >&2
   exit 1
 fi
-if codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -qF "<string>*</string>"; then
+app_ents=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null) || {
+  echo "stamp-ios doctor: could not read the app signature entitlements" >&2
+  exit 1
+}
+if grep -qF "<string>*</string>" <<<"$app_ents"; then
   echo "stamp-ios doctor: wildcard entitlement leaked into the app signature" >&2
   exit 1
 fi
