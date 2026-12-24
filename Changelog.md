@@ -1,3 +1,26 @@
+## [1.70.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.69.0...v1.70.0) (2026-12-24)
+
+
+### 📜 Documentation 📜
+
+* a release after a quiet week builds cold ([bfa8631](https://github.com/ProtoDurian/alcohol.neon/commit/bfa86312a1d3c3cdbfc45465aab441b98375bca3))
+
+
+### ✨ Features ✨
+
+* link Apple or Google to an account after an email code ([3b11d4f](https://github.com/ProtoDurian/alcohol.neon/commit/3b11d4f183d375c4a00a73b8eefba2f8a53ecb25))
+* Strava done pushes open Today and show the sport in Inbox ([f2348d5](https://github.com/ProtoDurian/alcohol.neon/commit/f2348d57bd1f979529eeeb456ab37e447246e9af))
+
+
+### 🐛 Bug Fixes 🐛
+
+* allowlist the Strava push Firebase client keys ([151c9a9](https://github.com/ProtoDurian/alcohol.neon/commit/151c9a98b226ca6a23ff709b5aa1029897d25700))
+
+
+### 🧪 Tests 🧪
+
+* wait for the sign-in before the username and linked shots ([438d086](https://github.com/ProtoDurian/alcohol.neon/commit/438d086e5951dc432f6c8a4f058c2f722794a04b))
+
 ## [1.69.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.68.0...v1.69.0) (2026-12-23)
 
 
