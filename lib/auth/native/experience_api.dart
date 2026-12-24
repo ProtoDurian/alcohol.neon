@@ -69,6 +69,10 @@ abstract interface class ExperienceApi {
   /// Adds a username to the new user's profile.
   Future<void> setUsername(String username);
 
+  /// Adds the social identity [verificationId] verified to the user this
+  /// sign-in already identified (Logto refuses it before that).
+  Future<void> addSocialIdentity(String verificationId);
+
   /// Submits the interaction and follows Logto's redirects to the app's
   /// redirect URI; returns that callback URL, with its `code` and `state`.
   Future<Uri> submit();
@@ -281,6 +285,13 @@ class HttpExperienceApi implements ExperienceApi {
     'POST',
     'api/experience/profile',
     {'type': 'username', 'value': username},
+  );
+
+  @override
+  Future<void> addSocialIdentity(String verificationId) => _api(
+    'POST',
+    'api/experience/profile',
+    {'type': 'social', 'verificationId': verificationId},
   );
 
   @override

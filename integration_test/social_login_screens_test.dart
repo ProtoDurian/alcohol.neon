@@ -283,6 +283,16 @@ void main() {
     await shot(tester, '17-deleted');
   });
 
+  // A link that waited for an email code.
+  testWidgets('linked by code', (tester) async {
+    final h = SessionHarness(habits: const []);
+    h.auth.linkNotice =
+        '${Platform.isIOS ? 'Apple' : 'Google'} is linked to your account.';
+    await pumpApp(tester, h.auth, h.session);
+    await wait(tester, 2000);
+    await shot(tester, '10b-linked-by-code');
+  });
+
   // Today while its habits load: the Butterfly loop, light and dark. One
   // shot holds the first frame (the mockup's still frame), one mid-flight.
   testWidgets('loader on Today', (tester) async {

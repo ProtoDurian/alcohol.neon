@@ -47,6 +47,17 @@ class UsernameExpired implements Exception {
   const UsernameExpired();
 }
 
+/// Runs the code screen for linking [method] to the account of [email]
+/// (unverified by Apple or Google). It sends codes and checks one on
+/// [session]; completes once [EmailCodeSession.check] accepted a code, and
+/// throws [SocialCancelled] on Back.
+typedef LinkCodeAsker =
+    Future<void> Function(
+      SocialMethod method,
+      String email,
+      EmailCodeSession session,
+    );
+
 /// A finished native sign-in.
 typedef NativeSignInOutcome = ({
   /// Logto's callback URL with the `code` the SDK swaps for tokens.
@@ -54,6 +65,10 @@ typedef NativeSignInOutcome = ({
 
   /// An existing account was linked to this Apple or Google identity now.
   bool linked,
+
+  /// The link waited for an email code (Apple or Google had not verified
+  /// the email).
+  bool linkedByCode,
 
   /// Apple's one-use code, for zinc to swap for Apple's refresh token.
   String? appleCode,
@@ -119,6 +134,7 @@ class NativeSignIn {
     SocialMethod method,
     Uri authorizeUrl, {
     required UsernameAsker askUsername,
+    required LinkCodeAsker askLinkCode,
   }) async {
     final api = _newApi();
     await api.open(authorizeUrl);
@@ -127,6 +143,7 @@ class NativeSignIn {
 
     final String verificationId;
     final String account;
+    final String idToken;
     String? appleCode;
     switch (method) {
       case SocialMethod.apple:
@@ -148,9 +165,10 @@ class NativeSignIn {
           // email, which Logto takes only from the token.
           if (name.isNotEmpty) 'user': jsonEncode({'name': name}),
         }, verificationId: created.verificationId);
-        account = 'apple:${_subject(apple.identityToken)}';
+        idToken = apple.identityToken;
+        account = 'apple:${_subject(idToken)}';
       case SocialMethod.google:
-        final idToken = await _credentials.google(_googleServerClientId);
+        idToken = await _credentials.google(_googleServerClientId);
         // Logto's One Tap check: the same random value as cookie and field.
         final csrf = _random();
         api.setCookie('g_csrf_token', csrf);
@@ -161,7 +179,7 @@ class NativeSignIn {
         account = 'google:${_subject(idToken)}';
     }
 
-    var linked = false;
+    var linked = false, byCode = false;
     try {
       await api.identify(verificationId: verificationId);
     } on LogtoApiException catch (e) {
@@ -173,12 +191,30 @@ class NativeSignIn {
         await api.changeEvent('SignIn');
         await api.identify(verificationId: verificationId, linkSocial: true);
         linked = true;
+      } else if (unverifiedEmail(idToken) case final email?) {
+        // Logto drops an email Apple or Google did not verify, so it can't
+        // tell whether an account has it: a code to that email proves it
+        // first. Logto adds the identity only to the user the code signed
+        // in; with no such account, a new one as usual.
+        final session = EmailCodeSession(api, linking: true);
+        await askLinkCode(method, email, session);
+        if (session.hasAccount) {
+          await api.addSocialIdentity(verificationId);
+          linked = byCode = true;
+        } else {
+          await _register(api, verificationId, account, askUsername);
+        }
       } else {
         await _register(api, verificationId, account, askUsername);
       }
     }
 
-    return (callback: await api.submit(), linked: linked, appleCode: appleCode);
+    return (
+      callback: await api.submit(),
+      linked: linked,
+      linkedByCode: byCode,
+      appleCode: appleCode,
+    );
   }
 
   Future<void> _register(
@@ -267,6 +303,33 @@ class NativeSignIn {
         .replaceAll('=', '');
   }
 
+  /// The email of an Apple or Google ID token when the provider did not
+  /// verify it; null for none, a verified one, or Apple's Hide My Email
+  /// (it never matches an account). Read unverified: Logto checks the token
+  /// and the code proves the email.
+  static String? unverifiedEmail(String jwt) {
+    try {
+      final payload = jwt.split('.')[1];
+      final claims =
+          jsonDecode(
+                utf8.decode(base64Url.decode(base64Url.normalize(payload))),
+              )
+              as Map<String, dynamic>;
+      final email = claims['email'];
+      if (email is! String || email.isEmpty) return null;
+      // Apple sends booleans as strings.
+      bool yes(Object? v) => v == true || v == 'true';
+      if (yes(claims['email_verified'])) return null;
+      if (yes(claims['is_private_email']) ||
+          email.toLowerCase().endsWith('@privaterelay.appleid.com')) {
+        return null;
+      }
+      return email;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// The `sub` of an ID token, unverified (Logto verifies the token; this
   /// only keys the local username draft).
   static String _subject(String jwt) {
@@ -330,7 +393,14 @@ enum CodeCheck {
 /// One email sign-in's Logto session: send codes, check one.
 class EmailCodeSession {
   final ExperienceApi _api;
-  EmailCodeSession(this._api);
+
+  /// Proves an email to link Apple or Google to its account: an unknown
+  /// email makes no account here (see [hasAccount]).
+  final bool linking;
+  EmailCodeSession(this._api, {this.linking = false});
+
+  /// Linking: the accepted code signed in an existing account.
+  bool hasAccount = false;
 
   /// The address the newest code went to.
   String? email;
@@ -409,8 +479,13 @@ class EmailCodeSession {
         throw const LogtoApiException(404, 'user.user_not_exist');
       }
       await _api.identify(verificationId: verificationId);
+      hasAccount = true;
     } on LogtoApiException catch (e) {
       if (e.code != 'user.user_not_exist') rethrow;
+      if (linking) {
+        _identified = true;
+        return;
+      }
       if (!_registering) await _api.changeEvent('Register');
       _registering = true;
       try {

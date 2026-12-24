@@ -9,9 +9,10 @@ import 'package:alcohol_neon/auth/native/social_credentials.dart';
 
 const redirect = 'cloud.durian.pichu.alcohol.neon.app://callback';
 
-/// An unsigned JWT with [sub]: enough for the draft key.
-String jwt(String sub) =>
-    'h.${base64Url.encode(utf8.encode(jsonEncode({'sub': sub}))).replaceAll('=', '')}.s';
+/// An unsigned JWT with [sub] and any other [claims]: enough for the draft
+/// key and the email check.
+String jwt(String sub, [Map<String, Object?> claims = const {}]) =>
+    'h.${base64Url.encode(utf8.encode(jsonEncode({'sub': sub, ...claims}))).replaceAll('=', '')}.s';
 
 /// Records every call; [identifyErrors] answers identify calls in order.
 class FakeApi implements ExperienceApi {
@@ -131,6 +132,11 @@ class FakeApi implements ExperienceApi {
   }
 
   @override
+  Future<void> addSocialIdentity(String verificationId) async {
+    calls.add('add social $verificationId');
+  }
+
+  @override
   Future<Uri> submit() async {
     calls.add('submit');
     return Uri.parse('$redirect?code=c0de&state=s');
@@ -141,6 +147,9 @@ class FakeCredentials implements SocialCredentials {
   String? nonce;
   Object? error;
   String? givenName = 'Alex', familyName = 'Tan';
+
+  /// Extra ID token claims, such as an email.
+  Map<String, Object?> claims = const {};
 
   /// Whether Apple's sheet was shown.
   bool asked = false;
@@ -155,7 +164,7 @@ class FakeCredentials implements SocialCredentials {
     await gate?.future;
     if (error != null) throw error!;
     return AppleCredential(
-      identityToken: jwt('apple-sub'),
+      identityToken: jwt('apple-sub', claims),
       authorizationCode: 'apple-code',
       givenName: givenName,
       familyName: familyName,
@@ -166,7 +175,7 @@ class FakeCredentials implements SocialCredentials {
   Future<String> google(String serverClientId) async {
     await gate?.future;
     if (error != null) throw error!;
-    return jwt('google-sub');
+    return jwt('google-sub', claims);
   }
 }
 

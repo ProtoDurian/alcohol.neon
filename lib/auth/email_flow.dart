@@ -57,12 +57,17 @@ class EmailFlow extends ChangeNotifier {
     void Function(String email)? sent,
     String email = '',
     this.notice,
+    this.linking,
     DateTime Function()? now,
   }) : _open = open,
        _done = done,
        _sent = sent,
        _now = now ?? DateTime.now,
        _email = email;
+
+  /// Linking "Apple" or "Google" to the account of [email]: only the code
+  /// screen shows, its code sent for the user, and Back ends the sign-in.
+  final String? linking;
 
   /// The note on the email screen after the app closed mid sign-in.
   static const reopened = 'Let’s send you a new code. Use the newest email.';
@@ -277,6 +282,32 @@ class EmailFlow extends ChangeNotifier {
     notifyListeners();
     if (result == CodeCheck.ok) _done(session);
   }
+
+  /// Linking: the code screen at once, sending the first code (or again
+  /// after that failed).
+  Future<void> sendLinkCode() async {
+    if (_resending) return;
+    _step = EmailStep.code;
+    _resending = true;
+    _codeIssue = null;
+    notifyListeners();
+    final result = await _send(_email);
+    _resending = false;
+    _codeIssue = switch (result) {
+      CodeSend.sent => null,
+      CodeSend.tooMany => CodeIssue.tooManySent,
+      CodeSend.locked => CodeIssue.locked,
+      CodeSend.offline => CodeIssue.offline,
+      _ => CodeIssue.failed,
+    };
+    if (result == CodeSend.tooMany) {
+      _resendBlockedUntil = _now().add(sendBlock);
+    }
+    notifyListeners();
+  }
+
+  /// Linking, before any code went: the first send failed.
+  bool get unsent => linking != null && _sentTo == null;
 
   /// "Send a new code": after the countdown, or at once when the code is
   /// too old or used up.

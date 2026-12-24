@@ -660,6 +660,68 @@ void main() {
         await tester.pumpWidget(const SizedBox()); // stop the countdown
       });
 
+      testWidgets('linking: Google with an unverified email shows "Link '
+          'Google to your account"; a wrong code says so, the right one '
+          'links', (tester) async {
+        final s = make(memory: true);
+        s.creds.claims = {'email': 'alex@email.com', 'email_verified': false};
+        s.api
+          ..identifyErrors.add(_notExist)
+          ..checkErrors.add(
+            const LogtoApiException(400, 'verification_code.code_mismatch'),
+          );
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with Google'));
+        await settle(tester);
+        expect(find.text('Link Google to your account'), findsOneWidget);
+        expect(
+          find.text('We sent a code to alex@email.com.', findRichText: true),
+          findsOneWidget,
+        );
+        expect(find.text('Change'), findsNothing);
+        expect(
+          find.textContaining('Send a new code in 0:30', findRichText: true),
+          findsOneWidget,
+        );
+
+        await tester.enterText(find.byType(TextField), '000000');
+        await settle(tester);
+        expect(find.text('Wrong code. Try again.'), findsOneWidget);
+        expect(s.api.calls, isNot(contains('add social v-google')));
+
+        await tester.enterText(find.byType(TextField), '123456');
+        await settle(tester);
+        expect(s.auth.status, AuthStatus.authenticated);
+        expect(s.api.calls.skip(5), [
+          'check v-email-1 000000',
+          'check v-email-1 123456',
+          'identify v-email-1 (SignIn)',
+          'add social v-google',
+          'submit',
+        ]);
+        expect(s.auth.takeLinkNotice(), 'Google is linked to your account.');
+        await tester.pumpWidget(const SizedBox()); // stop the countdown
+      });
+
+      testWidgets('linking: Back goes to the sign-in buttons; nothing is '
+          'linked', (tester) async {
+        final s = make(memory: true);
+        s.creds.claims = {'email': 'alex@email.com', 'email_verified': false};
+        s.api.identifyErrors.add(_notExist);
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with Apple'));
+        await settle(tester);
+        expect(find.text('Link Apple to your account'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+        expect(find.text('Continue with Apple'), findsOneWidget);
+        expect(s.auth.status, AuthStatus.unauthenticated);
+        expect(s.auth.signInIssue, isNull);
+        expect(s.api.calls, isNot(contains('submit')));
+        expect(s.api.calls.last, 'send alex@email.com');
+        await tester.pumpWidget(const SizedBox());
+      });
+
       testWidgets('Wisp keeps his size and place; he swings and says '
           '"Email!" while the box is in use, and a tap outside stops it', (
         tester,

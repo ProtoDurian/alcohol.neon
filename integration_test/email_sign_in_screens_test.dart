@@ -337,4 +337,33 @@ void main() {
       expect(s.auth.busy, isNull);
     }
   });
+
+  // Account linking: Apple (iPhone) or Google (Android) with an email the
+  // provider did not verify, matching an account: the code screen first.
+  testWidgets('account linking states', (tester) async {
+    final provider = ios ? 'Apple' : 'Google';
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      AppearanceSetting.instance.value = mode;
+      final m = mode.name;
+      final s = signedOut();
+      s.creds.claims = {'email': 'alex@email.com', 'email_verified': false};
+      s.api.identifyErrors.add(
+        const LogtoApiException(404, 'user.identity_not_exist'),
+      );
+      await pumpApp(tester, s.auth);
+      await tester.tap(find.text('Continue with $provider'));
+      await wait(tester, 1500);
+      expect(find.text('Link $provider to your account'), findsOneWidget);
+      await shot(tester, 'link-01-$m');
+      s.api.checkErrors.add(
+        const LogtoApiException(400, 'verification_code.code_mismatch'),
+      );
+      await tester.enterText(field, '000000');
+      await wait(tester, 1200);
+      await shot(tester, 'link-02-$m');
+      await tester.tap(back);
+      await wait(tester, 900);
+      expect(s.auth.busy, isNull);
+    }
+  });
 }
