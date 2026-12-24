@@ -6,6 +6,11 @@ on:
     # PRs that must be up to date with it, so a merge commit has the exact tree
     # its PR's CI already passed. Release runs on the push to main directly.
     branches: ['**', '!main']
+# A newer push to the same branch replaces the run still going: its result would
+# be thrown away, and the merge gatekeeper waits for the newest commit only.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' && github.ref != 'refs/heads/main' }}
 jobs:
   precommit:
     name: Pre-Commit
