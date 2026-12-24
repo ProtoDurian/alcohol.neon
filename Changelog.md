@@ -1,3 +1,10 @@
+## [1.70.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.70.0...v1.70.1) (2026-12-24)
+
+
+### 🐛 Bug Fixes 🐛
+
+* label the plan comparison row Vacation days ([1051a35](https://github.com/ProtoDurian/alcohol.neon/commit/1051a3513e117d2b3e7b1261d606a758e646d927))
+
 ## [1.70.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.69.0...v1.70.0) (2026-12-24)
 
 
