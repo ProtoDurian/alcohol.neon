@@ -1,6 +1,7 @@
 // Today's visit card with the live Wisp, for side-by-side checks with the
-// approved mockup: Wisp daydreaming (a later open), cheering on the first
-// open, and the perfect-week flight at its key frames, in light and dark.
+// approved mockup: Wisp daydreaming (a later open) and cheering on the
+// first open, in light and dark. The perfect-week flight now leaves from
+// Today's top block (dev menu, "Play butterfly flight").
 // The empty Today (Wisp waving) is in button_screens_test.dart.
 // Android: gh workflow run android-e2e.yaml -f test=integration_test/today_wisp_screens_test.dart \
 //   -f account=none -f peer_account=none
@@ -12,7 +13,6 @@ import 'package:alcohol_neon/features/visit/visit_streak.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/widgets/glass_page.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/qa.dart';
@@ -39,11 +39,7 @@ void main() {
       counted: counted,
     );
 
-    Future<void> show(
-      ThemeMode mode, {
-      bool counted = false,
-      ValueNotifier<bool>? flight,
-    }) async {
+    Future<void> show(ThemeMode mode, {bool counted = false}) async {
       VisitCard.resetPlayed();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 300));
@@ -61,7 +57,6 @@ void main() {
                 greeting: greeting(counted: counted),
                 hour: 9,
                 onOpen: () {},
-                flight: flight,
               ),
             ],
           ),
@@ -86,25 +81,6 @@ void main() {
         'wisp-cheer-$m',
         settle: const Duration(milliseconds: 700),
       );
-
-      // A screenshot takes real time while the flight keeps going, so each
-      // frame gets its own flight, 20 times slower, to land the shot on it.
-      for (final ms in [0, 160, 275, 505, 735, 965]) {
-        final flight = ValueNotifier(false);
-        await show(mode, counted: true, flight: flight);
-        await tester.pump(const Duration(seconds: 1));
-        timeDilation = 20;
-        flight.value = true;
-        await screenshot(
-          binding,
-          tester,
-          'flight-${ms.toString().padLeft(4, '0')}-$m',
-          settle: Duration(milliseconds: ms * 20),
-        );
-        timeDilation = 1;
-        await tester.pump(const Duration(seconds: 2));
-      }
-      await screenshot(binding, tester, 'flight-after-$m');
     }
     if (Platform.isIOS) await tester.pump(const Duration(seconds: 1));
   });

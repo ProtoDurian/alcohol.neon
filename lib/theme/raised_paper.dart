@@ -65,12 +65,16 @@ class PaperCard extends StatelessWidget {
   /// Paints under the fill, such as the visit card's tint.
   final Gradient? gradient;
 
+  /// The fill; the see-through glass by default.
+  final Color? color;
+
   const PaperCard({
     super.key,
     required this.child,
     this.radius = const BorderRadius.all(Radius.circular(22)),
     this.padding = EdgeInsets.zero,
     this.gradient,
+    this.color,
   });
 
   static const _navy = Color(0xFF14304A);
@@ -80,7 +84,7 @@ class PaperCard extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: gradient == null ? GlassTokens.of(context).fill : null,
+        color: gradient == null ? color ?? GlassTokens.of(context).fill : null,
         gradient: gradient,
         borderRadius: radius,
         boxShadow: dark

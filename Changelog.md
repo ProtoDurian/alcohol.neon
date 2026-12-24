@@ -1,3 +1,31 @@
+## [1.69.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.68.0...v1.69.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* screenshot test for Today layout D ([45657c1](https://github.com/ProtoDurian/alcohol.neon/commit/45657c1c4004e832d2331b1139f56e84ec12b010))
+* Today's top is layout D, Wisp on the day card ([4fb02f9](https://github.com/ProtoDurian/alcohol.neon/commit/4fb02f908bd66366572a0eece83c2c969cc92f48))
+
+
+### 🐛 Bug Fixes 🐛
+
+* Today's visit streak lines up with the title ([f02d8a2](https://github.com/ProtoDurian/alcohol.neon/commit/f02d8a2ad686f32b213370e97141ceaec70d15f4))
+
+## [1.68.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.67.0...v1.68.0) (2026-12-23)
+
+
+### ✨ Features ✨
+
+* perfect-week butterfly takes off from Today's top block ([88d6575](https://github.com/ProtoDurian/alcohol.neon/commit/88d6575eca89733704bae6b5e1ed64c19318ae1c))
+
+
+### 🐛 Bug Fixes 🐛
+
+* allowlist the Strava push Firebase client keys in the secret scan ([6eddb8e](https://github.com/ProtoDurian/alcohol.neon/commit/6eddb8e4c624ed0018ee5b6e6dbc68b025fb8920))
+* screenshot test for Today's header and visit card on day 3 ([29b333c](https://github.com/ProtoDurian/alcohol.neon/commit/29b333ca9313ca69d1d01efa43b4959b0bbe66ea))
+* Today clean-up screenshot test counts the visit on the app's own date ([894076d](https://github.com/ProtoDurian/alcohol.neon/commit/894076dfa75150bd84e3218c7239eb327fc23508))
+* Today header keeps only the bell; visit card drops the milestone lines and its calendar icon ([8572fbc](https://github.com/ProtoDurian/alcohol.neon/commit/8572fbc62b4b7eb9abae4bbba8dff7f1b7f97d28))
+
 ## [1.67.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.66.1...v1.67.0) (2026-12-23)
 
 

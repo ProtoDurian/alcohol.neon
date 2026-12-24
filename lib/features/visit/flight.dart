@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 
@@ -203,4 +204,44 @@ class _FlightState extends State<_Flight> with SingleTickerProviderStateMixin {
       },
     );
   }
+}
+
+/// Plays the perfect-week flight from Today's day card ("6 to go", then
+/// "All done"), whose title carries [takeoff]: the butterfly leaves the
+/// middle of the title, or the top of the screen when the card has
+/// scrolled up out of sight (or out of the list). A screen on top (a sheet)
+/// holds it until [context]'s screen is in front again. Reduce Motion: no
+/// flight, only the lift-off buzz.
+void flyPerfectWeek(BuildContext context, GlobalKey takeoff) {
+  if (!context.mounted) return;
+  if (MediaQuery.of(context).disableAnimations) {
+    Haptics.liftOff();
+    return;
+  }
+  if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+    Timer(
+      const Duration(milliseconds: 300),
+      () => flyPerfectWeek(context, takeoff),
+    );
+    return;
+  }
+  final box = takeoff.currentContext?.findRenderObject() as RenderBox?;
+  PerfectWeekFlight.play(
+    context,
+    takeoffFrom(
+      context,
+      box != null && box.attached && box.hasSize ? box : null,
+    ),
+  );
+}
+
+/// The middle of [box] on screen, kept below the status bar; the top
+/// middle of the screen without one.
+Offset takeoffFrom(BuildContext context, RenderBox? box) {
+  final pad = MediaQuery.paddingOf(context);
+  final size = MediaQuery.sizeOf(context);
+  final top = pad.top + 20;
+  if (box == null) return Offset(size.width / 2, top);
+  final at = box.localToGlobal(box.size.center(Offset.zero));
+  return Offset(at.dx, at.dy.clamp(top, size.height - pad.bottom - 20));
 }

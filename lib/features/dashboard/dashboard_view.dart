@@ -18,8 +18,10 @@ import '../../generated/zinc/models/habit_overview_habit_res.dart';
 import '../../services/push_service.dart';
 import '../../session/session_controller.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/colour_setting.dart';
 import '../../theme/glass.dart';
 import '../../theme/habit_colors.dart';
+import '../../theme/raised_paper.dart';
 import '../../widgets/wisp.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
@@ -40,6 +42,7 @@ import '../subscription/tier.dart';
 import '../subscription/billing_notices.dart';
 import '../subscription/upgrade_sheet.dart';
 import '../vacation/vacation_list_view.dart';
+import '../visit/flight.dart';
 import '../visit/visit_card.dart';
 import '../visit/visit_controller.dart';
 import '../visit/visit_sheet.dart';
@@ -51,7 +54,6 @@ import 'dashboard_controller.dart';
 import 'owed.dart';
 import 'row_hint.dart';
 import 'tag_check_in_sheet.dart';
-import 'week_button.dart';
 import 'today_plan.dart';
 
 /// Opens the habit editor (create when [habitId] is null, else edit) and reloads
@@ -578,9 +580,10 @@ class _TodayState extends State<_Today> {
 
   final _doneKey = GlobalKey();
 
-  /// Ticks for the streak card's Wisp: the day's last habit (cheer), or the
-  /// last habit of a perfect week (the butterfly flies out).
-  final _cheers = ValueNotifier(0), _flight = ValueNotifier(false);
+  /// The day's last habit: the streak card's Wisp cheers. The last habit of
+  /// a perfect week: the butterfly takes off from the top block instead.
+  final _cheers = ValueNotifier(0);
+  final _takeoff = GlobalKey();
 
   /// This win is a perfect week's: the flight replaces the confetti.
   bool _quietWin = false;
@@ -649,7 +652,6 @@ class _TodayState extends State<_Today> {
   void dispose() {
     widget.c.removeListener(_watchChecks);
     _cheers.dispose();
-    _flight.dispose();
     _openRow.dispose();
     _tick.cancel();
     _offerTimer?.cancel();
@@ -705,7 +707,7 @@ class _TodayState extends State<_Today> {
       // The butterfly is the big moment: its own buzz, no confetti.
       _flownWeek = week;
       setState(() => _quietWin = true);
-      _flight.value = true;
+      flyPerfectWeek(context, _takeoff);
     } else {
       HapticFeedback.successNotification();
     }
@@ -781,9 +783,9 @@ class _TodayState extends State<_Today> {
     _offerTimer = Timer(const Duration(seconds: 5), widget.c.clearUndoOffer);
   }
 
-  /// The block at the top of Today: the title with the streak and inbox, the
-  /// visit card, then what is left today with friends' faces and a bar. The
-  /// lower part opens the day sheet.
+  /// The top of Today: the title with the inbox, the visit streak with Wisp,
+  /// then the day card (what is left today, friends' faces and a bar), which
+  /// opens the day sheet.
   Widget _hero(
     BuildContext context,
     TodayPlan plan,
@@ -812,10 +814,8 @@ class _TodayState extends State<_Today> {
     return _Hero(
       greeting: _visitCard(context, now),
       title: 'Today',
-      win: win,
       dim: c.stale,
-      onWeek: () => _openDay(context, DaySection.week),
-      child: _HeroDay(
+      child: TodayDayBlock(
         done: done,
         total: total,
         title: title,
@@ -824,6 +824,7 @@ class _TodayState extends State<_Today> {
         party: !_quietWin,
         friends: circle.friends,
         onOpen: (at) => _openDay(context, at),
+        takeoff: _takeoff,
       ),
     );
   }
@@ -844,7 +845,6 @@ class _TodayState extends State<_Today> {
       },
       wisp: widget.c.habits.isNotEmpty,
       cheers: _cheers,
-      flight: _flight,
     );
   }
 
@@ -1159,146 +1159,124 @@ class _StatusShade extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(_StatusShade old) => old.top != top;
 }
 
-/// Today's top block: the title with the week and the inbox, the visit
-/// card, then [child] (what is left today).
-/// A wash of the accent over the glass, edge to edge with round lower
-/// corners; it turns brighter once the day is done ([win]).
+/// The top of Today, layout D ("Wisp on the card"), on the page's own
+/// backdrop: the title with the inbox, the visit streak with no box, then
+/// [child], the day card, with Wisp sitting on its top edge.
 class _Hero extends StatelessWidget {
-  /// Today's visit card, once the visit is counted.
+  /// Today's visit streak, once the visit is counted.
   final Widget? greeting;
   final String title;
-  final bool win;
 
   /// A saved Today from an earlier day: [child] is dimmed and not tappable
   /// until today's arrives.
   final bool dim;
 
-  /// Opens the day sheet at the perfect week.
-  final VoidCallback onWeek;
   final Widget child;
 
   const _Hero({
     required this.greeting,
     required this.title,
-    required this.win,
     required this.dim,
-    required this.onWeek,
     required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final t = GlassTokens.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final wash = t.accent.withValues(
-      alpha: win ? (dark ? 0.30 : 0.24) : (dark ? 0.12 : 0.10),
-    );
     final greeting = this.greeting;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        // The fill runs up past the block's top, so it also sits behind the
-        // status bar and the stretch of a pull to refresh.
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          top: -1000,
-          child: AnimatedContainer(
-            duration: GlassMotion.of(context, GlassMotion.slow),
-            decoration: BoxDecoration(
-              color: Color.alphaBlend(wash, t.fill),
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(28),
-              ),
-              boxShadow: [softShadow(dark)],
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: 44,
-                child: Row(
-                  children: [
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            title,
-                            style: theme.textTheme.displaySmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 32,
-                              color: theme.colorScheme.onSurface,
-                            ),
-                          ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        title,
+                        style: theme.textTheme.displaySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 32,
+                          color: theme.colorScheme.onSurface,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    WeekButton(onTap: onWeek),
-                    const SizedBox(width: 10),
-                    const InboxBell(),
-                  ],
+                  ),
                 ),
+                const SizedBox(width: 12),
+                const InboxBell(),
+              ],
+            ),
+          ),
+          // Laid out top down, but the visit streak paints after the day
+          // card, so Wisp sits on top of it.
+          Column(
+            verticalDirection: VerticalDirection.up,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              IgnorePointer(
+                ignoring: dim,
+                child: Opacity(opacity: dim ? 0.55 : 1, child: child),
               ),
-              // The card can arrive after Today draws (it waits for zinc on a
-              // new phone): grow into place instead of jumping the rows.
-              // Not AnimatedSize: here it restarts during layout and asserts.
+              // The streak can arrive after Today draws (it waits for zinc on
+              // a new phone): it grows in from the 12 px gap instead of
+              // jumping the rows. Not AnimatedSize: here it restarts during
+              // layout and asserts.
               AnimatedSwitcher(
                 duration: GlassMotion.of(context, GlassMotion.fast),
                 switchInCurve: GlassMotion.curve,
                 // Only the incoming child shows.
                 layoutBuilder: (current, _) =>
                     current ?? const SizedBox.shrink(),
-                transitionBuilder: (child, animation) => SizeTransition(
-                  sizeFactor: animation,
-                  alignment: Alignment.topCenter,
+                transitionBuilder: (child, animation) => AnimatedBuilder(
+                  animation: animation,
                   child: child,
-                ),
-                child: greeting == null
-                    ? const SizedBox(
-                        key: ValueKey('no-card'),
-                        width: double.infinity,
-                      )
-                    : Padding(
-                        key: const ValueKey('card'),
-                        padding: const EdgeInsets.only(top: 8),
-                        child: greeting,
+                  // Clips only while it grows: Wisp hangs over the card.
+                  builder: (context, child) => ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 12),
+                    child: ClipRect(
+                      clipBehavior: animation.isCompleted
+                          ? Clip.none
+                          : Clip.hardEdge,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: animation.value,
+                        child: child,
                       ),
-              ),
-              IgnorePointer(
-                ignoring: dim,
-                child: Opacity(
-                  opacity: dim ? 0.55 : 1,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: child,
+                    ),
                   ),
                 ),
+                child:
+                    greeting ??
+                    const SizedBox(
+                      key: ValueKey('no-card'),
+                      width: double.infinity,
+                    ),
               ),
             ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// What is left today, in the top block: "5 to go" over the next habit,
-/// friends' faces, and a bar of the day's progress. It opens the day sheet
-/// (the faces open it at the circle). Confetti flies once when the day's
-/// last habit is done here.
-class _HeroDay extends StatefulWidget {
+/// Today's day card: "5 to go" over the next habit, friends' faces, and a
+/// bar of the day's progress, on paper glass (mixed 60% with the pop once
+/// all is done). It opens the day sheet (the faces open it at the circle).
+/// Confetti flies once when the day's last habit is done here; on a perfect
+/// week's, the butterfly takes off from its title instead. Public for the
+/// dev menu's flight demo.
+class TodayDayBlock extends StatefulWidget {
   final int done;
   final int total;
   final String title;
@@ -1313,7 +1291,12 @@ class _HeroDay extends StatefulWidget {
   final List<CircleMember>? friends;
   final ValueChanged<DaySection> onOpen;
 
-  const _HeroDay({
+  /// On the title ("6 to go"): where a perfect week's butterfly takes off
+  /// ([flyPerfectWeek]).
+  final GlobalKey? takeoff;
+
+  const TodayDayBlock({
+    super.key,
     required this.done,
     required this.total,
     required this.title,
@@ -1322,13 +1305,14 @@ class _HeroDay extends StatefulWidget {
     this.party = true,
     required this.friends,
     required this.onOpen,
+    this.takeoff,
   });
 
   @override
-  State<_HeroDay> createState() => _HeroDayState();
+  State<TodayDayBlock> createState() => _TodayDayBlockState();
 }
 
-class _HeroDayState extends State<_HeroDay>
+class _TodayDayBlockState extends State<TodayDayBlock>
     with SingleTickerProviderStateMixin {
   // At 1 when idle; runs 0 → 1 once when the day turns done here.
   late final AnimationController _party = AnimationController(
@@ -1338,7 +1322,7 @@ class _HeroDayState extends State<_HeroDay>
   );
 
   @override
-  void didUpdateWidget(_HeroDay old) {
+  void didUpdateWidget(TodayDayBlock old) {
     super.didUpdateWidget(old);
     if (!old.win &&
         widget.win &&
@@ -1359,6 +1343,8 @@ class _HeroDayState extends State<_HeroDay>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final t = GlassTokens.of(context);
+    final paper = theme.extension<Paper>();
+    final glass = paper?.glass ?? t.strongFill;
     final w = widget;
     return Stack(
       clipBehavior: Clip.none,
@@ -1371,59 +1357,67 @@ class _HeroDayState extends State<_HeroDay>
           child: Pressable(
             scale: 0.98,
             onTap: () => w.onOpen(DaySection.top),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        label: w.total == 0
-                            ? '${w.title}. ${w.subtitle}'
-                            : '${w.done} of ${w.total} done. ${w.subtitle}',
-                        hint: 'Opens your day',
-                        excludeSemantics: true,
-                        onTap: () => w.onOpen(DaySection.top),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              w.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.headlineSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 28,
-                                height: 1.15,
+            child: PaperCard(
+              color: w.win && paper != null
+                  ? Color.lerp(glass, paper.pop, 0.6)
+                  : glass,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          label: w.total == 0
+                              ? '${w.title}. ${w.subtitle}'
+                              : '${w.done} of ${w.total} done. ${w.subtitle}',
+                          hint: 'Opens your day',
+                          excludeSemantics: true,
+                          onTap: () => w.onOpen(DaySection.top),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                w.title,
+                                key: w.takeoff,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 28,
+                                  height: 1.15,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              w.subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: t.muted,
+                              const SizedBox(height: 2),
+                              Text(
+                                w.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: t.muted,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    CircleFaces(
-                      friends: w.friends,
-                      onTap: () => w.onOpen(DaySection.circle),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                ExcludeSemantics(
-                  child: _DayBar(w.total == 0 ? 0 : w.done / w.total),
-                ),
-              ],
+                      CircleFaces(
+                        friends: w.friends,
+                        onTap: () => w.onOpen(DaySection.circle),
+                      ),
+                      const SizedBox(width: 2),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ExcludeSemantics(
+                    child: _DayBar(w.total == 0 ? 0 : w.done / w.total),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1480,7 +1474,8 @@ class _ConfettiPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final origin = Offset(size.width / 2, size.height - 5);
+    // The middle of the bar, 14 px above the card's bottom edge.
+    final origin = Offset(size.width / 2, size.height - 19);
     final fade = t < 0.7 ? 1.0 : 1 - (t - 0.7) / 0.3;
     for (var k = 0; k < 28; k++) {
       // The same throw for a piece on every frame.

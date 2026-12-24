@@ -32,10 +32,16 @@ jobs:
       # Read by codemagic-cli-tools `google-play` for the versionCode query.
       GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
     steps:
-      # GitHub-hosted runners ship ~10 GB of SDKs this job never uses; the Nix store
-      # and Gradle need the space.
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      # Runners start with about 85 GB free and the same Nix work peaks near 21 GB (measured), so the
+      # old unconditional delete (35 to 130 s) is not needed. It still runs if a
+      # smaller runner image ever leaves less than 40 GB.
+      - name: Free disk space (only if short)
+        run: |
+          free_gb=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+          echo "free before: ${free_gb} GB"
+          if [ "$free_gb" -lt 40 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          fi
       - uses: AtomiCloud/actions.setup-nix@v3
         with:
           namespacelabs: 'false'
@@ -68,3 +74,6 @@ jobs:
           releaseFiles: build/app/outputs/stamped/${{ inputs.flavor }}.aab
           track: internal
           status: completed
+      - name: Report free disk space
+        if: ${{ always() }}
+        run: df -h /

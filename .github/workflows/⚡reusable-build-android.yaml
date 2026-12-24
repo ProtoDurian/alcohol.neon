@@ -6,10 +6,23 @@ name: ⚡ Reusable Build Android
 # See docs/github-actions-release.md.
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      save-cache:
+        description: >-
+          Save the Gradle cache for others. Only the cache-seed workflow (on main)
+          sets this: a cache saved by a tag run is visible to that tag alone, so a
+          release only reads.
+        type: boolean
+        default: false
   # Smoke-test the donor build on any branch without cutting a release or
   # touching a store (it holds no secrets and only uploads a run artifact).
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      save-cache:
+        description: Save the Gradle cache (cache-seed only)
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -20,10 +33,16 @@ jobs:
     # v1.15.2 five minutes into Gradle.
     timeout-minutes: 120
     steps:
-      # GitHub-hosted runners ship ~10 GB of SDKs this job never uses; the Nix store
-      # and Gradle need the space.
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      # Runners start with about 85 GB free and the same Nix and Gradle work peaks near 21 GB (measured), so the
+      # old unconditional delete (35 to 130 s) is not needed. It still runs if a
+      # smaller runner image ever leaves less than 40 GB.
+      - name: Free disk space (only if short)
+        run: |
+          free_gb=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+          echo "free before: ${free_gb} GB"
+          if [ "$free_gb" -lt 40 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          fi
       - uses: AtomiCloud/actions.setup-nix@v3
         with:
           namespacelabs: 'false'
@@ -33,9 +52,11 @@ jobs:
           attic: 'false'
 
       # Gradle dependencies and its build cache (cd-android.sh turns caching on).
-      # Caches from a tag run are only visible to that tag, so this mainly speeds
-      # up re-runs of a failed release.
-      - uses: actions/cache@v6
+      # A tag run can read the caches of main, not write one others can read, so
+      # releases only restore; .github/workflows/gradle-cache-seed.yaml saves them
+      # on main whenever a Gradle or lock file changes.
+      - uses: actions/cache/restore@v6
+        id: gradle-cache
         with:
           path: |
             ~/.gradle/caches
@@ -46,6 +67,15 @@ jobs:
       - name: Build donor AAB
         run: nix develop .#build-android -c ./scripts/ci/cd-android.sh
 
+      - name: Save the Gradle cache
+        if: ${{ inputs.save-cache && steps.gradle-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+
       - uses: actions/upload-artifact@v7
         with:
           name: aab
@@ -54,3 +84,6 @@ jobs:
             build/app/outputs/mapping/raichuRelease/mapping.txt
           if-no-files-found: error
           retention-days: 14
+      - name: Report free disk space
+        if: ${{ always() }}
+        run: df -h /
