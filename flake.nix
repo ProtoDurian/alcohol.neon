@@ -10,7 +10,7 @@
     nixpkgs-2605.url = "github:NixOS/nixpkgs/nixos-26.05";
     # Flutter only: pinned separately so moving Flutter does not move the rest of unstable.
     nixpkgs-flutter.url = "github:NixOS/nixpkgs/f4a03c008967";
-    atomipkgs.url = "github:AtomiCloud/nix-registry/v3";
+    atomipkgs.url = "github:AtomiCloud/nix-registry/v6";
   };
   outputs =
     {
