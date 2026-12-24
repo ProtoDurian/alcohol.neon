@@ -28,6 +28,12 @@ if assert_no_donor_id "$PLIST" "$OLD" 2>/dev/null; then
   fail "assert_no_donor_id passed on an unstamped plist"
 fi
 
+# An unreadable plist fails the guard; it must not count as "no donor id".
+printf 'not a plist' >"$WORK/broken.plist"
+if assert_no_donor_id "$WORK/broken.plist" "$OLD" 2>/dev/null; then
+  fail "assert_no_donor_id passed on an unreadable plist"
+fi
+
 # The URL scheme follows the new bundle id.
 restamp_url_schemes "$PLIST" "$OLD" "$NEW"
 [ "$(pb 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0')" = "$NEW" ] || fail "URL scheme not restamped"

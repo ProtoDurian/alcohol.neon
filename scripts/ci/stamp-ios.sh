@@ -232,8 +232,18 @@ elif pbq "Print :GIDClientID" "$INFO" | grep -q .; then
   echo "stamp-ios doctor: GIDClientID set without a Google client for $LANDSCAPE" >&2
   exit 1
 fi
-url_types=$(plutil -extract CFBundleURLTypes xml1 -o - "$INFO" 2>/dev/null || true)
-if grep -qE '<string></string>|<string/>' <<<"$url_types"; then
+# The checks above already demand CFBundleURLTypes, so a read error is a failure.
+url_types=$(plutil -extract CFBundleURLTypes xml1 -o - "$INFO") || {
+  echo "stamp-ios doctor: could not read CFBundleURLTypes from $INFO" >&2
+  exit 1
+}
+grep_rc=0
+grep -qE '<string></string>|<string/>' <<<"$url_types" || grep_rc=$?
+if [ "$grep_rc" -gt 1 ]; then
+  echo "stamp-ios doctor: grep failed (exit $grep_rc) on the URL types of $INFO" >&2
+  exit 1
+fi
+if [ "$grep_rc" -eq 0 ]; then
   echo "stamp-ios doctor: empty URL scheme in $INFO" >&2
   exit 1
 fi
@@ -261,7 +271,13 @@ app_ents=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null) || {
   echo "stamp-ios doctor: could not read the app signature entitlements" >&2
   exit 1
 }
-if grep -qF "<string>*</string>" <<<"$app_ents"; then
+grep_rc=0
+grep -qF "<string>*</string>" <<<"$app_ents" || grep_rc=$?
+if [ "$grep_rc" -gt 1 ]; then
+  echo "stamp-ios doctor: grep failed (exit $grep_rc) on the app entitlements" >&2
+  exit 1
+fi
+if [ "$grep_rc" -eq 0 ]; then
   echo "stamp-ios doctor: wildcard entitlement leaked into the app signature" >&2
   exit 1
 fi

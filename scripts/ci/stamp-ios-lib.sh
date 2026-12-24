@@ -33,12 +33,21 @@ restamp_url_schemes() {
 # future build-time key that expands to it can't silently ship (it broke the
 # Strava redirect on pichu and pikachu once).
 assert_no_donor_id() {
-  local plist=$1 old=$2 xml
+  local plist=$1 old=$2 xml rc=0
   # Read the whole plist first: grep -q stops at its first match, and plutil still
   # writing then dies of the closed pipe, so under pipefail the donor id would go
-  # unseen.
-  xml=$(plutil -convert xml1 -o - "$plist")
-  if grep -qF "$old" <<<"$xml"; then
+  # unseen. The failure is explicit: errexit is off when a caller uses this
+  # function inside if or ||.
+  xml=$(plutil -convert xml1 -o - "$plist") || {
+    echo "stamp-ios doctor: could not read $plist" >&2
+    return 1
+  }
+  grep -qF "$old" <<<"$xml" || rc=$?
+  if [ "$rc" -gt 1 ]; then
+    echo "stamp-ios doctor: grep failed (exit $rc) reading $plist" >&2
+    return 1
+  fi
+  if [ "$rc" -eq 0 ]; then
     echo "stamp-ios doctor: $plist still contains the donor id $old:" >&2
     grep -nF "$old" <<<"$xml" >&2
     return 1
