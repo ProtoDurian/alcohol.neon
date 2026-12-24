@@ -39,6 +39,8 @@ void main() {
   }
 
   Future<void> noUsername(UsernameRequest _) => fail('asked for a username');
+  Future<void> noLinkCode(SocialMethod _, String _, EmailCodeSession _) =>
+      fail('asked for a link code');
 
   group('returning user', () {
     test(
@@ -48,6 +50,7 @@ void main() {
         final out = await native.run(
           SocialMethod.apple,
           authorize,
+          askLinkCode: noLinkCode,
           askUsername: noUsername,
         );
 
@@ -76,7 +79,12 @@ void main() {
       creds
         ..givenName = null
         ..familyName = null;
-      await native.run(SocialMethod.apple, authorize, askUsername: noUsername);
+      await native.run(
+        SocialMethod.apple,
+        authorize,
+        askUsername: noUsername,
+        askLinkCode: noLinkCode,
+      );
       expect(api.verified.single.containsKey('user'), isFalse);
     });
 
@@ -85,6 +93,7 @@ void main() {
       final out = await native.run(
         SocialMethod.google,
         authorize,
+        askLinkCode: noLinkCode,
         askUsername: noUsername,
       );
       final data = api.verified.single;
@@ -106,6 +115,7 @@ void main() {
     final out = await native.run(
       SocialMethod.google,
       authorize,
+      askLinkCode: noLinkCode,
       askUsername: noUsername,
     );
     expect(out.linked, isTrue);
@@ -115,6 +125,138 @@ void main() {
       'identify v-google link (SignIn)',
       'submit',
     ]);
+  });
+
+  group('account linking', () {
+    const unverified = {'email': 'alex@example.com', 'email_verified': false};
+
+    /// The code screen, scripted: check each of [codes] on the session
+    /// until one is accepted; Back after the last.
+    LinkCodeAsker typing(List<String> codes, {List<String>? asked}) =>
+        (method, email, session) async {
+          asked?.add('${method.name} $email');
+          expect(await session.send(email), CodeSend.sent);
+          for (final code in codes) {
+            if (await session.check(code) == CodeCheck.ok) return;
+          }
+          throw const SocialCancelled();
+        };
+
+    test('a verified email links at once, without a code', () async {
+      final (native, api, creds) = make();
+      creds.claims = {'email': 'alex@example.com', 'email_verified': true};
+      api.identifyErrors.add(
+        const LogtoApiException(404, 'user.identity_not_exist', {
+          'relatedUser': 'a***@example.com',
+        }),
+      );
+      final out = await native.run(
+        SocialMethod.google,
+        authorize,
+        askUsername: noUsername,
+        askLinkCode: noLinkCode,
+      );
+      expect(out.linked, isTrue);
+      expect(out.linkedByCode, isFalse);
+    });
+
+    test('an unverified email gets a code; the right code links', () async {
+      final (native, api, creds) = make();
+      creds.claims = unverified;
+      api.identifyErrors.add(_notExist);
+      final asked = <String>[];
+      final out = await native.run(
+        SocialMethod.google,
+        authorize,
+        askUsername: noUsername,
+        askLinkCode: typing(['123456'], asked: asked),
+      );
+      expect(asked, ['google alex@example.com']);
+      expect(out.linked, isTrue);
+      expect(out.linkedByCode, isTrue);
+      expect(api.calls.skip(3), [
+        'identify v-google (SignIn)',
+        'send alex@example.com',
+        'check v-email-1 123456',
+        'identify v-email-1 (SignIn)',
+        'add social v-google',
+        'submit',
+      ]);
+    });
+
+    test('a wrong code, then Back, links nothing', () async {
+      final (native, api, creds) = make();
+      creds.claims = {...unverified, 'email_verified': 'false'}; // Apple
+      api
+        ..identifyErrors.add(_notExist)
+        ..checkErrors.add(
+          const LogtoApiException(400, 'verification_code.code_mismatch'),
+        );
+      await expectLater(
+        native.run(
+          SocialMethod.apple,
+          authorize,
+          askUsername: noUsername,
+          askLinkCode: typing(['000000']),
+        ),
+        throwsA(isA<SocialCancelled>()),
+      );
+      expect(api.calls, isNot(contains('add social v-apple')));
+      expect(api.calls, isNot(contains('submit')));
+      expect(api.calls.where((c) => c.startsWith('identify v-email')), isEmpty);
+    });
+
+    test('the right code for an email with no account makes a new one', () {
+      final (native, api, creds) = make();
+      creds.claims = unverified;
+      api.identifyErrors.addAll([
+        _notExist,
+        const LogtoApiException(404, 'user.user_not_exist'),
+        _missingUsername,
+      ]);
+      return native
+          .run(
+            SocialMethod.google,
+            authorize,
+            askUsername: (r) async =>
+                expect(await r.save('alex'), UsernameSave.saved),
+            askLinkCode: typing(['123456']),
+          )
+          .then((out) {
+            expect(out.linked, isFalse);
+            expect(api.calls.skip(6), [
+              'identify v-email-1 (SignIn)',
+              'event Register',
+              'identify v-google (Register)',
+              'username alex',
+              'identify - (Register)',
+              'submit',
+            ]);
+          });
+    });
+
+    test('Hide My Email makes a new account, with no code', () async {
+      for (final claims in [
+        {'email': 'x1@privaterelay.appleid.com', 'email_verified': 'true'},
+        {
+          'email': 'x2@privaterelay.appleid.com',
+          'email_verified': 'false',
+          'is_private_email': 'true',
+        },
+      ]) {
+        final (native, api, creds) = make();
+        creds.claims = claims;
+        api.identifyErrors.addAll([_notExist, _missingUsername]);
+        final out = await native.run(
+          SocialMethod.apple,
+          authorize,
+          askUsername: (r) => r.save('alex'),
+          askLinkCode: noLinkCode,
+        );
+        expect(out.linked, isFalse);
+        expect(api.calls, contains('identify v-apple (Register)'));
+      }
+    });
   });
 
   group('new user', () {
@@ -132,6 +274,7 @@ void main() {
       final out = await native.run(
         SocialMethod.apple,
         authorize,
+        askLinkCode: noLinkCode,
         askUsername: (request) async {
           account = request.account;
           expect(api.calls.last, 'identify v-apple (Register)');
@@ -168,6 +311,7 @@ void main() {
       await native.run(
         SocialMethod.google,
         authorize,
+        askLinkCode: noLinkCode,
         askUsername: (r) async => answer = await r.save('sam_runs'),
       );
       expect(answer, UsernameSave.expired);
@@ -182,7 +326,12 @@ void main() {
         }),
       ]);
       await expectLater(
-        native.run(SocialMethod.apple, authorize, askUsername: noUsername),
+        native.run(
+          SocialMethod.apple,
+          authorize,
+          askUsername: noUsername,
+          askLinkCode: noLinkCode,
+        ),
         throwsA(isA<LogtoApiException>()),
       );
     });
@@ -192,7 +341,12 @@ void main() {
     final (native, api, creds) = make();
     creds.error = const SocialCancelled();
     await expectLater(
-      native.run(SocialMethod.apple, authorize, askUsername: noUsername),
+      native.run(
+        SocialMethod.apple,
+        authorize,
+        askUsername: noUsername,
+        askLinkCode: noLinkCode,
+      ),
       throwsA(isA<SocialCancelled>()),
     );
     expect(api.verified, isEmpty);

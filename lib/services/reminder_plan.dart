@@ -45,6 +45,14 @@ class PlannedReminder {
   });
 }
 
+/// The key of a reminder's habit and day, `habitId|yyyy-MM-dd` in the
+/// habit's zone, so one day's reminders can be cancelled
+/// (NotificationService.cancelDay).
+String reminderDay(String habitId, tz.TZDateTime at) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '$habitId|${at.year}-${two(at.month)}-${two(at.day)}';
+}
+
 /// When the last call fires, in the habit's zone.
 const lastCallTime = (21, 0);
 

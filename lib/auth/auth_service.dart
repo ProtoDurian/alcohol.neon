@@ -189,6 +189,7 @@ class AuthService extends ChangeNotifier {
   SignInIssue? _issue;
   UsernamePrompt? _usernamePrompt;
   SignInMethod? _linkedWith;
+  bool _linkedByCode = false;
   String? _appleCode;
   String? _signedOutNotice;
 
@@ -240,12 +241,14 @@ class AuthService extends ChangeNotifier {
       method.social != null && _native.supports(method.social!);
 
   /// "Signed in to your existing account with Apple." once, after this
-  /// sign-in linked an existing account; null otherwise.
+  /// sign-in linked an existing account ("Apple is linked to your account."
+  /// after an email code); null otherwise.
   String? takeLinkNotice() {
     final m = _linkedWith;
     _linkedWith = null;
-    return m == null
-        ? null
+    if (m == null) return null;
+    return _linkedByCode
+        ? '${m.label} is linked to your account.'
         : 'Signed in to your existing account with ${m.label}.';
   }
 
@@ -362,8 +365,14 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<String> _runNative(SocialMethod method, Uri url) async {
-    final outcome = await _native.run(method, url, askUsername: _askUsername);
+    final outcome = await _native.run(
+      method,
+      url,
+      askUsername: _askUsername,
+      askLinkCode: _askLinkCode,
+    );
     if (outcome.linked) _linkedWith = _busy;
+    _linkedByCode = outcome.linkedByCode;
     _appleCode = outcome.appleCode;
     return outcome.callback.toString();
   }
@@ -409,6 +418,34 @@ class AuthService extends ChangeNotifier {
     }
     notifyListeners();
     return done.future;
+  }
+
+  /// "Link Apple to your account": the code screen for [email], its code
+  /// sent at once. Back ends the sign-in; nothing is linked.
+  Future<void> _askLinkCode(
+    SocialMethod method,
+    String email,
+    EmailCodeSession session,
+  ) async {
+    final done = _codeDone = Completer<EmailCodeSession>();
+    final flow = _emailFlow = EmailFlow(
+      // This sign-in's own Logto session holds the Apple or Google proof;
+      // once Logto ends it, start again from the buttons.
+      open: () async => session.gone
+          ? (session: null, error: const SocialCancelled())
+          : (session: session, error: null),
+      done: (session) {
+        if (!done.isCompleted) done.complete(session);
+      },
+      email: email,
+      linking: method == SocialMethod.apple ? 'Apple' : 'Google',
+    );
+    notifyListeners();
+    unawaited(flow.sendLinkCode());
+    await done.future;
+    _emailFlow = null;
+    _codeDone = null;
+    notifyListeners();
   }
 
   Future<void> _askUsername(

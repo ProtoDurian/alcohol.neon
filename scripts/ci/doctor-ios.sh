@@ -75,6 +75,19 @@ while IFS= read -r target_id; do
           fail=1
         fi
       fi
+      # And push notifications, when the landscape's file asks for them.
+      if [ "$target_id" = "${TARGETS%%$'\n'*}" ] && [ -n "$SIWA_FILE" ] &&
+        grep -qF aps-environment "$SIWA_FILE"; then
+        if /usr/libexec/PlistBuddy -c "Print :Entitlements:aps-environment" "$tmp_plist" >/dev/null 2>&1; then
+          echo "doctor: OK    $target_id ← Push Notifications"
+        else
+          echo "doctor: FAIL  $target_id — profile lacks Push Notifications" >&2
+          echo "  → tick Push Notifications on this App ID in the Apple Developer" >&2
+          echo "    portal (Identifiers → App ID). That invalidates the old profile," >&2
+          echo "    so the next run's fetch-signing-files --create makes a new one." >&2
+          fail=1
+        fi
+      fi
       break 2
     done
   done

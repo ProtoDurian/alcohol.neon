@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/features/friends/friends_view.dart';
 import 'package:alcohol_neon/features/inbox/inbox_view.dart';
+import 'package:alcohol_neon/features/strava/strava_activities.dart';
 import 'package:alcohol_neon/features/strava/strava_view.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
@@ -357,6 +358,83 @@ void main() {
     expect(find.text('Something new'), findsOneWidget);
     expect(find.text('Still shown.'), findsOneWidget);
     expect(find.widgetWithText(GlassButton, 'Accept'), findsNothing);
+  });
+
+  testWidgets('StravaDone_ShowsTheSportPicture_AndTapOpensToday', (
+    tester,
+  ) async {
+    final h = SessionHarness(
+      respond: (r) async {
+        if (r.method == 'GET' && r.url.path.endsWith('/Inbox/user-1')) {
+          final now = DateTime.now().toUtc().toIso8601String();
+          return jsonResponse([
+            {
+              'id': 'n1',
+              'kind': 'strava_done',
+              'title': 'Congrats! Morning run is done\u00A0🎉',
+              'body':
+                  'Your 5.2 km run on Strava counted. Great job, keep it up.',
+              'data': jsonEncode({
+                'habitId': 'h1',
+                'localDate': '2026-12-23',
+                'activityId': 555,
+                'sportType': 'Run',
+              }),
+              'createdAtUtc': now,
+            },
+            {
+              'id': 'n2',
+              'kind': 'strava_done',
+              'title': 'Evening ride is open again',
+              'body': 'Its Strava activity no longer counts for it.',
+              'data': jsonEncode({'habitId': 'h2', 'localDate': '2026-12-23'}),
+              'createdAtUtc': now,
+            },
+          ]);
+        }
+        if (r.method == 'POST') return http.Response('', 204);
+        return null;
+      },
+    );
+    await h.start();
+    // Today underneath, the Inbox on top, as from the bell.
+    await pump(
+      tester,
+      h,
+      Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const InboxView())),
+              child: const Text('Today home'),
+            ),
+          ),
+        ),
+      ),
+      platform: TargetPlatform.iOS,
+    );
+    await tester.tap(find.text('Today home'));
+    await tester.pumpAndSettle();
+
+    // The run's own picture, and the plain sports tile for a row with no
+    // sport; never the bell.
+    expect(
+      find.byWidgetPredicate((w) => w is ActivityArt && w.sportType == 'Run'),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate((w) => w is ActivityArt && w.sportType == ''),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.notifications_rounded), findsNothing);
+
+    await tester.tap(find.textContaining('Morning run is done'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InboxView), findsNothing);
+    expect(find.text('Today home'), findsOneWidget);
+    expect(calls(h, 'POST', '/Inbox/user-1/n1/read'), hasLength(1));
   });
 
   group('Strava', () {

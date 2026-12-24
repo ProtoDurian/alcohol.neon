@@ -56,7 +56,7 @@ class _EmailSignInViewState extends State<EmailSignInView> {
       listenable: flow,
       builder: (context, _) {
         final code = flow.step == EmailStep.code;
-        void back() => code
+        void back() => code && flow.linking == null
             ? flow.changeEmail()
             : context.read<AuthService>().cancelEmail();
         return PopScope(
@@ -999,19 +999,25 @@ class _CodeStepState extends State<_CodeStep> {
     _code.addListener(() => setState(() {}));
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _second());
     _waiting = flow.resendWait > Duration.zero;
+    _sending = flow.resending;
     unawaited(_findMail());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // The email box keeps focus while it slides away, so autofocus alone
       // would leave the keyboard down.
       _focus.requestFocus();
-      _announce(
-        context,
-        'Code sent. You can send a new code in '
-        '${flow.resendWait.inSeconds} seconds.',
-      );
+      if (!_sending) _announceSent();
     });
   }
+
+  /// Linking sends the first code with the screen up.
+  bool _sending = false;
+
+  void _announceSent() => _announce(
+    context,
+    'Code sent. You can send a new code in '
+    '${flow.resendWait.inSeconds} seconds.',
+  );
 
   Future<void> _findMail() async {
     final found = await MailApps.current.find();
@@ -1035,6 +1041,10 @@ class _CodeStepState extends State<_CodeStep> {
   }
 
   void _changed() {
+    if (_sending && !flow.resending) {
+      _sending = false;
+      if (flow.codeIssue == null) _announceSent();
+    }
     if (flow.clears != _clears) {
       _clears = flow.clears;
       _code.clear();
@@ -1081,7 +1091,10 @@ class _CodeStepState extends State<_CodeStep> {
     final checking = flow.checking;
     final dead = _dead;
     final locked = issue == CodeIssue.locked;
+    final linking = flow.linking;
+    final unsent = flow.unsent;
     final action = switch (issue) {
+      _ when unsent && issue != null && !locked => 'Send code',
       CodeIssue.expired || CodeIssue.tooManyTries => 'Send a new code',
       CodeIssue.offline || CodeIssue.failed => 'Check code again',
       _ => null,
@@ -1094,7 +1107,7 @@ class _CodeStepState extends State<_CodeStep> {
     );
     final foot = TextStyle(color: ink.muted, fontSize: 16, height: 1.4);
     Widget? resend;
-    if (!dead && !flow.resendBlocked) {
+    if (!dead && !flow.resendBlocked && !(unsent && !flow.resending)) {
       if (flow.resending) {
         resend = Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1154,42 +1167,56 @@ class _CodeStepState extends State<_CodeStep> {
     final hush = _tall(context) - widget.keyboard < 500;
     return _StepPage(
       onBack: widget.onBack,
-      title: 'Enter your code',
+      title: linking == null
+          ? 'Enter your code'
+          : 'Link $linking to your account',
       focusNode: _focus,
       line: 'Code!',
       keyboard: widget.keyboard,
       top: [
-        Text.rich(
-          TextSpan(
-            text: 'We sent it to ',
-            children: [
-              TextSpan(text: flow.sentTo, style: bold),
-              const TextSpan(text: '. '),
-              WidgetSpan(
-                alignment: PlaceholderAlignment.baseline,
-                baseline: TextBaseline.alphabetic,
-                child: Semantics(
-                  button: true,
-                  label: 'Change email',
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    onTap: checking ? null : flow.changeEmail,
-                    child: Text(
-                      'Change',
-                      style: _sub(ink).copyWith(
-                        color: ink.link,
-                        fontWeight: FontWeight.w600,
-                        decoration: TextDecoration.underline,
-                        decorationColor: ink.link,
+        if (linking != null)
+          Text.rich(
+            TextSpan(
+              text: 'We sent a code to ',
+              children: [
+                TextSpan(text: flow.email, style: bold),
+                const TextSpan(text: '.'),
+              ],
+            ),
+            style: _sub(ink),
+          )
+        else
+          Text.rich(
+            TextSpan(
+              text: 'We sent it to ',
+              children: [
+                TextSpan(text: flow.sentTo, style: bold),
+                const TextSpan(text: '. '),
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.baseline,
+                  baseline: TextBaseline.alphabetic,
+                  child: Semantics(
+                    button: true,
+                    label: 'Change email',
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      onTap: checking ? null : flow.changeEmail,
+                      child: Text(
+                        'Change',
+                        style: _sub(ink).copyWith(
+                          color: ink.link,
+                          fontWeight: FontWeight.w600,
+                          decoration: TextDecoration.underline,
+                          decorationColor: ink.link,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
+            style: _sub(ink),
           ),
-          style: _sub(ink),
-        ),
         SizedBox(height: _oneRow(context) ? 14 : 20),
         _CodeBoxes(
           controller: _code,
@@ -1214,12 +1241,14 @@ class _CodeStepState extends State<_CodeStep> {
         if (action != null) ...[
           PaperButton(
             label: action,
-            busy: action == 'Send a new code' ? flow.resending : checking,
+            busy: action == 'Check code again' ? checking : flow.resending,
             onPressed: locked
                 ? null
-                : action == 'Send a new code'
-                ? flow.resend
-                : () => flow.check(_code.text),
+                : switch (action) {
+                    'Send code' => flow.sendLinkCode,
+                    'Send a new code' => flow.resend,
+                    _ => () => flow.check(_code.text),
+                  },
           ),
           const SizedBox(height: 16),
         ],

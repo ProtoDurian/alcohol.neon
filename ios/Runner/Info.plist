@@ -81,6 +81,12 @@
         </array>
       </dict>
     </dict>
+    <!-- A Strava done push wakes the app briefly to drop that day's
+         reminder (PushService.dropSettledReminder). -->
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>remote-notification</string>
+    </array>
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>
     <key>UILaunchStoryboardName</key>

@@ -17,3 +17,16 @@ googleServerClientId: '288030998390-ti43jsc1agj9126k6r1si2t5l9av7m4h.apps.google
 socialConnectorIds:
   apple: '6udz1o0x0z27'
   google: 'qwl6accyqx01xinm4iloe'
+# Firebase Cloud Messaging (Strava done pushes). pichu only, in project
+# durian-ci; landscapes without this block don't start Firebase at all.
+# These are Firebase's public client identifiers, not secrets.
+firebase:
+  projectId: 'durian-ci'
+  senderId: '503757098570'
+  storageBucket: 'durian-ci.firebasestorage.app'
+  ios:
+    appId: '1:503757098570:ios:aefa071a8ea0040d66e0b3'
+    apiKey: 'AIzaSyBjJJkkdrNDvp6I5QvciQ5hhz4PmLFgfGE'
+  android:
+    appId: '1:503757098570:android:0167244ce6fedd1266e0b3'
+    apiKey: 'AIzaSyAQ-4ChbEmrhyiUfG9pFKgYyVnJpI4C5p0'
