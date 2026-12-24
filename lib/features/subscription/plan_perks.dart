@@ -44,7 +44,7 @@ List<CompareRow> compareRows(List<PlanRes> plans) => [
   ),
   (
     key: 'days',
-    label: 'Days in each',
+    label: 'Vacation days',
     values: [
       for (final p in plans)
         p.vacationWindowsYearly == 0 || (p.vacationMaxDays ?? 0) == 0
