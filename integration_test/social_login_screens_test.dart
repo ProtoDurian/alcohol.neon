@@ -221,7 +221,11 @@ void main() {
     ]);
     await pumpApp(tester, s.auth);
     await tester.tap(find.text(provider));
-    await wait(tester, 1000);
+    // The sign-in takes longer than a second on a cold simulator.
+    for (var i = 0; i < 40 && find.byType(TextField).evaluate().isEmpty; i++) {
+      await wait(tester, 250);
+    }
+    await wait(tester, 600);
     await shot(tester, '05-username');
 
     await tester.enterText(find.byType(TextField), 'sam');
@@ -285,12 +289,20 @@ void main() {
 
   // A link that waited for an email code.
   testWidgets('linked by code', (tester) async {
-    final h = SessionHarness(habits: const []);
-    h.auth.linkNotice =
-        '${Platform.isIOS ? 'Apple' : 'Google'} is linked to your account.';
-    await pumpApp(tester, h.auth, h.session);
-    await wait(tester, 2000);
-    await shot(tester, '10b-linked-by-code');
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      AppearanceSetting.instance.value = mode;
+      final h = SessionHarness(habits: const []);
+      h.auth.linkNotice =
+          '${Platform.isIOS ? 'Apple' : 'Google'} is linked to your account.';
+      await pumpApp(tester, h.auth, h.session);
+      for (var i = 0; i < 40 && find.text('Today').evaluate().isEmpty; i++) {
+        await wait(tester, 250);
+      }
+      await wait(tester, 900);
+      await shot(tester, '10b-linked-by-code-${mode.name}');
+      await tester.pumpWidget(const SizedBox());
+      await wait(tester, 4000); // let the toast go
+    }
   });
 
   // Today while its habits load: the Butterfly loop, light and dark. One
