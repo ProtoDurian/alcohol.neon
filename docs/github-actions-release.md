@@ -120,7 +120,7 @@ The shells are defined in `nix/shells.nix`:
   (no atomiutils, codemagic, C toolchain or shellHook). That job also skips attic (everything
   it needs is on cache.nixos.org or built from Google's SDK zips), restores `~/.gradle` from the
   cache that `gradle-cache-seed.yaml` saves on main (a release only reads: a tag run cannot write a
-  cache anyone else can read), has a
+  cache anyone else can read; GitHub drops a cache nobody read for 7 days, so the first release after a quiet week builds cold, slower but not wrong), has a
   120-minute timeout, and can be run by hand (Actions → ⚡ Reusable Build Android → Run
   workflow) to smoke-test the build without a release.
 
