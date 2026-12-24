@@ -26,4 +26,11 @@ flutter build apk --config-only --debug --flavor pichu
 # needs a writable project cache dir (flutter build passes one too); without it
 # ./gradlew exits 1 without printing an error.
 cd android
-./gradlew --project-cache-dir=../build/gradle-project-cache :app:testPichuDebugUnitTest
+
+# Stop the Gradle daemon before the job ends, pass or fail: it still writes to
+# ~/.gradle/caches while the cache action archives it ("file changed as we read
+# it"), and the cache then fails to save. The test's own exit code is kept.
+status=0
+./gradlew --project-cache-dir=../build/gradle-project-cache :app:testPichuDebugUnitTest || status=$?
+./gradlew --stop || true
+exit "$status"

@@ -40,3 +40,5 @@ jobs:
   test:
     name: Seed unit test cache
     uses: ./.github/workflows/⚡reusable-test.yaml
+    with:
+      only-android: true
