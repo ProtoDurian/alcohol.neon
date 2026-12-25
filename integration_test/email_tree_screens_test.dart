@@ -192,11 +192,14 @@ void main() {
     await tester.pump();
   }
 
+  // After an error the button says Try again.
+  final sendButton = find.textContaining(RegExp(r'^(Send code|Try again)$'));
+
   Future<void> send(WidgetTester tester, String email) async {
     await type(tester, email);
     await wait(tester, 300);
     // The keyboard's send key does not reach the app on Android under test.
-    await tester.tap(find.text('Send code'));
+    await tester.tap(sendButton);
     await wait(tester, 1600);
   }
 
@@ -233,7 +236,7 @@ void main() {
       api.sendGate = Completer<void>();
       await type(tester, 'kay@email.com');
       await wait(tester, 300);
-      await tester.tap(find.text('Send code'));
+      await tester.tap(sendButton);
       await wait(tester, 500);
       await snap('sending');
       api.sendGate!.complete();
@@ -342,10 +345,10 @@ void main() {
       await wait(tester, 1800);
       await snap('lfail');
       l.api.sendErrors.add(http.ClientException('offline'));
-      await tester.tap(find.text('Send code'));
+      await tester.tap(sendButton);
       await wait(tester, 1600);
       await snap('loff');
-      await tester.tap(find.text('Send code'));
+      await tester.tap(sendButton);
       await wait(tester, 1600);
       await tester.tap(field);
       await wait(tester, 1400);
