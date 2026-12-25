@@ -50,6 +50,13 @@ class BillingNoticeMemory {
     }
   }
 
+  /// Drops what was read, so the next call reads the file again.
+  @visibleForTesting
+  void forget() {
+    _m = {};
+    _loaded = false;
+  }
+
   static String _today() => DateTime.now().toIso8601String().substring(0, 10);
 
   Future<bool> paymentCardClosedToday() async {
@@ -70,6 +77,67 @@ class BillingNoticeMemory {
     await _save();
     return true;
   }
+
+  // Wisp's plan note, per user: the day the upgrade note first showed, the
+  // day it was closed, how often "Not now" was tapped, and the plan the
+  // thank-you showed for and was closed for.
+  Map<String, Object?> _hint(String user) =>
+      ((_m['hint'] ??= <String, Object?>{}) as Map).putIfAbsent(
+            user,
+            () => <String, Object?>{},
+          )
+          as Map<String, Object?>;
+
+  /// Whether the Free plan's upgrade note may show today: "Not now" tapped
+  /// fewer than 2 times, not closed today, and first shown today or at
+  /// least 30 days ago. Showing it saves today as its day.
+  Future<bool> upgradeNote(String user, DateTime today) async {
+    await _load();
+    final h = _hint(user), day = _day(today);
+    final shown = DateTime.tryParse(h['upgradeOn'] as String? ?? '');
+    final due =
+        ((h['notNow'] as num?) ?? 0) < 2 &&
+        h['closedOn'] != day &&
+        (shown == null ||
+            h['upgradeOn'] == day ||
+            DateUtils.dateOnly(today).difference(shown).inDays >= 30);
+    if (due && h['upgradeOn'] != day) {
+      h['upgradeOn'] = day;
+      await _save();
+    }
+    return due;
+  }
+
+  /// "Not now" on the upgrade note: gone for today; the second time, for
+  /// good.
+  Future<void> upgradeNotNow(String user, DateTime today) async {
+    await _load();
+    final h = _hint(user);
+    h['notNow'] = ((h['notNow'] as num?) ?? 0) + 1;
+    h['closedOn'] = _day(today);
+    await _save();
+  }
+
+  /// Whether the thank-you for [tier] may show: until OK is tapped, on the
+  /// day it first showed only.
+  Future<bool> thanksNote(String user, String tier, DateTime today) async {
+    await _load();
+    final h = _hint(user), day = _day(today);
+    if (h['thanksOk'] == tier) return false;
+    if (h['thanks'] == tier) return h['thanksOn'] == day;
+    h['thanks'] = tier;
+    h['thanksOn'] = day;
+    await _save();
+    return true;
+  }
+
+  Future<void> thanksOk(String user, String tier) async {
+    await _load();
+    _hint(user)['thanksOk'] = tier;
+    await _save();
+  }
+
+  static String _day(DateTime d) => d.toIso8601String().substring(0, 10);
 }
 
 /// Today's billing notices: "Payment failed" while the plan still works

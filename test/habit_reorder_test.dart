@@ -353,8 +353,6 @@ void main() {
           expect(zinc.puts, [
             ['A', 'X', 'C', 'Y', 'B'],
           ]);
-          // The summary's next habit is still the soonest deadline.
-          expect(find.textContaining('Next: Alpha'), findsOneWidget);
           expect(y(tester, 'Alpha'), lessThan(y(tester, 'Charlie')));
           await done(tester, h);
         });

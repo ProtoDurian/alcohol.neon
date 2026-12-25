@@ -780,7 +780,7 @@ void main() {
         // It left the list for the row of habits finished today.
         await openDoneToday(tester);
         expect(
-          find.text(skip ? 'Finished today · 1' : 'Done today · 1'),
+          find.bySemanticsLabel(skip ? 'Finished today, 1' : 'Done today, 1'),
           findsOneWidget,
         );
         final status = skip
@@ -1060,9 +1060,9 @@ void main() {
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
     expect(find.bySemanticsLabel('Add habit. 6 more on Pro'), findsOneWidget);
-    // The header has only the inbox now: the top block is the way in.
+    // The header has only the inbox now: the small sign is the way in.
     expect(find.bySemanticsLabel('Your week'), findsNothing);
-    await tester.tap(find.bySemanticsLabel(RegExp(r'^\d+ of \d+ done')));
+    await tester.tap(find.bySemanticsLabel(RegExp(r'left today$')));
     await tester.pumpAndSettle();
     expect(find.text('Your day'), findsOneWidget);
     await tester.scrollUntilVisible(
@@ -1173,7 +1173,7 @@ void main() {
       expect(find.text('Skip'), findsNothing);
 
       // A tap elsewhere closes it without acting.
-      await tester.tap(find.text('To do'));
+      await tester.tap(find.text('Today').first);
       await tester.pumpAndSettle();
       expect(find.text('Edit'), findsNothing);
       expect(find.byType(HabitEditorView), findsNothing);
@@ -1440,7 +1440,7 @@ void main() {
     expect(find.bySemanticsLabel('Invite a friend'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^Your circle')), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^Perfect week')), findsNothing);
-    await tester.tap(find.bySemanticsLabel(RegExp(r'^0 of 1 done')));
+    await tester.tap(find.bySemanticsLabel('1 habit left today'));
     await tester.pumpAndSettle();
     expect(find.text('Your circle today'), findsOneWidget);
     expect(find.bySemanticsLabel('You, 0 of 1 done today'), findsOneWidget);
@@ -1459,7 +1459,7 @@ void main() {
     await h.start();
     await pumpScreen(tester, h, const DashboardView());
     expect(find.bySemanticsLabel('Invite a friend'), findsNothing);
-    await tester.tap(find.bySemanticsLabel(RegExp(r'^0 of 1 done')));
+    await tester.tap(find.bySemanticsLabel('1 habit left today'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('You, 0 of 1 done today'), findsOneWidget);
     expect(find.text('Invite a friend'), findsNothing);
