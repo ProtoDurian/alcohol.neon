@@ -177,7 +177,8 @@ void main() {
   Future<void> send(WidgetTester tester, String email) async {
     await tester.enterText(field, email);
     await wait(tester, 300);
-    await tester.testTextInput.receiveAction(TextInputAction.send);
+    // The keyboard's send key does not reach the app on Android under test.
+    await tester.tap(find.text('Send code'));
     await wait(tester, 1600);
   }
 
@@ -214,7 +215,7 @@ void main() {
       api.sendGate = Completer<void>();
       await tester.enterText(field, 'kay@email.com');
       await wait(tester, 300);
-      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.tap(find.text('Send code'));
       await wait(tester, 500);
       await snap('sending');
       api.sendGate!.complete();
