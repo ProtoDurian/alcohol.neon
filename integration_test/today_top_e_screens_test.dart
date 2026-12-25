@@ -124,6 +124,7 @@ void main() {
     required int days,
     bool friends = true,
     String? tier,
+    String? note,
   }) async {
     // A fresh phone each time: no visits or notes saved by the last shot.
     final dir = (await getApplicationSupportDirectory()).path;
@@ -200,12 +201,11 @@ void main() {
         }
         if (path.endsWith('/Subscription/plans')) return jsonResponse(_plans);
         if (path.contains('/Subscription/') && path.endsWith('/cta')) {
+          // The plan note shots may sell; the others can't, so no note.
           return jsonResponse({
-            'variant': tier == null ? 'web' : 'manage',
+            'variant': note == null ? 'neutral' : 'web',
             'tier': tier ?? 'free',
-            'allowedActions': tier == null
-                ? ['checkout_web']
-                : ['manage_web', 'change_plan'],
+            'allowedActions': [if (note != null) 'checkout_web'],
           });
         }
         if (path.contains('/Subscription/')) {
@@ -249,6 +249,7 @@ void main() {
     // The butterfly lands in 2.5 s; the plan note waits for zinc.
     await wait(tester, 5000);
     expect(find.byType(TodayTop), findsOneWidget);
+    if (note != null) expect(find.text(note), findsOneWidget);
     await snap('$name-${mode.name}');
     await tester.pumpWidget(const SizedBox.shrink());
     await wait(tester, 300);
@@ -270,8 +271,15 @@ void main() {
         days: 1,
         friends: false,
       );
-      await today(tester, 'free', mode, left: 0, total: 5, days: 40);
-      expect(find.text('Nice work today!'), findsOneWidget);
+      await today(
+        tester,
+        'free',
+        mode,
+        left: 0,
+        total: 5,
+        days: 40,
+        note: 'Nice work today!',
+      );
       await today(
         tester,
         'pro',
@@ -280,6 +288,7 @@ void main() {
         total: 5,
         days: 40,
         tier: 'pro',
+        note: 'Thank you!',
       );
     }
   });
