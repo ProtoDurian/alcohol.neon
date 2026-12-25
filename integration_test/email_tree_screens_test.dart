@@ -174,8 +174,26 @@ void main() {
     await wait(tester, 1400);
   }
 
+  // Types like the keyboard does. enterText fights the real Android
+  // keyboard, which puts its own text back.
+  Future<void> type(WidgetTester tester, String text) async {
+    final box = tester.state<EditableTextState>(
+      find.byType(EditableText).first,
+    );
+    box.requestKeyboard();
+    await tester.pump();
+    box.userUpdateTextEditingValue(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      ),
+      SelectionChangedCause.keyboard,
+    );
+    await tester.pump();
+  }
+
   Future<void> send(WidgetTester tester, String email) async {
-    await tester.enterText(field, email);
+    await type(tester, email);
     await wait(tester, 300);
     // The keyboard's send key does not reach the app on Android under test.
     await tester.tap(find.text('Send code'));
@@ -198,7 +216,7 @@ void main() {
       await snap('empty');
       await tester.tap(field);
       await wait(tester, 900);
-      await tester.enterText(field, 'kay@email.com');
+      await type(tester, 'kay@email.com');
       await wait(tester, 1400);
       await snap('typing');
 
@@ -213,7 +231,7 @@ void main() {
       await snap('esend');
       // Sending, then the code.
       api.sendGate = Completer<void>();
-      await tester.enterText(field, 'kay@email.com');
+      await type(tester, 'kay@email.com');
       await wait(tester, 300);
       await tester.tap(find.text('Send code'));
       await wait(tester, 500);
@@ -221,7 +239,7 @@ void main() {
       api.sendGate!.complete();
       api.sendGate = null;
       await wait(tester, 1600);
-      await tester.enterText(field, '48');
+      await type(tester, '48');
       await wait(tester, 900);
       await snap('code');
       await sky(tester);
@@ -233,11 +251,11 @@ void main() {
       api.checkErrors.add(
         const LogtoApiException(400, 'verification_code.code_mismatch'),
       );
-      await tester.enterText(field, '482691');
+      await type(tester, '482691');
       await wait(tester, 1600);
       await snap('wrong');
       api.checkErrors.add(const LogtoApiException(500, 'internal'));
-      await tester.enterText(field, '482913');
+      await type(tester, '482913');
       await wait(tester, 1600);
       await snap('cfail');
       api.checkErrors.add(http.ClientException('offline'));
@@ -261,7 +279,7 @@ void main() {
       api.checkErrors.add(
         const LogtoApiException(400, 'verification_code.exceed_max_try'),
       );
-      await tester.enterText(field, '111111');
+      await type(tester, '111111');
       await wait(tester, 1600);
       await snap('tries');
 
@@ -275,7 +293,7 @@ void main() {
           'session.verification_blocked_too_many_attempts',
         ),
       );
-      await tester.enterText(field, '222222');
+      await type(tester, '222222');
       await wait(tester, 1600);
       await snap('clock');
       await tester.tap(back);
