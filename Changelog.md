@@ -1,3 +1,10 @@
+## [1.73.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.73.0...v1.73.1) (2026-12-25)
+
+
+### 🐛 Bug Fixes 🐛
+
+* lighter email sign-in tree, short branch and smaller Wisp ([1487f59](https://github.com/ProtoDurian/alcohol.neon/commit/1487f5931179a03bc3698706b5c78d88ffd328be))
+
 ## [1.73.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.72.0...v1.73.0) (2026-12-25)
 
 
