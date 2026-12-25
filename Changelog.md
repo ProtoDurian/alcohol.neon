@@ -1,3 +1,10 @@
+## [1.73.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.72.0...v1.73.0) (2026-12-25)
+
+
+### ✨ Features ✨
+
+* pencil tick on paper for Today's habits ([9852f86](https://github.com/ProtoDurian/alcohol.neon/commit/9852f860ee1fd6b2d94b73d7ac2784e0c988f56b))
+
 ## [1.72.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.71.0...v1.72.0) (2026-12-25)
 
 
