@@ -35,6 +35,7 @@ const Wisp(WispClip.wave, width: 220)
 - **Screen readers:** Wisp reads as "Wisp the sloth". Pass `semanticLabel: null` when it is only decoration.
 - **Size:** all three poses add about 0.6 MB to the download. A loaded pose uses about 5 MB of memory and stays loaded.
 - **Crawling faces right only.** The ground slides past; Wisp stays in place.
+- **A branch across the screen** (Today's top): hang Wisp with `hide: Wisp.branch` and put `WispBranch` behind him; it draws his branch still, as long as its space.
 
 ## Where things are
 

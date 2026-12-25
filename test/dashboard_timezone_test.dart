@@ -192,7 +192,8 @@ void main() {
 
       // A done habit shows a green check, labelled Done for screen readers.
       expect(switch (state.status) {
-        'succeeded' => find.bySemanticsLabel(state.label),
+        // The small sign at the top says "nothing due".
+        'succeeded' || 'rest' => find.bySemanticsLabel(state.label),
         // An open habit shows its round check button.
         'not_applicable' => find.bySemanticsLabel(RegExp('^Check in ')),
         _ => find.text(state.label),

@@ -1,7 +1,7 @@
-// Today's visit card: the landing (the butterfly flies from Wisp's hand
-// round the card to the count over visitLanding, the count steps and 1
-// light haptic as it lands), Reduce Motion, once a day, closing, and its
-// copy per state.
+// The visit card on the empty Today: the landing (the butterfly flies round
+// the card to the count over visitLanding, the count steps and 1 light
+// haptic as it lands), Reduce Motion, once a day, closing, and its copy per
+// state; and the perfect-week flight.
 import 'package:alcohol_neon/features/dev/flight_demo_view.dart';
 import 'package:alcohol_neon/features/visit/flight.dart';
 import 'package:alcohol_neon/features/visit/visit_card.dart';
@@ -29,12 +29,17 @@ VisitGreeting greeting(
 );
 
 void main() {
+  // The landing demo shows Today's top, which waits for Wisp to load.
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await Wisp.preload(WispPose.hanging);
+  });
   // Stands in for Today's top block, where the perfect-week flight leaves.
   final block = GlobalKey();
   late List<String> haptics;
   late List<double> taps;
   setUp(() {
-    VisitCard.resetPlayed();
+    VisitLanding.resetPlayed();
     haptics = [];
     taps = [];
     final messenger =
@@ -111,16 +116,18 @@ void main() {
     return tester.getCenter(find.byElementPredicate((x) => x == e));
   }
 
-  testWidgets('first open: the butterfly lifts off Wisp, loops round the '
-      'card and lands on the count; the count steps and 1 buzz as it lands', (
-    tester,
-  ) async {
+  testWidgets('first open: the butterfly lifts off the right of the card, '
+      'loops round it and lands on the count; the count steps and 1 buzz as '
+      'it lands', (tester) async {
     await pump(tester, greeting(fiveDays));
-    await tester.pump(); // it flies once Wisp and the count are laid out
-    final wisp = tester.getCenter(find.byType(Wisp));
+    await tester.pump(); // it flies once the count is laid out
     final card = tester.getRect(find.byType(VisitCard));
-    // It takes off from Wisp's hand, on the right of the card.
-    expect((flyer(tester).dx - wisp.dx).abs(), lessThan(46));
+    // It takes off 40 in from the card's right, halfway down (its picture
+    // sits 2 lower than its path).
+    expect(
+      (flyer(tester) - Offset(card.right - 40, card.center.dy)).distance,
+      lessThan(3),
+    );
     expect(visitLanding, const Duration(milliseconds: 2500));
 
     var above = false, below = false, left = false;
@@ -220,56 +227,6 @@ void main() {
     await tester.fling(find.byType(VisitCard), const Offset(-300, 0), 1000);
     await tester.pumpAndSettle();
     expect(find.byType(VisitCard), findsOneWidget);
-  });
-
-  testWidgets('Wisp sits 9 px over the card below and opens the sheet; his '
-      'overlap leaves the card its taps', (tester) async {
-    var opened = 0, card = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.lightFor(AppColour.sky),
-        home: Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.all(16),
-            // Today's order: the visit streak paints after the day card.
-            child: Column(
-              verticalDirection: VerticalDirection.up,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                GestureDetector(
-                  onTap: () => card++,
-                  child: const ColoredBox(
-                    color: Colors.white,
-                    child: SizedBox(height: 120),
-                  ),
-                ),
-                VisitCard(
-                  greeting: greeting(fiveDays, counted: true),
-                  hour: 9,
-                  onOpen: () => opened++,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    final visit = tester.getRect(find.byType(VisitCard));
-    final wisp = tester.getRect(find.byType(Wisp));
-    // His drawn body (x 84 to 590, y 137 to 704 of the 720 px canvas,
-    // mirrored): 106 px wide, 42 px in from the right, 9 px over the card.
-    expect(wisp.width * 507 / 720, closeTo(106, 0.5));
-    expect(
-      visit.right - (wisp.left + wisp.width * 636 / 720),
-      closeTo(42, 0.5),
-    );
-    expect(wisp.top + wisp.height * 705 / 720 - visit.bottom, closeTo(9, 0.5));
-
-    await tester.tapAt(Offset(wisp.center.dx, visit.bottom + 5));
-    expect((card, opened), (1, 0));
-    await tester.tapAt(Offset(wisp.center.dx, visit.bottom - 20));
-    expect((card, opened), (1, 1));
   });
 
   testWidgets('first visit, 1 day off, 9 days off and offline copy', (

@@ -101,6 +101,10 @@ class VisitController extends ChangeNotifier {
   /// The best run, never lower than zinc's.
   int get best => math.max(_best, _streak?.best ?? 0);
 
+  /// The days this user opened the app, as far as this phone knows (the
+  /// last 400, and at least the best run).
+  int get daysUsed => math.max(best, _store?.dates.length ?? 0);
+
   bool _disposed = false;
 
   // Saved on the phone, per user.
