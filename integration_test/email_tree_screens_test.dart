@@ -167,11 +167,19 @@ void main() {
   final back = ios ? find.bySemanticsLabel('Back') : find.byTooltip('Back');
   final provider = ios ? 'Apple' : 'Google';
 
-  // A tap on the sky, above the floor: the keyboard closes.
+  // A tap on the sky, above the floor: the keyboard closes. Waits until it
+  // has finished closing: a tap on the box while it still slides away
+  // loses focus on Android, whose Back handling sees the keyboard reach 0.
   Future<void> sky(WidgetTester tester) async {
     final size = tester.view.physicalSize / tester.view.devicePixelRatio;
     await tester.tapAt(Offset(size.width - 20, size.height * .62));
-    await wait(tester, 1400);
+    final end = DateTime.now().add(const Duration(seconds: 6));
+    var closed = 0;
+    while (closed < 6 && DateTime.now().isBefore(end)) {
+      await tester.pump(const Duration(milliseconds: 50));
+      closed = tester.view.viewInsets.bottom == 0 ? closed + 1 : 0;
+    }
+    await wait(tester, 1000);
   }
 
   // Types like the keyboard does. enterText fights the real Android
