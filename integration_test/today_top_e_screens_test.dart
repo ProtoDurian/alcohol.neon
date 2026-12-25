@@ -108,6 +108,8 @@ void main() {
   });
 
   setUp(() {
+    // Android turns the surface into an image once per test.
+    converted = false;
     // The Android emulator runs with animations off, which Flutter reads as
     // Reduce Motion: turn them back on, so Wisp is shot alive.
     binding.platformDispatcher.accessibilityFeaturesTestValue =
