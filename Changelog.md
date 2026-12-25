@@ -1,3 +1,10 @@
+## [1.74.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.73.2...v1.74.0) (2026-12-25)
+
+
+### 🧪 Tests 🧪
+
+* wait for the keyboard to close before tapping the email box ([8d07c2c](https://github.com/ProtoDurian/alcohol.neon/commit/8d07c2cf3781deb1eb4be95ce942a8bc82907414))
+
 ## [1.73.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.73.1...v1.73.2) (2026-12-25)
 
 
