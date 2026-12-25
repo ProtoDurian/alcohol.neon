@@ -1,3 +1,10 @@
+## [1.73.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.73.1...v1.73.2) (2026-12-25)
+
+
+### 🐛 Bug Fixes 🐛
+
+* Wisp's jump to the short branch lands on it, no overshoot ([00a6b19](https://github.com/ProtoDurian/alcohol.neon/commit/00a6b193b975edbec1c1493aa688f228ae510660))
+
 ## [1.73.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.73.0...v1.73.1) (2026-12-25)
 
 
