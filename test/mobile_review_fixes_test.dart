@@ -784,7 +784,7 @@ void main() {
           findsOneWidget,
         );
         final status = skip
-            ? find.text('Skipped')
+            ? find.bySemanticsLabel('Skipped')
             : find.bySemanticsLabel('Done');
         await tester.ensureVisible(status);
         expect(status, findsOneWidget);

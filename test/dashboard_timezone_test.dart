@@ -191,13 +191,21 @@ void main() {
       await openDoneToday(tester);
 
       // A done habit shows a green check, labelled Done for screen readers.
-      expect(switch (state.status) {
-        // The small sign at the top says "nothing due".
-        'succeeded' || 'rest' => find.bySemanticsLabel(state.label),
-        // An open habit shows its round check button.
-        'not_applicable' => find.bySemanticsLabel(RegExp('^Check in ')),
-        _ => find.text(state.label),
-      }, findsWidgets);
+      expect(
+        switch (state.status) {
+          // The small sign at the top says "nothing due".
+          'succeeded' || 'rest' => find.bySemanticsLabel(state.label),
+          // An open habit shows its round check button.
+          'not_applicable' => find.bySemanticsLabel(RegExp('^Check in ')),
+          // The pencil mark on the right; the word under the name is hidden
+          // from screen readers, so it's read once.
+          'skip' || 'frozen' => find.bySemanticsLabel(RegExp(state.label)),
+          _ => find.text(state.label),
+        },
+        state.status == 'skip' || state.status == 'frozen'
+            ? findsOneWidget
+            : findsWidgets,
+      );
       expect(
         find.bySemanticsLabel(RegExp('^Check in ')),
         state.status == 'not_applicable' ? findsOneWidget : findsNothing,

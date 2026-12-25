@@ -51,6 +51,7 @@ import 'day_sheet.dart';
 import 'circle_week_controller.dart';
 import 'dashboard_controller.dart';
 import 'owed.dart';
+import 'pencil_tick.dart';
 import 'row_hint.dart';
 import 'tag_check_in_sheet.dart';
 import 'today_plan.dart';
@@ -182,7 +183,11 @@ Future<void> _rowActions(
   final h = item.habit;
   final pick = await showGlassSheet<_RowAction>(
     context,
-    (ctx) => _RowPanel(name: h.name ?? 'Habit', nfc: h.proof == 'nfc'),
+    (ctx) => _RowPanel(
+      name: h.name ?? 'Habit',
+      nfc: h.proof == 'nfc',
+      shape: pencilShape(h.id),
+    ),
   );
   if (pick == null || !context.mounted) return;
   switch (pick) {
@@ -221,10 +226,14 @@ Future<void> _scanTag(BuildContext context, HabitOverviewHabitRes h) async {
 
 /// A row's second line, as the Cover mockup has it: the time in the phone's
 /// clock format, or Anytime, then the proof and the stake ("6:00 pm · $5").
+///
+/// [lead] starts the line in semibold ("Skipped · 7:30 AM"). Screen readers
+/// skip it: the row's mark already says it.
 Widget _meta(
   BuildContext context,
   HabitOverviewHabitRes h, {
   TextStyle? style,
+  String? lead,
 }) {
   final t = GlassTokens.of(context);
   final minutes = sortTimeOf(h);
@@ -246,9 +255,22 @@ Widget _meta(
   final base = (style ?? Theme.of(context).textTheme.bodySmall)?.copyWith(
     color: t.muted,
   );
+  final first = lead == null
+      ? null
+      : TextSpan(
+          text: '$lead · ',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        );
   if (h.proof != 'nfc') {
-    return Text(
-      [time, ?proofLabel(h), ?stake].join(' · '),
+    final text = [time, ?proofLabel(h), ?stake].join(' · ');
+    return Text.rich(
+      TextSpan(
+        children: [
+          ?first,
+          TextSpan(text: text),
+        ],
+      ),
+      semanticsLabel: first == null ? null : text,
       style: base,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -257,8 +279,10 @@ Widget _meta(
   // A tag habit: the tag in the accent, as option J has it.
   final size = (base?.fontSize ?? 13) + 2;
   return Text.rich(
+    semanticsLabel: first == null ? null : [time, 'Tag', ?stake].join(' · '),
     TextSpan(
       children: [
+        ?first,
         TextSpan(text: '$time · '),
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
@@ -1439,11 +1463,11 @@ Future<void> _askUndo(
 }
 
 /// One habit as a Cover row, with no card: its picture, name (2 lines) and
-/// time · proof · stake, its streak, then the outlined tick while it's open,
-/// a filled tick once done, or a word for how the day went. The picture is
-/// the same in every state. Tap an open habit's name for Skip, Complete and
-/// Edit, or swipe it right for Skip and left for Edit. Completing it plays a
-/// short celebration.
+/// time · proof · stake, its streak, then the pencil tick while it's open or
+/// done, a flat mark when skipped or frozen, or a word for how the day went.
+/// The picture is the same in every state. Tap an open habit's name for
+/// Skip, Complete and Edit, or swipe it right for Skip and left for Edit.
+/// Completing it draws the tick and its wash in.
 class _HabitRow extends StatefulWidget {
   final TodayItem item;
   final DashboardController c;
@@ -1465,10 +1489,11 @@ class _HabitRow extends StatefulWidget {
 
 class _HabitRowState extends State<_HabitRow>
     with SingleTickerProviderStateMixin {
-  // At 1 when idle; runs 0 → 1 once when the habit turns done here.
-  late final AnimationController _burst = AnimationController(
+  // The done tick's ink: at 1 when idle; runs 0 → 1 once when the habit
+  // turns done here.
+  late final AnimationController _ink = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 700),
+    duration: const Duration(milliseconds: 550),
     value: 1,
   );
 
@@ -1480,13 +1505,13 @@ class _HabitRowState extends State<_HabitRow>
         old.item.open &&
         widget.item.state == TodayState.done &&
         !MediaQuery.of(context).disableAnimations) {
-      _burst.forward(from: 0);
+      _ink.forward(from: 0);
     }
   }
 
   @override
   void dispose() {
-    _burst.dispose();
+    _ink.dispose();
     super.dispose();
   }
 
@@ -1500,13 +1525,18 @@ class _HabitRowState extends State<_HabitRow>
     final done = item.state == TodayState.done;
     final busy = c.isBusy(h);
     final dark = theme.brightness == Brightness.dark;
+    // Skipped and frozen say so at the start of the second line, with a
+    // mark on the right.
+    final off = switch (item.state) {
+      TodayState.skipped => 'Skipped',
+      TodayState.frozen => 'Frozen',
+      _ => null,
+    };
     final (String? status, Color? statusColor) = switch (item.state) {
       TodayState.settled => (
         'Missed',
         dark ? const Color(0xFFFDA4AF) : const Color(0xFFB91C1C),
       ),
-      TodayState.skipped => ('Skipped', null),
-      TodayState.frozen => ('Frozen', null),
       TodayState.vacation => ('Vacation', null),
       TodayState.paused => ('Paused', null),
       TodayState.unknown => ('Unavailable', null),
@@ -1557,6 +1587,7 @@ class _HabitRowState extends State<_HabitRow>
                                 _meta(
                                   context,
                                   h,
+                                  lead: off,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     fontSize: 13,
                                     height: 18 / 13,
@@ -1583,23 +1614,30 @@ class _HabitRowState extends State<_HabitRow>
                           _RowStreak(streak),
                           const SizedBox(width: 4),
                         ],
-                        if (open)
-                          _CheckButton(
+                        if (open || done)
+                          _RowTick(
                             name: name,
+                            shape: pencilShape(h.id),
                             nfc: h.proof == 'nfc',
+                            done: done,
                             busy: busy,
-                            onTap: busy ? null : () => _check(context, c, h),
+                            ink: _ink,
+                            onTap: busy
+                                ? null
+                                : open
+                                ? () => _check(context, c, h)
+                                : undo
+                                ? () => _askUndo(context, c, h)
+                                : null,
                           )
-                        else if (done)
-                          AnimatedBuilder(
-                            animation: _burst,
-                            builder: (_, _) => _DoneCheck(
-                              name: name,
-                              scale: _pop(_burst.value),
-                              busy: busy,
-                              onTap: undo && !busy
-                                  ? () => _askUndo(context, c, h)
-                                  : null,
+                        else if (off != null)
+                          Semantics(
+                            container: true,
+                            label: off,
+                            excludeSemantics: true,
+                            child: PencilMark(
+                              shape: pencilShape(h.id),
+                              frozen: item.state == TodayState.frozen,
                             ),
                           )
                         else if (status != null)
@@ -1646,38 +1684,15 @@ class _HabitRowState extends State<_HabitRow>
       }
     }
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        _SwipeRow(
-          id: h.id ?? name,
-          enabled: open && h.id != null && !busy,
-          onSkip: () => _skip(context, c, h),
-          onEdit: () => _openHabit(context, c, item),
-          child: Semantics(
-            customSemanticsActions: actions.isEmpty ? null : actions,
-            child: Pressable(onTap: tap, scale: 0.99, child: content),
-          ),
-        ),
-        // Dots burst out of the tick, in the accent.
-        Positioned(
-          right: 2 + 24,
-          top: 0,
-          bottom: 0,
-          child: IgnorePointer(
-            child: Center(
-              child: AnimatedBuilder(
-                animation: _burst,
-                builder: (_, _) => _burst.value >= 1
-                    ? const SizedBox.shrink()
-                    : CustomPaint(
-                        painter: _BurstPainter(_burst.value, t.accent),
-                      ),
-              ),
-            ),
-          ),
-        ),
-      ],
+    return _SwipeRow(
+      id: h.id ?? name,
+      enabled: open && h.id != null && !busy,
+      onSkip: () => _skip(context, c, h),
+      onEdit: () => _openHabit(context, c, item),
+      child: Semantics(
+        customSemanticsActions: actions.isEmpty ? null : actions,
+        child: Pressable(onTap: tap, scale: 0.99, child: content),
+      ),
     );
   }
 }
@@ -2111,7 +2126,8 @@ class _Reveal extends StatelessWidget {
 class _RowPanel extends StatelessWidget {
   final String name;
   final bool nfc;
-  const _RowPanel({required this.name, required this.nfc});
+  final int shape;
+  const _RowPanel({required this.name, required this.nfc, required this.shape});
 
   @override
   Widget build(BuildContext context) {
@@ -2119,12 +2135,18 @@ class _RowPanel extends StatelessWidget {
     final t = GlassTokens.of(context);
     final stack = MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
     void pick(_RowAction a) => Navigator.of(context).pop(a);
-    Widget action(_RowAction a, Widget mark, String label) => Semantics(
+    Widget action(
+      _RowAction a,
+      Widget mark,
+      String label, {
+      double scale = 0.97,
+    }) => Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
       child: Pressable(
         onTap: () => pick(a),
+        scale: scale,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48, minWidth: 64),
           child: Flex(
@@ -2147,23 +2169,19 @@ class _RowPanel extends StatelessWidget {
         ),
       ),
     );
-    final big = Container(
-      width: 64,
-      height: 64,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: t.accent),
-      alignment: Alignment.center,
-      child: CustomPaint(
-        size: const Size.square(34),
-        painter: _TickMark(t.onAccent),
-      ),
-    );
     final actions = [
       action(
         _RowAction.skip,
         Icon(Icons.skip_next_rounded, size: 23, color: t.accent),
         'Skip',
       ),
-      action(_RowAction.complete, big, nfc ? 'Scan tag' : 'Complete'),
+      // The big tick presses in by itself.
+      action(
+        _RowAction.complete,
+        _BigTick(shape: shape, nfc: nfc),
+        nfc ? 'Scan tag' : 'Complete',
+        scale: 1,
+      ),
       action(
         _RowAction.edit,
         Icon(Icons.edit_rounded, size: 23, color: t.accent),
@@ -2312,180 +2330,160 @@ class _RowStreak extends StatelessWidget {
   }
 }
 
-/// The check's pop: from 0.3 up past full size, then settling at 1.
-double _pop(double v) {
-  if (v >= 1) return 1;
-  if (v < 0.6) return 0.3 + 0.88 * Curves.easeOut.transform(v / 0.6);
-  return 1.18 - 0.18 * Curves.easeInOut.transform((v - 0.6) / 0.4);
-}
-
-/// 12 dots flying out of the tick and fading, in the accent.
-class _BurstPainter extends CustomPainter {
-  final double t;
-  final Color color;
-  const _BurstPainter(this.t, this.color);
+/// The habit's pencil tick in a 48 px tap area, open or done ([PencilTick]).
+/// It goes down while pressed, saving and done. Saving for more than 300 ms
+/// fades the line and runs an arc around it (a still arc under Reduce
+/// Motion). Done draws the tick and the wash in with [ink]. On a tag habit it
+/// opens the tag sheet; a done habit is tappable only when it can be undone.
+class _RowTick extends StatefulWidget {
+  final String name;
+  final int shape;
+  final bool nfc;
+  final bool done;
+  final bool busy;
+  final Animation<double> ink;
+  final VoidCallback? onTap;
+  const _RowTick({
+    required this.name,
+    required this.shape,
+    required this.nfc,
+    required this.done,
+    required this.busy,
+    required this.ink,
+    this.onTap,
+  });
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final d = 36 * Curves.easeOut.transform(t);
-    final r = 3.2 * (1 - 0.7 * t);
-    final paint = Paint()..color = color.withValues(alpha: 1 - t);
-    for (var k = 0; k < 12; k++) {
-      final angle = k / 12 * 2 * math.pi;
-      canvas.drawCircle(
-        Offset(math.cos(angle) * d, math.sin(angle) * d),
-        r,
-        paint,
-      );
-    }
+  State<_RowTick> createState() => _RowTickState();
+}
+
+class _RowTickState extends State<_RowTick>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 1),
+  );
+  Timer? _wait;
+  bool _down = false;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _watchBusy();
   }
 
   @override
-  bool shouldRepaint(_BurstPainter old) => old.t != t || old.color != color;
-}
+  void didUpdateWidget(_RowTick old) {
+    super.didUpdateWidget(old);
+    if (old.busy != widget.busy) _watchBusy();
+  }
 
-/// The tick in a 48 px tap area: 32 px, an accent outline and mark while
-/// open, filled with the accent once done. [busy] shows a 24 px spinner.
-class _Tick extends StatelessWidget {
-  final bool filled;
-  final bool busy;
-  final double scale;
-  const _Tick({required this.filled, required this.busy, this.scale = 1});
+  void _watchBusy() {
+    _wait?.cancel();
+    if (!widget.busy) {
+      _spin.stop();
+      _saving = false;
+      return;
+    }
+    _wait = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      setState(() => _saving = true);
+      if (!MediaQuery.of(context).disableAnimations) _spin.repeat();
+    });
+  }
+
+  void _press(bool down) {
+    if (_down != down) setState(() => _down = down);
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    _spin.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    return SizedBox.square(
-      dimension: 48,
-      child: Center(
-        child: AnimatedSwitcher(
-          duration: GlassMotion.of(context, GlassMotion.fast),
-          child: busy
-              ? SizedBox.square(
-                  key: const ValueKey('busy'),
-                  dimension: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: t.accent,
-                    backgroundColor: t.separator,
-                  ),
-                )
-              : Transform.scale(
-                  key: ValueKey(filled),
-                  scale: scale,
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: filled ? t.accent : null,
-                      border: Border.all(color: t.accent, width: 2),
-                    ),
-                    alignment: Alignment.center,
-                    child: CustomPaint(
-                      size: const Size.square(23),
-                      painter: _TickMark(filled ? t.onAccent : t.accent),
-                    ),
-                  ),
-                ),
+    final w = widget;
+    final tappable = w.onTap != null;
+    // Its own node, so screen readers (and Android's Robo) reach the tick
+    // apart from the row, whose tap opens the habit.
+    return Semantics(
+      container: true,
+      button: !w.done || tappable,
+      label: w.done
+          ? (tappable ? 'Done. Undo ${w.name}' : 'Done')
+          : w.busy
+          ? 'Saving ${w.name}'
+          : w.nfc
+          ? 'Choose check-in for ${w.name}'
+          : 'Check in ${w.name}',
+      onTap: w.onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: w.onTap,
+        onTapDown: tappable ? (_) => _press(true) : null,
+        onTapUp: tappable ? (_) => _press(false) : null,
+        onTapCancel: tappable ? () => _press(false) : null,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: _down || w.busy || w.done ? 1 : 0),
+          duration: GlassMotion.of(context, const Duration(milliseconds: 120)),
+          curve: Curves.ease,
+          builder: (_, press, _) => AnimatedBuilder(
+            animation: Listenable.merge([w.ink, _spin]),
+            builder: (_, _) => PencilTick(
+              shape: w.shape,
+              tag: w.nfc,
+              press: press,
+              ink: w.done ? w.ink.value : null,
+              saving: _saving,
+              spin: _spin.value,
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// The tick's mark: M5 12 l5 5 9-10 on a 24 grid, stroke 2 at 18 px.
-class _TickMark extends CustomPainter {
-  final Color color;
-  const _TickMark(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final u = size.width / 24;
-    canvas.drawPath(
-      Path()
-        ..moveTo(5 * u, 12 * u)
-        ..lineTo(10 * u, 17 * u)
-        ..lineTo(19 * u, 7 * u),
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.67 * u
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_TickMark old) => old.color != color;
-}
-
-/// The outlined tick of an open habit. On a tag habit it opens the tag
-/// sheet.
-class _CheckButton extends StatelessWidget {
-  final String name;
+/// The habit panel's big Complete (Scan tag on a tag habit): the row's
+/// pencil tick at 1.75x, raised, and pressed in while a finger is on it.
+class _BigTick extends StatefulWidget {
+  final int shape;
   final bool nfc;
-  final bool busy;
-  final VoidCallback? onTap;
-  const _CheckButton({
-    required this.name,
-    required this.nfc,
-    required this.busy,
-    this.onTap,
-  });
+  const _BigTick({required this.shape, required this.nfc});
 
   @override
-  Widget build(BuildContext context) {
-    // Its own node, so screen readers (and Android's Robo) reach the tick
-    // apart from the row, whose tap opens the habit.
-    return Semantics(
-      container: true,
-      button: true,
-      label: busy
-          ? 'Saving $name'
-          : nfc
-          ? 'Choose check-in for $name'
-          : 'Check in $name',
-      onTap: onTap,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: _Tick(filled: false, busy: busy),
-      ),
-    );
-  }
+  State<_BigTick> createState() => _BigTickState();
 }
 
-/// The filled tick of a done habit. Tappable only when the check-in can be
-/// taken back.
-class _DoneCheck extends StatelessWidget {
-  final String name;
-  final double scale;
-  final bool busy;
-  final VoidCallback? onTap;
-  const _DoneCheck({
-    required this.name,
-    required this.scale,
-    required this.busy,
-    this.onTap,
-  });
+class _BigTickState extends State<_BigTick> {
+  bool _down = false;
+
+  void _press(bool down) {
+    if (_down != down) setState(() => _down = down);
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      button: onTap != null,
-      label: onTap != null ? 'Done. Undo $name' : 'Done',
-      onTap: onTap,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: _Tick(filled: true, busy: busy, scale: scale),
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => _press(true),
+    onPointerUp: (_) => _press(false),
+    onPointerCancel: (_) => _press(false),
+    child: TweenAnimationBuilder<double>(
+      tween: Tween(end: _down ? 1 : 0),
+      duration: GlassMotion.of(context, const Duration(milliseconds: 120)),
+      curve: Curves.ease,
+      builder: (_, press, _) => PencilTick(
+        shape: widget.shape,
+        size: 48 * 1.75,
+        tag: widget.nfc,
+        press: press,
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// "Read 10 pages done" with Undo, for 5 seconds after a manual check-in. A
