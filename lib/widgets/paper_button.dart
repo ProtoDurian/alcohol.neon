@@ -56,6 +56,9 @@ class PaperButton extends StatefulWidget {
   /// As wide as the space it gets. False: as wide as its label.
   final bool expand;
 
+  /// The label's colour while it can't be tapped; muted by default.
+  final Color? offInk;
+
   const PaperButton({
     super.key,
     required this.label,
@@ -68,6 +71,7 @@ class PaperButton extends StatefulWidget {
     this.leading,
     this.semanticLabel,
     this.expand = true,
+    this.offInk,
   });
 
   @override
@@ -100,7 +104,7 @@ class _PaperButtonState extends State<PaperButton> {
         : pressed
         ? Color.lerp(paper.fill, Colors.black, 0.05)!
         : paper.fill;
-    final ink = off && !keep ? t.muted : paper.ink;
+    final ink = off && !keep ? (widget.offInk ?? t.muted) : paper.ink;
     final radius = BorderRadius.circular(widget.small ? 10 : 13);
     final shadows = off
         ? [

@@ -326,12 +326,16 @@ class GlassIconButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final double size;
+
+  /// The circle's width.
+  final double dimension;
   const GlassIconButton({
     super.key,
     required this.icon,
     required this.label,
     required this.onTap,
     this.size = 22,
+    this.dimension = 36,
   });
 
   @override
@@ -343,8 +347,11 @@ class GlassIconButton extends StatelessWidget {
       label: label,
       child: Glass(
         blur: true,
-        radius: const BorderRadius.all(Radius.circular(18)),
-        child: SizedBox.square(dimension: 36, child: Icon(icon, size: size)),
+        radius: BorderRadius.all(Radius.circular(dimension / 2)),
+        child: SizedBox.square(
+          dimension: dimension,
+          child: Icon(icon, size: size),
+        ),
       ),
     ),
   );

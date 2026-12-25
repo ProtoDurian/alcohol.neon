@@ -172,6 +172,7 @@ class PuppetData {
   final Map<String, PuppetClip> clips;
   final List<String> _names;
   final List<_Bone> _bones;
+  final Map<String, int> _boneAt;
   final List<_Part> _parts;
   final int vertices, triangles;
   PuppetData._(
@@ -181,6 +182,7 @@ class PuppetData {
     this.clips,
     this._names,
     this._bones,
+    this._boneAt,
     this._parts,
     this.vertices,
     this.triangles,
@@ -340,6 +342,7 @@ class PuppetData {
       },
       names,
       bones,
+      boneAt,
       parts,
       v,
       t,
@@ -522,6 +525,20 @@ class Puppet {
       }
       count += q.tri.length;
     }
+  }
+
+  /// Where [point], in the character's own units, is after the last
+  /// [update], moved with [bone]: for example to keep a speech bubble by
+  /// the head.
+  Offset bonePoint(String bone, Offset point) {
+    final i =
+        data._boneAt[bone] ??
+        (throw ArgumentError.value(bone, 'bone', 'not in this puppet'));
+    final m = _m, k = i * 6;
+    return Offset(
+      m[k] * point.dx + m[k + 2] * point.dy + m[k + 4],
+      m[k + 1] * point.dx + m[k + 3] * point.dy + m[k + 5],
+    );
   }
 
   void paint(Canvas canvas, Size size) {

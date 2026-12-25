@@ -15,6 +15,7 @@ import 'package:alcohol_neon/config/app_config.dart';
 import 'package:alcohol_neon/config/landscape.dart';
 import 'package:alcohol_neon/features/auth/sign_in_view.dart';
 import 'package:alcohol_neon/features/auth/username_view.dart';
+import 'package:alcohol_neon/features/auth/wisp_tree.dart';
 import 'package:alcohol_neon/features/root/root_view.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/widgets/brand_mark.dart';
@@ -619,6 +620,9 @@ void main() {
         }
       }
 
+      WispTree tree(WidgetTester tester) =>
+          tester.widget<WispTree>(find.byType(WispTree));
+
       Future<void> toCode(WidgetTester tester, String email) async {
         await tester.tap(find.text('Continue with email'));
         await settle(tester);
@@ -686,7 +690,8 @@ void main() {
 
         await tester.enterText(find.byType(TextField), '000000');
         await settle(tester);
-        expect(find.text('Wrong code. Try again.'), findsOneWidget);
+        expect(tree(tester).word, 'Wrong code.');
+        expect(find.bySemanticsLabel('Wrong code. Try again.'), findsOneWidget);
         expect(s.api.calls, isNot(contains('add social v-google')));
 
         await tester.enterText(find.byType(TextField), '123456');
@@ -722,8 +727,8 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       });
 
-      testWidgets('Wisp keeps his size and place; he swings and says '
-          '"Email!" while the box is in use, and a tap outside stops it', (
+      testWidgets('Wisp jumps up to the branch and says "Email!" while '
+          'the box is in use; a tap on the sky sends him back down', (
         tester,
       ) async {
         tester.view.physicalSize = const Size(393, 852); // iPhone 15
@@ -733,40 +738,37 @@ void main() {
         await pump(tester, s.auth);
         await tester.tap(find.text('Continue with email'));
         await settle(tester);
-        final wisp = find.byType(Wisp);
-        final bubble = find.text('Email!');
-        WispClip clip() => tester.widget<Wisp>(wisp).clip;
 
-        expect(clip(), WispClip.swing, reason: 'the box opens in use');
-        expect(bubble, findsOneWidget);
-        final place = tester.getRect(wisp);
-        expect(place.width, 170);
-        // 8 left of the middle, so his body looks centred.
-        expect(place.center.dx, closeTo(393 / 2 - 0.05 * 170, 0.5));
+        expect(tree(tester).hang, isTrue, reason: 'the box opens in use');
+        expect(tree(tester).word, 'Email!');
+        expect(tree(tester).clip, WispClip.swing);
+        expect(tree(tester).hidden, isFalse);
+        // The branch sits 24 under the form, which starts 56 below the top.
+        final form = tester.getRect(find.byType(SingleChildScrollView));
+        expect(form.top, 56);
+        expect(tree(tester).led, greaterThan(form.top + 200));
+        final led = tree(tester).led;
         expect(
           find.bySemanticsLabel('Email!'),
           findsNothing,
-          reason: 'the box has its own label',
+          reason: 'the tree is hidden from screen readers',
         );
 
-        await tester.tapAt(place.center);
+        await tester.tapAt(const Offset(200, 800));
         await settle(tester);
-        expect(clip(), WispClip.climb);
-        expect(bubble, findsNothing);
-        expect(tester.getRect(wisp), place, reason: 'never moves');
+        expect(tree(tester).hang, isFalse);
+        expect(tree(tester).word, isNull);
+        expect(tree(tester).led, led, reason: 'the form stays put');
 
         await tester.tap(find.byType(TextField));
         await settle(tester);
-        expect(clip(), WispClip.swing);
-        expect(bubble, findsOneWidget);
-        expect(tester.getRect(wisp), place);
+        expect(tree(tester).hang, isTrue);
+        expect(tree(tester).word, 'Email!');
         await tester.tap(find.bySemanticsLabel('Back'));
         await settle(tester);
       });
 
-      testWidgets('a short screen (iPhone SE) has a smaller Wisp', (
-        tester,
-      ) async {
+      testWidgets('on iPhone SE he still fits under the form', (tester) async {
         tester.view.physicalSize = const Size(375, 667);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
@@ -774,8 +776,9 @@ void main() {
         await pump(tester, s.auth);
         await tester.tap(find.text('Continue with email'));
         await settle(tester);
-        expect(tester.getSize(find.byType(Wisp)).width, 132);
-        expect(find.text('Email!'), findsOneWidget);
+        expect(tree(tester).hidden, isFalse);
+        expect(tree(tester).hangWidth, greaterThanOrEqualTo(WispTree.minWidth));
+        expect(tree(tester).word, 'Email!');
         await tester.tap(find.bySemanticsLabel('Back'));
         await settle(tester);
       });
@@ -789,7 +792,70 @@ void main() {
         await tester.pump();
         await tester.tap(find.text('Send code'));
         await settle(tester);
+        // Wisp says it; screen readers hear today's full line.
+        expect(tree(tester).word, 'Check that email?');
+        expect(tree(tester).error, isTrue);
+        expect(find.text('Check your email address.'), findsNothing);
+        expect(
+          find.bySemanticsLabel('Check your email address.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+      });
+
+      testWidgets('with large text Wisp hides and the red line shows', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final s = make(memory: true);
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with email'));
+        await settle(tester);
+        await tester.enterText(find.byType(TextField), 'alex@email');
+        await tester.pump();
+        await tester.tap(find.text('Send code'));
+        await settle(tester);
+        expect(tree(tester).hidden, isTrue);
+        expect(tree(tester).word, isNull);
         expect(find.text('Check your email address.'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await settle(tester);
+      });
+
+      testWidgets('linking: when the first code doesn\'t send, Wisp says '
+          'so and nothing says it was sent', (tester) async {
+        final s = make(memory: true);
+        s.creds.claims = {'email': 'alex@email.com', 'email_verified': false};
+        s.api
+          ..identifyErrors.add(_notExist)
+          ..sendErrors.add(const LogtoApiException(500, 'internal'));
+        await pump(tester, s.auth);
+        await tester.tap(find.text('Continue with Apple'));
+        await settle(tester);
+        expect(find.text('Link Apple to your account'), findsOneWidget);
+        expect(tree(tester).word, "It didn't send.");
+        expect(tree(tester).clip, WispClip.swing, reason: 'eyes open');
+        expect(tester.testTextInput.isVisible, isFalse, reason: 'no keyboard');
+        expect(
+          find.textContaining('We sent', findRichText: true),
+          findsNothing,
+        );
+        expect(find.textContaining('Code sent'), findsNothing);
+        expect(
+          find.text('We’ll send a code to alex@email.com.', findRichText: true),
+          findsOneWidget,
+        );
+        expect(find.text('Send code'), findsOneWidget);
+
+        await tester.tap(find.text('Send code'));
+        await settle(tester);
+        expect(
+          find.text('We sent a code to alex@email.com.', findRichText: true),
+          findsOneWidget,
+        );
+        expect(tree(tester).word, isNot("It didn't send."));
         await tester.tap(find.bySemanticsLabel('Back'));
         await settle(tester);
       });
@@ -801,13 +867,18 @@ void main() {
           final s = make(memory: true);
           await pump(tester, s.auth);
           await toCode(tester, 'alex@email.com');
-          expect(find.text('Code!'), findsOneWidget, reason: 'boxes in use');
+          expect(tree(tester).word, 'Code!', reason: 'boxes in use');
+          expect(tree(tester).clip, WispClip.hangNap);
           s.api.checkErrors.add(
             const LogtoApiException(400, 'verification_code.code_mismatch'),
           );
           await tester.enterText(find.byType(TextField), '482691');
           await settle(tester);
-          expect(find.text('Wrong code. Try again.'), findsOneWidget);
+          expect(tree(tester).word, 'Wrong code.');
+          expect(
+            find.bySemanticsLabel('Wrong code. Try again.'),
+            findsOneWidget,
+          );
           expect(find.textContaining('482'), findsNothing);
 
           await tester.tap(find.bySemanticsLabel('Back'));
