@@ -28,10 +28,13 @@ import '../friends/friends_view.dart';
 import '../nfc/tag_inspector_view.dart';
 import '../settings/settings_view.dart';
 import '../strava/strava_view.dart';
+import '../subscription/hint_store.dart';
+import '../subscription/subscription_controller.dart';
 import '../subscription/subscription_view.dart';
 import '../vacation/vacation_list_view.dart';
 import '../visit/visit_controller.dart';
 import '../visit/visit_sheet.dart';
+import 'plan_stage.dart';
 import '../subscription/delete_warning.dart';
 
 /// Profile: who you are and what you owe, the visit streak, the places
@@ -59,6 +62,10 @@ class _ProfileViewState extends State<ProfileView> {
   bool _deleting = false;
   Problem? _deleteError;
 
+  // The plan for Wisp's sign, and Wisp's hints, per user.
+  SubscriptionController? _plan;
+  late final HintStore _hints;
+
   // Secret dev-menu entry: 7 taps on the name, then the dev password.
   int _nameTaps = 0;
   Timer? _tapReset;
@@ -66,11 +73,14 @@ class _ProfileViewState extends State<ProfileView> {
   @override
   void initState() {
     super.initState();
+    _plan = subscriptionControllerFor(context);
+    _hints = HintStore(context.read<SessionController?>()?.userId);
     _load();
   }
 
   @override
   void dispose() {
+    _plan?.dispose();
     _tapReset?.cancel();
     super.dispose();
   }
@@ -94,8 +104,10 @@ class _ProfileViewState extends State<ProfileView> {
     final auth = context.read<AuthService>();
     final session = context.read<SessionController>();
 
+    final plan = _plan?.loadStatus();
     final claims = await auth.claims();
     final meRes = await session.users.me();
+    await plan;
     if (!mounted) return;
 
     switch (meRes) {
@@ -112,6 +124,11 @@ class _ProfileViewState extends State<ProfileView> {
           _error = problem;
         });
     }
+  }
+
+  static String? _firstName(String? name) {
+    final first = name?.trim().split(RegExp(r'\s+')).first ?? '';
+    return first.isEmpty ? null : first;
   }
 
   void _push(Widget page) =>
@@ -253,8 +270,11 @@ class _ProfileViewState extends State<ProfileView> {
           title: 'Your account is inactive',
           error: true,
         ),
-      Padding(
-        padding: const EdgeInsets.only(top: 8),
+      PlanStage(
+        controller: _plan,
+        store: _hints,
+        name: _firstName(_claims?.name) ?? (username.isEmpty ? null : username),
+        daysUsed: context.watch<VisitController?>()?.daysUsed,
         child: PaperCard(
           child: Column(
             children: [

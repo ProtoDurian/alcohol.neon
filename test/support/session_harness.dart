@@ -98,13 +98,16 @@ class HarnessAuth extends ChangeNotifier implements AuthService {
   HarnessAuth(this.client);
   final http.Client client;
   String uid = 'user-1';
+
+  /// The name in the ID token, such as Apple's or Google's.
+  String? name;
   Future<String?> Function()? token;
   @override
   AuthStatus status = AuthStatus.authenticated;
   @override
   AppConfig get config => AppConfig.current;
   @override
-  Future<UserClaims?> claims() async => UserClaims(sub: uid);
+  Future<UserClaims?> claims() async => UserClaims(sub: uid, name: name);
   @override
   Future<String?> zincAccessToken() => token?.call() ?? Future.value('token');
   @override

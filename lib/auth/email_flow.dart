@@ -114,6 +114,10 @@ class EmailFlow extends ChangeNotifier {
 
   bool _checking = false;
   bool get checking => _checking;
+
+  /// The code was right: the sign-in goes on, and Wisp cheers.
+  bool _signedIn = false;
+  bool get signedIn => _signedIn;
   bool _resending = false;
   bool get resending => _resending;
 
@@ -259,6 +263,7 @@ class EmailFlow extends ChangeNotifier {
     notifyListeners();
     final result = await session.check(code);
     _checking = result == CodeCheck.ok; // locked until the next screen
+    _signedIn = result == CodeCheck.ok;
     switch (result) {
       case CodeCheck.ok:
         _codeIssue = null;
@@ -364,6 +369,7 @@ class EmailFlow extends ChangeNotifier {
     _codeIssue = null;
     _newCode = false;
     _checking = false;
+    _signedIn = false;
     notice = null;
     relayHint = hint;
     notifyListeners();
@@ -373,6 +379,7 @@ class EmailFlow extends ChangeNotifier {
   void dropSession() {
     _session = null;
     _checking = false;
+    _signedIn = false;
     notifyListeners();
   }
 }

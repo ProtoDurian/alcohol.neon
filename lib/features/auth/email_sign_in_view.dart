@@ -1,9 +1,8 @@
 import 'dart:async';
-import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -17,6 +16,7 @@ import '../../widgets/glass_page.dart';
 import '../../widgets/paper_button.dart';
 import '../../widgets/wisp.dart';
 import 'find_account_sheets.dart';
+import 'wisp_tree.dart';
 
 /// In-app email sign-in: "What's your email?", then "Enter your code", on
 /// the sign-in screen's open sky. Back goes one step back; from the email
@@ -69,6 +69,8 @@ class _EmailSignInViewState extends State<EmailSignInView> {
             glows: RaisedPaper.of(context).glows,
             child: Scaffold(
               backgroundColor: Colors.transparent,
+              // The keyboard slides over the tree; the form stays put.
+              resizeToAvoidBottomInset: false,
               body: _EdgeSwipe(
                 onBack: back,
                 child: AnimatedSwitcher(
@@ -166,446 +168,315 @@ class _Ink {
       RaisedPaper.of(context).error,
       AppColour.sky.accent(theme.brightness),
       dark ? const Color(0xB81C1C1E) : const Color(0xC7FFFFFF),
-      dark ? const Color(0x20FFFFFF) : const Color(0x243C3C43),
-      paper.ink.withValues(alpha: dark ? 0.32 : 0.35),
+      // The box's outline: ink at 70%, 40% in dark.
+      paper.ink.withValues(alpha: dark ? 0.4 : 0.7),
+      paper.ink.withValues(alpha: dark ? 0.4 : 0.7),
       paper.pop.withValues(alpha: dark ? 0.6 : 0.4),
     );
   }
 }
 
-/// The screen's height under the status bar, which sets Wisp's size and
-/// the layout: the same typing or not.
-double _tall(BuildContext context) =>
-    MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top;
+/// Large text: Wisp hides and the red line shows.
+bool _largeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) > 14;
 
-/// Short screens put the title in the back button's row, unless large text
-/// needs the room.
-bool _oneRow(BuildContext context) =>
-    _tall(context) < 770 && MediaQuery.textScalerOf(context).scale(24) <= 29;
+/// The keyboard's height last seen open, so hanging Wisp keeps his size
+/// when it closes. Before it ever opens, about 40% of the screen.
+double? _keyboardSeen;
 
-/// The page frame both steps share: back, the title, then [top], Wisp in
-/// the space left (all scrolling when large text needs it) and [bottom] at
-/// the foot. A tap outside the box closes the keyboard.
-class _StepPage extends StatelessWidget {
+/// What Wisp does on a step: hang from the branch (while the box is in use
+/// or an error shows), with [clip], saying [word]; [error] when the word is
+/// an error.
+typedef _WispPlan = ({
+  bool hang,
+  WispClip clip,
+  bool error,
+  String? word,
+  bool cheer,
+});
+
+/// The page frame both steps share (look C3, "His tree"): the tree scene at
+/// the back, the back button, then the form, 56 below the status bar with
+/// 24 at each side. The form doesn't move when the keyboard opens; large
+/// text scrolls it. The branch sits [gap] under the form. A tap outside the
+/// box closes the keyboard.
+class _StepPage extends StatefulWidget {
   final VoidCallback onBack;
-  final String title;
-
-  /// The box Wisp watches: he talks while it is in use.
   final FocusNode focusNode;
-
-  /// Wisp's word: "Email!" or "Code!".
-  final String line;
   final double keyboard;
-  final List<Widget> top;
-  final List<Widget> bottom;
+  final double gap;
+  final _WispPlan wisp;
+
+  /// The form, title first. [wispShown] false: Wisp is hidden, so errors
+  /// show as today's red line.
+  final List<Widget> Function(bool wispShown) form;
   const _StepPage({
     required this.onBack,
-    required this.title,
     required this.focusNode,
-    required this.line,
     required this.keyboard,
-    required this.top,
-    required this.bottom,
+    required this.gap,
+    required this.wisp,
+    required this.form,
   });
+
+  @override
+  State<_StepPage> createState() => _StepPageState();
+}
+
+class _StepPageState extends State<_StepPage> {
+  double _formHeight = 0;
+
+  /// His hanging width with the keyboard open, kept while it is closed.
+  double? _hangWidth;
 
   @override
   Widget build(BuildContext context) {
     final ios = isCupertino(context);
-    final one = _oneRow(context);
-    final small = _tall(context) < 700;
+    final screen = MediaQuery.sizeOf(context);
+    final top = MediaQuery.paddingOf(context).top;
+    final keyboard = widget.keyboard;
+    if (keyboard > 0) _keyboardSeen = keyboard;
+    final formTop = top + 56;
+    final led = formTop + _formHeight + widget.gap;
+    final keyboardTop =
+        screen.height -
+        (keyboard > 0 ? keyboard : _keyboardSeen ?? screen.height * .4);
+    final width = WispTree.hangWidthFor(screen.width, keyboardTop, led);
+    if (keyboard > 0 || _hangWidth == null) _hangWidth = width;
+    final hangWidth = _hangWidth!;
+    final plan = widget.wisp;
+    final hidden =
+        _largeText(context) ||
+        _formHeight == 0 ||
+        (plan.hang && hangWidth < WispTree.minWidth);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: focusNode.unfocus,
-      child: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(24, 4, 24, keyboard > 0 ? 8 : 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: 44,
-                child: Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    ios
-                        ? GlassIconButton(
-                            icon: Icons.chevron_left_rounded,
-                            label: 'Back',
-                            size: 26,
-                            onTap: onBack,
-                          )
-                        : Transform.translate(
-                            offset: const Offset(-14, 0),
-                            child: IconButton(
-                              tooltip: 'Back',
-                              onPressed: onBack,
-                              color: _Ink.of(context).ink,
-                              icon: const Icon(Icons.arrow_back_rounded),
-                            ),
-                          ),
-                    if (one)
-                      Padding(
-                        padding: EdgeInsets.only(left: ios ? 46 : 38),
-                        child: _Title(title, inRow: true),
-                      ),
-                  ],
-                ),
-              ),
-              // Large text scrolls; the buttons stay above the keyboard.
-              Expanded(
-                child: CustomScrollView(
-                  clipBehavior: Clip.none,
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (one) const SizedBox(height: 8) else _Title(title),
-                          ...top,
-                        ],
-                      ),
-                    ),
-                    SliverLayoutBuilder(
-                      builder: (context, c) => SliverToBoxAdapter(
-                        child: _WispSpot(
-                          height: math.max(
-                            0,
-                            c.viewportMainAxisExtent - c.precedingScrollExtent,
-                          ),
-                          small: small,
-                          focusNode: focusNode,
-                          line: line,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              ...bottom,
-            ],
+      onTap: widget.focusNode.unfocus,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: WispTree(
+              led: led,
+              hang: plan.hang,
+              clip: plan.clip,
+              error: plan.error,
+              word: hidden ? null : plan.word,
+              cheer: plan.cheer,
+              hangWidth: hangWidth,
+              hidden: hidden,
+              keyboard: keyboard,
+            ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Wisp in the space under the box: 170 wide (132 on short screens), a
-/// touch left of the middle so his body looks centred, the same size and
-/// place typing or not. He climbs; while [focusNode] is in use he swings
-/// and says [line]. With no room for all of him, he and the bubble hide.
-class _WispSpot extends StatelessWidget {
-  final double height;
-  final bool small;
-  final FocusNode focusNode;
-  final String line;
-  const _WispSpot({
-    required this.height,
-    required this.small,
-    required this.focusNode,
-    required this.line,
-  });
-
-  /// Room kept to Wisp's right for the bubble.
-  static const bubbleRoom = 96.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final w = small ? 132.0 : 170.0;
-    if (height < w * 484 / 776 + 4) return SizedBox(height: height);
-    return SizedBox(
-      height: height,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          // The bubble's room ends at least 12 from the screen edge (the
-          // page has 24 sides), so on narrow screens he moves left.
-          final left = math.min(
-            box.maxWidth / 2 - 0.55 * w,
-            box.maxWidth + 24 - 12 - bubbleRoom - 3 - w,
-          );
-          return ListenableBuilder(
-            listenable: focusNode,
-            builder: (context, _) {
-              final talk = focusNode.hasFocus;
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    left: left,
-                    top: 4,
-                    width: w,
-                    child: _BranchFade(
-                      child: Wisp(
-                        talk ? WispClip.swing : WispClip.climb,
-                        semanticLabel: null,
-                      ),
-                    ),
+          Positioned(
+            top: top + 4,
+            left: ios ? 16 : 8,
+            child: ios
+                ? GlassIconButton(
+                    icon: Icons.chevron_left_rounded,
+                    label: 'Back',
+                    size: 26,
+                    dimension: 44,
+                    onTap: widget.onBack,
+                  )
+                : IconButton(
+                    tooltip: 'Back',
+                    onPressed: widget.onBack,
+                    color: _Ink.of(context).ink,
+                    icon: const Icon(Icons.arrow_back_rounded),
                   ),
-                  Positioned(
-                    left: left + w + 3,
-                    top: small ? 24 : 36,
-                    child: _Bubble(line, show: talk),
-                  ),
-                ],
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// Wisp's speech bubble: PaperButton's secondary paper, Gaegu Bold 25, its
-/// tail pointing left at his mouth. Pops in 120 ms after the box is in use,
-/// with a small bounce; fades out when it isn't.
-class _Bubble extends StatefulWidget {
-  final String text;
-  final bool show;
-  const _Bubble(this.text, {required this.show});
-
-  @override
-  State<_Bubble> createState() => _BubbleState();
-}
-
-class _BubbleState extends State<_Bubble> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this);
-  late final _scale = CurvedAnimation(
-    parent: _c,
-    curve: const Cubic(0.34, 1.45, 0.64, 1),
-    reverseCurve: Curves.easeIn,
-  );
-  late final _fade = CurvedAnimation(
-    parent: _c,
-    curve: const Interval(0, 150 / 280, curve: Curves.easeOut),
-    reverseCurve: Curves.easeIn,
-  );
-  Timer? _wait;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _c
-      ..duration = GlassMotion.of(context, const Duration(milliseconds: 280))
-      ..reverseDuration = GlassMotion.of(
-        context,
-        const Duration(milliseconds: 160),
-      );
-    if (widget.show) _go();
-  }
-
-  @override
-  void didUpdateWidget(_Bubble old) {
-    super.didUpdateWidget(old);
-    if (old.show != widget.show) _go();
-  }
-
-  void _go() {
-    _wait?.cancel();
-    if (!widget.show) {
-      _c.reverse();
-      return;
-    }
-    final wait = GlassMotion.of(context, const Duration(milliseconds: 120));
-    if (wait == Duration.zero) {
-      _c.forward();
-    } else {
-      _wait = Timer(wait, _c.forward);
-    }
-  }
-
-  @override
-  void dispose() {
-    _wait?.cancel();
-    _scale.dispose();
-    _fade.dispose();
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return ExcludeSemantics(
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (context, child) => _c.value == 0
-            ? const SizedBox.shrink()
-            : Opacity(
-                opacity: _fade.value.clamp(0.0, 1.0),
-                child: Transform.scale(
-                  scale: 0.6 + 0.4 * _scale.value,
-                  alignment: Alignment.centerLeft,
-                  origin: const Offset(-10, 0),
-                  child: child,
+          ),
+          Positioned(
+            top: formTop,
+            left: 0,
+            right: 0,
+            bottom: keyboard,
+            child: SingleChildScrollView(
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+              child: _Measured(
+                onHeight: (h) {
+                  if (h != _formHeight) setState(() => _formHeight = h);
+                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: widget.form(!hidden),
                 ),
-              ),
-        child: CustomPaint(
-          painter: _BubblePaper(dark),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(13, 9, 13, 10),
-            child: Text(
-              widget.text,
-              maxLines: 1,
-              textScaler: TextScaler.noScaling,
-              style: TextStyle(
-                fontFamily: 'Gaegu',
-                fontSize: 25,
-                fontWeight: FontWeight.w700,
-                height: 1.1,
-                letterSpacing: 0.2,
-                wordSpacing: -3,
-                color: dark ? const Color(0xFFFFF3E2) : const Color(0xFF513523),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-/// The bubble's paper with its tail, its edge and soft shadow.
-class _BubblePaper extends CustomPainter {
-  final bool dark;
-  const _BubblePaper(this.dark);
+/// Reports its child's height after each layout.
+class _Measured extends SingleChildRenderObjectWidget {
+  final ValueChanged<double> onHeight;
+  const _Measured({required this.onHeight, required super.child});
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final dy = size.height / 2 - 6;
-    final shape = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(18)),
-      )
-      ..addPath(
-        Path()
-          ..moveTo(14, 0)
-          ..cubicTo(12, 6, 7, 9, 0, 10)
-          ..relativeCubicTo(5, 3, 10, 3, 14, 1)
-          ..close(),
-        Offset(-11, dy),
-      );
-    canvas.drawPath(
-      shape.shift(const Offset(0, 4)),
-      Paint()
-        ..color = dark ? const Color(0x99000000) : const Color(0x3314304A)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, dark ? 3.5 : 3),
-    );
-    canvas.drawPath(
-      shape.shift(const Offset(0, 1.5)),
-      Paint()..color = dark ? const Color(0xFF1F1F2D) : const Color(0xFFE3DCCB),
-    );
-    canvas.drawPath(
-      shape,
-      Paint()..color = dark ? const Color(0xFF48485C) : const Color(0xFFFFFCF4),
-    );
-  }
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasured(onHeight);
 
   @override
-  bool shouldRepaint(_BubblePaper old) => old.dark != dark;
+  void updateRenderObject(BuildContext context, _RenderMeasured r) =>
+      r.onHeight = onHeight;
 }
 
-/// The page heading: 24, semibold, 10 under the back button, or in its row
-/// ([inRow]) on short screens.
+class _RenderMeasured extends RenderProxyBox {
+  ValueChanged<double> onHeight;
+  double? _told;
+  _RenderMeasured(this.onHeight);
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final h = size.height;
+    if (h != _told) {
+      _told = h;
+      SchedulerBinding.instance.addPostFrameCallback((_) => onHeight(h));
+    }
+  }
+}
+
+/// The page heading: 24, semibold.
 class _Title extends StatelessWidget {
   final String text;
-  final bool inRow;
-  const _Title(this.text, {this.inRow = false});
+  const _Title(this.text);
 
   @override
-  Widget build(BuildContext context) {
-    final heading = Semantics(
-      header: true,
-      child: Text(
-        text,
-        maxLines: inRow ? 1 : null,
-        overflow: inRow ? TextOverflow.ellipsis : null,
-        style: TextStyle(
-          color: _Ink.of(context).ink,
-          fontSize: 24,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.4,
-          height: 1.2,
-        ),
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: Text(
+      text,
+      style: TextStyle(
+        color: _Ink.of(context).ink,
+        fontSize: 24,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.4,
+        height: 29 / 24,
       ),
-    );
-    return inRow
-        ? heading
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
-            child: heading,
-          );
-  }
+    ),
+  );
+}
+
+/// What Wisp says for an error: always 1 short line, with a straight
+/// apostrophe for his handwriting.
+String _emailWord(EmailIssue issue) => switch (issue) {
+  EmailIssue.invalid => 'Check that email?',
+  EmailIssue.offline => "You're offline.",
+  EmailIssue.failed => "It didn't send.",
+  EmailIssue.tooMany => 'Wait 10 minutes.',
+  EmailIssue.locked => 'Locked 1 hour.',
+};
+
+String _codeWord(CodeIssue issue, {required bool unsent}) => switch (issue) {
+  CodeIssue.wrong => 'Wrong code.',
+  CodeIssue.expired => 'Code ran out.',
+  CodeIssue.tooManyTries => 'Too many tries.',
+  CodeIssue.locked => 'Locked 1 hour.',
+  CodeIssue.offline => "You're offline.",
+  CodeIssue.failed => unsent ? "It didn't send." : "That didn't work.",
+  CodeIssue.tooManySent => 'Wait 10 minutes.',
+};
+
+/// Read out by screen readers in place of Wisp's short line: today's full
+/// error, as hidden live text by the box.
+class _HeardError extends StatelessWidget {
+  final String? text;
+  const _HeardError(this.text);
+
+  @override
+  Widget build(BuildContext context) => text == null
+      ? const SizedBox.shrink()
+      : Semantics(
+          liveRegion: true,
+          label: text,
+          child: const SizedBox(width: double.infinity, height: 0),
+        );
 }
 
 TextStyle _sub(_Ink ink) =>
     TextStyle(color: ink.muted, fontSize: 16, height: 1.5, letterSpacing: -0.2);
 
-/// An error under a field, with its round "!"; [ok] is plain news in ink,
-/// [busy] shows a spinner instead of the icon.
+/// A line under the box: an error with its round "!", [ok] plain news in
+/// ink, [busy] a spinner instead of the icon, or a quiet [hint] in muted
+/// text with no icon.
 class _Message extends StatelessWidget {
   final String text;
   final bool ok;
   final bool busy;
-  const _Message(this.text, {this.ok = false, this.busy = false});
+  final bool hint;
+  const _Message(
+    this.text, {
+    this.ok = false,
+    this.busy = false,
+    this.hint = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final ink = _Ink.of(context);
-    final color = ok ? ink.ink : ink.error;
+    final small = WispTree.small(MediaQuery.sizeOf(context));
+    final color = hint ? ink.muted : (ok || busy ? ink.ink : ink.error);
+    final text = Text(
+      this.text,
+      style: TextStyle(
+        color: color,
+        fontSize: hint ? 16 : 15,
+        height: 22 / (hint ? 16 : 15),
+        fontWeight: hint ? FontWeight.w400 : FontWeight.w600,
+      ),
+    );
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: EdgeInsets.only(top: small ? 8 : 10),
       child: Semantics(
-        liveRegion: true,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: busy
-                  ? SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: color,
-                      ),
-                    )
-                  : Icon(
-                      ok ? Icons.check_circle_rounded : Icons.error_rounded,
-                      size: 16,
-                      color: color,
-                    ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                text,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 14,
-                  height: 1.4,
-                  fontWeight: FontWeight.w600,
-                ),
+        liveRegion: !hint,
+        child: hint
+            ? text
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: busy
+                        ? SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: color,
+                            ),
+                          )
+                        : Icon(
+                            ok
+                                ? Icons.check_circle_rounded
+                                : Icons.error_rounded,
+                            size: 18,
+                            color: color,
+                          ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: text),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
 }
 
-/// Everything under the box, in room that is always kept (a two-line
-/// message, plus [extra]), so a message never moves Wisp.
+/// The line under the box, in room that is always kept (2 lines), so a
+/// message never moves the branch.
 class _Under extends StatelessWidget {
-  final double extra;
   final List<Widget> children;
-  const _Under({this.extra = 0, required this.children});
+  const _Under({required this.children});
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: BoxConstraints(
-      minHeight: 10 + MediaQuery.textScalerOf(context).scale(45) + extra,
+      minHeight:
+          (WispTree.small(MediaQuery.sizeOf(context)) ? 8 : 10) +
+          MediaQuery.textScalerOf(context).scale(44),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -616,6 +487,10 @@ class _Under extends StatelessWidget {
 
 String _locked(BuildContext context) =>
     'Locked for 1 hour. Try ${isCupertino(context) ? 'Apple or Google' : 'Google'}.';
+
+/// The quiet hint under the box while Wisp says "Locked 1 hour."
+String _lockedHint(BuildContext context) =>
+    'Try ${isCupertino(context) ? 'Apple or Google' : 'Google'} instead.';
 
 void _announce(BuildContext context, String message) => unawaited(
   SemanticsService.sendAnnouncement(
@@ -652,11 +527,16 @@ class _EmailStepState extends State<_EmailStep> {
   void initState() {
     super.initState();
     flow.addListener(_changed);
+    // He hangs while the box is in use.
+    _focus.addListener(_refocused);
   }
+
+  void _refocused() => setState(() {});
 
   @override
   void dispose() {
     flow.removeListener(_changed);
+    _focus.removeListener(_refocused);
     _email.dispose();
     _focus.dispose();
     super.dispose();
@@ -688,19 +568,27 @@ class _EmailStepState extends State<_EmailStep> {
   Widget build(BuildContext context) {
     final ink = _Ink.of(context);
     final ios = isCupertino(context);
+    final small = WispTree.small(MediaQuery.sizeOf(context));
     final issue = flow.issue;
     final sending = flow.sending;
     final retry = issue == EmailIssue.offline || issue == EmailIssue.failed;
+    final hang = _focus.hasFocus || sending || issue != null;
     return _StepPage(
       onBack: widget.onBack,
-      title: 'What’s your email?',
       focusNode: _focus,
-      line: 'Email!',
       keyboard: widget.keyboard,
-      top: [
-        Text('We’ll send you a 6-digit code.', style: _sub(ink)),
+      gap: small ? 8 : (ios ? 24 : 14),
+      wisp: (
+        hang: hang,
+        clip: WispClip.swing,
+        error: issue != null,
+        word: issue != null ? _emailWord(issue) : (hang ? 'Email!' : null),
+        cheer: false,
+      ),
+      form: (wispShown) => [
+        const _Title('What’s your email?'),
         Padding(
-          padding: EdgeInsets.fromLTRB(0, _oneRow(context) ? 14 : 18, 0, 6),
+          padding: EdgeInsets.only(top: small ? 10 : 12, bottom: 6),
           child: Text(
             'Email',
             style: TextStyle(
@@ -724,9 +612,16 @@ class _EmailStepState extends State<_EmailStep> {
           ),
         ),
         _Under(
-          extra: ios ? 0 : 44,
           children: [
-            if (issue != null) _Message(_issueText(issue)),
+            if (sending)
+              const _Message('Sending your code', busy: true)
+            else if (issue != null && !wispShown)
+              _Message(_issueText(issue))
+            else if (issue == EmailIssue.locked)
+              _Message(_lockedHint(context), hint: true)
+            else
+              const _Message('We’ll send you a 6-digit code.', hint: true),
+            if (issue != null && wispShown) _HeardError(_issueText(issue)),
             if (flow.notice case final notice?) _Message(notice, ok: true),
             if (flow.relayHint)
               Padding(
@@ -742,91 +637,35 @@ class _EmailStepState extends State<_EmailStep> {
                   ),
                 ),
               ),
-            if (!ios)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Opacity(
-                  opacity: sending ? 0.45 : 1,
-                  child: _QuietLink(
-                    text: 'Joined with Apple? ',
-                    link: 'Find your email',
-                    onTap: sending
-                        ? null
-                        : () => showAppleEmailSheet(
-                            context,
-                            typeIt: () => flow.startOver(hint: true),
-                          ),
-                  ),
-                ),
-              ),
           ],
         ),
-      ],
-      bottom: [
+        if (!ios)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Opacity(
+              opacity: sending ? 0.45 : 1,
+              child: _QuietLink(
+                text: 'Joined with Apple? ',
+                link: 'Find your email',
+                onTap: sending
+                    ? null
+                    : () => showAppleEmailSheet(
+                        context,
+                        typeIt: () => flow.startOver(hint: true),
+                      ),
+              ),
+            ),
+          ),
+        SizedBox(height: small ? 10 : 14),
         PaperButton(
           label: retry ? 'Try again' : 'Send code',
           busy: sending,
+          offInk: ink.ink,
           onPressed: flow.canSend ? _send : null,
         ),
       ],
     );
   }
-}
-
-/// The hanging Wisp's branch fades out at both ends, as in the mockup: the
-/// top quarter fades over its outer 9%, the rest shows whole.
-class _BranchFade extends StatelessWidget {
-  final Widget child;
-  const _BranchFade({required this.child});
-
-  static ui.Image? _mask;
-  static Size? _maskSize;
-
-  static Shader _shader(Rect bounds) {
-    final size = bounds.size;
-    if (_maskSize != size || _mask == null) {
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      final top = size.height * 0.245;
-      canvas.drawRect(
-        Rect.fromLTWH(0, 0, size.width, top),
-        Paint()
-          ..shader = ui.Gradient.linear(
-            Offset.zero,
-            Offset(size.width, 0),
-            const [
-              Color(0x00000000),
-              Color(0xFF000000),
-              Color(0xFF000000),
-              Color(0x00000000),
-            ],
-            const [0, 0.09, 0.91, 1],
-          ),
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(0, size.height * 0.21, size.width, size.height * 0.79),
-        Paint()..color = const Color(0xFF000000),
-      );
-      _mask = recorder.endRecording().toImageSync(
-        size.width.ceil(),
-        size.height.ceil(),
-      );
-      _maskSize = size;
-    }
-    return ImageShader(
-      _mask!,
-      TileMode.clamp,
-      TileMode.clamp,
-      Matrix4.translationValues(bounds.left, bounds.top, 0).storage,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => ShaderMask(
-    blendMode: BlendMode.dstIn,
-    shaderCallback: _shader,
-    child: child,
-  );
 }
 
 /// The mockup's field: 60 high, 18 round, 21 semibold; a 2 sky edge while
@@ -861,7 +700,7 @@ class _Field extends StatelessWidget {
     return Semantics(
       label: label,
       child: SizedBox(
-        height: 60,
+        height: WispTree.small(MediaQuery.sizeOf(context)) ? 56 : 60,
         child: TextField(
           controller: controller,
           focusNode: focusNode,
@@ -892,10 +731,7 @@ class _Field extends StatelessWidget {
           ),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: TextStyle(
-              color: ink.muted.withValues(alpha: 0.85),
-              fontWeight: FontWeight.w600,
-            ),
+            hintStyle: TextStyle(color: ink.muted, fontWeight: FontWeight.w600),
             filled: true,
             fillColor: ink.field,
             contentPadding: const EdgeInsets.symmetric(
@@ -997,6 +833,8 @@ class _CodeStepState extends State<_CodeStep> {
     super.initState();
     flow.addListener(_changed);
     _code.addListener(() => setState(() {}));
+    // He hangs while the box is in use.
+    _focus.addListener(() => setState(() {}));
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _second());
     _waiting = flow.resendWait > Duration.zero;
     _sending = flow.resending;
@@ -1004,8 +842,9 @@ class _CodeStepState extends State<_CodeStep> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // The email box keeps focus while it slides away, so autofocus alone
-      // would leave the keyboard down.
-      _focus.requestFocus();
+      // would leave the keyboard down. Not when linking's first code
+      // already failed: then the keyboard stays closed.
+      if (!_dead && !flow.canRecheck) _focus.requestFocus();
       if (!_sending) _announceSent();
     });
   }
@@ -1061,8 +900,12 @@ class _CodeStepState extends State<_CodeStep> {
     _said = issue;
   }
 
-  String _issueText(CodeIssue issue) =>
-      issue == CodeIssue.locked ? _locked(context) : issue.message;
+  String _issueText(CodeIssue issue) => switch (issue) {
+    CodeIssue.locked => _locked(context),
+    // Linking's first code didn't go.
+    CodeIssue.failed when flow.unsent => 'Couldn’t send the code. Try again.',
+    _ => issue.message,
+  };
 
   /// The code can't be used: send a new one (or wait out a lock).
   bool get _dead => switch (flow.codeIssue) {
@@ -1087,6 +930,7 @@ class _CodeStepState extends State<_CodeStep> {
   @override
   Widget build(BuildContext context) {
     final ink = _Ink.of(context);
+    final small = WispTree.small(MediaQuery.sizeOf(context));
     final issue = flow.codeIssue;
     final checking = flow.checking;
     final dead = _dead;
@@ -1162,86 +1006,112 @@ class _CodeStepState extends State<_CodeStep> {
         );
       }
     }
-    // Short of room while typing: the spam line waits for the keyboard to
-    // close.
-    final hush = _tall(context) - widget.keyboard < 500;
+    final hang = _focus.hasFocus || issue != null;
+    // The spam line waits for the keyboard to close.
+    final keyboardUp = widget.keyboard > 0;
+    final email = linking == null ? flow.sentTo : flow.email;
     return _StepPage(
       onBack: widget.onBack,
-      title: linking == null
-          ? 'Enter your code'
-          : 'Link $linking to your account',
       focusNode: _focus,
-      line: 'Code!',
       keyboard: widget.keyboard,
-      top: [
-        if (linking != null)
-          Text.rich(
-            TextSpan(
-              text: 'We sent a code to ',
-              children: [
-                TextSpan(text: flow.email, style: bold),
-                const TextSpan(text: '.'),
-              ],
-            ),
-            style: _sub(ink),
-          )
-        else
-          Text.rich(
-            TextSpan(
-              text: 'We sent it to ',
-              children: [
-                TextSpan(text: flow.sentTo, style: bold),
-                const TextSpan(text: '. '),
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Semantics(
-                    button: true,
-                    label: 'Change email',
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      onTap: checking ? null : flow.changeEmail,
-                      child: Text(
-                        'Change',
-                        style: _sub(ink).copyWith(
-                          color: ink.link,
-                          fontWeight: FontWeight.w600,
-                          decoration: TextDecoration.underline,
-                          decorationColor: ink.link,
+      gap: small ? -2 : 0,
+      wisp: (
+        hang: hang,
+        // Code or linking: he naps; any error wakes him up to swing.
+        clip: issue != null ? WispClip.swing : WispClip.hangNap,
+        error: issue != null,
+        word: issue != null
+            ? _codeWord(issue, unsent: unsent)
+            : (hang ? 'Code!' : null),
+        cheer: checking && flow.signedIn,
+      ),
+      form: (wispShown) => [
+        _Title(
+          linking == null ? 'Enter your code' : 'Link $linking to your account',
+        ),
+        Padding(
+          padding: EdgeInsets.only(top: small ? 0 : 2),
+          child: linking != null
+              ? Text.rich(
+                  TextSpan(
+                    // Before a code went, it isn't sent yet.
+                    text: unsent
+                        ? 'We’ll send a code to '
+                        : 'We sent a code to ',
+                    children: [
+                      TextSpan(text: email, style: bold),
+                      const TextSpan(text: '.'),
+                    ],
+                  ),
+                  style: _sub(ink),
+                )
+              : Text.rich(
+                  TextSpan(
+                    text: 'We sent it to ',
+                    children: [
+                      TextSpan(text: email, style: bold),
+                      const TextSpan(text: '. '),
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        child: Semantics(
+                          button: true,
+                          label: 'Change email',
+                          excludeSemantics: true,
+                          child: GestureDetector(
+                            onTap: checking ? null : flow.changeEmail,
+                            child: Text(
+                              'Change',
+                              style: _sub(ink).copyWith(
+                                color: ink.link,
+                                fontWeight: FontWeight.w600,
+                                decoration: TextDecoration.underline,
+                                decorationColor: ink.link,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
+                  style: _sub(ink),
                 ),
-              ],
-            ),
-            style: _sub(ink),
-          ),
-        SizedBox(height: _oneRow(context) ? 14 : 20),
+        ),
+        SizedBox(height: small ? 8 : 12),
         _CodeBoxes(
           controller: _code,
           focusNode: _focus,
-          bad: issue == CodeIssue.wrong,
+          // Every error outlines the boxes in red, except too many codes:
+          // the last code still works.
+          bad: issue != null && issue != CodeIssue.tooManySent,
           locked: checking,
           dead: dead,
+          autofocus: !dead && !flow.canRecheck,
           onChanged: _typed,
         ),
         _Under(
           children: [
             if (checking)
-              const _Message('Checking…', ok: true, busy: true)
-            else if (issue != null)
+              const _Message('Checking…', busy: true)
+            else if (issue != null && !wispShown)
               _Message(_issueText(issue))
+            else if (locked)
+              _Message(_lockedHint(context), hint: true)
+            else if (issue != null)
+              const SizedBox.shrink()
             else if (flow.newCode)
-              const _Message('New code sent.', ok: true),
+              const _Message('New code sent.', ok: true)
+            else if (flow.sentTo != null)
+              const _Message('Code sent.', ok: true),
+            if (issue != null && wispShown) _HeardError(_issueText(issue)),
           ],
         ),
-      ],
-      bottom: [
         if (action != null) ...[
+          SizedBox(height: small ? 10 : 14),
           PaperButton(
             label: action,
             busy: action == 'Check code again' ? checking : flow.resending,
+            offInk: ink.ink,
             onPressed: locked
                 ? null
                 : switch (action) {
@@ -1250,28 +1120,34 @@ class _CodeStepState extends State<_CodeStep> {
                     _ => () => flow.check(_code.text),
                   },
           ),
-          const SizedBox(height: 16),
         ],
-        if (_mail.isNotEmpty)
+        if (_mail.isNotEmpty) ...[
+          SizedBox(
+            height: action != null ? (small ? 12 : 16) : (small ? 8 : 12),
+          ),
           PaperButton(
             label: 'Open email app',
             kind: PaperButtonKind.secondary,
             icon: Icons.mail_outline,
             onPressed: _openMail,
           ),
-        if (!hush)
+        ],
+        if (!keyboardUp)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              'No email? Check your spam folder.',
-              style: foot,
-              textAlign: TextAlign.center,
+            child: SizedBox(
+              height: 24,
+              child: Text(
+                'No email? Check your spam folder.',
+                style: foot,
+                textAlign: TextAlign.center,
+              ),
             ),
           ),
         if (resend != null)
-          Padding(
-            padding: EdgeInsets.only(top: hush ? 10 : 6),
-            child: resend,
+          SizedBox(
+            height: small ? 37 : 44,
+            child: Center(child: resend),
           ),
       ],
     );
@@ -1286,6 +1162,7 @@ class _CodeBoxes extends StatelessWidget {
   final bool bad;
   final bool locked;
   final bool dead;
+  final bool autofocus;
   final ValueChanged<String> onChanged;
   const _CodeBoxes({
     required this.controller,
@@ -1293,6 +1170,7 @@ class _CodeBoxes extends StatelessWidget {
     required this.bad,
     required this.locked,
     required this.dead,
+    required this.autofocus,
     required this.onChanged,
   });
 
@@ -1301,7 +1179,7 @@ class _CodeBoxes extends StatelessWidget {
     final ink = _Ink.of(context);
     final text = controller.text;
     return SizedBox(
-      height: 60,
+      height: WispTree.small(MediaQuery.sizeOf(context)) ? 54 : 60,
       child: Stack(
         children: [
           ListenableBuilder(
@@ -1317,11 +1195,12 @@ class _CodeBoxes extends StatelessWidget {
                       if (i > 0) SizedBox(width: i == 3 ? 19 : 7),
                       Expanded(
                         child: Opacity(
-                          opacity: dead ? 0.4 : (locked ? 0.65 : 1),
+                          opacity: locked ? 0.65 : 1,
                           child: _Box(
                             digit: i < text.length ? text[i] : null,
                             on: i == on,
                             bad: bad,
+                            dead: dead,
                             ink: ink,
                           ),
                         ),
@@ -1338,7 +1217,7 @@ class _CodeBoxes extends StatelessWidget {
               child: TextField(
                 controller: controller,
                 focusNode: focusNode,
-                autofocus: true,
+                autofocus: autofocus,
                 // Locked while checking, keyboard still up; a dead code
                 // closes it.
                 readOnly: dead,
@@ -1380,11 +1259,15 @@ class _Box extends StatelessWidget {
   final String? digit;
   final bool on;
   final bool bad;
+
+  /// The code can't be used: the paper fades, the outline stays.
+  final bool dead;
   final _Ink ink;
   const _Box({
     required this.digit,
     required this.on,
     required this.bad,
+    required this.dead,
     required this.ink,
   });
 
@@ -1397,7 +1280,7 @@ class _Box extends StatelessWidget {
         : BorderSide(color: ink.box);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: ink.field,
+        color: dead ? ink.field.withValues(alpha: ink.field.a * .4) : ink.field,
         borderRadius: BorderRadius.circular(14),
         border: Border.fromBorderSide(edge),
       ),
