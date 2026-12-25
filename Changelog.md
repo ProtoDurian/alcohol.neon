@@ -1,3 +1,17 @@
+## [1.71.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.70.1...v1.71.0) (2026-12-25)
+
+
+### ✨ Features ✨
+
+* show Today's branch, Wisp and both signs together ([d6688eb](https://github.com/ProtoDurian/alcohol.neon/commit/d6688eb8617fa820ea5a7fde560bfecc209a7646))
+* Today top E, Wisp on a branch, and Wisp's plan note ([d095172](https://github.com/ProtoDurian/alcohol.neon/commit/d095172b453213fe10b32e48ef6ba71a62b2a27c))
+
+
+### 🧪 Tests 🧪
+
+* shoot Today top E without the plan note unless asked ([6c75b4a](https://github.com/ProtoDurian/alcohol.neon/commit/6c75b4a53b7594f95cfd87933eb82772f745d72e))
+* shoot Today top E's visit days on Android too ([c9499e2](https://github.com/ProtoDurian/alcohol.neon/commit/c9499e21d46eeaa06b37e17f6bfcbdb9fd437f20))
+
 ## [1.70.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.70.0...v1.70.1) (2026-12-24)
 
 

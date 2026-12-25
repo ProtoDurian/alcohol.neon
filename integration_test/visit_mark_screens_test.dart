@@ -40,7 +40,7 @@ void main() {
       bool counted = false,
       bool reduceMotion = false,
     }) async {
-      VisitCard.resetPlayed();
+      VisitLanding.resetPlayed();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpWidget(
