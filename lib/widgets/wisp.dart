@@ -84,6 +84,9 @@ class Wisp extends StatelessWidget {
   static Future<PuppetData> preload(WispPose pose) =>
       _loading[pose] ??= _load(pose);
 
+  /// Whether a pose has loaded, so it shows on the first frame.
+  static bool loaded(WispPose pose) => _loaded.containsKey(pose);
+
   static Future<PuppetData> _load(WispPose pose) async {
     try {
       return _loaded[pose] = await PuppetData.asset(pose.asset);

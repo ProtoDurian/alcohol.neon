@@ -50,6 +50,13 @@ void main() {
     expect(say(1, 2, firstDay: true), 'one to go');
   });
 
+  // The branch, Wisp and the signs show once Wisp's file has loaded, which
+  // needs real time, not a test's fake clock.
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await Wisp.preload(WispPose.hanging);
+  });
+
   late List<String> haptics;
   setUp(() {
     VisitLanding.resetPlayed();
@@ -69,6 +76,7 @@ void main() {
     required int left,
     int total = 5,
     VisitGreeting? visit,
+    bool known = true,
   }) async {
     opened.clear();
     tester.view.physicalSize = const Size(390, 844);
@@ -81,7 +89,7 @@ void main() {
           body: TodayTop(
             left: left,
             total: total,
-            greeting: visit ?? greeting(40),
+            greeting: known ? visit ?? greeting(40) : null,
             friends: const [CircleMember('Mei', 50)],
             onOpenDay: (at) => opened.add('day ${at.name}'),
             onOpenVisit: () => opened.add('visit'),
@@ -116,6 +124,41 @@ void main() {
 
     await pump(tester, left: 3);
     expect(find.bySemanticsLabel('3 habits left today'), findsOneWidget);
+  });
+
+  testWidgets('a sign never hangs alone: the branch, Wisp and both signs '
+      'wait for the visit streak, or show without it after a while', (
+    tester,
+  ) async {
+    // Whether the group with the small sign is in sight.
+    bool seen() =>
+        tester
+            .widget<AnimatedOpacity>(
+              find.ancestor(
+                of: find.text('one to go'),
+                matching: find.byWidgetPredicate(
+                  (w) => w is AnimatedOpacity && w.alwaysIncludeSemantics,
+                ),
+              ),
+            )
+            .opacity ==
+        1;
+    await pump(tester, left: 1, known: false);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(seen(), isFalse);
+    await pump(tester, left: 1);
+    await tester.pump();
+    expect(seen(), isTrue);
+    expect(find.text('Day 40'), findsOneWidget);
+
+    // Offline on a first open: no streak, so the rest shows after a while.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pump(tester, left: 1, known: false);
+    await tester.pump(const Duration(milliseconds: 1400));
+    expect(seen(), isFalse);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(seen(), isTrue);
+    expect(find.text('Day 40'), findsNothing);
   });
 
   testWidgets('Wisp swings while there is something to do; all done, he '

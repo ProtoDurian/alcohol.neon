@@ -9,6 +9,7 @@ import 'package:alcohol_neon/features/visit/visit_controller.dart';
 import 'package:alcohol_neon/features/visit/visit_streak.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/theme/colour_setting.dart';
+import 'package:alcohol_neon/widgets/wisp.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +29,11 @@ VisitGreeting greeting(
 );
 
 void main() {
+  // The landing demo shows Today's top, which waits for Wisp to load.
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await Wisp.preload(WispPose.hanging);
+  });
   // Stands in for Today's top block, where the perfect-week flight leaves.
   final block = GlobalKey();
   late List<String> haptics;

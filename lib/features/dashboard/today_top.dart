@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -116,6 +117,33 @@ class _TodayTopState extends State<TodayTop>
 
   bool get _win => widget.total > 0 && widget.left == 0;
 
+  // The branch, Wisp and both signs arrive together, so a sign never hangs
+  // from nothing: once Wisp has loaded and the visit streak is known, or
+  // [_grace] has passed without it (offline on a first open).
+  bool _art = Wisp.loaded(WispPose.hanging);
+  bool _waited = false;
+  bool _shown = false;
+  Timer? _grace;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_art) {
+      void ready() {
+        if (mounted) setState(() => _art = true);
+      }
+
+      Wisp.preload(
+        WispPose.hanging,
+      ).then((_) => ready(), onError: (_) => ready());
+    }
+    if (widget.greeting == null) {
+      _grace = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted) setState(() => _waited = true);
+      });
+    }
+  }
+
   @override
   void didUpdateWidget(TodayTop old) {
     super.didUpdateWidget(old);
@@ -131,6 +159,7 @@ class _TodayTopState extends State<TodayTop>
 
   @override
   void dispose() {
+    _grace?.cancel();
     _party.dispose();
     super.dispose();
   }
@@ -158,6 +187,7 @@ class _TodayTopState extends State<TodayTop>
         (theme.brightness == Brightness.dark ? Paper.skyDark : Paper.skyLight);
     final sign = _win ? Color.lerp(paper.glass, paper.pop, 0.6)! : paper.glass;
     final g = w.greeting;
+    final shown = _shown = _shown || (_art && (g != null || _waited));
     final firstDay = g != null && g.count == 1 && g.streak.best <= 1;
     final words = leftToGo(left: w.left, total: w.total, firstDay: firstDay);
     final leftLabel = w.total == 0
@@ -217,7 +247,7 @@ class _TodayTopState extends State<TodayTop>
               // stays clear of the signs on a 375 wide one.
               final r = width - 390;
               final wispLeft = -27 + r / 2;
-              return Stack(
+              final stack = Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Positioned(
@@ -261,7 +291,9 @@ class _TodayTopState extends State<TodayTop>
                     child: AnimatedOpacity(
                       opacity: g == null ? 0 : 1,
                       duration: GlassMotion.of(context, GlassMotion.fast),
-                      child: g == null
+                      // Built once shown, so the butterfly lands on a sign
+                      // people can see.
+                      child: g == null || !shown
                           ? const SizedBox.shrink()
                           : _VisitSign(
                               greeting: g,
@@ -333,6 +365,14 @@ class _TodayTopState extends State<TodayTop>
                     ),
                   ),
                 ],
+              );
+              // Hidden from sight only: a screen reader can still read the
+              // small sign while Wisp loads.
+              return AnimatedOpacity(
+                opacity: shown ? 1 : 0,
+                duration: GlassMotion.of(context, GlassMotion.fast),
+                alwaysIncludeSemantics: true,
+                child: stack,
               );
             },
           ),
