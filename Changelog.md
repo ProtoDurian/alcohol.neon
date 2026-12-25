@@ -1,3 +1,18 @@
+## [1.72.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.71.0...v1.72.0) (2026-12-25)
+
+
+### ✨ Features ✨
+
+* email sign-in look C3, Wisp's tree ([e7b2ebe](https://github.com/ProtoDurian/alcohol.neon/commit/e7b2ebe9c34aae321e820378c3640a9aadf0cc3e))
+* Wisp holds up your plan on Me ([842e9af](https://github.com/ProtoDurian/alcohol.neon/commit/842e9af6cd5d6dbadcd4504d730b3c0ac3667f35))
+
+
+### 🧪 Tests 🧪
+
+* tap Send code in the email tree capture test ([c2853ae](https://github.com/ProtoDurian/alcohol.neon/commit/c2853aee9ae3cc478a0c4b6093fa0c18b7ba1e66))
+* tap Send code or Try again in the email tree capture test ([1d583cd](https://github.com/ProtoDurian/alcohol.neon/commit/1d583cd68d9e9cc380130bd8a1e89160c37eec69))
+* type through the text box in the email tree capture test ([69dfeb6](https://github.com/ProtoDurian/alcohol.neon/commit/69dfeb6cc50ed9df2449464826de0bb98cbe7182))
+
 ## [1.71.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.70.1...v1.71.0) (2026-12-25)
 
 
