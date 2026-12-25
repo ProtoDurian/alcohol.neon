@@ -3,20 +3,20 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:puppet/puppet.dart';
 
 import '../../widgets/wisp.dart';
 
-/// Email sign-in look C3, "His tree": behind the form, a tree stands at the
-/// left edge and its branch runs under the form. Wisp rests on the floor and
-/// looks around; while the box is in use, or an error shows, he jumps up and
-/// hangs from the branch, saying "Email!", "Code!" or the error in a bubble.
-/// Signed in, he sits and cheers.
+/// Email sign-in look C3, "His tree", with branch D and size S2: Wisp rests
+/// on the floor and looks around; while the box is in use, or an error
+/// shows, a short branch slides in from the left edge, just long enough for
+/// him, and he jumps up and hangs from it, saying "Email!", "Code!" or the
+/// error in a 1-line bubble. When he drops back down, the branch slides
+/// away. Signed in, he sits and cheers.
 ///
-/// Back to front: trunk, branch, grass, Wisp, bubble. All of it is hidden
-/// from screen readers and lets taps through. The maths follows the approved
-/// mockup (email login layers, C3).
+/// Back to front: grass, branch, Wisp, bubble. All of it is hidden from
+/// screen readers and lets taps through. The maths follows the approved
+/// mockups (email login layers C3, email branch options D, Wisp size S2).
 class WispTree extends StatefulWidget {
   /// Where the branch's top should be, from the top of the screen. It moves
   /// there in 380 ms.
@@ -28,8 +28,8 @@ class WispTree extends StatefulWidget {
   /// While hanging: [WispClip.swing] or [WispClip.hangNap].
   final WispClip clip;
 
-  /// An error shows: he swings with his eyes open and moves left as far as
-  /// the bubble needs.
+  /// An error shows: he swings with his eyes open. He stays where he is:
+  /// the longest error fits beside him.
   final bool error;
 
   /// The bubble's words, or null for no bubble.
@@ -65,15 +65,20 @@ class WispTree extends StatefulWidget {
 
   /// His width hanging with the branch top at [led] and the keyboard's top
   /// at [keyboardTop]: his lowest fur 5 above the keyboard, and room for the
-  /// bubble to his right.
+  /// bubble to his right. Look C3's size; S2 hangs him at 60% of it.
   static double hangWidthFor(
     double screenWidth,
     double keyboardTop,
     double led,
-  ) => math.min((keyboardTop - 5 - led) / .501, (screenWidth - 148) / .81);
+  ) =>
+      math.min((keyboardTop - 5 - led) / hangHeight, (screenWidth - 148) / .81);
 
-  /// Under this width he hides, and the red line shows instead.
-  static const minWidth = 132.0;
+  /// From the branch top to his lowest fur, per point of hanging width.
+  static const hangHeight = .501;
+
+  /// Under this width he hides, and the red line shows instead. S2 on the
+  /// iPhone SE code step is about 115.
+  static const minWidth = 100.0;
 
   @override
   State<WispTree> createState() => _WispTreeState();
@@ -99,6 +104,12 @@ const _hangPose = (x: 415.0, y: 258.0, w: 638.0, sw: 776.0, sh: 484.0);
 
 const _jumpMs = 460, _dropMs = 400;
 
+/// He jumps this long after the branch starts sliding in.
+const _branchLead = Duration(milliseconds: 120);
+
+/// His head's x in the hanging stage, where the bubble starts.
+const _headX = 711.0;
+
 class _Jump {
   final bool up;
   final Duration t0;
@@ -114,8 +125,12 @@ class _WispTreeState extends State<WispTree>
   Duration _now = Duration.zero;
 
   Puppet? _hangP, _crawlP, _sitP;
-  ui.Image? _trunk, _bark, _wood, _branch;
+  ui.Image? _bark, _wood, _branch;
   String? _branchKey;
+
+  // How much of the branch shows, 0 to 1, sliding to [_branchTo].
+  double _branchFrom = 0, _branchTo = 0;
+  Duration _branchT0 = Duration.zero;
 
   // The clip's clock, a pose to blend from, and the last pose drawn.
   Duration _clipT0 = Duration.zero;
@@ -145,6 +160,7 @@ class _WispTreeState extends State<WispTree>
   void initState() {
     super.initState();
     _ledTo = widget.led;
+    _branchFrom = _branchTo = widget.hang && !widget.cheer ? 1 : 0;
     _word = widget.word;
     _popAt = Duration.zero;
     _load();
@@ -157,15 +173,10 @@ class _WispTreeState extends State<WispTree>
       Wisp.preload(WispPose.crawling),
       Wisp.preload(WispPose.sitting),
     ).wait;
-    final bytes = await rootBundle.load('assets/brand/wisp_tree_trunk.webp');
-    final codec = await ui.instantiateImageCodec(bytes.buffer.asUint8List());
-    final trunk = (await codec.getNextFrame()).image;
-    codec.dispose();
     if (!mounted) return;
     _hangP = Puppet(hang);
     _crawlP = Puppet(crawl);
     _sitP = Puppet(sit);
-    _trunk = trunk;
     _cutBark(hang);
     _frame.value++;
   }
@@ -227,14 +238,28 @@ class _WispTreeState extends State<WispTree>
       _from = null;
       _clipT0 = now;
       _cheerAt = widget.cheer ? now : null;
+      _slideBranch(widget.hang && !widget.cheer, now, still);
     } else if (old.hang != widget.hang) {
       final from = _cur ?? _floorBody();
       if (!still && !widget.hidden && !old.hidden) {
-        _jump = _Jump(widget.hang, now, from, old.hang ? _last : null);
+        // Up: the branch slides in first, and he jumps just before it
+        // stops. Down: it slides away once he lands.
+        _jump = _Jump(
+          widget.hang,
+          widget.hang ? now + _branchLead : now,
+          from,
+          old.hang ? _last : null,
+        );
         jumped = widget.hang;
+        _slideBranch(
+          widget.hang,
+          widget.hang ? now : now + const Duration(milliseconds: _dropMs),
+          false,
+        );
       } else {
         _jump = null;
         _clipT0 = now;
+        _slideBranch(widget.hang, now, true);
       }
       _from = null;
       _slideT0 = null;
@@ -264,7 +289,9 @@ class _WispTreeState extends State<WispTree>
             now +
             (still
                 ? Duration.zero
-                : Duration(milliseconds: jumped || _jump != null ? 340 : 120));
+                : jumped || _jump != null
+                ? _branchLead + const Duration(milliseconds: 340)
+                : const Duration(milliseconds: 120));
       }
     }
   }
@@ -279,6 +306,28 @@ class _WispTreeState extends State<WispTree>
   void _tick(Duration now) {
     _now = now;
     _frame.value++;
+  }
+
+  /// Slides the branch in or out from [at]; [now] just shows or hides it.
+  void _slideBranch(bool shown, Duration at, bool now) {
+    _branchFrom = now ? (shown ? 1 : 0) : _branchNow;
+    _branchTo = shown ? 1 : 0;
+    _branchT0 = at;
+  }
+
+  /// How much of the branch shows: in over 240 ms easing out, away over
+  /// 260 ms easing in.
+  double get _branchNow {
+    final from = _branchFrom, to = _branchTo;
+    if (from == to) return to;
+    final f = (_now - _branchT0).inMilliseconds / (to > from ? 240 : 260);
+    if (f <= 0) return from;
+    if (f >= 1) {
+      _branchFrom = to;
+      return to;
+    }
+    final e = to > from ? _out(f) : f * f * f;
+    return from + (to - from) * e;
   }
 
   double get _ledNow {
@@ -306,14 +355,18 @@ class _WispTreeState extends State<WispTree>
     );
   }
 
+  /// Where his stage's left edge is while hanging: he and a 1-line
+  /// "Email!" bubble centred, but far enough left that the longest error
+  /// still fits beside him, so errors never move him.
+  double _hangLeft(double widest) {
+    final s = _size, w = widget.hangWidth;
+    final x = math.max((s.width - .836 * w - 91) / 2 - .12 * w, 28 - .146 * w);
+    return math.min(x, s.width - 12 - widest - (_headX + 14) / 776 * w - 14);
+  }
+
   /// Hanging with his claws 1 above the branch top, the bubble to his right.
-  _Body _hangBody(double bubble) {
-    final s = _size, w = widget.hangWidth, k = w / _hangPose.sw;
-    var x = math.max(
-      (s.width - .836 * w - 94 - 14) / 2 - .12 * w,
-      28 - .146 * w,
-    );
-    if (widget.error) x = math.min(x, s.width - 26 - bubble - .956 * w);
+  _Body _hangBody(double widest) {
+    final w = widget.hangWidth, k = w / _hangPose.sw, x = _hangLeft(widest);
     final y = widget.led - 1 - 63 / 776 * w;
     return (x: x + _hangPose.x * k, y: y + _hangPose.y * k, w: _hangPose.w * k);
   }
@@ -333,21 +386,22 @@ class _WispTreeState extends State<WispTree>
     );
   }
 
-  /// The branch at the screen's width, drawn once per size and look.
-  ui.Image? _branchFor(double width, double ratio, bool small) {
+  /// The short branch: from the left edge to [tip], just past his right
+  /// side, at his size ([scale] 1 is look C3's branch). Drawn once per
+  /// length and size.
+  ui.Image? _branchFor(double tip, double scale, double ratio) {
     final bark = _bark, wood = _wood;
     if (bark == null || wood == null) return null;
-    final key = '$width $ratio $small';
+    final key = '${tip.round()} ${scale.toStringAsFixed(2)} $ratio';
     if (key == _branchKey) return _branch;
     final r = ui.PictureRecorder(), c = Canvas(r);
     c.scale(ratio);
-    final bk = small ? .30 : .36, k = bk / (1170 / 776), w = width;
-    final tip = w - 13, mid = 30 + 17 * bk;
+    final bk = .36 * scale, k = bk / (1170 / 776), w = tip + 13 * scale;
+    final mid = 30 + 17 * bk;
     double thick(double x) =>
-        1 -
-        .62 * math.pow(_cl((x - w * .5) / (tip - w * .5)), 1.3) +
-        .9 * math.pow(_cl((44 - x) / 44), 2);
-    double cy(double x) => mid + 4 * math.pow(_cl((x - w * .5) / (w * .5)), 2);
+        1 - .62 * math.pow(_cl((x - w * .5) / (tip - w * .5)), 1.3);
+    double cy(double x) =>
+        mid + 4 * scale * math.pow(_cl((x - w * .5) / (w * .5)), 2);
     void leaf(List<double> l, double x, double y, double s, [double flip = 1]) {
       c.save();
       c.translate(x, y);
@@ -363,9 +417,9 @@ class _WispTreeState extends State<WispTree>
 
     const b = <double>[918, 14, 92, 84, 930, 99],
         d = <double>[488, 149, 112, 76, 525, 149];
-    leaf(b, w - 18, cy(w - 18) - 1, .9);
-    leaf(d, w * .31, cy(w * .31) + 4, 1);
-    leaf(d, w * .86, cy(w * .86) + 1, .72, -1);
+    leaf(b, tip - 5 * scale, cy(tip - 5 * scale) - scale, .9);
+    leaf(d, w * .5, cy(w * .5) + 4 * scale, 1);
+    leaf(d, w * .84, cy(w * .84) + scale, .72, -1);
     final step = 1 / ratio,
         paint = Paint()..filterQuality = FilterQuality.medium;
     double pong(double u) {
@@ -384,7 +438,7 @@ class _WispTreeState extends State<WispTree>
     }
     _branch?.dispose();
     _branch = r.endRecording().toImageSync(
-      (w * ratio).ceil(),
+      ((w + 20 * scale) * ratio).ceil(),
       (88 * ratio).ceil(),
     );
     _branchKey = key;
@@ -423,30 +477,16 @@ class _TreePainter extends CustomPainter {
         : null;
     final foot = small ? 12.0 : 34.0;
 
-    // Trunk: the left edge cuts it; its slim part ends 18 in (17 on small
-    // phones), from the top to 10 below his floor line.
-    if (s._trunk case final t?) {
-      final f = size.height - foot + 10, q = f / 1000;
-      final x = (small ? 17 : 18) - (163.5 - 136) * q;
-      if (dim != null) canvas.saveLayer(null, dim);
-      canvas.drawImageRect(
-        t,
-        Rect.fromLTWH(0, 0, t.width.toDouble(), t.height.toDouble()),
-        Rect.fromLTWH(x, 0, 120 * q, f),
-        Paint()..filterQuality = FilterQuality.medium,
-      );
-      if (dim != null) canvas.restore();
-    }
     final hang = s._hangP, crawl = s._crawlP, sit = s._sitP;
     if (hang == null || crawl == null || sit == null) return;
 
     final led = s._ledNow;
     final bubble = _bubblePainter(w.word ?? s._word, w.error);
-    final bubbleW = bubble?.width ?? 0;
+    final widest = _bubbleWidth(_bubblePainter(_longest, true)!);
 
     // Where he is and what he does this frame.
     final floor = s._floorBody();
-    final target = w.hang ? s._hangBody(bubbleW + 26) : floor;
+    final target = w.hang ? s._hangBody(widest) : floor;
     final hangClip = w.clip.key;
     double clipTime() => still
         ? _stillAt(w.hang ? hangClip : 'rest')
@@ -460,7 +500,12 @@ class _TreePainter extends CustomPainter {
     late Puppet onP;
     late Pose onPose;
     final j = s._jump;
-    if (j != null) {
+    if (j != null && now < j.t0) {
+      // The branch is sliding in; he still rests.
+      b = j.from;
+      onP = crawl;
+      onPose = crawl.sample('rest', (now - s._clipT0).inMicroseconds / 1e6);
+    } else if (j != null) {
       final t = (now - j.t0).inMicroseconds / 1000;
       if (j.up) {
         var a = j.from;
@@ -569,26 +614,31 @@ class _TreePainter extends CustomPainter {
       canvas.restore();
     }
 
-    // The branch, bending about 1° when he lands. Hidden with him.
-    final branch = s._branchFor(
-      size.width,
-      ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 3,
-      small,
-    );
-    if (branch != null && !w.hidden) {
+    // The branch, ending just past his right side, sliding in from the
+    // left edge and bending about 1° when he lands. Hidden with him.
+    final shown = s._branchNow;
+    final scale = w.hangWidth / 287;
+    final branch = shown > 0 && !w.hidden
+        ? s._branchFor(
+            s._hangLeft(widest) + w.hangWidth + 4,
+            scale,
+            ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 3,
+          )
+        : null;
+    if (branch != null) {
+      final ratio = branch.height / 88;
       canvas.save();
-      canvas.translate(0, led - 30);
+      canvas.translate(-(1 - shown) * branch.width / ratio, led - 30);
       if (dip != 0) {
         canvas.translate(0, 35.2);
         canvas.rotate(dip * math.pi / 180);
         canvas.translate(0, -35.2);
       }
-      final ratio = branch.width / size.width;
       if (dim != null) canvas.saveLayer(null, dim);
       canvas.drawImageRect(
         branch,
         Rect.fromLTWH(0, 0, branch.width.toDouble(), branch.height.toDouble()),
-        Rect.fromLTWH(0, 0, size.width, branch.height / ratio),
+        Rect.fromLTWH(0, 0, branch.width / ratio, 88),
         Paint()..filterQuality = FilterQuality.medium,
       );
       if (dim != null) canvas.restore();
@@ -661,6 +711,12 @@ class _TreePainter extends CustomPainter {
     }
   }
 
+  /// The longest thing he says; it fits beside him without moving him.
+  static const _longest = 'Check that email?';
+
+  /// A bubble's width for its words: 11 each side.
+  static double _bubbleWidth(TextPainter text) => text.width + 22;
+
   TextPainter? _bubblePainter(String? text, bool error) {
     if (text == null) return null;
     return TextPainter(
@@ -669,7 +725,7 @@ class _TreePainter extends CustomPainter {
         style: TextStyle(
           fontFamily: 'Gaegu',
           fontWeight: FontWeight.w700,
-          fontSize: error ? 20 : 25,
+          fontSize: error ? 18 : 20,
           height: 1.1,
           letterSpacing: error ? .1 : .2,
           wordSpacing: -3,
@@ -709,10 +765,10 @@ class _TreePainter extends CustomPainter {
       opacity *= 1 - f;
       scale = 1;
     }
-    final head = hang.bonePoint('head', const Offset(711, 262));
+    final head = hang.bonePoint('head', const Offset(_headX, 262));
     final k = b.w / _hangPose.w;
-    final bw = text.width + 26;
-    final bh = math.max(text.height + 19, s.widget.error ? 0.0 : 47.0);
+    final bw = _bubbleWidth(text);
+    final bh = text.height + 14;
     final x = math.min(
       b.x + (head.dx + 14 - _hangPose.x) * k + 14,
       size.width - 12 - bw,
@@ -731,7 +787,7 @@ class _TreePainter extends CustomPainter {
       ..addRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(0, 0, bw, bh),
-          const Radius.circular(18),
+          Radius.circular(bh * .42),
         ),
       )
       ..addPath(
@@ -756,7 +812,7 @@ class _TreePainter extends CustomPainter {
       shape,
       Paint()..color = dark ? const Color(0xFF48485C) : const Color(0xFFFFFCF4),
     );
-    text.paint(canvas, Offset(13, (bh - text.height) / 2 + .5));
+    text.paint(canvas, Offset(11, (bh - text.height) / 2 + .5));
     canvas.restore();
     canvas.restore();
   }

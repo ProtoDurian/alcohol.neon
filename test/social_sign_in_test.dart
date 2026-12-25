@@ -779,8 +779,19 @@ void main() {
         expect(tree(tester).hidden, isFalse);
         expect(tree(tester).hangWidth, greaterThanOrEqualTo(WispTree.minWidth));
         expect(tree(tester).word, 'Email!');
+        // The code step has less sky, and he still shows there.
         await tester.tap(find.bySemanticsLabel('Back'));
         await settle(tester);
+        await toCode(tester, 'kay@email.com');
+        await tester.tap(find.byType(TextField));
+        await settle(tester);
+        expect(tree(tester).hang, isTrue);
+        expect(tree(tester).hidden, isFalse);
+        expect(tree(tester).word, 'Code!');
+        for (var i = 0; i < 2; i++) {
+          await tester.tap(find.bySemanticsLabel('Back'));
+          await settle(tester);
+        }
       });
 
       testWidgets('a bad email shows its message', (tester) async {

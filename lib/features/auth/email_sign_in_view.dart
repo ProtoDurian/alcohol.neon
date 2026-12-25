@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -195,11 +196,12 @@ typedef _WispPlan = ({
   bool cheer,
 });
 
-/// The page frame both steps share (look C3, "His tree"): the tree scene at
-/// the back, the back button, then the form, 56 below the status bar with
-/// 24 at each side. The form doesn't move when the keyboard opens; large
-/// text scrolls it. The branch sits [gap] under the form. A tap outside the
-/// box closes the keyboard.
+/// The page frame both steps share (look C3 with branch D and size S2): the
+/// tree scene at the back, the back button, then the form, 56 below the
+/// status bar with 24 at each side. The form doesn't move when the keyboard
+/// opens; large text scrolls it. Wisp hangs at 60% of his C3 size (when his
+/// branch sat [gap] under the form), in the middle of the free sky. A tap
+/// outside the box closes the keyboard.
 class _StepPage extends StatefulWidget {
   final VoidCallback onBack;
   final FocusNode focusNode;
@@ -237,13 +239,29 @@ class _StepPageState extends State<_StepPage> {
     final keyboard = widget.keyboard;
     if (keyboard > 0) _keyboardSeen = keyboard;
     final formTop = top + 56;
-    final led = formTop + _formHeight + widget.gap;
+    final formBottom = formTop + _formHeight;
     final keyboardTop =
         screen.height -
         (keyboard > 0 ? keyboard : _keyboardSeen ?? screen.height * .4);
-    final width = WispTree.hangWidthFor(screen.width, keyboardTop, led);
+    // Size S2: 60% of his C3 size, which hung [gap] under the form.
+    final width =
+        .6 *
+        WispTree.hangWidthFor(
+          screen.width,
+          keyboardTop,
+          formBottom + widget.gap,
+        );
     if (keyboard > 0 || _hangWidth == null) _hangWidth = width;
     final hangWidth = _hangWidth!;
+    // The free sky between the form and the keyboard splits 45% above him
+    // and 55% below.
+    final led =
+        formBottom +
+        .45 *
+            math.max(
+              0.0,
+              keyboardTop - formBottom - WispTree.hangHeight * hangWidth,
+            );
     final plan = widget.wisp;
     final hidden =
         _largeText(context) ||
