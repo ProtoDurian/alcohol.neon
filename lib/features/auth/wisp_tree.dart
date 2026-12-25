@@ -102,10 +102,20 @@ double _out(double x) => 1 - math.pow(1 - x, 3).toDouble();
 const _crawlPose = (x: 418.0, y: 310.0, w: 656.0, sw: 860.0, sh: 540.0);
 const _hangPose = (x: 415.0, y: 258.0, w: 638.0, sw: 776.0, sh: 484.0);
 
-const _jumpMs = 460, _dropMs = 400;
+/// The branch slides in over [_branchInMs], easing out, and he leaves the
+/// grass [_branchLead] after it starts: once it has settled. It slides away
+/// over [_branchOutMs], easing in, [_branchOutDelay] after he lands.
+const _branchInMs = 380, _branchOutMs = 340;
+const _branchLead = Duration(milliseconds: 440);
+const _branchOutDelay = Duration(milliseconds: _dropMs + 60);
 
-/// He jumps this long after the branch starts sliding in.
-const _branchLead = Duration(milliseconds: 120);
+/// The jump: a crouch, then the flight, rising like a thrown ball (fast,
+/// then slowing), so his hands reach the branch at the top of the arc. From
+/// behind the keyboard he only rises, already at his hanging size.
+const _crouchMs = 80, _flyMs = 380, _riseMs = 340;
+
+/// The drop: falling faster and faster, then landing.
+const _dropMs = 400;
 
 /// His head's x in the hanging stage, where the bubble starts.
 const _headX = 711.0;
@@ -115,6 +125,10 @@ class _Jump {
   final Duration t0;
   final _Body from;
   final Pose? last;
+
+  /// Up only: the keyboard covers him on the grass when he leaves it, so he
+  /// rises from behind it instead. Decided as he leaves.
+  bool? behindKeyboard;
   _Jump(this.up, this.t0, this.from, this.last);
 }
 
@@ -148,6 +162,9 @@ class _WispTreeState extends State<WispTree>
   // The bubble: its words, when it pops in, and when it began to fade.
   String? _word;
   Duration? _popAt, _fadeAt;
+
+  /// The bubble waits for him to catch the branch.
+  bool _popOnCatch = false;
 
   // Signed in: when the cheer began.
   Duration? _cheerAt;
@@ -238,7 +255,7 @@ class _WispTreeState extends State<WispTree>
       _from = null;
       _clipT0 = now;
       _cheerAt = widget.cheer ? now : null;
-      _slideBranch(widget.hang && !widget.cheer, now, still);
+      _slideBranch(widget.hang && !widget.cheer, now, jump: still);
     } else if (old.hang != widget.hang) {
       final from = _cur ?? _floorBody();
       if (!still && !widget.hidden && !old.hidden) {
@@ -251,15 +268,11 @@ class _WispTreeState extends State<WispTree>
           old.hang ? _last : null,
         );
         jumped = widget.hang;
-        _slideBranch(
-          widget.hang,
-          widget.hang ? now : now + const Duration(milliseconds: _dropMs),
-          false,
-        );
+        _slideBranch(widget.hang, widget.hang ? now : now + _branchOutDelay);
       } else {
         _jump = null;
         _clipT0 = now;
-        _slideBranch(widget.hang, now, true);
+        _slideBranch(widget.hang, now, jump: true);
       }
       _from = null;
       _slideT0 = null;
@@ -269,9 +282,7 @@ class _WispTreeState extends State<WispTree>
         _clipT0 = now;
       }
       if (!still &&
-          (old.led != widget.led ||
-              old.error != widget.error ||
-              old.hangWidth != widget.hangWidth) &&
+          (old.error != widget.error || old.hangWidth != widget.hangWidth) &&
           _cur != null) {
         _slideFrom = _cur;
         _slideT0 = now;
@@ -285,13 +296,10 @@ class _WispTreeState extends State<WispTree>
       } else {
         _word = w;
         _fadeAt = null;
-        _popAt =
-            now +
-            (still
-                ? Duration.zero
-                : jumped || _jump != null
-                ? _branchLead + const Duration(milliseconds: 340)
-                : const Duration(milliseconds: 120));
+        _popOnCatch = !still && (jumped || (_jump?.up ?? false));
+        _popAt = _popOnCatch
+            ? null
+            : now + (still ? Duration.zero : const Duration(milliseconds: 120));
       }
     }
   }
@@ -308,19 +316,20 @@ class _WispTreeState extends State<WispTree>
     _frame.value++;
   }
 
-  /// Slides the branch in or out from [at]; [now] just shows or hides it.
-  void _slideBranch(bool shown, Duration at, bool now) {
-    _branchFrom = now ? (shown ? 1 : 0) : _branchNow;
+  /// Slides the branch in or out from [at]; [jump] just shows or hides it.
+  void _slideBranch(bool shown, Duration at, {bool jump = false}) {
+    _branchFrom = jump ? (shown ? 1 : 0) : _branchNow;
     _branchTo = shown ? 1 : 0;
     _branchT0 = at;
   }
 
-  /// How much of the branch shows: in over 240 ms easing out, away over
-  /// 260 ms easing in.
+  /// How much of the branch shows, 0 to 1.
   double get _branchNow {
     final from = _branchFrom, to = _branchTo;
     if (from == to) return to;
-    final f = (_now - _branchT0).inMilliseconds / (to > from ? 240 : 260);
+    final f =
+        (_now - _branchT0).inMilliseconds /
+        (to > from ? _branchInMs : _branchOutMs);
     if (f <= 0) return from;
     if (f >= 1) {
       _branchFrom = to;
@@ -367,7 +376,7 @@ class _WispTreeState extends State<WispTree>
   /// Hanging with his claws 1 above the branch top, the bubble to his right.
   _Body _hangBody(double widest) {
     final w = widget.hangWidth, k = w / _hangPose.sw, x = _hangLeft(widest);
-    final y = widget.led - 1 - 63 / 776 * w;
+    final y = _ledNow - 1 - 63 / 776 * w;
     return (x: x + _hangPose.x * k, y: y + _hangPose.y * k, w: _hangPose.w * k);
   }
 
@@ -455,6 +464,14 @@ double _stillAt(String clip) => switch (clip) {
   _ => 0,
 };
 
+/// Whether the keyboard covers resting Wisp, up to the top of his head.
+bool _behindKeyboard(Size size, _Body floor, WispTree w) {
+  if (w.keyboard <= 0) return false;
+  final k = floor.w / _crawlPose.w;
+  final headTop = floor.y - (_crawlPose.y - 150) * k;
+  return size.height - w.keyboard <= headTop;
+}
+
 class _TreePainter extends CustomPainter {
   final _WispTreeState s;
   final bool dark;
@@ -496,10 +513,11 @@ class _TreePainter extends CustomPainter {
     _Body b;
     Pose? offPose;
     Puppet? offP;
-    var mixF = 1.0, rot = 0.0, sx = 1.0, sy = 1.0, dip = 0.0;
+    var mixF = 1.0, rot = 0.0, sx = 1.0, sy = 1.0;
     late Puppet onP;
     late Pose onPose;
     final j = s._jump;
+    var flying = false;
     if (j != null && now < j.t0) {
       // The branch is sliding in; he still rests.
       b = j.from;
@@ -508,35 +526,72 @@ class _TreePainter extends CustomPainter {
     } else if (j != null) {
       final t = (now - j.t0).inMicroseconds / 1000;
       if (j.up) {
-        var a = j.from;
-        final floorNow = math.min(size.height - foot, size.height - w.keyboard);
-        a = (x: a.x, y: math.min(a.y, floorNow - a.w * .2), w: a.w);
-        final f = _out(_cl((t - 70) / 260)),
-            c = math.sin(_cl(t / 140) * math.pi),
-            g = t > 330 ? math.sin(_cl((t - 330) / 130) * math.pi) : 0.0,
-            air = math.sin(_cl((t - 70) / 260) * math.pi);
-        final m = _mix(a, target, f);
-        b = (x: m.x, y: m.y + g * 5, w: m.w);
-        sy = 1 - .08 * c + .07 * air;
-        sx = 1 + .04 * c - .04 * air;
-        rot = -9 * air;
-        dip = g;
-        offP = crawl;
-        offPose = crawl.sample('rest', (now - s._clipT0).inMicroseconds / 1e6);
-        onP = hang;
-        onPose = hang.sample(hangClip, math.max(0, t - 330) / 1000);
-        mixF = _cl((t - 105) / 45);
-        if (t >= _jumpMs) {
+        flying = true;
+        final behind = j.behindKeyboard ??= _behindKeyboard(size, floor, w);
+        final double end;
+        if (behind) {
+          // He rises from behind the keyboard's top at his hanging size,
+          // slowing to a stop with his hands on the branch.
+          end = _riseMs.toDouble();
+          final x = _cl(t / end), f = 1 - (1 - x) * (1 - x);
+          final kbTop = size.height - w.keyboard;
+          final a = (
+            x: target.x - .05 * target.w,
+            y: kbTop + 8 + .3056 * target.w,
+            w: target.w,
+          );
+          b = _mix(a, target, f);
+          sy = 1 + .05 * (1 - f);
+          sx = 1 - .03 * (1 - f);
+          onP = hang;
+          onPose = hang.sample(hangClip, 0);
+        } else {
+          // A crouch, then the flight: his size moves to the hanging size
+          // early, while he rises fast and then slows, and his hands meet
+          // the branch at the top of the arc.
+          end = (_crouchMs + _flyMs).toDouble();
+          final a = j.from;
+          final x = _cl((t - _crouchMs) / _flyMs);
+          final c = math.sin(_cl(t / (2 * _crouchMs)) * math.pi);
+          final up = 1 - (1 - x) * (1 - x);
+          final across = x * x * (3 - 2 * x);
+          final grow = 1 - math.pow(1 - x, 3).toDouble();
+          b = (
+            x: a.x + (target.x - a.x) * across,
+            y: a.y + (target.y - a.y) * up,
+            w: a.w + (target.w - a.w) * grow,
+          );
+          final stretch = math.sin(_cl(x / .6) * math.pi);
+          sy = 1 - .08 * c + .06 * stretch;
+          sx = 1 + .04 * c - .03 * stretch;
+          // A little lean while he flies, gone well before he reaches up.
+          rot = -6 * math.sin(_cl(x / .7) * math.pi);
+          offP = crawl;
+          offPose = crawl.sample(
+            'rest',
+            (now - s._clipT0).inMicroseconds / 1e6,
+          );
+          onP = hang;
+          onPose = hang.sample(hangClip, 0);
+          mixF = _cl((x - .12) / .2);
+        }
+        if (t >= end) {
           s._jump = null;
-          s._clipT0 = j.t0 + const Duration(milliseconds: 330);
+          s._clipT0 = j.t0 + Duration(milliseconds: end.round());
+          if (s._popOnCatch) {
+            s._popOnCatch = false;
+            s._popAt = now + const Duration(milliseconds: 40);
+          }
         }
       } else {
+        // He lets go: no lift, falling faster and faster, then a soft
+        // landing.
         final f = math.pow(_cl(t / 300), 2).toDouble(),
             g = t > 300 ? math.sin(_cl((t - 300) / 100) * math.pi) : 0.0;
         b = _mix(j.from, target, f);
         sy = 1 - .07 * g;
         sx = 1 + .03 * g;
-        rot = 5 * math.sin(_cl(t / 300) * math.pi);
+        rot = 4 * math.sin(_cl(t / 300) * math.pi);
         offP = hang;
         offPose = j.last ?? hang.sample('swing', 0);
         onP = crawl;
@@ -615,7 +670,7 @@ class _TreePainter extends CustomPainter {
     }
 
     // The branch, ending just past his right side, sliding in from the
-    // left edge and bending about 1° when he lands. Hidden with him.
+    // left edge and fading in as it comes. Hidden with him.
     final shown = s._branchNow;
     final scale = w.hangWidth / 287;
     final branch = shown > 0 && !w.hidden
@@ -629,19 +684,18 @@ class _TreePainter extends CustomPainter {
       final ratio = branch.height / 88;
       canvas.save();
       canvas.translate(-(1 - shown) * branch.width / ratio, led - 30);
-      if (dip != 0) {
-        canvas.translate(0, 35.2);
-        canvas.rotate(dip * math.pi / 180);
-        canvas.translate(0, -35.2);
-      }
-      if (dim != null) canvas.saveLayer(null, dim);
+      final fade = _cl(shown / .45);
+      canvas.saveLayer(
+        null,
+        (dim ?? Paint())..color = Color.fromRGBO(0, 0, 0, fade),
+      );
       canvas.drawImageRect(
         branch,
         Rect.fromLTWH(0, 0, branch.width.toDouble(), branch.height.toDouble()),
         Rect.fromLTWH(0, 0, branch.width / ratio, 88),
         Paint()..filterQuality = FilterQuality.medium,
       );
-      if (dim != null) canvas.restore();
+      canvas.restore();
       canvas.restore();
     }
     if (w.hidden && !w.cheer) return;
@@ -679,7 +733,7 @@ class _TreePainter extends CustomPainter {
       canvas.save();
       // In the air nothing of him shows above the branch.
       if (crawling && air) {
-        canvas.clipRect(Rect.fromLTRB(-1e4, w.led + 4, 1e4, 1e4));
+        canvas.clipRect(Rect.fromLTRB(-1e4, led + 4, 1e4, 1e4));
       }
       canvas.saveLayer(
         null,
@@ -696,12 +750,12 @@ class _TreePainter extends CustomPainter {
       canvas.restore();
     }
 
-    final air = offP != null;
+    final air = offP != null || flying;
     if (mixF < 1 && offP != null && offPose != null) {
       put(offP, offPose, b, 1 - mixF * mixF, true);
     }
     if (air) {
-      b = (x: b.x, y: math.max(b.y, w.led - 1 + .3056 * b.w), w: b.w);
+      b = (x: b.x, y: math.max(b.y, led - 1 + .3056 * b.w), w: b.w);
     }
     put(onP, onPose, b, mixF < 1 ? 1 - (1 - mixF) * (1 - mixF) : 1.0, air);
 

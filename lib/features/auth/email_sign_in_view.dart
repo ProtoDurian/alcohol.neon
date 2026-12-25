@@ -181,9 +181,11 @@ class _Ink {
 bool _largeText(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(10) > 14;
 
-/// The keyboard's height last seen open, so hanging Wisp keeps his size
-/// when it closes. Before it ever opens, about 40% of the screen.
-double? _keyboardSeen;
+/// Each keyboard's height (letters, or the number pad) once it has settled
+/// open. Wisp and his branch are placed for it, so they stay put while the
+/// keyboard slides. Before it ever opens: 40% of the screen for letters,
+/// 34% for numbers.
+final _keyboardSeen = <bool, double>{};
 
 /// What Wisp does on a step: hang from the branch (while the box is in use
 /// or an error shows), with [clip], saying [word]; [error] when the word is
@@ -207,6 +209,9 @@ class _StepPage extends StatefulWidget {
   final FocusNode focusNode;
   final double keyboard;
   final double gap;
+
+  /// The box opens the number pad.
+  final bool numberPad;
   final _WispPlan wisp;
 
   /// The form, title first. [wispShown] false: Wisp is hidden, so errors
@@ -217,6 +222,7 @@ class _StepPage extends StatefulWidget {
     required this.focusNode,
     required this.keyboard,
     required this.gap,
+    required this.numberPad,
     required this.wisp,
     required this.form,
   });
@@ -227,9 +233,7 @@ class _StepPage extends StatefulWidget {
 
 class _StepPageState extends State<_StepPage> {
   double _formHeight = 0;
-
-  /// His hanging width with the keyboard open, kept while it is closed.
-  double? _hangWidth;
+  double _lastKeyboard = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -237,22 +241,29 @@ class _StepPageState extends State<_StepPage> {
     final screen = MediaQuery.sizeOf(context);
     final top = MediaQuery.paddingOf(context).top;
     final keyboard = widget.keyboard;
-    if (keyboard > 0) _keyboardSeen = keyboard;
+    final pad = widget.numberPad;
+    if (keyboard > 0 && keyboard == _lastKeyboard) {
+      _keyboardSeen[pad] = keyboard;
+    } else if (keyboard > 0) {
+      // Still sliding: look again next frame, to catch where it stops.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    }
+    _lastKeyboard = keyboard;
     final formTop = top + 56;
     final formBottom = formTop + _formHeight;
     final keyboardTop =
         screen.height -
-        (keyboard > 0 ? keyboard : _keyboardSeen ?? screen.height * .4);
+        (_keyboardSeen[pad] ?? screen.height * (pad ? .34 : .4));
     // Size S2: 60% of his C3 size, which hung [gap] under the form.
-    final width =
+    final hangWidth =
         .6 *
         WispTree.hangWidthFor(
           screen.width,
           keyboardTop,
           formBottom + widget.gap,
         );
-    if (keyboard > 0 || _hangWidth == null) _hangWidth = width;
-    final hangWidth = _hangWidth!;
     // The free sky between the form and the keyboard splits 45% above him
     // and 55% below.
     final led =
@@ -596,6 +607,7 @@ class _EmailStepState extends State<_EmailStep> {
       focusNode: _focus,
       keyboard: widget.keyboard,
       gap: small ? 8 : (ios ? 24 : 14),
+      numberPad: false,
       wisp: (
         hang: hang,
         clip: WispClip.swing,
@@ -1033,6 +1045,7 @@ class _CodeStepState extends State<_CodeStep> {
       focusNode: _focus,
       keyboard: widget.keyboard,
       gap: small ? -2 : 0,
+      numberPad: true,
       wisp: (
         hang: hang,
         // Code or linking: he naps; any error wakes him up to swing.

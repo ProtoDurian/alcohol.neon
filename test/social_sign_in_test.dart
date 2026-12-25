@@ -596,6 +596,21 @@ void main() {
     });
 
     group('in-app email', () {
+      // A phone: iPhone 17 Pro, in points.
+      setUp(() {
+        final view =
+            TestWidgetsFlutterBinding.instance.platformDispatcher.implicitView!;
+        view.physicalSize = const Size(402, 874);
+        view.devicePixelRatio = 1;
+      });
+      tearDown(
+        () => TestWidgetsFlutterBinding
+            .instance
+            .platformDispatcher
+            .implicitView!
+            .reset(),
+      );
+
       // Today needs the signed-in providers; a stand-in shows it opened.
       Future<void> pump(WidgetTester tester, AuthService auth) async {
         await tester.pumpWidget(
@@ -772,22 +787,30 @@ void main() {
         tester.view.physicalSize = const Size(375, 667);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
+        // The SE's keyboards, letters and numbers, are 216 tall.
+        Future<void> keyboardUp() async {
+          tester.view.viewInsets = const FakeViewPadding(bottom: 216);
+          await settle(tester);
+        }
+
         final s = make(memory: true);
         await pump(tester, s.auth);
         await tester.tap(find.text('Continue with email'));
-        await settle(tester);
+        await keyboardUp();
         expect(tree(tester).hidden, isFalse);
         expect(tree(tester).hangWidth, greaterThanOrEqualTo(WispTree.minWidth));
         expect(tree(tester).word, 'Email!');
         // The code step has less sky, and he still shows there.
+        tester.view.viewInsets = FakeViewPadding.zero;
         await tester.tap(find.bySemanticsLabel('Back'));
         await settle(tester);
         await toCode(tester, 'kay@email.com');
         await tester.tap(find.byType(TextField));
-        await settle(tester);
+        await keyboardUp();
         expect(tree(tester).hang, isTrue);
         expect(tree(tester).hidden, isFalse);
         expect(tree(tester).word, 'Code!');
+        tester.view.viewInsets = FakeViewPadding.zero;
         for (var i = 0; i < 2; i++) {
           await tester.tap(find.bySemanticsLabel('Back'));
           await settle(tester);
