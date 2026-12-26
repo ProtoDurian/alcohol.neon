@@ -1544,8 +1544,16 @@ class _HabitRowState extends State<_HabitRow>
       _ => (null, null),
     };
     final undo = done && c.canUndo(h);
-    // zinc's streak for this habit, on today's rows that are open or done.
-    final streak = (item.open || done) ? h.status.currentStreak : 0;
+    // zinc's streak for this habit. Vacation, skipped and frozen days protect
+    // it, so those rows keep it too; missed, paused and unknown rows don't.
+    final streak = switch (item.state) {
+      TodayState.todo ||
+      TodayState.done ||
+      TodayState.vacation ||
+      TodayState.skipped ||
+      TodayState.frozen => h.status.currentStreak,
+      _ => 0,
+    };
     final name = h.name ?? 'Habit';
     // Large text or a narrow screen: the streak moves under the name.
     final large = MediaQuery.textScalerOf(context).scale(16) >= 16 * 1.3;
