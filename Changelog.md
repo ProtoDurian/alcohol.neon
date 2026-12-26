@@ -1,3 +1,11 @@
+## [1.74.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.74.0...v1.74.1) (2026-12-26)
+
+
+### 🐛 Bug Fixes 🐛
+
+* keep the habit streak on vacation, skipped and frozen rows ([fe77eb8](https://github.com/ProtoDurian/alcohol.neon/commit/fe77eb8b06cd64ca875d3ad436c1cec5f489fa6c))
+* keep the visit streak alive across vacation days ([4ab0454](https://github.com/ProtoDurian/alcohol.neon/commit/4ab0454c707c1f36314e25d8dfc5de1bf02903f6))
+
 ## [1.74.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.73.2...v1.74.0) (2026-12-25)
 
 
