@@ -162,6 +162,14 @@ const everydayLines = [
   'Psst. This is the sign you were waiting for.',
   'You said today. Today says hi.',
   'Future you is watching. Give them a wave.',
+  'You said you wanted big things. The couch disagrees.',
+  'Big dreams. 0 reps today. Plot twist?',
+  "Scrolling doesn't count as proof. We checked.",
+  'Bold move: planning a glow-up and skipping today.',
+  'Your goals left you on read. Reply?',
+  'The "I\'ll start Monday" club meets every day. Skip the meeting?',
+  "Successful people do the boring part. Here's the boring part.",
+  'Motivation clocked out. Discipline is still here.',
 ];
 
 const lastCallLines = [
@@ -171,6 +179,7 @@ const lastCallLines = [
 const moneyLines = [
   'Your money wants to stay home. Help it out?',
   'You bet on yourself. Go and win it.',
+  'The lazy tax is due.',
 ];
 const zeroLines = [
   'Day 1 is up for grabs. Want it?',
@@ -215,7 +224,7 @@ List<PlannedReminder> _words(List<_Slot> slots) {
     if (s.lastCall) {
       body = lastCallLines[turn % 2];
     } else if (h.stake.amount > 0 && _roll(id, day, 'money') % 3 == 0) {
-      body = moneyLines[turn % 2];
+      body = moneyLines[turn % moneyLines.length];
     } else if (s.count && streak >= 3) {
       body = countLines(streak)[turn % 2];
     } else if (s.count && streak == 0) {
