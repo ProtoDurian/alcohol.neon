@@ -326,6 +326,7 @@ class DashboardView extends StatelessWidget {
             return VisitController(
               VisitRepository(session.auth.makeApiClient()),
               session.userId,
+              vacations: session.vacations,
               timezone: () => session.config?.timezone,
             );
           },

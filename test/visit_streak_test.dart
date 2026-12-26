@@ -4,14 +4,42 @@
 import 'dart:io';
 
 import 'package:alcohol_neon/core/problem.dart';
+import 'package:alcohol_neon/data/vacation_repository.dart';
 import 'package:alcohol_neon/data/visit_repository.dart';
 import 'package:alcohol_neon/features/visit/visit_controller.dart';
 import 'package:alcohol_neon/features/visit/visit_streak.dart';
+import 'package:alcohol_neon/generated/zinc/models/vacation_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/visit_day_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/visit_streak_res.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 DateTime d(int y, int m, int day) => DateTime.utc(y, m, day);
+
+String f(DateTime x) =>
+    '${x.day.toString().padLeft(2, '0')}-'
+    '${x.month.toString().padLeft(2, '0')}-${x.year}';
+
+/// zinc's vacation list, in memory.
+class FakeVacations implements VacationRepository {
+  final List<VisitVacation> rows = [];
+  bool offline = false;
+
+  @override
+  Future<Result<List<VacationRes>>> list(
+    String userId, {
+    int? year,
+    int? limit,
+    int? skip,
+  }) async => offline
+      ? Err(Problem.network(const SocketException('off')))
+      : Ok([
+          for (final (i, v) in rows.indexed)
+            VacationRes(id: '$i', startDate: f(v.start), endDate: f(v.end)),
+        ]);
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
 
 /// zinc, in memory: stores dates, refuses more than 30 days back, and can
 /// be taken offline.
@@ -20,24 +48,22 @@ class FakeZinc implements VisitRepository {
   final List<DateTime> calls = [];
   bool offline = false;
   DateTime today;
+  final FakeVacations vacations = FakeVacations();
   FakeZinc(this.today);
 
   Result<VisitStreakRes> _answer() {
-    final s = computeVisitStreak(rows, today);
-    String? f(DateTime? x) => x == null
-        ? null
-        : '${x.day.toString().padLeft(2, '0')}-'
-              '${x.month.toString().padLeft(2, '0')}-${x.year}';
+    final s = computeVisitStreak(rows, today, vacations: vacations.rows);
+    String? o(DateTime? x) => x == null ? null : f(x);
     return Ok(
       VisitStreakRes(
         current: s.current,
         best: s.best,
-        today: f(s.today)!,
-        lastVisit: f(s.lastVisit),
-        previousVisit: f(s.previousVisit),
+        today: f(s.today),
+        lastVisit: o(s.lastVisit),
+        previousVisit: o(s.previousVisit),
         last7Days: [
-          for (final (day, t) in s.last7Days)
-            VisitDayRes(date: f(day)!, ticked: t),
+          for (final day in s.last7Days)
+            VisitDayRes(date: f(day.date), ticked: day.ticked),
         ],
       ),
     );
@@ -72,7 +98,7 @@ void main() {
     test('a first visit is day 1', () {
       final s = computeVisitStreak([today], today);
       expect((s.current, s.best, s.previousVisit), (1, 1, null));
-      expect(s.last7Days.map((x) => x.$2), [
+      expect(s.last7Days.map((x) => x.ticked), [
         false, false, false, false, false, false, true, //
       ]);
     });
@@ -96,6 +122,60 @@ void main() {
     test('order and repeats do not matter', () {
       final s = computeVisitStreak([today, ago(2), ago(1), ago(2)], today);
       expect((s.current, s.best), (3, 3));
+    });
+
+    test('vacation days join the run without counting', () {
+      // Visits Mon to Wed, vacation Thu to Sat, visit Sun: 4, not 1.
+      final s = computeVisitStreak(
+        [ago(6), ago(5), ago(4), today],
+        today,
+        vacations: [(start: ago(3), end: ago(1))],
+      );
+      expect((s.current, s.best), (4, 4));
+      expect(s.last7Days.map((x) => x.ticked), [
+        true, true, true, false, false, false, true, //
+      ]);
+      expect(s.last7Days.map((x) => x.vacation), [
+        false, false, false, true, true, true, false, //
+      ]);
+    });
+
+    test('an ongoing vacation keeps the run before today\'s visit', () {
+      final s = computeVisitStreak(
+        [ago(5), ago(4)],
+        today,
+        vacations: [(start: ago(3), end: today.add(const Duration(days: 2)))],
+      );
+      expect(s.current, 2);
+    });
+
+    test('only days inside a vacation bridge a gap', () {
+      // Ended 2 days ago, then a missed day.
+      final ended = computeVisitStreak(
+        [ago(6), ago(5)],
+        today,
+        vacations: [(start: ago(4), end: ago(3))],
+      );
+      expect((ended.current, ended.best), (0, 2));
+      // A future vacation does not save an old run.
+      final future = computeVisitStreak(
+        [ago(6), ago(5)],
+        today,
+        vacations: [
+          (
+            start: today.add(const Duration(days: 10)),
+            end: today.add(const Duration(days: 12)),
+          ),
+        ],
+      );
+      expect(future.current, 0);
+      // A gap only partly covered restarts at 1.
+      final partly = computeVisitStreak(
+        [ago(6), ago(5), today],
+        today,
+        vacations: [(start: ago(4), end: ago(2))],
+      );
+      expect(partly.current, 1);
     });
   });
 
@@ -130,6 +210,7 @@ void main() {
         VisitController(
           zinc,
           'qa1',
+          vacations: zinc.vacations,
           timezone: () => 'Asia/Singapore',
           now: now,
           directory: () async => dir,
@@ -273,6 +354,30 @@ void main() {
       expect(shown.where((g) => g.first), isEmpty);
       expect(visits.greeting?.count, 3);
       expect(visits.greeting?.subtitle(9), 'Good morning!');
+      visits.dispose();
+    });
+
+    test('a fresh phone takes zinc\'s run across a vacation, and keeps the '
+        'vacation offline', () async {
+      // Visits Mon to Wed, vacation Thu to Sat, Sunday's open.
+      final zinc = FakeZinc(d(2026, 12, 20))
+        ..rows.addAll([d(2026, 12, 14), d(2026, 12, 15), d(2026, 12, 16)]);
+      zinc.vacations.rows.add((start: d(2026, 12, 17), end: d(2026, 12, 19)));
+      var visits = launch(zinc, () => DateTime.utc(2026, 12, 20, 1));
+      await visits.open();
+      expect(visits.greeting?.count, 4);
+      expect(visits.streak?.best, 4);
+      expect(visits.daysUsed, 4);
+      visits.dispose();
+
+      // Offline on Monday after a restart: the saved vacation still joins.
+      zinc
+        ..today = d(2026, 12, 21)
+        ..offline = true;
+      zinc.vacations.offline = true;
+      visits = launch(zinc, () => DateTime.utc(2026, 12, 21, 1));
+      await visits.open();
+      expect(visits.greeting?.count, 5);
       visits.dispose();
     });
   });
