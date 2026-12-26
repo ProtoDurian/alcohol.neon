@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../core/date_format.dart';
 import '../../core/problem.dart';
+import '../../data/vacation_repository.dart';
 import '../../data/visit_repository.dart';
 import '../../generated/zinc/models/visit_streak_res.dart';
 import 'visit_streak.dart';
@@ -65,8 +66,11 @@ class VisitGreeting {
 ///   their real date and sync later; zinc ignores repeats.
 /// - The card shows on Today from the first open of the app and stays: it
 ///   can't be closed.
+/// - The user's vacations are kept on the phone too: their days keep the
+///   streak alive, also offline.
 class VisitController extends ChangeNotifier {
   final VisitRepository repo;
+  final VacationRepository vacations;
   final String? userId;
   final String? Function() timezone;
   final DateTime Function() _now;
@@ -75,6 +79,7 @@ class VisitController extends ChangeNotifier {
   VisitController(
     this.repo,
     this.userId, {
+    required this.vacations,
     required this.timezone,
     DateTime Function()? now,
     Future<Directory> Function()? directory,
@@ -176,6 +181,21 @@ class VisitController extends ChangeNotifier {
     final store = await _load();
     final id = userId;
     if (id == null) return;
+    // The latest 50 vacations, far more than a plan allows in years. On an
+    // error the saved ones stay.
+    if (await vacations.list(id) case Ok(:final value)) {
+      store.vacations
+        ..clear()
+        ..addAll([
+          for (final v in value)
+            if ((
+                  tryParseStandardDate(v.startDate),
+                  tryParseStandardDate(v.endDate),
+                )
+                case (final start?, final end?))
+              (start: dateOnly(start), end: dateOnly(end)),
+        ]);
+    }
     final queue = store.queue.toList()..sort();
     for (final date in queue) {
       final res = await repo.record(id, date);
@@ -235,13 +255,21 @@ class VisitController extends ChangeNotifier {
   }
 
   // zinc's answer names the current run, the visit before it and the best.
+  // The run's visits are the days back from the last visit, skipping
+  // vacation days, which join the run without counting.
   void _merge(_Store store, VisitStreakRes res) {
-    final last = tryParseStandardDate(res.lastVisit);
-    if (last != null) {
-      for (var i = 0; i < res.current; i++) {
-        store.dates.add(dateOnly(last.subtract(Duration(days: i))));
+    final parsed = tryParseStandardDate(res.lastVisit);
+    if (parsed != null) {
+      final last = dateOnly(parsed);
+      store.dates.add(last);
+      var day = last, added = 1;
+      // At most 400 days back, the most the phone keeps.
+      for (var i = 0; i < 400 && added < res.current; i++) {
+        day = day.subtract(const Duration(days: 1));
+        if (store.onVacation(day)) continue;
+        store.dates.add(day);
+        added++;
       }
-      store.dates.add(dateOnly(last));
     }
     final previous = tryParseStandardDate(res.previousVisit);
     if (previous != null) store.dates.add(dateOnly(previous));
@@ -255,7 +283,7 @@ class VisitController extends ChangeNotifier {
     store.dates.removeWhere(
       (d) => d.isBefore(date.subtract(const Duration(days: 400))),
     );
-    _streak = computeVisitStreak(store.dates, date);
+    _streak = computeVisitStreak(store.dates, date, vacations: store.vacations);
     _best = store.best;
   }
 
@@ -283,9 +311,13 @@ class _Store {
   DateTime? lastOpen;
   final Set<DateTime> queue;
   final Set<DateTime> dates;
+  final List<VisitVacation> vacations;
   int best;
 
-  _Store(this.userId) : queue = {}, dates = {}, best = 0;
+  _Store(this.userId) : queue = {}, dates = {}, vacations = [], best = 0;
+
+  bool onVacation(DateTime d) =>
+      vacations.any((v) => !d.isBefore(v.start) && !d.isAfter(v.end));
 
   static DateTime _d(Object? s) => dateOnly(DateTime.parse(s as String));
   static String _s(DateTime d) => d.toIso8601String().substring(0, 10);
@@ -296,6 +328,10 @@ class _Store {
       ..best = (j['best'] as num?)?.toInt() ?? 0;
     s.queue.addAll((j['queue'] as List? ?? []).map(_d));
     s.dates.addAll((j['dates'] as List? ?? []).map(_d));
+    s.vacations.addAll([
+      for (final v in j['vacations'] as List? ?? [])
+        (start: _d((v as List)[0]), end: _d(v[1])),
+    ]);
     return s;
   }
 
@@ -304,6 +340,9 @@ class _Store {
     'lastOpen': lastOpen == null ? null : _s(lastOpen!),
     'queue': queue.map(_s).toList(),
     'dates': dates.map(_s).toList(),
+    'vacations': [
+      for (final v in vacations) [_s(v.start), _s(v.end)],
+    ],
     'best': best,
   };
 }
