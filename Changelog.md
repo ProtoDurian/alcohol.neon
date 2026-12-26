@@ -1,3 +1,10 @@
+## [1.75.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.74.1...v1.75.0) (2026-12-26)
+
+
+### ✨ Features ✨
+
+* Wisp rests on a hill on the email sign-in screens ([0ecd3fa](https://github.com/ProtoDurian/alcohol.neon/commit/0ecd3fa34dcca8523c8a8ab44b4dfe8eaf3f0866))
+
 ## [1.74.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.74.0...v1.74.1) (2026-12-26)
 
 
