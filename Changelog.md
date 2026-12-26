@@ -1,3 +1,15 @@
+## [1.76.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.75.0...v1.76.0) (2026-12-26)
+
+
+### ✨ Features ✨
+
+* add 8 cheeky reminder lines and "The lazy tax is due." ([80d1410](https://github.com/ProtoDurian/alcohol.neon/commit/80d141070148c927e6d36e6153c304e181c1aec8))
+
+
+### 🧪 Tests 🧪
+
+* check everyday lines per day, allowing Wisp lines ([c6062eb](https://github.com/ProtoDurian/alcohol.neon/commit/c6062ebf3eab04027a8f9c8ae1e6f9469e383266))
+
 ## [1.75.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.74.1...v1.75.0) (2026-12-26)
 
 
