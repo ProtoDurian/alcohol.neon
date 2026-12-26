@@ -305,8 +305,8 @@ void main() {
       expect(wisp.first.title, 'Wisp: ${wisp.first.habit.name}');
     });
 
-    test('up to 13 habits on one day get different everyday lines; a 14th '
-        'repeats one', () {
+    test('up to 13 everyday lines on one day are all different; more repeat '
+        'one', () {
       expect(everydayLines, hasLength(13));
       Map<int, List<String>> byDay(int n) {
         final out = <int, List<String>>{};
@@ -319,14 +319,16 @@ void main() {
         return out;
       }
 
+      // About 1 habit in 8 gets a Wisp line instead, so a day rarely has
+      // every habit on an everyday line: check each day as it comes.
       for (final n in [2, 13]) {
-        final full = byDay(n).values.where((b) => b.length == n).toList();
-        expect(full, isNotEmpty, reason: '$n habits');
-        for (final b in full) {
-          expect(b.toSet(), hasLength(n), reason: '$n habits: $b');
+        final days = byDay(n).values.toList();
+        expect(days.where((b) => b.length >= n - 2), isNotEmpty);
+        for (final b in days) {
+          expect(b.toSet(), hasLength(b.length), reason: '$n habits: $b');
         }
       }
-      final over = byDay(14).values.where((b) => b.length == 14).toList();
+      final over = byDay(20).values.where((b) => b.length > 13).toList();
       expect(over, isNotEmpty);
       for (final b in over) {
         expect(b.toSet(), hasLength(13));
