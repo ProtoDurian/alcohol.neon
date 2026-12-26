@@ -15,9 +15,8 @@ import '../../theme/glass.dart';
 import '../../theme/raised_paper.dart';
 import '../../widgets/glass_page.dart';
 import '../../widgets/paper_button.dart';
-import '../../widgets/wisp.dart';
 import 'find_account_sheets.dart';
-import 'wisp_tree.dart';
+import 'wisp_hill.dart';
 
 /// In-app email sign-in: "What's your email?", then "Enter your code", on
 /// the sign-in screen's open sky. Back goes one step back; from the email
@@ -70,7 +69,7 @@ class _EmailSignInViewState extends State<EmailSignInView> {
             glows: RaisedPaper.of(context).glows,
             child: Scaffold(
               backgroundColor: Colors.transparent,
-              // The keyboard slides over the tree; the form stays put.
+              // The keyboard slides over the hill; the form stays put.
               resizeToAvoidBottomInset: false,
               body: _EdgeSwipe(
                 onBack: back,
@@ -182,35 +181,28 @@ bool _largeText(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(10) > 14;
 
 /// Each keyboard's height (letters, or the number pad) once it has settled
-/// open. Wisp and his branch are placed for it, so they stay put while the
-/// keyboard slides. Before it ever opens: 40% of the screen for letters,
-/// 34% for numbers.
+/// open. The hill is placed for it, so it stays put while the keyboard
+/// slides. Before it ever opens: 40% of the screen for letters, 34% for
+/// numbers.
 final _keyboardSeen = <bool, double>{};
 
-/// What Wisp does on a step: hang from the branch (while the box is in use
-/// or an error shows), with [clip], saying [word]; [error] when the word is
-/// an error.
-typedef _WispPlan = ({
-  bool hang,
-  WispClip clip,
-  bool error,
-  String? word,
-  bool cheer,
-});
+/// What Wisp does on a step: look up and smile while the box is in use or
+/// an error shows ([awake]), saying [word]; [error] when the word is an
+/// error.
+typedef _WispPlan = ({bool awake, bool error, String? word, bool cheer});
 
-/// The page frame both steps share (look C3 with branch D and size S2): the
-/// tree scene at the back, the back button, then the form, 56 below the
-/// status bar with 24 at each side. The form doesn't move when the keyboard
-/// opens; large text scrolls it. Wisp hangs at 60% of his C3 size (when his
-/// branch sat [gap] under the form), in the middle of the free sky. A tap
+/// The page frame both steps share (look "The hill"): the hill at the
+/// back, the back button, then the form, 56 below the status bar with 24 at
+/// each side. The form doesn't move when the keyboard opens; large text
+/// scrolls it. The hill's crest sits 20 above the keyboard's top, so the
+/// keyboard slides up in front of the hill and never covers him. A tap
 /// outside the box closes the keyboard.
 class _StepPage extends StatefulWidget {
   final VoidCallback onBack;
   final FocusNode focusNode;
   final double keyboard;
-  final double gap;
 
-  /// The box opens the number pad.
+  /// The box opens the number pad (the code step).
   final bool numberPad;
   final _WispPlan wisp;
 
@@ -221,7 +213,6 @@ class _StepPage extends StatefulWidget {
     required this.onBack,
     required this.focusNode,
     required this.keyboard,
-    required this.gap,
     required this.numberPad,
     required this.wisp,
     required this.form,
@@ -253,47 +244,37 @@ class _StepPageState extends State<_StepPage> {
     _lastKeyboard = keyboard;
     final formTop = top + 56;
     final formBottom = formTop + _formHeight;
-    final keyboardTop =
-        screen.height -
-        (_keyboardSeen[pad] ?? screen.height * (pad ? .34 : .4));
-    // Size S2: 60% of his C3 size, which hung [gap] under the form.
-    final hangWidth =
-        .6 *
-        WispTree.hangWidthFor(
-          screen.width,
-          keyboardTop,
-          formBottom + widget.gap,
-        );
-    // The free sky between the form and the keyboard splits 45% above him
-    // and 55% below.
-    final led =
-        formBottom +
-        .45 *
-            math.max(
-              0.0,
-              keyboardTop - formBottom - WispTree.hangHeight * hangWidth,
-            );
+    // The keyboard's top once open; a keyboard taller than that, while it
+    // shows, lifts the hill with it.
+    final keyboardTop = math.min(
+      screen.height - (_keyboardSeen[pad] ?? screen.height * (pad ? .34 : .4)),
+      screen.height - keyboard,
+    );
+    final width = WispHill.widthFor(screen.width, code: pad);
+    var crest = keyboardTop - 20;
+    // A small screen: if his head would touch the form, the hill goes down
+    // until it clears the form, as long as his mouth stays above the
+    // keyboard. With no room even then, he hides.
+    final headroom = formBottom + 8 + WispHill.headRise * width - WispHill.sink;
+    if (crest < headroom) crest = headroom;
+    final mouth = crest + WispHill.sink - WispHill.mouthRise * width;
     final plan = widget.wisp;
     final hidden =
-        _largeText(context) ||
-        _formHeight == 0 ||
-        (plan.hang && hangWidth < WispTree.minWidth);
+        _largeText(context) || _formHeight == 0 || mouth > keyboardTop - 4;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.focusNode.unfocus,
       child: Stack(
         children: [
           Positioned.fill(
-            child: WispTree(
-              led: led,
-              hang: plan.hang,
-              clip: plan.clip,
+            child: WispHill(
+              crest: crest,
+              width: width,
+              awake: plan.awake,
               error: plan.error,
               word: hidden ? null : plan.word,
               cheer: plan.cheer,
-              hangWidth: hangWidth,
               hidden: hidden,
-              keyboard: keyboard,
             ),
           ),
           Positioned(
@@ -447,7 +428,7 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = _Ink.of(context);
-    final small = WispTree.small(MediaQuery.sizeOf(context));
+    final small = WispHill.small(MediaQuery.sizeOf(context));
     final color = hint ? ink.muted : (ok || busy ? ink.ink : ink.error);
     final text = Text(
       this.text,
@@ -504,7 +485,7 @@ class _Under extends StatelessWidget {
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: BoxConstraints(
       minHeight:
-          (WispTree.small(MediaQuery.sizeOf(context)) ? 8 : 10) +
+          (WispHill.small(MediaQuery.sizeOf(context)) ? 8 : 10) +
           MediaQuery.textScalerOf(context).scale(44),
     ),
     child: Column(
@@ -597,22 +578,20 @@ class _EmailStepState extends State<_EmailStep> {
   Widget build(BuildContext context) {
     final ink = _Ink.of(context);
     final ios = isCupertino(context);
-    final small = WispTree.small(MediaQuery.sizeOf(context));
+    final small = WispHill.small(MediaQuery.sizeOf(context));
     final issue = flow.issue;
     final sending = flow.sending;
     final retry = issue == EmailIssue.offline || issue == EmailIssue.failed;
-    final hang = _focus.hasFocus || sending || issue != null;
+    final awake = _focus.hasFocus || sending || issue != null;
     return _StepPage(
       onBack: widget.onBack,
       focusNode: _focus,
       keyboard: widget.keyboard,
-      gap: small ? 8 : (ios ? 24 : 14),
       numberPad: false,
       wisp: (
-        hang: hang,
-        clip: WispClip.swing,
+        awake: awake,
         error: issue != null,
-        word: issue != null ? _emailWord(issue) : (hang ? 'Email!' : null),
+        word: issue != null ? _emailWord(issue) : (awake ? 'Email' : null),
         cheer: false,
       ),
       form: (wispShown) => [
@@ -730,7 +709,7 @@ class _Field extends StatelessWidget {
     return Semantics(
       label: label,
       child: SizedBox(
-        height: WispTree.small(MediaQuery.sizeOf(context)) ? 56 : 60,
+        height: WispHill.small(MediaQuery.sizeOf(context)) ? 56 : 60,
         child: TextField(
           controller: controller,
           focusNode: focusNode,
@@ -960,7 +939,7 @@ class _CodeStepState extends State<_CodeStep> {
   @override
   Widget build(BuildContext context) {
     final ink = _Ink.of(context);
-    final small = WispTree.small(MediaQuery.sizeOf(context));
+    final small = WispHill.small(MediaQuery.sizeOf(context));
     final issue = flow.codeIssue;
     final checking = flow.checking;
     final dead = _dead;
@@ -1036,7 +1015,7 @@ class _CodeStepState extends State<_CodeStep> {
         );
       }
     }
-    final hang = _focus.hasFocus || issue != null;
+    final awake = _focus.hasFocus || issue != null;
     // The spam line waits for the keyboard to close.
     final keyboardUp = widget.keyboard > 0;
     final email = linking == null ? flow.sentTo : flow.email;
@@ -1044,16 +1023,13 @@ class _CodeStepState extends State<_CodeStep> {
       onBack: widget.onBack,
       focusNode: _focus,
       keyboard: widget.keyboard,
-      gap: small ? -2 : 0,
       numberPad: true,
       wisp: (
-        hang: hang,
-        // Code or linking: he naps; any error wakes him up to swing.
-        clip: issue != null ? WispClip.swing : WispClip.hangNap,
+        awake: awake,
         error: issue != null,
         word: issue != null
             ? _codeWord(issue, unsent: unsent)
-            : (hang ? 'Code!' : null),
+            : (awake ? 'Code' : null),
         cheer: checking && flow.signedIn,
       ),
       form: (wispShown) => [
@@ -1210,7 +1186,7 @@ class _CodeBoxes extends StatelessWidget {
     final ink = _Ink.of(context);
     final text = controller.text;
     return SizedBox(
-      height: WispTree.small(MediaQuery.sizeOf(context)) ? 54 : 60,
+      height: WispHill.small(MediaQuery.sizeOf(context)) ? 54 : 60,
       child: Stack(
         children: [
           ListenableBuilder(

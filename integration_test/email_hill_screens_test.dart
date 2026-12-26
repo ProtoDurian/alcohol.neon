@@ -1,11 +1,12 @@
-// Email sign-in look C3, "His tree": one screenshot per state of the
-// approved mockup (email login layers), named as there, light and dark, on
-// a real phone or simulator. Fakes stand in for Logto, Apple, Google and
-// the mail app: no network, no account.
+// Email sign-in Wisp, look "The hill": one screenshot per state, light and
+// dark, on a real phone or simulator, to set beside the approved mockup
+// (Email Wisp motion, option 1), then a focus and blur run for the clips.
+// Fakes stand in for Logto, Apple, Google and the mail app: no network, no
+// account.
 //
-// Android: scripts/e2e/run-android.sh integration_test/email_tree_screens_test.dart --account none
+// Android: scripts/e2e/run-android.sh integration_test/email_hill_screens_test.dart --account none
 // iOS simulator: flutter drive --driver test_driver/integration_test.dart \
-//   --target integration_test/email_tree_screens_test.dart --flavor pichu
+//   --target integration_test/email_hill_screens_test.dart --flavor pichu
 import 'dart:async';
 import 'dart:io';
 
@@ -167,12 +168,12 @@ void main() {
   final back = ios ? find.bySemanticsLabel('Back') : find.byTooltip('Back');
   final provider = ios ? 'Apple' : 'Google';
 
-  // A tap on the sky, above the floor: the keyboard closes. Waits until it
+  // A tap on the sky, above the hill: the keyboard closes. Waits until it
   // has finished closing: a tap on the box while it still slides away
   // loses focus on Android, whose Back handling sees the keyboard reach 0.
   Future<void> sky(WidgetTester tester) async {
     final size = tester.view.physicalSize / tester.view.devicePixelRatio;
-    await tester.tapAt(Offset(size.width - 20, size.height * .62));
+    await tester.tapAt(Offset(size.width - 20, size.height * .55));
     final end = DateTime.now().add(const Duration(seconds: 6));
     var closed = 0;
     while (closed < 6 && DateTime.now().isBefore(end)) {
@@ -211,25 +212,23 @@ void main() {
     await wait(tester, 1600);
   }
 
-  testWidgets('email tree states', (tester) async {
+  testWidgets('email hill states', (tester) async {
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       AppearanceSetting.instance.value = mode;
       final m = mode.name;
       final s = signedOut();
       final api = s.api;
       await pumpApp(tester, s.auth);
-      Future<void> snap(String state) => shot(tester, 'c3-$state-$m');
+      Future<void> snap(String state) => shot(tester, 'hill-$state-$m');
 
-      // On the floor, then up on the branch while typing.
+      // Resting on the hill, then looking up while the box is in use.
       await tester.tap(find.text('Continue with email'));
       await wait(tester, 900);
       await sky(tester);
-      await snap('empty');
+      await snap('email-rest');
       await tester.tap(field);
-      await wait(tester, 900);
-      await type(tester, 'kay@email.com');
       await wait(tester, 1400);
-      await snap('typing');
+      await snap('email-focus');
 
       // Email errors.
       await send(tester, 'kay@email');
@@ -250,11 +249,9 @@ void main() {
       api.sendGate!.complete();
       api.sendGate = null;
       await wait(tester, 1600);
-      await type(tester, '48');
-      await wait(tester, 900);
-      await snap('code');
+      await snap('code-focus');
       await sky(tester);
-      await snap('idle');
+      await snap('code-rest');
 
       // Code errors.
       await tester.tap(field);
@@ -364,6 +361,30 @@ void main() {
       await tester.tap(back);
       await wait(tester, 900);
       expect(l.auth.busy, isNull);
+    }
+  });
+
+  // For the clips: rest, focus, blur, on both steps, with pauses to cut at.
+  // Each moment prints, so the recording can be cut there.
+  testWidgets('focus and blur', (tester) async {
+    AppearanceSetting.instance.value = ThemeMode.light;
+    final s = signedOut();
+    await pumpApp(tester, s.auth);
+    await tester.tap(find.text('Continue with email'));
+    await wait(tester, 900);
+    await sky(tester);
+    for (final step in ['email', 'code']) {
+      await wait(tester, 1500);
+      debugPrint('CLIP $step focus ${DateTime.now().toIso8601String()}');
+      await tester.tap(field);
+      await wait(tester, 3000);
+      debugPrint('CLIP $step blur ${DateTime.now().toIso8601String()}');
+      await sky(tester);
+      await wait(tester, 1500);
+      if (step == 'email') {
+        await send(tester, 'kay@email.com');
+        await sky(tester);
+      }
     }
   });
 }
