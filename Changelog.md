@@ -1,3 +1,22 @@
+## [1.77.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.76.0...v1.77.0) (2026-12-27)
+
+
+### ✨ Features ✨
+
+* friend quests only on pichu, and fixes from the iOS check ([482e6ba](https://github.com/ProtoDurian/alcohol.neon/commit/482e6ba21aecb31639808889d697aca432244d34))
+* friend quests to the approved design ([4d65960](https://github.com/ProtoDurian/alcohol.neon/commit/4d6596066f8d9504785760b5a03ff48eb10efea0))
+* quest pushes and home screen widgets ([29b1aae](https://github.com/ProtoDurian/alcohol.neon/commit/29b1aaeeb04de8ba41068b4bd51053fd96c03fd9))
+
+
+### 🐛 Bug Fixes 🐛
+
+* Strava page says what zinc stores ([1ff5ac9](https://github.com/ProtoDurian/alcohol.neon/commit/1ff5ac9026c39b203e7cf02d8d887e4e29912bf1))
+
+
+### 🧪 Tests 🧪
+
+* friend quest screens on iOS and Android ([26541b2](https://github.com/ProtoDurian/alcohol.neon/commit/26541b274e8f115b594d2a5cb3f58f362fa91fdd))
+
 ## [1.76.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.75.0...v1.76.0) (2026-12-26)
 
 
