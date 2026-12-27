@@ -145,9 +145,10 @@ class _WispBoardState extends State<WispBoard>
         ),
         Positioned.fill(
           child: Padding(
-            padding: const EdgeInsets.only(top: 11.9),
+            // The slate shows between the top and bottom twigs (8.6 each);
+            // the chalk sits in the middle of it, whatever its line count.
+            padding: const EdgeInsets.symmetric(vertical: 11.9),
             child: Align(
-              alignment: Alignment.topCenter,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: chalk == null
