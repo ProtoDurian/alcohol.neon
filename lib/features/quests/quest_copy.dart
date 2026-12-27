@@ -120,6 +120,11 @@ String nudgeText(String task) {
   if (noun != 'check') return 'Want to $noun today?';
   final t = task.trim();
   if (t.isEmpty) return 'Want to check in today?';
+  // Keep a short form such as "QA" or "5K" as written.
+  final first = t.split(RegExp(r'\s+')).first;
+  if (first.length > 1 && first == first.toUpperCase()) {
+    return 'Want to $t today?';
+  }
   return 'Want to ${t[0].toLowerCase()}${t.substring(1)} today?';
 }
 

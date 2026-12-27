@@ -64,6 +64,13 @@ class _CreateChallengeViewState extends State<CreateChallengeView> {
     if (widget.again != null) {
       _notice = 'Fresh invites. Nobody rejoins automatically.';
     }
+    // The host takes a slot at once, so a full plan can't start one.
+    _api.challenges.slots(_api.userId).then((res) {
+      if (!mounted || res is! Ok<SlotsRes> || !res.value.full) return;
+      Navigator.of(
+        context,
+      ).pushReplacement(MaterialPageRoute(builder: (_) => const SlotsView()));
+    });
     _api.circles.get(_api.userId, widget.circleId).then((res) {
       if (!mounted || res is! Ok<CircleRes>) return;
       setState(() {

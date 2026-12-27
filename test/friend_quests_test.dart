@@ -91,6 +91,7 @@ void main() {
   test('copy matches the mockup', () {
     expect(nudgeText('Walk 20 min'), 'Want to walk today?');
     expect(nudgeText('Read 10 pages'), 'Want to read 10 pages today?');
+    expect(nudgeText('QA read 10 min'), 'Want to QA read 10 min today?');
     expect(nameList(['Mia', 'Sam', 'Jo']), 'Mia, Sam and Jo');
     expect(
       joinBy(DateTime(2027, 3, 8, 12), 'Asia/Singapore'),

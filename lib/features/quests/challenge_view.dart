@@ -731,7 +731,11 @@ class _TeamRow extends StatelessWidget {
       end = const QuestPill('Nudge', green: true);
       tap = onNudge;
     } else {
-      end = QuestStatus(s == 'missed' ? 'Missed' : 'Due today');
+      end = QuestStatus(switch (s) {
+        'missed' => 'Missed',
+        'waiting' => 'Not open yet',
+        _ => 'Due today',
+      });
     }
     return personRow(member.user, me: me, trailing: end, onTap: tap);
   }
