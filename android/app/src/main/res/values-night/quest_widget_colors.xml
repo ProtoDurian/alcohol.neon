@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="quest_paper">#363647</color>
+    <color name="quest_ink">#FFF3E2</color>
+    <color name="quest_muted">#DDD3C8</color>
+    <color name="quest_acc">#85CAFF</color>
+    <color name="quest_on">#132F45</color>
+    <color name="quest_pop">#215078</color>
+    <color name="quest_track">#4F6A80</color>
+</resources>

@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The friend quest widget (square): name, streak, faces, one action. Filled by QuestWidgets. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/quest_widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:padding="16dp">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+            <TextView
+                android:id="@+id/name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="@color/quest_muted"
+                android:textSize="14sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView
+                android:id="@+id/streak"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="@color/quest_ink"
+                android:textSize="40sp"
+                android:textStyle="bold" />
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content">
+        <TextView
+            android:id="@+id/check_in"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/quest_tick_open"
+            android:contentDescription="Check in" />
+        <TextView
+            android:id="@+id/done"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/quest_face_done"
+            android:contentDescription="Done"
+            android:gravity="center"
+            android:text="✓"
+            android:textColor="@color/quest_ink"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+        <TextView
+            android:id="@+id/face0"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/quest_face_open"
+            android:gravity="center"
+            android:textColor="@color/quest_ink"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/face1"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/quest_face_open"
+            android:gravity="center"
+            android:textColor="@color/quest_ink"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/face2"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/quest_face_open"
+            android:gravity="center"
+            android:textColor="@color/quest_ink"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/face3"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/quest_face_open"
+            android:gravity="center"
+            android:textColor="@color/quest_ink"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+            </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

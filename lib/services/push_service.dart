@@ -20,6 +20,7 @@ class PushService extends ChangeNotifier {
 
   bool _ready = false;
   bool _openToday = false;
+  String? _openQuest;
   String? _registeredFor;
   StreamSubscription<String>? _refresh;
 
@@ -28,6 +29,13 @@ class PushService extends ChangeNotifier {
     final open = _openToday;
     _openToday = false;
     return open;
+  }
+
+  /// A tapped quest push asks for its quest; the signed-in shell takes it.
+  String? takeOpenQuest() {
+    final id = _openQuest;
+    _openQuest = null;
+    return id;
   }
 
   /// Starts Firebase for this landscape. Never throws: push is optional and
@@ -58,7 +66,13 @@ class PushService extends ChangeNotifier {
   }
 
   void _open(RemoteMessage message) {
-    _openToday = true;
+    // Quest pushes carry their quest; the rest (a Strava cheer) open Today.
+    final quest = message.data['challengeId'];
+    if (quest is String && quest.isNotEmpty) {
+      _openQuest = quest;
+    } else {
+      _openToday = true;
+    }
     notifyListeners();
   }
 
