@@ -8,13 +8,13 @@ part 'join_res.g.dart';
 
 @JsonSerializable()
 class JoinRes {
-  const JoinRes({required this.circleId, this.challengeId, this.habitId});
+  const JoinRes({required this.challengeId, this.status, this.habitId});
 
   factory JoinRes.fromJson(Map<String, Object?> json) =>
       _$JoinResFromJson(json);
 
-  final String circleId;
-  final String? challengeId;
+  final String challengeId;
+  final String? status;
   final String? habitId;
 
   Map<String, Object?> toJson() => _$JoinResToJson(this);

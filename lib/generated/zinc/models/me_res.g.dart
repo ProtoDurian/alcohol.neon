@@ -7,27 +7,33 @@ part of 'me_res.dart';
 // **************************************************************************
 
 MeRes _$MeResFromJson(Map<String, dynamic> json) => MeRes(
-  graceLeft: (json['graceLeft'] as num).toInt(),
+  isHost: json['isHost'] as bool,
   muted: json['muted'] as bool,
+  practice: json['practice'] as bool,
+  resting: json['resting'] as bool,
+  canUseStrava: json['canUseStrava'] as bool,
   status: json['status'] as String?,
   habitId: json['habitId'] as String?,
   timezone: json['timezone'] as String?,
+  shareDone: json['shareDone'] as bool?,
+  ownGoal: (json['ownGoal'] as num?)?.toDouble(),
+  startsOn: json['startsOn'] as String?,
   today: json['today'] as String?,
   todayStatus: json['todayStatus'] as String?,
-  openCheckDate: json['openCheckDate'] as String?,
-  slotOpensAt: json['slotOpensAt'] == null
-      ? null
-      : DateTime.parse(json['slotOpensAt'] as String),
 );
 
 Map<String, dynamic> _$MeResToJson(MeRes instance) => <String, dynamic>{
   'status': instance.status,
+  'isHost': instance.isHost,
   'habitId': instance.habitId,
   'timezone': instance.timezone,
-  'graceLeft': instance.graceLeft,
   'muted': instance.muted,
+  'shareDone': instance.shareDone,
+  'ownGoal': instance.ownGoal,
+  'startsOn': instance.startsOn,
   'today': instance.today,
   'todayStatus': instance.todayStatus,
-  'openCheckDate': instance.openCheckDate,
-  'slotOpensAt': instance.slotOpensAt?.toIso8601String(),
+  'practice': instance.practice,
+  'resting': instance.resting,
+  'canUseStrava': instance.canUseStrava,
 };

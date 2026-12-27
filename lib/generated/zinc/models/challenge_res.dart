@@ -4,12 +4,12 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'grace_res.dart';
 import 'me_res.dart';
-import 'participant_res.dart';
+import 'member_res.dart';
 import 'streak_res.dart';
-import 'team_day_res.dart';
+import 'today_res.dart';
 import 'user_ref_res.dart';
-import 'waiting_date_res.dart';
 
 part 'challenge_res.g.dart';
 
@@ -17,46 +17,64 @@ part 'challenge_res.g.dart';
 class ChallengeRes {
   const ChallengeRes({
     required this.id,
-    required this.circleId,
+    required this.lengthDays,
+    required this.allowNfc,
+    required this.allowStrava,
+    required this.autoLetIn,
     required this.host,
-    required this.weeks,
-    required this.checks,
-    required this.joinDeadline,
-    required this.openToLink,
     required this.streak,
+    required this.grace,
     required this.me,
-    this.circleName,
+    required this.allowGrace,
+    this.name,
+    this.cover,
+    this.habit,
+    this.goalAmount,
+    this.goalUnit,
+    this.activity,
     this.task,
     this.daysOfWeek,
+    this.status,
     this.startDate,
     this.endDate,
-    this.status,
-    this.day,
-    this.waitingDates,
-    this.participants,
+    this.dayNumber,
+    this.previousId,
+    this.nextId,
+    this.today,
+    this.members,
+    this.requests,
   });
 
   factory ChallengeRes.fromJson(Map<String, Object?> json) =>
       _$ChallengeResFromJson(json);
 
   final String id;
-  final String circleId;
-  final String? circleName;
-  final UserRefRes host;
+  final String? name;
+  final String? cover;
+  final String? habit;
+  final double? goalAmount;
+  final String? goalUnit;
+  final String? activity;
   final String? task;
   final List<String>? daysOfWeek;
+  final int lengthDays;
+  final bool allowNfc;
+  final bool allowStrava;
+  final bool autoLetIn;
+  final String? status;
   final String? startDate;
   final String? endDate;
-  final int weeks;
-  final int checks;
-  final DateTime joinDeadline;
-  final bool openToLink;
-  final String? status;
+  final int? dayNumber;
+  final UserRefRes host;
+  final String? previousId;
+  final String? nextId;
   final StreakRes streak;
+  final GraceRes grace;
   final MeRes me;
-  final TeamDayRes? day;
-  final List<WaitingDateRes>? waitingDates;
-  final List<ParticipantRes>? participants;
+  final TodayRes? today;
+  final List<MemberRes>? members;
+  final List<UserRefRes>? requests;
+  final bool allowGrace;
 
   Map<String, Object?> toJson() => _$ChallengeResToJson(this);
 }

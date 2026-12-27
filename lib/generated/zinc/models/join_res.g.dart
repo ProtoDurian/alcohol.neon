@@ -7,13 +7,13 @@ part of 'join_res.dart';
 // **************************************************************************
 
 JoinRes _$JoinResFromJson(Map<String, dynamic> json) => JoinRes(
-  circleId: json['circleId'] as String,
-  challengeId: json['challengeId'] as String?,
+  challengeId: json['challengeId'] as String,
+  status: json['status'] as String?,
   habitId: json['habitId'] as String?,
 );
 
 Map<String, dynamic> _$JoinResToJson(JoinRes instance) => <String, dynamic>{
-  'circleId': instance.circleId,
   'challengeId': instance.challengeId,
+  'status': instance.status,
   'habitId': instance.habitId,
 };
