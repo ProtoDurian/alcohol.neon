@@ -92,8 +92,10 @@ class _WispBoardState extends State<WispBoard>
       wordSpacing: -31 * 0.17,
       color: Color(0xFFFFFAEC),
     );
+    // The message breaks only where it says; no-break spaces keep a line
+    // whole when the centred relayout comes out a hair narrow (iPhone).
     final chalkText = Text.rich(
-      chalkSpans(widget.message, chalkStyle),
+      chalkSpans(widget.message.replaceAll(' ', '\u00A0'), chalkStyle),
       textAlign: TextAlign.center,
       softWrap: false,
       style: chalkStyle,

@@ -64,6 +64,21 @@ void main() {
     },
   );
 
+  test('friend quests are on only for pichu', () async {
+    // Prod zinc has no quest endpoints: pikachu and raichu keep the old
+    // Friends tab, or prod testers would get a broken tab.
+    for (final (landscape, on) in [
+      ('pichu', true),
+      ('pikachu', false),
+      ('raichu', false),
+    ]) {
+      final config = await AppConfig.resolveForPackage(
+        'cloud.durian.$landscape.alcohol.neon.app',
+      );
+      expect(config.friendQuests, on, reason: landscape);
+    }
+  });
+
   test('landscape segment also resolves from module bundle ids', () async {
     final config = await AppConfig.resolveForPackage(
       'cloud.durian.pichu.alcohol.neon.app.widget',

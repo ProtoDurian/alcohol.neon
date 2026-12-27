@@ -560,7 +560,9 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
               DashboardPhase.ready => _Today(c: c),
             },
             if (_seen.contains(1))
-              const QuestHomeView()
+              AppConfig.current.friendQuests
+                  ? const QuestHomeView()
+                  : const FriendsView(tab: true)
             else
               const SizedBox.shrink(),
             if (_seen.contains(2))
@@ -888,7 +890,7 @@ class _TodayState extends State<_Today> {
     final quests = <TodayQuestHabit>[];
     final first = <TodayItem>[], later = <TodayItem>[];
     for (final i in items) {
-      if (i.habit.challengeId != null) {
+      if (i.habit.challengeId != null && AppConfig.current.friendQuests) {
         quests.add((habit: i.habit, done: i.state == TodayState.done));
         continue;
       }

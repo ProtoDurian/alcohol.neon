@@ -48,7 +48,7 @@ Future<void> showInviteSheet(BuildContext context, ChallengeRes quest) {
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     barrierColor: const Color(0x61141423),
-    builder: (_) => Provider.value(
+    builder: (_) => ChangeNotifierProvider<SessionController>.value(
       value: session,
       child: _InviteSheet(quest: quest),
     ),

@@ -138,8 +138,17 @@ class _QuestSettingsViewState extends State<QuestSettingsView> {
     final rows = <Widget>[
       if (strava)
         QuestSetRow(
-          leading: const StravaMark(height: 12),
-          label: const Text('Share my done tick'),
+          // The official lockup is wide: it sits under the words so they
+          // stay on one line.
+          label: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Share my done tick'),
+              SizedBox(height: 4),
+              StravaMark(height: 11),
+            ],
+          ),
           trailing: QuestSwitch(
             label: 'Share my done tick',
             value: q.me.shareDone ?? false,

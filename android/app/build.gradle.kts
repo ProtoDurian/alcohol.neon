@@ -37,6 +37,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // The friend quest widget is on only in pichu: prod zinc has no quests yet.
+        manifestPlaceholders["questWidget"] = "false"
     }
 
     // Per-landscape flavors (bundle-id-as-marker): each sets its full LPSM
@@ -51,6 +53,7 @@ android {
             applicationId = "cloud.durian.pichu.alcohol.neon.app"
             manifestPlaceholders["appName"] = "LazyTax (Pichu)"
             manifestPlaceholders["logtoRedirectScheme"] = "cloud.durian.pichu.alcohol.neon.app"
+            manifestPlaceholders["questWidget"] = "true"
         }
         create("pikachu") {
             dimension = "landscape"

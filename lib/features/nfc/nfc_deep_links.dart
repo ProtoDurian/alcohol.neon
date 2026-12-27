@@ -41,22 +41,26 @@ class NfcDeepLinkService extends ChangeNotifier {
   /// The habit version whose Scan tag was tapped on a home screen widget.
   String? get pendingScan => _pendingScan;
 
-  void start(Uri nfcTagBase) {
+  /// [quests]: whether quest links count (AppConfig.friendQuests); when
+  /// off they are ignored like any unknown link.
+  void start(Uri nfcTagBase, {bool quests = true}) {
     _sub ??= _links().listen((uri) {
       if (scanVersionFromUri(uri) case final v?) {
         _pendingScan = v;
         notifyListeners();
         return;
       }
-      if (questIdFromUri(uri) case final id?) {
-        _pendingQuestId = id;
-        notifyListeners();
-        return;
-      }
-      if (questCodeFromUri(uri, nfcTagBase) case final code?) {
-        _pendingQuestCode = code;
-        notifyListeners();
-        return;
+      if (quests) {
+        if (questIdFromUri(uri) case final id?) {
+          _pendingQuestId = id;
+          notifyListeners();
+          return;
+        }
+        if (questCodeFromUri(uri, nfcTagBase) case final code?) {
+          _pendingQuestCode = code;
+          notifyListeners();
+          return;
+        }
       }
       final tagId = tagIdFromUri(uri, nfcTagBase);
       final code = tagId == null ? inviteCodeFromUri(uri, nfcTagBase) : null;
@@ -98,15 +102,26 @@ class NfcDeepLinkService extends ChangeNotifier {
     return id == null || id.isEmpty ? null : id;
   }
 
-  /// `https://<tag host>/c/{code}` (a quest invite) → code.
-  static String? questCodeFromUri(Uri uri, Uri base) =>
-      uri.scheme == 'https' &&
-          uri.host == base.host &&
-          uri.pathSegments.length >= 2 &&
-          uri.pathSegments.first == 'c' &&
-          RegExp(r'^[A-Za-z0-9]{6,32}$').hasMatch(uri.pathSegments[1])
-      ? uri.pathSegments[1]
-      : null;
+  /// A quest invite → code: `https://<tag host>/c/{code}`, or
+  /// `<app scheme>://quest?code={code}` from the web page's "I have the app"
+  /// (Safari keeps a same-site tap on t.lazytax.club in the browser).
+  static String? questCodeFromUri(Uri uri, Uri base) {
+    final web = uri.scheme == 'https' || uri.scheme == 'http';
+    final String? code;
+    if (!web && uri.host == 'quest') {
+      code = uri.queryParameters['code'];
+    } else if (uri.scheme == 'https' &&
+        uri.host == base.host &&
+        uri.pathSegments.length >= 2 &&
+        uri.pathSegments.first == 'c') {
+      code = uri.pathSegments[1];
+    } else {
+      code = null;
+    }
+    return code != null && RegExp(r'^[A-Za-z0-9]{6,32}$').hasMatch(code)
+        ? code
+        : null;
+  }
 
   String? consumeInvite() {
     final code = _pendingInviteCode;

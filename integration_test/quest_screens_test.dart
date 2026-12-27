@@ -33,8 +33,9 @@ import 'package:provider/provider.dart';
 import '../test/support/session_harness.dart';
 import 'support/qa.dart' show initQaBinding;
 
-Map<String, Object?> _user(String n) =>
-    n == 'You' ? {'userId': 'user-1', 'username': 'Yan'} : {'userId': n, 'username': n};
+Map<String, Object?> _user(String n) => n == 'You'
+    ? {'userId': 'user-1', 'username': 'Yan'}
+    : {'userId': n, 'username': n};
 
 /// A quest as zinc sends it; [today] is (name, status) for each member.
 Map<String, Object?> _quest(
@@ -431,10 +432,7 @@ void main() {
         mode,
         quests: [_crew],
         habits: [
-          {
-            ...overviewHabit('h1', 'Walk 20 min'),
-            'challengeId': 'sunday-crew',
-          },
+          {...overviewHabit('h1', 'Walk 20 min'), 'challengeId': 'sunday-crew'},
           overviewHabit('h2', 'Read 10 pages', versionId: 'v2'),
         ],
       );
@@ -443,10 +441,7 @@ void main() {
         mode,
         quests: [_crew, _club, _worms],
         habits: [
-          {
-            ...overviewHabit('h1', 'Walk 20 min'),
-            'challengeId': 'sunday-crew',
-          },
+          {...overviewHabit('h1', 'Walk 20 min'), 'challengeId': 'sunday-crew'},
           {
             ...overviewHabit('h3', 'Run 1 km', versionId: 'v3'),
             'challengeId': 'run-club',

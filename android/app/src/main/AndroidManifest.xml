@@ -114,9 +114,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_next_up_info" />
         </receiver>
-        <!-- The friend quest widget (QuestWidget.kt): square or wide. -->
+        <!-- The friend quest widget (QuestWidget.kt): square or wide. On only in
+             pichu (questWidget in build.gradle.kts): prod zinc has no quests yet. -->
         <receiver
             android:name=".QuestWidget"
+            android:enabled="${questWidget}"
             android:exported="false"
             android:label="@string/widget_quest_label">
             <intent-filter>
