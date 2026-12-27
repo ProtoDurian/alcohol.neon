@@ -57,15 +57,52 @@ class NotificationService {
     } catch (_) {
       // Falls back to UTC if the platform can't report a timezone.
     }
-    const settings = InitializationSettings(
+    final settings = InitializationSettings(
       iOS: DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
         requestSoundPermission: false,
+        // zinc's "Still open" quest push: one button that opens the app.
+        notificationCategories: [
+          DarwinNotificationCategory(
+            'QUEST_OPEN',
+            actions: [
+              DarwinNotificationAction.plain(
+                'check_in',
+                'Check in',
+                options: {DarwinNotificationActionOption.foreground},
+              ),
+            ],
+          ),
+        ],
       ),
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     );
     await _plugin.initialize(settings);
+    // zinc sends quest pushes on these: "quest" buzzes, "quest_quiet" (the
+    // next morning's +1) doesn't.
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    await android?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        'quest',
+        'Quests',
+        description: 'Friends finishing, nudges and reminders',
+        importance: Importance.high,
+      ),
+    );
+    await android?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        'quest_quiet',
+        'Quest updates',
+        description: 'Quiet news, such as a new day in a row',
+        importance: Importance.low,
+        playSound: false,
+        enableVibration: false,
+      ),
+    );
     _ready = true;
   }
 

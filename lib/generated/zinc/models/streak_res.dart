@@ -8,18 +8,13 @@ part 'streak_res.g.dart';
 
 @JsonSerializable()
 class StreakRes {
-  const StreakRes({
-    required this.current,
-    required this.best,
-    this.confirmedThrough,
-  });
+  const StreakRes({required this.current, required this.best});
 
   factory StreakRes.fromJson(Map<String, Object?> json) =>
       _$StreakResFromJson(json);
 
   final int current;
   final int best;
-  final String? confirmedThrough;
 
   Map<String, Object?> toJson() => _$StreakResToJson(this);
 }

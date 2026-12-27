@@ -668,7 +668,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = cloud.durian.pichu.alcohol.neon.app.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG QUEST_WIDGET $(inherited)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -1257,6 +1257,7 @@
 				OTHER_LDFLAGS = "";
 				NEON_APP_GROUP = group.cloud.durian.pichu.alcohol.neon.app;
 				PRODUCT_BUNDLE_IDENTIFIER = cloud.durian.pichu.alcohol.neon.app.widget;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "QUEST_WIDGET $(inherited)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1303,6 +1304,7 @@
 				OTHER_LDFLAGS = "";
 				NEON_APP_GROUP = group.cloud.durian.pichu.alcohol.neon.app;
 				PRODUCT_BUNDLE_IDENTIFIER = cloud.durian.pichu.alcohol.neon.app.widget;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "QUEST_WIDGET $(inherited)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;

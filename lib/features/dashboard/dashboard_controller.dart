@@ -73,6 +73,10 @@ class DashboardController extends ChangeNotifier {
     await _session.syncDevice(_generation, () async {
       if (!_current) return;
       await WidgetService.instance.sync(plan);
+      // Today's quest card writes the quest widget; with no quest, clear it.
+      if (!plan.items.any((i) => i.habit.challengeId != null)) {
+        await WidgetService.instance.syncQuest(null);
+      }
       if (!_current) return;
       await WidgetService.instance.cacheAuth(
         baseUrl: AppConfig.current.zincBaseUrl.toString(),

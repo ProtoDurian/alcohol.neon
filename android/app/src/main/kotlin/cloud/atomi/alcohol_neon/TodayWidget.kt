@@ -116,6 +116,7 @@ object TodayWidgets {
             val height = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
             mgr.updateAppWidget(id, today(context, height))
         }
+        QuestWidgets.refreshAll(context)
         scheduleNextRefresh(context)
     }
 

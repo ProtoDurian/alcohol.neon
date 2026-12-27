@@ -9,28 +9,36 @@ part 'me_res.g.dart';
 @JsonSerializable()
 class MeRes {
   const MeRes({
-    required this.graceLeft,
+    required this.isHost,
     required this.muted,
+    required this.practice,
+    required this.resting,
+    required this.canUseStrava,
     this.status,
     this.habitId,
     this.timezone,
+    this.shareDone,
+    this.ownGoal,
+    this.startsOn,
     this.today,
     this.todayStatus,
-    this.openCheckDate,
-    this.slotOpensAt,
   });
 
   factory MeRes.fromJson(Map<String, Object?> json) => _$MeResFromJson(json);
 
   final String? status;
+  final bool isHost;
   final String? habitId;
   final String? timezone;
-  final int graceLeft;
   final bool muted;
+  final bool? shareDone;
+  final double? ownGoal;
+  final String? startsOn;
   final String? today;
   final String? todayStatus;
-  final String? openCheckDate;
-  final DateTime? slotOpensAt;
+  final bool practice;
+  final bool resting;
+  final bool canUseStrava;
 
   Map<String, Object?> toJson() => _$MeResToJson(this);
 }

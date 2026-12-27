@@ -35,12 +35,14 @@ fi
 # paused (habits) and suspendedByPlan (proof bindings) are newer than the
 # zinc 1.51.0 on pikachu and raichu, which send neither. pictureKey
 # (alcohol.zinc#133) is newer still: without it, a habit shows the picture its
-# name suggests.
+# name suggests. VisitDayRes.vacation (alcohol.zinc 1.65.1) is newer too:
+# without it, no visit day shows as a vacation.
 echo "==> Making fields an older zinc doesn't send optional"
 jq '.components.schemas.HabitOverviewHabitRes.required |= map(select(. != "sortOrder" and . != "canUndo" and . != "firstDay" and . != "paused" and . != "pictureKey"))
   | .components.schemas.HabitVersionRes.required |= map(select(. != "pictureKey"))
   | .components.schemas.HabitRes.required |= map(select(. != "pictureKey"))
-  | .components.schemas.ProofBindingRes.required |= map(select(. != "suspendedByPlan"))' \
+  | .components.schemas.ProofBindingRes.required |= map(select(. != "suspendedByPlan"))
+  | .components.schemas.VisitDayRes.required |= map(select(. != "vacation"))' \
   "$SPEC_FILE" >"$SPEC_FILE.tmp"
 mv "$SPEC_FILE.tmp" "$SPEC_FILE"
 
@@ -48,9 +50,8 @@ mv "$SPEC_FILE.tmp" "$SPEC_FILE"
 # and the vacation calendar then sets no length limit (zinc still enforces it).
 # freezePolicy (on plans and the protection balance) is the same: without it
 # the app shows the numbers only and promises no earning rules.
-# challengesMax (zinc challenges) is newer than pikachu and raichu too.
 echo "==> Making PlanRes.vacationMaxDays and both freezePolicy fields optional"
-jq '.components.schemas.PlanRes.required |= map(select(. != "vacationMaxDays" and . != "freezePolicy" and . != "challengesMax"))
+jq '.components.schemas.PlanRes.required |= map(select(. != "vacationMaxDays" and . != "freezePolicy"))
   | .components.schemas.ProtectionBalanceRes.required |= map(select(. != "freezePolicy"))' \
   "$SPEC_FILE" >"$SPEC_FILE.tmp"
 mv "$SPEC_FILE.tmp" "$SPEC_FILE"

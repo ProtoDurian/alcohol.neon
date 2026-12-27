@@ -8,13 +8,14 @@ part 'visit_day_res.g.dart';
 
 @JsonSerializable()
 class VisitDayRes {
-  const VisitDayRes({required this.ticked, this.date});
+  const VisitDayRes({required this.ticked, this.date, this.vacation});
 
   factory VisitDayRes.fromJson(Map<String, Object?> json) =>
       _$VisitDayResFromJson(json);
 
   final String? date;
   final bool ticked;
+  final bool? vacation;
 
   Map<String, Object?> toJson() => _$VisitDayResToJson(this);
 }

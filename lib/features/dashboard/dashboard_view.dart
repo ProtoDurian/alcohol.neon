@@ -30,6 +30,10 @@ import '../habit/create_habit_view.dart';
 import '../habit/habit_picture.dart';
 import '../habit/habit_editor_view.dart';
 import '../friends/friends_view.dart';
+import '../quest/quest_home_view.dart';
+import '../quest/quest_style.dart' show QuestSection;
+import '../quest/quest_navigation.dart' show openQuest;
+import '../quest/today_quests.dart';
 import '../inbox/inbox_bell.dart';
 import '../nfc/nfc_deep_links.dart';
 import '../nfc/nfc_service.dart';
@@ -389,7 +393,13 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
   }
 
   void _openTodayFromPush() {
-    if (!mounted || !PushService.instance.takeOpenToday()) return;
+    if (!mounted) return;
+    if (PushService.instance.takeOpenQuest() case final id?) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      openQuest(context, id);
+      return;
+    }
+    if (!PushService.instance.takeOpenToday()) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
     _selectTab(0);
     _dashboard.load(quiet: true);
@@ -550,7 +560,9 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
               DashboardPhase.ready => _Today(c: c),
             },
             if (_seen.contains(1))
-              const FriendsView(tab: true)
+              AppConfig.current.friendQuests
+                  ? const QuestHomeView()
+                  : const FriendsView(tab: true)
             else
               const SizedBox.shrink(),
             if (_seen.contains(2))
@@ -874,8 +886,14 @@ class _TodayState extends State<_Today> {
     final items = plan.items;
     // Today splits in two: what is still on the list, and what is finished
     // for the day (a row just checked off lingers on the list a moment).
+    // Quest habits sit in their own card above To do.
+    final quests = <TodayQuestHabit>[];
     final first = <TodayItem>[], later = <TodayItem>[];
     for (final i in items) {
+      if (i.habit.challengeId != null && AppConfig.current.friendQuests) {
+        quests.add((habit: i.habit, done: i.state == TodayState.done));
+        continue;
+      }
       final finished = i.closed && !_linger.containsKey(i.habit.id);
       (finished ? later : first).add(i);
     }
@@ -954,6 +972,19 @@ class _TodayState extends State<_Today> {
                   : const SizedBox.shrink(),
             ),
           ),
+        if (quests.isNotEmpty) ...[
+          (
+            'quests',
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: TodayQuests(
+                habits: quests,
+                onCheck: (h) => _check(context, c, h),
+              ),
+            ),
+          ),
+          if (first.isNotEmpty) ('todo-title', const QuestSection('To do')),
+        ],
         if (first.isNotEmpty) ...[
           (
             'todo',

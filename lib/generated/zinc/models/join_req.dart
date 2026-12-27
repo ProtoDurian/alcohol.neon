@@ -4,24 +4,18 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import 'join_challenge_part_req.dart';
-
 part 'join_req.g.dart';
 
 @JsonSerializable()
 class JoinReq {
-  const JoinReq({
-    required this.inviteId,
-    required this.code,
-    required this.challenge,
-  });
+  const JoinReq({this.code, this.timezone, this.shareDone});
 
   factory JoinReq.fromJson(Map<String, Object?> json) =>
       _$JoinReqFromJson(json);
 
-  final String? inviteId;
   final String? code;
-  final JoinChallengePartReq challenge;
+  final String? timezone;
+  final bool? shareDone;
 
   Map<String, Object?> toJson() => _$JoinReqToJson(this);
 }

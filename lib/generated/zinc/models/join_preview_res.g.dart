@@ -8,26 +8,26 @@ part of 'join_preview_res.dart';
 
 JoinPreviewRes _$JoinPreviewResFromJson(Map<String, dynamic> json) =>
     JoinPreviewRes(
-      circle: JoinCircleRes.fromJson(json['circle'] as Map<String, dynamic>),
+      quest: QuestSummaryRes.fromJson(json['quest'] as Map<String, dynamic>),
       inviter: UserRefRes.fromJson(json['inviter'] as Map<String, dynamic>),
-      isMember: json['isMember'] as bool,
-      slots: SlotsRes.fromJson(json['slots'] as Map<String, dynamic>),
-      inviteId: json['inviteId'] as String?,
-      code: json['code'] as String?,
-      challenge: json['challenge'] == null
-          ? null
-          : JoinChallengeRes.fromJson(
-              json['challenge'] as Map<String, dynamic>,
-            ),
+      memberCount: (json['memberCount'] as num).toInt(),
+      full: json['full'] as bool,
+      canUseStrava: json['canUseStrava'] as bool,
+      expiresAt: DateTime.parse(json['expiresAt'] as String),
+      members: (json['members'] as List<dynamic>?)
+          ?.map((e) => UserRefRes.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      myStatus: json['myStatus'] as String?,
     );
 
 Map<String, dynamic> _$JoinPreviewResToJson(JoinPreviewRes instance) =>
     <String, dynamic>{
-      'inviteId': instance.inviteId,
-      'code': instance.code,
-      'circle': instance.circle,
+      'quest': instance.quest,
       'inviter': instance.inviter,
-      'isMember': instance.isMember,
-      'challenge': instance.challenge,
-      'slots': instance.slots,
+      'members': instance.members,
+      'memberCount': instance.memberCount,
+      'myStatus': instance.myStatus,
+      'full': instance.full,
+      'canUseStrava': instance.canUseStrava,
+      'expiresAt': instance.expiresAt.toIso8601String(),
     };

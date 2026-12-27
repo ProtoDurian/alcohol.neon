@@ -21,7 +21,10 @@ class WidgetService {
   static const _androidWidgets = [
     'cloud.atomi.alcohol_neon.NextUpWidget',
     'cloud.atomi.alcohol_neon.TodayWidget',
+    'cloud.atomi.alcohol_neon.QuestWidget',
   ];
+  static const _questKey = 'quest_widget';
+  static const _questKind = 'QuestWidget';
   static const _dataKey = 'today_schedule';
 
   /// Per-landscape App Group — `group.<app bundle id>` (LPSM). Matches the
@@ -34,6 +37,7 @@ class WidgetService {
   static Future<void> _refresh() async {
     if (!Platform.isAndroid) {
       await HomeWidget.updateWidget(iOSName: _kind);
+      await HomeWidget.updateWidget(iOSName: _questKind);
       return;
     }
     for (final name in _androidWidgets) {
@@ -68,6 +72,7 @@ class WidgetService {
       await HomeWidget.setAppGroupId(await _appGroup());
       await _remove([
         _dataKey,
+        _questKey,
         'zinc_base',
         'zinc_token',
         'zinc_uid',
@@ -97,6 +102,18 @@ class WidgetService {
       await _refresh();
     } catch (_) {
       // Widget not installed / not iOS — non-critical.
+    }
+  }
+
+  /// Write the quest widget's one quest ([questWidgetData]), or clear it when
+  /// there is none today.
+  Future<void> syncQuest(Map<String, Object?>? data) async {
+    try {
+      await HomeWidget.setAppGroupId(await _appGroup());
+      await _save(_questKey, data == null ? null : jsonEncode(data));
+      await _refresh();
+    } catch (_) {
+      // Widget not installed — non-critical.
     }
   }
 

@@ -72,6 +72,79 @@ void main() {
       await links.close();
     });
 
+    test('a /c/{code} quest invite parks for Join, keeping its case', () async {
+      final links = StreamController<Uri>();
+      final svc = NfcDeepLinkService(links: () => links.stream);
+
+      svc.start(base);
+      links.add(Uri.parse('https://lazytax.club/c/k7Pq2XwT9a')); // other host
+      await Future<void>.delayed(Duration.zero);
+      expect(svc.hasQuest, isFalse);
+
+      links.add(Uri.parse('https://t.lazytax.club/c/k7Pq2XwT9a'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(svc.pendingInviteCode, isNull, reason: 'not a friend invite');
+      expect(svc.consumeQuest(), (code: 'k7Pq2XwT9a', id: null));
+      expect(svc.hasQuest, isFalse);
+
+      // The web page's "I have the app" opens the app scheme with the code.
+      links.add(Uri.parse('https://t.lazytax.club/quest?code=k7Pq2XwT9a'));
+      links.add(
+        Uri.parse('cloud.durian.pichu.alcohol.neon.app://quest?code=x'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(svc.hasQuest, isFalse, reason: 'web host or a bad code');
+      links.add(
+        Uri.parse(
+          'cloud.durian.pichu.alcohol.neon.app://quest?code=k7Pq2XwT9a',
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(svc.consumeQuest(), (code: 'k7Pq2XwT9a', id: null));
+
+      await links.close();
+    });
+
+    test(
+      'with quests off, quest links are ignored but tags still work',
+      () async {
+        final links = StreamController<Uri>();
+        final svc = NfcDeepLinkService(links: () => links.stream);
+
+        svc.start(base, quests: false);
+        links.add(Uri.parse('https://t.lazytax.club/c/k7Pq2XwT9a'));
+        links.add(
+          Uri.parse('cloud.durian.raichu.alcohol.neon.app://quest?id=q1'),
+        );
+        links.add(Uri.parse('https://t.lazytax.club/t/$tagId'));
+        await Future<void>.delayed(Duration.zero);
+
+        expect(svc.hasQuest, isFalse);
+        expect(svc.pendingTagId, tagId);
+
+        await links.close();
+      },
+    );
+
+    test('a quest widget tap parks its quest id', () async {
+      final links = StreamController<Uri>();
+      final svc = NfcDeepLinkService(links: () => links.stream);
+
+      svc.start(base);
+      // A web link with the same shape is not the widget.
+      links.add(Uri.parse('https://t.lazytax.club/quest?id=q1'));
+      await Future<void>.delayed(Duration.zero);
+      expect(svc.hasQuest, isFalse);
+
+      links.add(Uri.parse('cloud.atomi.pichu.alcohol.neon.app://quest?id=q1'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(svc.consumeQuest(), (code: null, id: 'q1'));
+
+      await links.close();
+    });
+
     test('a newer link replaces an unconsumed one', () async {
       final links = StreamController<Uri>();
       final svc = NfcDeepLinkService(links: () => links.stream);

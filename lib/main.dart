@@ -49,8 +49,11 @@ void main() async {
         // Parks /t/{tagId} Universal/App Links until the session is ready
         // (consumed by NfcTapListener inside the authed shell).
         ChangeNotifierProvider(
-          create: (_) =>
-              NfcDeepLinkService()..start(AppConfig.current.nfcTagBaseUrl),
+          create: (_) => NfcDeepLinkService()
+            ..start(
+              AppConfig.current.nfcTagBaseUrl,
+              quests: AppConfig.current.friendQuests,
+            ),
         ),
       ],
       child: const AlcoholNeonApp(),

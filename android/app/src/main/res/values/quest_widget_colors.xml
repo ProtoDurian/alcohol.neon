@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The friend quest widget: the quest screens' Sky paper (Moonlit at night). -->
+<resources>
+    <color name="quest_paper">#FFFCF4</color>
+    <color name="quest_ink">#513523</color>
+    <color name="quest_muted">#6F5747</color>
+    <color name="quest_acc">#416078</color>
+    <color name="quest_on">#FFFFFF</color>
+    <color name="quest_pop">#B3E3FF</color>
+    <color name="quest_track">#C6CFD4</color>
+</resources>

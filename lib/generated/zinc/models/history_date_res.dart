@@ -4,19 +4,11 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import 'history_member_res.dart';
-
 part 'history_date_res.g.dart';
 
 @JsonSerializable()
 class HistoryDateRes {
-  const HistoryDateRes({
-    this.date,
-    this.result,
-    this.streakAfter,
-    this.myGraceUsed,
-    this.members,
-  });
+  const HistoryDateRes({this.date, this.result, this.streakAfter});
 
   factory HistoryDateRes.fromJson(Map<String, Object?> json) =>
       _$HistoryDateResFromJson(json);
@@ -24,8 +16,6 @@ class HistoryDateRes {
   final String? date;
   final String? result;
   final int? streakAfter;
-  final bool? myGraceUsed;
-  final List<HistoryMemberRes>? members;
 
   Map<String, Object?> toJson() => _$HistoryDateResToJson(this);
 }

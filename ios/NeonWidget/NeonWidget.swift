@@ -388,3 +388,189 @@ struct NeonWidget: Widget {
     Provider.sample
     NeonEntry(date: .now, total: 6, done: 6, open: [], hasData: true)
 }
+
+// MARK: - Quest widget
+
+// The friend quest widget (small and medium): the quest that needs you most,
+// its streak number, today's faces and one action. The app writes
+// `quest_widget` (WidgetService.syncQuest). Paper and Moonlit, like the quest
+// screens. Never distance, pace or Strava.
+
+private let questKey = "quest_widget"
+
+private func dyn(_ light: UInt32, _ dark: UInt32) -> Color {
+    func c(_ v: UInt32) -> UIColor {
+        UIColor(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
+                blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+    }
+    return Color(UIColor { $0.userInterfaceStyle == .dark ? c(dark) : c(light) })
+}
+
+private let qPaper = dyn(0xFFFCF4, 0x363647)
+private let qInk = dyn(0x513523, 0xFFF3E2)
+private let qMuted = dyn(0x6F5747, 0xDDD3C8)
+private let qAcc = dyn(0x416078, 0x85CAFF)
+private let qOn = dyn(0xFFFFFF, 0x132F45)
+private let qPop = dyn(0xB3E3FF, 0x215078)
+private let qTrack = dyn(0xC6CFD4, 0x4F6A80)
+
+private struct StoredFace: Decodable { let l: String; let d: Bool }
+private struct StoredQuest: Decodable {
+    let id: String
+    let name: String
+    let streak: Int
+    let done: Bool
+    let versionId: String?
+    let faces: [StoredFace]
+}
+
+struct QuestEntry: TimelineEntry {
+    let date: Date
+    fileprivate let quest: StoredQuest?
+}
+
+private func loadQuest() -> StoredQuest? {
+    guard let d = UserDefaults(suiteName: appGroupId),
+          let raw = d.string(forKey: questKey),
+          let data = raw.data(using: .utf8),
+          var q = try? JSONDecoder().decode(StoredQuest.self, from: data) else { return nil }
+    // A Check in from the widget marks the habit done in today's schedule.
+    if !q.done, let v = q.versionId, let s = d.string(forKey: dataKey),
+       let sd = s.data(using: .utf8),
+       let sched = try? JSONDecoder().decode(StoredSchedule.self, from: sd),
+       sched.items.contains(where: { $0.id == v && $0.done == true }) {
+        q = StoredQuest(id: q.id, name: q.name, streak: q.streak, done: true,
+                        versionId: q.versionId, faces: q.faces)
+    }
+    return q
+}
+
+struct QuestProvider: TimelineProvider {
+    fileprivate static let sample = StoredQuest(
+        id: "q", name: "Sunday crew", streak: 14, done: false, versionId: nil,
+        faces: [StoredFace(l: "M", d: true), StoredFace(l: "S", d: true),
+                StoredFace(l: "J", d: true), StoredFace(l: "Y", d: false)])
+
+    func placeholder(in context: Context) -> QuestEntry { QuestEntry(date: .now, quest: Self.sample) }
+    func getSnapshot(in context: Context, completion: @escaping (QuestEntry) -> Void) {
+        completion(QuestEntry(date: .now, quest: loadQuest() ?? (context.isPreview ? Self.sample : nil)))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<QuestEntry>) -> Void) {
+        let cal = Calendar.current
+        let midnight = cal.startOfDay(for: cal.date(byAdding: .day, value: 1, to: .now)!)
+        completion(Timeline(entries: [QuestEntry(date: .now, quest: loadQuest())], policy: .after(midnight)))
+    }
+}
+
+private struct QuestFaces: View {
+    let faces: [StoredFace]
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(faces.enumerated()), id: \.offset) { _, f in
+                Text(f.l)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(qInk)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(f.d ? qPop : qPaper))
+                    .overlay(Circle().strokeBorder(f.d ? qAcc : qTrack, lineWidth: 2.5))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(faces.filter { $0.d }.count) done")
+    }
+}
+
+private func questURL(_ id: String) -> URL {
+    URL(string: "\(appScheme)://quest?id=\(id)") ?? URL(string: "\(appScheme)://quest")!
+}
+
+struct QuestWidgetView: View {
+    let entry: QuestEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        if let q = entry.quest {
+            content(q).widgetURL(questURL(q.id))
+        } else {
+            VStack(spacing: 6) {
+                Text("No quest today").font(.headline).foregroundStyle(qInk)
+                Text("Start one in LazyTax").font(.caption).foregroundStyle(qMuted)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private func action(_ q: StoredQuest) -> some View {
+        if q.done {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 40))
+                .foregroundStyle(qAcc, qPop)
+                .accessibilityLabel("Done")
+        } else if family == .systemMedium {
+            checkIn(q) {
+                Text("Check in")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(qOn)
+                    .padding(.horizontal, 22)
+                    .frame(minHeight: 48)
+                    .background(RoundedRectangle(cornerRadius: 13).fill(qAcc))
+            }
+        } else {
+            checkIn(q) {
+                Circle().strokeBorder(qAcc, lineWidth: 2.5).frame(width: 40, height: 40)
+                    .accessibilityLabel("Check in")
+            }
+        }
+    }
+
+    @ViewBuilder private func checkIn<L: View>(_ q: StoredQuest, @ViewBuilder label: () -> L) -> some View {
+        if #available(iOS 17.0, *), let v = q.versionId {
+            Button(intent: CompleteHabitIntent(versionId: v)) { label() }.buttonStyle(.plain)
+        } else {
+            Link(destination: questURL(q.id)) { label() }
+        }
+    }
+
+    private func content(_ q: StoredQuest) -> some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(q.name)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(qMuted)
+                    .lineLimit(1)
+                HStack {
+                    Text("\(q.streak)")
+                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .foregroundStyle(qInk)
+                        .accessibilityLabel("\(q.streak) in a row")
+                    if family == .systemSmall {
+                        Spacer(minLength: 4)
+                        action(q)
+                    }
+                }
+                QuestFaces(faces: q.faces)
+            }
+            if family == .systemMedium {
+                Spacer(minLength: 8)
+                action(q)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+struct QuestWidget: Widget {
+    let kind: String = "QuestWidget"
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: QuestProvider()) { entry in
+            if #available(iOS 17.0, *) {
+                QuestWidgetView(entry: entry).containerBackground(qPaper, for: .widget)
+            } else {
+                QuestWidgetView(entry: entry).padding().background(qPaper)
+            }
+        }
+        .configurationDisplayName("Quest")
+        .description("Your quest's streak and friends.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}

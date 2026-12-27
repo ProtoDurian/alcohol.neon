@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.1",
   "info": {
-    "title": "Lapras Alcohol Zinc API",
+    "title": "Pichu Alcohol Zinc API",
     "description": "Alcohol-Zinc: API for LazyTax",
     "contact": {
       "name": "kirinnee",
@@ -327,7 +327,7 @@
         }
       }
     },
-    "/api/v{version}/Challenge/{userId}/slots": {
+    "/api/v{version}/Challenge/{userId}": {
       "get": {
         "tags": ["Challenge"],
         "parameters": [
@@ -358,25 +358,23 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChallengeSlotsRes"
+                  "$ref": "#/components/schemas/ChallengeListRes"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChallengeSlotsRes"
+                  "$ref": "#/components/schemas/ChallengeListRes"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChallengeSlotsRes"
+                  "$ref": "#/components/schemas/ChallengeListRes"
                 }
               }
             }
           }
         }
-      }
-    },
-    "/api/v{version}/Challenge/{userId}": {
+      },
       "post": {
         "tags": ["Challenge"],
         "parameters": [
@@ -491,9 +489,346 @@
             }
           }
         }
+      },
+      "put": {
+        "tags": ["Challenge"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChallengeReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeRes"
+                }
+              }
+            }
+          }
+        }
       }
     },
-    "/api/v{version}/Challenge/{userId}/{id}/join": {
+    "/api/v{version}/Challenge/{userId}/{id}/me": {
+      "put": {
+        "tags": ["Challenge"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMeReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/api/v{version}/Challenge/{userId}/{id}/history": {
+      "get": {
+        "tags": ["Challenge"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v{version}/Challenge/{userId}/{id}/link": {
+      "get": {
+        "tags": ["Challenge"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v{version}/Challenge/{userId}/{id}/requests/{askerUserId}/let-in": {
+      "post": {
+        "tags": ["Challenge"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "askerUserId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/api/v{version}/Challenge/{userId}/{id}/requests/{askerUserId}/not-now": {
+      "post": {
+        "tags": ["Challenge"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "askerUserId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/api/v{version}/Challenge/{userId}/{id}/ask": {
       "post": {
         "tags": ["Challenge"],
         "parameters": [
@@ -532,7 +867,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JoinChallengeReq"
+                "$ref": "#/components/schemas/AskFriendsReq"
               }
             }
           }
@@ -543,17 +878,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/JoinRes"
+                  "$ref": "#/components/schemas/AskFriendsRes"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JoinRes"
+                  "$ref": "#/components/schemas/AskFriendsRes"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JoinRes"
+                  "$ref": "#/components/schemas/AskFriendsRes"
                 }
               }
             }
@@ -561,7 +896,56 @@
         }
       }
     },
-    "/api/v{version}/Challenge/{userId}/{id}/decline": {
+    "/api/v{version}/Challenge/{userId}/asks": {
+      "get": {
+        "tags": ["Challenge"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestAsksRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestAsksRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestAsksRes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v{version}/Challenge/{userId}/asks/{askId}/not-now": {
       "post": {
         "tags": ["Challenge"],
         "parameters": [
@@ -575,7 +959,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "askId",
             "in": "path",
             "required": true,
             "style": "simple",
@@ -603,7 +987,7 @@
         }
       }
     },
-    "/api/v{version}/Challenge/{userId}/{id}/withdraw": {
+    "/api/v{version}/Challenge/{userId}/{id}/leave": {
       "post": {
         "tags": ["Challenge"],
         "parameters": [
@@ -687,59 +1071,8 @@
         }
       }
     },
-    "/api/v{version}/Challenge/{userId}/{id}/mute": {
-      "put": {
-        "tags": ["Challenge"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MuteReq"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success"
-          }
-        }
-      }
-    },
-    "/api/v{version}/Challenge/{userId}/{id}/history": {
-      "get": {
+    "/api/v{version}/Challenge/{userId}/{id}/again": {
+      "post": {
         "tags": ["Challenge"],
         "parameters": [
           {
@@ -779,17 +1112,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/HistoryRes"
+                  "$ref": "#/components/schemas/GoAgainRes"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HistoryRes"
+                  "$ref": "#/components/schemas/GoAgainRes"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HistoryRes"
+                  "$ref": "#/components/schemas/GoAgainRes"
                 }
               }
             }
@@ -858,6 +1191,171 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NudgeRes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v{version}/Challenge/{userId}/link/{code}": {
+      "get": {
+        "tags": ["Challenge"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinPreviewRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinPreviewRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinPreviewRes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v{version}/Challenge/{userId}/join": {
+      "post": {
+        "tags": ["Challenge"],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinRes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v{version}/Challenge/link/{code}/preview": {
+      "get": {
+        "tags": ["Challenge"],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "The requested API version",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "string",
+              "default": "1.0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPreviewRes"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPreviewRes"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPreviewRes"
                 }
               }
             }
@@ -1285,758 +1783,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/{userId}": {
-      "get": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleListRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleListRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleListRes"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateCircleReq"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleRes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/{userId}/{circleId}": {
-      "get": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "circleId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleRes"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "circleId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateCircleReq"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleRes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/{userId}/{circleId}/invites": {
-      "post": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "circleId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InviteCircleReq"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleInvitesRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleInvitesRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleInvitesRes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/{userId}/{circleId}/invites/{inviteId}": {
-      "delete": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "circleId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "inviteId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success"
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/{userId}/{circleId}/link": {
-      "get": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "circleId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "challengeId",
-            "in": "query",
-            "style": "form",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleLinkRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleLinkRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleLinkRes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/{userId}/{circleId}/link/reset": {
-      "post": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "circleId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "challengeId",
-            "in": "query",
-            "style": "form",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleLinkRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleLinkRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CircleLinkRes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/link/{code}/preview": {
-      "get": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "code",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/LinkPreviewRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LinkPreviewRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LinkPreviewRes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/{userId}/invites/{inviteId}": {
-      "get": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "inviteId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/JoinPreviewRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JoinPreviewRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JoinPreviewRes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/{userId}/link/{code}": {
-      "get": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "code",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/JoinPreviewRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JoinPreviewRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JoinPreviewRes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/{userId}/join": {
-      "post": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/JoinReq"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/JoinRes"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JoinRes"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JoinRes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v{version}/Circle/{userId}/invites/{inviteId}/decline": {
-      "post": {
-        "tags": ["Circle"],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "inviteId",
-            "in": "path",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "description": "The requested API version",
-            "required": true,
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "default": "1.0"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success"
           }
         }
       }
@@ -8046,6 +7792,30 @@
         },
         "additionalProperties": false
       },
+      "AskFriendsReq": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AskFriendsRes": {
+        "required": ["asked"],
+        "type": "object",
+        "properties": {
+          "asked": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "AssignStravaActivityReq": {
         "type": "object",
         "properties": {
@@ -8124,51 +7894,62 @@
         },
         "additionalProperties": false
       },
-      "ChallengeHabitReq": {
+      "ChallengeListRes": {
         "type": "object",
         "properties": {
-          "timezone": {
-            "type": "string",
-            "nullable": true
-          },
-          "habitTime": {
-            "type": "string",
-            "nullable": true
-          },
-          "notificationTime": {
-            "type": "string",
-            "nullable": true
-          },
-          "stake": {
-            "type": "string",
-            "nullable": true
-          },
-          "charityId": {
-            "type": "string",
-            "format": "uuid",
+          "quests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChallengeRes"
+            },
             "nullable": true
           }
         },
         "additionalProperties": false
       },
       "ChallengeRes": {
-        "required": ["checks", "circleId", "host", "id", "joinDeadline", "me", "openToLink", "streak", "weeks"],
+        "required": [
+          "allowGrace",
+          "allowNfc",
+          "allowStrava",
+          "autoLetIn",
+          "grace",
+          "host",
+          "id",
+          "lengthDays",
+          "me",
+          "streak"
+        ],
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
           },
-          "circleId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "circleName": {
+          "name": {
             "type": "string",
             "nullable": true
           },
-          "host": {
-            "$ref": "#/components/schemas/UserRefRes"
+          "cover": {
+            "type": "string",
+            "nullable": true
+          },
+          "habit": {
+            "type": "string",
+            "nullable": true
+          },
+          "goalAmount": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "goalUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "activity": {
+            "type": "string",
+            "nullable": true
           },
           "task": {
             "type": "string",
@@ -8181,6 +7962,23 @@
             },
             "nullable": true
           },
+          "lengthDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "allowNfc": {
+            "type": "boolean"
+          },
+          "allowStrava": {
+            "type": "boolean"
+          },
+          "autoLetIn": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
           "startDate": {
             "type": "string",
             "nullable": true
@@ -8189,122 +7987,57 @@
             "type": "string",
             "nullable": true
           },
-          "weeks": {
+          "dayNumber": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "nullable": true
           },
-          "checks": {
-            "type": "integer",
-            "format": "int32"
+          "host": {
+            "$ref": "#/components/schemas/UserRefRes"
           },
-          "joinDeadline": {
+          "previousId": {
             "type": "string",
-            "format": "date-time"
+            "format": "uuid",
+            "nullable": true
           },
-          "openToLink": {
-            "type": "boolean"
-          },
-          "status": {
+          "nextId": {
             "type": "string",
+            "format": "uuid",
             "nullable": true
           },
           "streak": {
             "$ref": "#/components/schemas/StreakRes"
           },
+          "grace": {
+            "$ref": "#/components/schemas/GraceRes"
+          },
           "me": {
             "$ref": "#/components/schemas/MeRes"
           },
-          "day": {
+          "today": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/TeamDayRes"
+                "$ref": "#/components/schemas/TodayRes"
               }
             ],
             "nullable": true
           },
-          "waitingDates": {
+          "members": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/WaitingDateRes"
+              "$ref": "#/components/schemas/MemberRes"
             },
             "nullable": true
           },
-          "participants": {
+          "requests": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ParticipantRes"
+              "$ref": "#/components/schemas/UserRefRes"
             },
             "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "ChallengeSlotsRes": {
-        "required": ["limit", "personal", "used"],
-        "type": "object",
-        "properties": {
-          "tier": {
-            "type": "string",
-            "nullable": true
           },
-          "used": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "limit": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "nextOpensOn": {
-            "type": "string",
-            "nullable": true
-          },
-          "personal": {
-            "$ref": "#/components/schemas/PersonalSlotsRes"
-          }
-        },
-        "additionalProperties": false
-      },
-      "ChallengeSummaryRes": {
-        "required": ["id", "isParticipant", "joinedCount"],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "task": {
-            "type": "string",
-            "nullable": true
-          },
-          "status": {
-            "type": "string",
-            "nullable": true
-          },
-          "startDate": {
-            "type": "string",
-            "nullable": true
-          },
-          "endDate": {
-            "type": "string",
-            "nullable": true
-          },
-          "joinedCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "isParticipant": {
+          "allowGrace": {
             "type": "boolean"
-          },
-          "together": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
-          },
-          "scheduledDays": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
           }
         },
         "additionalProperties": false
@@ -8446,201 +8179,6 @@
         },
         "additionalProperties": false
       },
-      "CircleCardRes": {
-        "required": ["id", "isOwner", "memberCount", "owner"],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string",
-            "nullable": true
-          },
-          "owner": {
-            "$ref": "#/components/schemas/UserRefRes"
-          },
-          "memberCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "isOwner": {
-            "type": "boolean"
-          },
-          "challenges": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CircleChallengeRes"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "CircleChallengeRes": {
-        "required": ["id"],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "task": {
-            "type": "string",
-            "nullable": true
-          },
-          "status": {
-            "type": "string",
-            "nullable": true
-          },
-          "today": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TeamTodayRes"
-              }
-            ],
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "CircleChallengesRes": {
-        "type": "object",
-        "properties": {
-          "upcoming": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ChallengeSummaryRes"
-            },
-            "nullable": true
-          },
-          "active": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ChallengeSummaryRes"
-            },
-            "nullable": true
-          },
-          "past": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ChallengeSummaryRes"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "CircleInviteRes": {
-        "required": ["circleId", "expiresAt", "id", "invitee", "inviter"],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "circleId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "circleName": {
-            "type": "string",
-            "nullable": true
-          },
-          "inviter": {
-            "$ref": "#/components/schemas/UserRefRes"
-          },
-          "invitee": {
-            "$ref": "#/components/schemas/UserRefRes"
-          },
-          "challengeId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "additionalProperties": false
-      },
-      "CircleInvitesRes": {
-        "type": "object",
-        "properties": {
-          "invites": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PendingInviteRes"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "CircleLinkRes": {
-        "required": ["expiresAt"],
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "nullable": true
-          },
-          "url": {
-            "type": "string",
-            "nullable": true
-          },
-          "challengeId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "additionalProperties": false
-      },
-      "CircleListRes": {
-        "type": "object",
-        "properties": {
-          "invites": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CircleInviteRes"
-            },
-            "nullable": true
-          },
-          "circles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CircleCardRes"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "CircleMemberRes": {
-        "required": ["joinedAt", "user"],
-        "type": "object",
-        "properties": {
-          "user": {
-            "$ref": "#/components/schemas/UserRefRes"
-          },
-          "role": {
-            "type": "string",
-            "nullable": true
-          },
-          "joinedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "additionalProperties": false
-      },
       "CircleProgressRes": {
         "required": ["doneCount", "isSelf", "scheduledCount"],
         "type": "object",
@@ -8667,44 +8205,6 @@
           "scheduledCount": {
             "type": "integer",
             "format": "int32"
-          }
-        },
-        "additionalProperties": false
-      },
-      "CircleRes": {
-        "required": ["challenges", "id", "isOwner", "owner"],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string",
-            "nullable": true
-          },
-          "owner": {
-            "$ref": "#/components/schemas/UserRefRes"
-          },
-          "isOwner": {
-            "type": "boolean"
-          },
-          "members": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CircleMemberRes"
-            },
-            "nullable": true
-          },
-          "pendingInvites": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PendingInviteRes"
-            },
-            "nullable": true
-          },
-          "challenges": {
-            "$ref": "#/components/schemas/CircleChallengesRes"
           }
         },
         "additionalProperties": false
@@ -8821,14 +8321,31 @@
         "additionalProperties": false
       },
       "CreateChallengeReq": {
-        "required": ["circleId", "habit", "openToLink", "weeks"],
+        "required": ["allowNfc", "allowStrava", "autoLetIn", "lengthDays"],
         "type": "object",
         "properties": {
-          "circleId": {
+          "name": {
             "type": "string",
-            "format": "uuid"
+            "nullable": true
           },
-          "task": {
+          "cover": {
+            "type": "string",
+            "nullable": true
+          },
+          "habit": {
+            "type": "string",
+            "nullable": true
+          },
+          "goalAmount": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "goalUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "activity": {
             "type": "string",
             "nullable": true
           },
@@ -8839,26 +8356,30 @@
             },
             "nullable": true
           },
-          "startDate": {
-            "type": "string",
-            "nullable": true
-          },
-          "weeks": {
+          "lengthDays": {
             "type": "integer",
             "format": "int32"
           },
-          "teamUserIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          },
-          "openToLink": {
+          "allowNfc": {
             "type": "boolean"
           },
-          "habit": {
-            "$ref": "#/components/schemas/ChallengeHabitReq"
+          "allowStrava": {
+            "type": "boolean"
+          },
+          "autoLetIn": {
+            "type": "boolean"
+          },
+          "timezone": {
+            "type": "string",
+            "nullable": true
+          },
+          "shareDone": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "allowGrace": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -8899,23 +8420,6 @@
           },
           "logoUrl": {
             "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "CreateCircleReq": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "nullable": true
-          },
-          "inviteUserIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
             "nullable": true
           }
         },
@@ -9305,6 +8809,32 @@
           "username": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoAgainRes": {
+        "required": ["challengeId"],
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GraceRes": {
+        "required": ["left", "total"],
+        "type": "object",
+        "properties": {
+          "left": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -9707,31 +9237,6 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
-          },
-          "myGraceUsed": {
-            "type": "boolean",
-            "nullable": true
-          },
-          "members": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HistoryMemberRes"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "HistoryMemberRes": {
-        "required": ["user"],
-        "type": "object",
-        "properties": {
-          "user": {
-            "$ref": "#/components/schemas/UserRefRes"
-          },
-          "status": {
-            "type": "string",
-            "nullable": true
           }
         },
         "additionalProperties": false
@@ -9869,114 +9374,14 @@
         },
         "additionalProperties": false
       },
-      "InviteCircleReq": {
+      "JoinPreviewRes": {
+        "required": ["canUseStrava", "expiresAt", "full", "inviter", "memberCount", "quest"],
         "type": "object",
         "properties": {
-          "userIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
+          "quest": {
+            "$ref": "#/components/schemas/QuestSummaryRes"
           },
-          "challengeId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "JoinChallengePartReq": {
-        "required": ["habit"],
-        "type": "object",
-        "properties": {
-          "challengeId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "habit": {
-            "$ref": "#/components/schemas/ChallengeHabitReq"
-          }
-        },
-        "additionalProperties": false
-      },
-      "JoinChallengeReq": {
-        "required": ["habit"],
-        "type": "object",
-        "properties": {
-          "habit": {
-            "$ref": "#/components/schemas/ChallengeHabitReq"
-          }
-        },
-        "additionalProperties": false
-      },
-      "JoinChallengeRes": {
-        "required": ["checks", "id", "isJoined", "joinDeadline", "weeks"],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "task": {
-            "type": "string",
-            "nullable": true
-          },
-          "daysOfWeek": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          },
-          "startDate": {
-            "type": "string",
-            "nullable": true
-          },
-          "endDate": {
-            "type": "string",
-            "nullable": true
-          },
-          "weeks": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "checks": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "joinDeadline": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "participants": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UserRefRes"
-            },
-            "nullable": true
-          },
-          "isJoined": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
-      "JoinCircleRes": {
-        "required": ["id", "memberCount", "owner"],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string",
-            "nullable": true
-          },
-          "owner": {
+          "inviter": {
             "$ref": "#/components/schemas/UserRefRes"
           },
           "members": {
@@ -9989,42 +9394,20 @@
           "memberCount": {
             "type": "integer",
             "format": "int32"
-          }
-        },
-        "additionalProperties": false
-      },
-      "JoinPreviewRes": {
-        "required": ["circle", "inviter", "isMember", "slots"],
-        "type": "object",
-        "properties": {
-          "inviteId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
           },
-          "code": {
+          "myStatus": {
             "type": "string",
             "nullable": true
           },
-          "circle": {
-            "$ref": "#/components/schemas/JoinCircleRes"
-          },
-          "inviter": {
-            "$ref": "#/components/schemas/UserRefRes"
-          },
-          "isMember": {
+          "full": {
             "type": "boolean"
           },
-          "challenge": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/JoinChallengeRes"
-              }
-            ],
-            "nullable": true
+          "canUseStrava": {
+            "type": "boolean"
           },
-          "slots": {
-            "$ref": "#/components/schemas/SlotsRes"
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -10032,37 +9415,31 @@
       "JoinReq": {
         "type": "object",
         "properties": {
-          "inviteId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
           "code": {
             "type": "string",
             "nullable": true
           },
-          "challenge": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/JoinChallengePartReq"
-              }
-            ],
+          "timezone": {
+            "type": "string",
+            "nullable": true
+          },
+          "shareDone": {
+            "type": "boolean",
             "nullable": true
           }
         },
         "additionalProperties": false
       },
       "JoinRes": {
-        "required": ["circleId"],
+        "required": ["challengeId"],
         "type": "object",
         "properties": {
-          "circleId": {
+          "challengeId": {
             "type": "string",
             "format": "uuid"
           },
-          "challengeId": {
+          "status": {
             "type": "string",
-            "format": "uuid",
             "nullable": true
           },
           "habitId": {
@@ -10123,10 +9500,69 @@
         "additionalProperties": false
       },
       "LinkPreviewRes": {
+        "required": ["expiresAt", "lengthDays", "memberCount"],
+        "type": "object",
+        "properties": {
+          "inviterUsername": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "cover": {
+            "type": "string",
+            "nullable": true
+          },
+          "task": {
+            "type": "string",
+            "nullable": true
+          },
+          "habit": {
+            "type": "string",
+            "nullable": true
+          },
+          "goalAmount": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "goalUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysOfWeek": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "lengthDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinkRes": {
         "required": ["expiresAt"],
         "type": "object",
         "properties": {
-          "circleName": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
             "type": "string",
             "nullable": true
           },
@@ -10149,12 +9585,15 @@
         "additionalProperties": false
       },
       "MeRes": {
-        "required": ["graceLeft", "muted"],
+        "required": ["canUseStrava", "isHost", "muted", "practice", "resting"],
         "type": "object",
         "properties": {
           "status": {
             "type": "string",
             "nullable": true
+          },
+          "isHost": {
+            "type": "boolean"
           },
           "habitId": {
             "type": "string",
@@ -10165,12 +9604,21 @@
             "type": "string",
             "nullable": true
           },
-          "graceLeft": {
-            "type": "integer",
-            "format": "int32"
-          },
           "muted": {
             "type": "boolean"
+          },
+          "shareDone": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "ownGoal": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "startsOn": {
+            "type": "string",
+            "nullable": true
           },
           "today": {
             "type": "string",
@@ -10180,19 +9628,36 @@
             "type": "string",
             "nullable": true
           },
-          "openCheckDate": {
-            "type": "string",
-            "nullable": true
+          "practice": {
+            "type": "boolean"
           },
-          "slotOpensAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+          "resting": {
+            "type": "boolean"
+          },
+          "canUseStrava": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
       },
-      "MemberDayRes": {
+      "MemberRes": {
+        "required": ["isHost", "joinedAt", "user"],
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserRefRes"
+          },
+          "isHost": {
+            "type": "boolean"
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MemberTodayRes": {
         "required": ["canNudge", "nudged", "user"],
         "type": "object",
         "properties": {
@@ -10207,20 +9672,6 @@
             "type": "boolean"
           },
           "canNudge": {
-            "type": "boolean"
-          },
-          "nudgeDelivery": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "MuteReq": {
-        "required": ["muted"],
-        "type": "object",
-        "properties": {
-          "muted": {
             "type": "boolean"
           }
         },
@@ -10359,20 +9810,6 @@
         },
         "additionalProperties": false
       },
-      "ParticipantRes": {
-        "required": ["user"],
-        "type": "object",
-        "properties": {
-          "user": {
-            "$ref": "#/components/schemas/UserRefRes"
-          },
-          "status": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
       "PaymentConsentRes": {
         "required": ["hasPaymentConsent"],
         "type": "object",
@@ -10387,29 +9824,6 @@
           "status": {
             "type": "string",
             "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "PendingInviteRes": {
-        "required": ["expiresAt", "id", "invitee"],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "invitee": {
-            "$ref": "#/components/schemas/UserRefRes"
-          },
-          "challengeId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -10506,22 +9920,6 @@
         },
         "additionalProperties": false
       },
-      "PersonalSlotsRes": {
-        "required": ["used"],
-        "type": "object",
-        "properties": {
-          "used": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "limit": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
       "PlanRes": {
         "required": ["freezeBase", "habitsUnlimited", "priceCents", "skipsMonthly", "vacationWindowsYearly"],
         "type": "object",
@@ -10572,10 +9970,6 @@
               "type": "string"
             },
             "nullable": true
-          },
-          "challengesMax": {
-            "type": "integer",
-            "format": "int32"
           },
           "storeProductId": {
             "type": "string",
@@ -10707,6 +10101,119 @@
           "freezePolicy": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestAskRes": {
+        "required": ["expiresAt", "from", "id", "memberCount", "quest"],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "from": {
+            "$ref": "#/components/schemas/UserRefRes"
+          },
+          "quest": {
+            "$ref": "#/components/schemas/QuestSummaryRes"
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestAsksRes": {
+        "type": "object",
+        "properties": {
+          "asks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestAskRes"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestSummaryRes": {
+        "required": ["allowGrace", "allowNfc", "allowStrava", "autoLetIn", "id", "lengthDays"],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "cover": {
+            "type": "string",
+            "nullable": true
+          },
+          "task": {
+            "type": "string",
+            "nullable": true
+          },
+          "habit": {
+            "type": "string",
+            "nullable": true
+          },
+          "goalAmount": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "goalUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "activity": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysOfWeek": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "lengthDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "startDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "allowNfc": {
+            "type": "boolean"
+          },
+          "allowStrava": {
+            "type": "boolean"
+          },
+          "autoLetIn": {
+            "type": "boolean"
+          },
+          "allowGrace": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -10848,29 +10355,6 @@
         },
         "additionalProperties": false
       },
-      "SlotsRes": {
-        "required": ["limit", "used"],
-        "type": "object",
-        "properties": {
-          "tier": {
-            "type": "string",
-            "nullable": true
-          },
-          "used": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "limit": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "nextOpensOn": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
       "StakeRes": {
         "required": ["amount"],
         "type": "object",
@@ -10963,10 +10447,6 @@
           "best": {
             "type": "integer",
             "format": "int32"
-          },
-          "confirmedThrough": {
-            "type": "string",
-            "nullable": true
           }
         },
         "additionalProperties": false
@@ -11150,55 +10630,6 @@
         },
         "additionalProperties": false
       },
-      "TeamDayRes": {
-        "required": ["done", "taking"],
-        "type": "object",
-        "properties": {
-          "date": {
-            "type": "string",
-            "nullable": true
-          },
-          "done": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "taking": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "members": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MemberDayRes"
-            },
-            "nullable": true
-          },
-          "message": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "TeamTodayRes": {
-        "required": ["done", "taking"],
-        "type": "object",
-        "properties": {
-          "date": {
-            "type": "string",
-            "nullable": true
-          },
-          "done": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "taking": {
-            "type": "integer",
-            "format": "int32"
-          }
-        },
-        "additionalProperties": false
-      },
       "TimezoneSettledCheckRes": {
         "type": "object",
         "properties": {
@@ -11217,11 +10648,93 @@
         },
         "additionalProperties": false
       },
+      "TodayRes": {
+        "required": ["done", "taking"],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "nullable": true
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "taking": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberTodayRes"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateCauseReq": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateChallengeReq": {
+        "required": ["allowNfc", "allowStrava", "autoLetIn", "lengthDays"],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "cover": {
+            "type": "string",
+            "nullable": true
+          },
+          "habit": {
+            "type": "string",
+            "nullable": true
+          },
+          "goalAmount": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "goalUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "activity": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysOfWeek": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "lengthDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "allowNfc": {
+            "type": "boolean"
+          },
+          "allowStrava": {
+            "type": "boolean"
+          },
+          "autoLetIn": {
+            "type": "boolean"
+          },
+          "allowGrace": {
+            "type": "boolean",
             "nullable": true
           }
         },
@@ -11262,16 +10775,6 @@
             "nullable": true
           },
           "logoUrl": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "UpdateCircleReq": {
-        "type": "object",
-        "properties": {
-          "name": {
             "type": "string",
             "nullable": true
           }
@@ -11366,6 +10869,29 @@
           },
           "pictureKey": {
             "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateMeReq": {
+        "type": "object",
+        "properties": {
+          "muted": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "ownGoal": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "clearOwnGoal": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "shareDone": {
+            "type": "boolean",
             "nullable": true
           }
         },
@@ -11485,6 +11011,9 @@
           },
           "ticked": {
             "type": "boolean"
+          },
+          "vacation": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -11519,21 +11048,6 @@
               "$ref": "#/components/schemas/VisitDayRes"
             },
             "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "WaitingDateRes": {
-        "required": ["waitingFor"],
-        "type": "object",
-        "properties": {
-          "date": {
-            "type": "string",
-            "nullable": true
-          },
-          "waitingFor": {
-            "type": "integer",
-            "format": "int32"
           }
         },
         "additionalProperties": false

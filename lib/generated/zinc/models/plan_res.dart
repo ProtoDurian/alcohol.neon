@@ -20,7 +20,6 @@ class PlanRes {
     this.vacationMaxDays,
     this.freezePolicy,
     this.features,
-    this.challengesMax,
     this.storeProductId,
     this.storeBasePlanId,
   });
@@ -39,7 +38,6 @@ class PlanRes {
   final int? vacationMaxDays;
   final String? freezePolicy;
   final List<String>? features;
-  final int? challengesMax;
   final String? storeProductId;
   final String? storeBasePlanId;
 

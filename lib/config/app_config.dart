@@ -92,6 +92,12 @@ class AppConfig {
   /// The iOS side is RunnerPichu.entitlements (Sign in with Apple).
   bool get socialSignIn => landscape == Landscape.pichu;
 
+  /// Whether friend quests show: the Friends tab as quest home, quest cards
+  /// on Today and quest links. On only for pichu: prod zinc has no quest
+  /// endpoints yet, so other landscapes keep the old Friends tab. The home
+  /// screen widgets are gated the same way in the native builds.
+  bool get friendQuests => landscape == Landscape.pichu;
+
   /// Resources to request at sign-in — empty when no zinc resource is configured.
   List<String> get apiResources =>
       zincResource.isEmpty ? const [] : [zincResource];
