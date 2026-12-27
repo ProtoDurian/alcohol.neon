@@ -1,3 +1,10 @@
+## [1.77.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.77.0...v1.77.1) (2026-12-27)
+
+
+### 🐛 Bug Fixes 🐛
+
+* Wisp's paws grip the blackboard ([bafc025](https://github.com/ProtoDurian/alcohol.neon/commit/bafc02568d9c9cd1f7e811ebc9ce56c52c041365))
+
 ## [1.77.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.76.0...v1.77.0) (2026-12-27)
 
 
