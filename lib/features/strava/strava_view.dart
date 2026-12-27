@@ -317,8 +317,9 @@ class _StravaViewState extends State<StravaView> with WidgetsBindingObserver {
           ],
         ),
       const GlassFooter(
-        'LazyTax reads only the sport type and start time of your Strava '
-        'activities and never shows Strava details to your friends. '
+        'LazyTax reads the sport, start time, title, distance and moving '
+        'time of your Strava activities and never shows Strava details to '
+        'your friends. '
         'Disconnecting deletes your Strava data from LazyTax.',
       ),
       if (connected) ...[
@@ -481,15 +482,16 @@ class StravaConsentView extends StatelessWidget {
               point(
                 Icons.visibility_outlined,
                 'What we read',
-                'Only the sport type and start time of your activities. Not '
-                    'distance, pace, routes, photos or titles. Activities '
+                'The sport, start time, title, distance and moving time of '
+                    'each activity. Not routes, maps or photos. Activities '
                     'typed in by hand don’t count.',
               ),
               point(
                 Icons.group_outlined,
                 'What friends see',
                 'Nothing from Strava. Friends you tell about a habit only '
-                    'hear that you missed it.',
+                    'hear that you missed it. In a quest they see only Done '
+                    'or Not yet, and only if you say yes.',
               ),
               point(
                 Icons.link_off_rounded,
