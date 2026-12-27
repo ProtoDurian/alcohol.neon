@@ -9,7 +9,10 @@ import 'package:flutter/material.dart';
 /// leaves. Sways slowly unless [still] or Reduce Motion is on. Only one
 /// moving Wisp per screen.
 ///
-/// Drawn on the approved mockup's 204 by 366 layout and scaled to [width].
+/// Drawn on the approved mockup's 204 wide layout and scaled to [width].
+/// The board hangs from Wisp's paws: its bottom twig runs through both paw
+/// points read from hold.webp, and Wisp is drawn in front, so the claws wrap
+/// over the twig at every size.
 class WispBoard extends StatefulWidget {
   final String message;
   final double width;
@@ -22,7 +25,19 @@ class WispBoard extends StatefulWidget {
     this.still = false,
   });
 
-  static const _w = 204.0, _h = 366.0;
+  static const _w = 204.0, _h = 378.0;
+
+  /// Where Wisp sits in the layout.
+  static const _hold = Rect.fromLTWH(10, 163.13, 184, 208.18);
+
+  /// hold.webp is 312 px wide. The middle of each paw's fingers, in its
+  /// pixels: where the bottom twig must pass to sit in the grip.
+  static const _holdPx = 312.0;
+  static const _pawL = Offset(11, 36), _pawR = Offset(292, 34);
+
+  /// The board, and the board-local height of the middle of its bottom twig
+  /// (141.4 + 17.2 / 2).
+  static const _boardW = 167.88, _boardH = 150.0, _twigMid = 150.0;
 
   @override
   State<WispBoard> createState() => _WispBoardState();
@@ -164,6 +179,13 @@ class _WispBoardState extends State<WispBoard>
       ],
     );
 
+    // The paws in layout points; the twig's middle runs from one to the other.
+    final k = WispBoard._hold.width / WispBoard._holdPx;
+    final pawL = WispBoard._hold.topLeft + WispBoard._pawL * k;
+    final pawR = WispBoard._hold.topLeft + WispBoard._pawR * k;
+    final grip = (pawL + pawR) / 2;
+    final tilt = math.atan2(pawR.dy - pawL.dy, pawR.dx - pawL.dx);
+
     final scene = SizedBox(
       width: WispBoard._w,
       height: WispBoard._h,
@@ -171,17 +193,22 @@ class _WispBoardState extends State<WispBoard>
         clipBehavior: Clip.none,
         children: [
           Positioned(
-            left: 18.26,
-            top: 34,
-            width: 167.88,
-            height: 150,
-            child: Transform.rotate(angle: 1.5 * math.pi / 180, child: board),
+            left: grip.dx - WispBoard._boardW / 2,
+            top: grip.dy - WispBoard._twigMid,
+            width: WispBoard._boardW,
+            height: WispBoard._boardH,
+            child: Transform.rotate(
+              angle: tilt,
+              alignment: Alignment(
+                0,
+                2 * WispBoard._twigMid / WispBoard._boardH - 1,
+              ),
+              child: board,
+            ),
           ),
-          Positioned(
-            left: 10,
-            top: 151.13,
-            width: 184,
-            height: 208.18,
+          // In front of the board, so the paws cover the twig.
+          Positioned.fromRect(
+            rect: WispBoard._hold,
             child: Image.asset('assets/brand/wisp/hold.webp', fit: BoxFit.fill),
           ),
         ],
