@@ -1,0 +1,331 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/problem.dart';
+import '../../data/quest_repository.dart';
+import '../../generated/zinc/models/join_preview_res.dart';
+import '../../generated/zinc/models/join_req.dart';
+import '../../session/session_controller.dart';
+import '../../session/timezone_preference.dart';
+import '../../widgets/app_loader.dart';
+import '../subscription/subscription_view.dart';
+import 'quest_glyph.dart';
+import 'quest_page_view.dart';
+import 'quest_scaffold.dart';
+import 'quest_style.dart';
+import 'start_quest_view.dart' show QuestCoverBanner;
+
+/// "Share your done tick?": asked once per quest, for the host too, before
+/// Strava may tick for them. True shares; false or closed checks in by hand.
+Future<bool> showStravaConsent(BuildContext context) async {
+  final yes = await showQuestSheet<bool>(
+    context,
+    title: '',
+    children: (ctx) {
+      final k = QuestInk.of(ctx);
+      Widget row(String a, String b, {bool line = false}) => QuestSetRow(
+        divider: line,
+        label: Text(a),
+        trailing: Text(b, style: TextStyle(fontSize: 15, color: k.muted)),
+      );
+      return [
+        const Center(child: StravaMark(height: 22)),
+        const SizedBox(height: 14),
+        Text(
+          'Share your done tick?',
+          textAlign: TextAlign.center,
+          style: QuestText.heading(k).copyWith(fontSize: 22),
+        ),
+        const SizedBox(height: 8),
+        row('Friends see', 'Done / Not yet'),
+        row('Only you see', 'Distance, pace, map', line: true),
+        const SizedBox(height: 16),
+        QuestButton(
+          'Share my done tick',
+          onPressed: () => Navigator.of(ctx).pop(true),
+        ),
+        const SizedBox(height: 12),
+        QuestButton(
+          'Check in by hand instead',
+          secondary: true,
+          onPressed: () => Navigator.of(ctx).pop(false),
+        ),
+      ];
+    },
+  );
+  return yes ?? false;
+}
+
+/// The only place quests say "See plans": tapping Strava without it.
+Future<void> showStravaProSheet(BuildContext context) => showQuestSheet<void>(
+  context,
+  title: '',
+  children: (ctx) {
+    final k = QuestInk.of(ctx);
+    return [
+      Center(child: Image.asset('assets/brand/wisp/sit.webp', width: 118)),
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Text(
+          'Let Strava log your runs',
+          textAlign: TextAlign.center,
+          style: QuestText.heading(k),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(0, 6, 0, 18),
+        child: Text(
+          'Comes with Pro',
+          textAlign: TextAlign.center,
+          style: QuestText.body(k),
+        ),
+      ),
+      QuestButton(
+        'See plans',
+        onPressed: () {
+          Navigator.of(ctx).pop();
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SubscriptionView()),
+          );
+        },
+      ),
+      QuestTextButton(
+        'Keep checking in',
+        onPressed: () => Navigator.of(ctx).pop(),
+      ),
+    ];
+  },
+);
+
+/// An invite link opened in the app: what the quest is, who is in, and Join.
+class JoinQuestView extends StatefulWidget {
+  final String code;
+
+  /// For screen previews: show this without loading.
+  final JoinPreviewRes? preview;
+  const JoinQuestView({super.key, required this.code, this.preview});
+
+  @override
+  State<JoinQuestView> createState() => _JoinQuestViewState();
+}
+
+class _JoinQuestViewState extends State<JoinQuestView> {
+  late final SessionController? session = context.read<SessionController?>();
+  JoinPreviewRes? p;
+  Problem? error;
+  bool busy = false;
+  bool waiting = false;
+
+  String get me => session?.userId ?? '';
+  QuestRepository get repo => QuestRepository(session!.auth.makeApiClient());
+
+  @override
+  void initState() {
+    super.initState();
+    p = widget.preview;
+    if (p == null) _load();
+  }
+
+  Future<void> _load() async {
+    if (session == null) return;
+    final res = await repo.preview(me, widget.code);
+    if (!mounted) return;
+    setState(() {
+      switch (res) {
+        case Ok(:final value):
+          p = value;
+          waiting = value.myStatus == 'asked';
+        case Err(:final problem):
+          error = problem;
+      }
+    });
+    if (p?.myStatus == 'joined') _open(p!.quest.id);
+  }
+
+  void _open(String id) => Navigator.of(context).pushReplacement(
+    MaterialPageRoute<void>(builder: (_) => QuestPageView(id: id)),
+  );
+
+  Future<void> join() async {
+    final preview = p;
+    if (preview == null || busy || session == null) return;
+    bool? share;
+    if (preview.quest.allowStrava && preview.canUseStrava) {
+      share = await showStravaConsent(context);
+      if (!mounted) return;
+    }
+    setState(() => busy = true);
+    final res = await repo.join(
+      me,
+      JoinReq(
+        code: widget.code,
+        timezone: await deviceTimezone(),
+        shareDone: share,
+      ),
+    );
+    if (!mounted) return;
+    setState(() => busy = false);
+    switch (res) {
+      case Ok(:final value):
+        if (value.status == 'asked') {
+          setState(() => waiting = true);
+        } else {
+          _open(value.challengeId);
+        }
+      case Err(:final problem):
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(problem.title)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final k = QuestInk.of(context);
+    final preview = p;
+    if (preview == null) {
+      final e = error;
+      final gone = e?.status == 410;
+      final ended = e?.status == 409;
+      return QuestScaffold(
+        title: '',
+        children: [
+          const SizedBox(height: 120),
+          if (e == null)
+            const Center(child: AppLoader())
+          else ...[
+            Center(
+              child: Image.asset('assets/brand/wisp/puzzled.webp', width: 150),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              gone
+                  ? 'This link has expired'
+                  : ended
+                  ? 'This quest has ended'
+                  : e.title,
+              textAlign: TextAlign.center,
+              style: QuestText.heading(k),
+            ),
+            if (gone || ended)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Ask your friend for a new link',
+                  textAlign: TextAlign.center,
+                  style: QuestText.body(k),
+                ),
+              ),
+          ],
+        ],
+      );
+    }
+    final q = preview.quest;
+    final inviter = preview.inviter.username ?? '';
+    if (waiting) {
+      return QuestScaffold(
+        title: q.name ?? '',
+        children: [
+          const SizedBox(height: 60),
+          QuestCard(
+            child: Column(
+              children: [
+                Image.asset('assets/brand/wisp/nap.webp', width: 190),
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    '$inviter will let you in',
+                    textAlign: TextAlign.center,
+                    style: QuestText.heading(k),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    final faces = [
+      for (final m in preview.members ?? const []) Face(m.username ?? ''),
+    ];
+    final everyDay = (q.daysOfWeek?.length ?? 7) == 7;
+    final strava = q.allowStrava;
+    return QuestScaffold(
+      title: 'Join ${q.name ?? ''}',
+      dock: QuestButton(
+        preview.full ? 'This quest is full' : 'Join',
+        busy: busy,
+        onPressed: preview.full ? null : join,
+      ),
+      children: [
+        QuestCoverBanner(cover: q.cover ?? 'walk'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+          child: HandText(
+            '${q.task ?? q.name ?? ''}${everyDay ? ' a day' : ''}',
+            size: 33,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${q.lengthDays} days',
+                  style: QuestText.body(k).copyWith(fontSize: 16),
+                ),
+              ),
+              FaceRow(faces, size: 30),
+            ],
+          ),
+        ),
+        if (strava) ...[
+          QuestCard(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+            child: Column(
+              children: [
+                QuestSetRow(
+                  leading: const QuestGlyph(QuestGlyphKind.today),
+                  label: const Text('Check in'),
+                  trailing: preview.canUseStrava
+                      ? null
+                      : const QuestGlyph(QuestGlyphKind.check, size: 26),
+                ),
+                QuestSetRow(
+                  divider: true,
+                  onTap: preview.canUseStrava
+                      ? null
+                      : () => showStravaProSheet(context),
+                  label: const Align(
+                    alignment: Alignment.centerLeft,
+                    child: StravaMark(height: 14),
+                  ),
+                  trailing: preview.canUseStrava
+                      ? const QuestGlyph(QuestGlyphKind.check, size: 26)
+                      : const QuestLock('Pro'),
+                ),
+              ],
+            ),
+          ),
+          if (!preview.canUseStrava)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 50),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: k.glass.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  'Check in counts the same',
+                  style: QuestText.body(k).copyWith(fontSize: 16),
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}

@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../../session/session_controller.dart';
 import '../friends/friend_relation.dart';
 import '../friends/friends_view.dart';
+import '../quest/join_quest_view.dart';
+import '../quest/quest_page_view.dart';
 import 'ndef_uri.dart';
 import 'tap_complete_view.dart';
 
@@ -24,12 +26,17 @@ class NfcDeepLinkService extends ChangeNotifier {
   String? _pendingTagId;
   String? _pendingInviteCode;
   String? _pendingScan;
+  String? _pendingQuestCode;
+  String? _pendingQuestId;
 
   NfcDeepLinkService({Stream<Uri> Function()? links})
     : _links = links ?? (() => AppLinks().uriLinkStream);
 
   String? get pendingTagId => _pendingTagId;
   String? get pendingInviteCode => _pendingInviteCode;
+
+  /// A quest invite (`/c/{code}`) or a quest widget's tap (its quest id).
+  bool get hasQuest => _pendingQuestCode != null || _pendingQuestId != null;
 
   /// The habit version whose Scan tag was tapped on a home screen widget.
   String? get pendingScan => _pendingScan;
@@ -38,6 +45,16 @@ class NfcDeepLinkService extends ChangeNotifier {
     _sub ??= _links().listen((uri) {
       if (scanVersionFromUri(uri) case final v?) {
         _pendingScan = v;
+        notifyListeners();
+        return;
+      }
+      if (questIdFromUri(uri) case final id?) {
+        _pendingQuestId = id;
+        notifyListeners();
+        return;
+      }
+      if (questCodeFromUri(uri, nfcTagBase) case final code?) {
+        _pendingQuestCode = code;
         notifyListeners();
         return;
       }
@@ -64,6 +81,32 @@ class NfcDeepLinkService extends ChangeNotifier {
     final v = uri.queryParameters['v'];
     return v == null || v.isEmpty ? null : v;
   }
+
+  /// Takes the pending quest link: its invite code or its quest id.
+  ({String? code, String? id}) consumeQuest() {
+    final r = (code: _pendingQuestCode, id: _pendingQuestId);
+    _pendingQuestCode = null;
+    _pendingQuestId = null;
+    return r;
+  }
+
+  /// A quest widget's tap, `<app scheme>://quest?id={questId}` → questId.
+  static String? questIdFromUri(Uri uri) {
+    if (uri.scheme == 'https' || uri.scheme == 'http') return null;
+    if (uri.host != 'quest') return null;
+    final id = uri.queryParameters['id'];
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  /// `https://<tag host>/c/{code}` (a quest invite) → code.
+  static String? questCodeFromUri(Uri uri, Uri base) =>
+      uri.scheme == 'https' &&
+          uri.host == base.host &&
+          uri.pathSegments.length >= 2 &&
+          uri.pathSegments.first == 'c' &&
+          RegExp(r'^[A-Za-z0-9]{6,32}$').hasMatch(uri.pathSegments[1])
+      ? uri.pathSegments[1]
+      : null;
 
   String? consumeInvite() {
     final code = _pendingInviteCode;
@@ -117,11 +160,27 @@ class _NfcTapListenerState extends State<NfcTapListener> {
     final links = context.watch<NfcDeepLinkService>();
     final session = context.watch<SessionController>();
 
-    if ((links.pendingTagId != null || links.pendingInviteCode != null) &&
+    if ((links.pendingTagId != null ||
+            links.pendingInviteCode != null ||
+            links.hasQuest) &&
         session.phase == SessionPhase.ready &&
         !_navigating) {
       _navigating = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final quest = links.consumeQuest();
+        if (quest.code != null || quest.id != null) {
+          if (mounted) {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => quest.id != null
+                    ? QuestPageView(id: quest.id!)
+                    : JoinQuestView(code: quest.code!),
+              ),
+            );
+          }
+          if (mounted) setState(() => _navigating = false);
+          return;
+        }
         final tagId = links.consume();
         final code = tagId == null ? links.consumeInvite() : null;
         if (mounted && (tagId != null || code != null)) {

@@ -180,6 +180,8 @@ flutter:
   assets:
     - assets/brand/
     - assets/brand/wisp/
+    - assets/brand/board/
+    - assets/brand/strava/
     - assets/habit_art/
     - assets/sport_art/
     - assets/puppets/

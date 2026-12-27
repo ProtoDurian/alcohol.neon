@@ -43,7 +43,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <!-- App Links for NFC habit tags (https://t.lazytax.club/t/{tagId})
-                 and friend invites (https://t.lazytax.club/f/{code}).
+                 friend invites (https://t.lazytax.club/f/{code}) and quest
+                 invites (https://t.lazytax.club/c/{code}).
                  autoVerify checks /.well-known/assetlinks.json on the domain
                  (served by alcohol.helium); a verified link opens the app directly. -->
             <intent-filter android:autoVerify="true">
@@ -55,6 +56,7 @@
                     android:host="t.lazytax.club"
                     android:pathPrefix="/t/" />
                 <data android:pathPrefix="/f/" />
+                <data android:pathPrefix="/c/" />
             </intent-filter>
             <!-- A physical tag scan is dispatched as NDEF_DISCOVERED, not VIEW —
                  without this filter the tap opens the browser instead of the
@@ -111,6 +113,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_next_up_info" />
+        </receiver>
+        <!-- The friend quest widget (QuestWidget.kt): square or wide. -->
+        <receiver
+            android:name=".QuestWidget"
+            android:exported="false"
+            android:label="@string/widget_quest_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quest_info" />
         </receiver>
         <receiver
             android:name=".TodayWidget"
