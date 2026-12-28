@@ -145,6 +145,32 @@ void main() {
       await links.close();
     });
 
+    test('invite links on the landscape invite host open the app', () async {
+      final links = StreamController<Uri>();
+      final svc = NfcDeepLinkService(links: () => links.stream);
+
+      svc.start(base, inviteBase: Uri.parse('https://argon.test/'));
+      // Tags stay on the tag host only.
+      links.add(Uri.parse('https://argon.test/t/$tagId'));
+      await Future<void>.delayed(Duration.zero);
+      expect(svc.pendingTagId, isNull);
+
+      links.add(Uri.parse('https://argon.test/c/Quest1234'));
+      await Future<void>.delayed(Duration.zero);
+      expect(svc.consumeQuest(), (code: 'Quest1234', id: null));
+
+      links.add(Uri.parse('https://argon.test/f/ab23cdefgh'));
+      await Future<void>.delayed(Duration.zero);
+      expect(svc.consumeInvite(), 'ab23cdefgh');
+
+      // Links already shared on the tag host still work.
+      links.add(Uri.parse('https://t.lazytax.club/f/zz23cdefgh'));
+      await Future<void>.delayed(Duration.zero);
+      expect(svc.consumeInvite(), 'zz23cdefgh');
+
+      await links.close();
+    });
+
     test('a newer link replaces an unconsumed one', () async {
       final links = StreamController<Uri>();
       final svc = NfcDeepLinkService(links: () => links.stream);

@@ -1,3 +1,5 @@
+import '../../config/app_config.dart';
+
 /// What the app offers for a search hit, from zinc's relation.
 enum FriendAction {
   /// `none`: send a request.
@@ -20,11 +22,11 @@ FriendAction friendActionFor(String relation) => switch (relation) {
   _ => FriendAction.none,
 };
 
-/// Where invite links point; the code is the last path segment. The tag
-/// domain, because the app already claims it as a Universal/App Link host.
-const inviteLinkBase = 'https://t.lazytax.club/f/';
-
-String inviteLink(String code) => '$inviteLinkBase$code';
+/// A friend invite link: `<invite host>f/{code}` on the landscape's invite
+/// host (AppConfig.inviteLinkBaseUrl), which the app claims as a
+/// Universal/App Link host. [base] overrides the host in tests.
+String inviteLink(String code, {Uri? base}) =>
+    '${base ?? AppConfig.current.inviteLinkBaseUrl}f/$code';
 
 /// A pasted invite code or link (`https://t.lazytax.club/f/{code}`, with or
 /// without the scheme) → the code, lower-cased like zinc stores it. Null when

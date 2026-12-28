@@ -30,3 +30,6 @@ firebase:
   android:
     appId: '1:503757098570:android:0167244ce6fedd1266e0b3'
     apiKey: 'AIzaSyAQ-4ChbEmrhyiUfG9pFKgYyVnJpI4C5p0'
+# Friend and quest invite links (<host>f/CODE, <host>c/CODE): pichu's argon serves
+# the page and the app-link files, and reads pichu zinc. zinc's Quest:LinkBase matches.
+inviteLinkBaseUrl: 'https://argon-alcohol-pichu.kirinnee.workers.dev/'

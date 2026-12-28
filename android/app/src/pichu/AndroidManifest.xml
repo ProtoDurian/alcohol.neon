@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".MainActivity">
+            <!-- pichu's friend (/f/) and quest (/c/) invite links use pichu's own argon,
+                 which serves /.well-known/assetlinks.json for this app (argon app-links/pichu).
+                 Matches inviteLinkBaseUrl in config/pichu.yaml and zinc's Quest:LinkBase. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="argon-alcohol-pichu.kirinnee.workers.dev"
+                    android:pathPrefix="/f/" />
+                <data android:pathPrefix="/c/" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

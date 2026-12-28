@@ -42,8 +42,10 @@ class NfcDeepLinkService extends ChangeNotifier {
   String? get pendingScan => _pendingScan;
 
   /// [quests]: whether quest links count (AppConfig.friendQuests); when
-  /// off they are ignored like any unknown link.
-  void start(Uri nfcTagBase, {bool quests = true}) {
+  /// off they are ignored like any unknown link. Invite links (`/c/`, `/f/`)
+  /// count on the tag host and on [inviteBase] (AppConfig.inviteLinkBaseUrl).
+  void start(Uri nfcTagBase, {Uri? inviteBase, bool quests = true}) {
+    final hosts = {nfcTagBase.host, ?inviteBase?.host};
     _sub ??= _links().listen((uri) {
       if (scanVersionFromUri(uri) case final v?) {
         _pendingScan = v;
@@ -56,14 +58,14 @@ class NfcDeepLinkService extends ChangeNotifier {
           notifyListeners();
           return;
         }
-        if (questCodeFromUri(uri, nfcTagBase) case final code?) {
+        if (questCodeFromUri(uri, hosts) case final code?) {
           _pendingQuestCode = code;
           notifyListeners();
           return;
         }
       }
       final tagId = tagIdFromUri(uri, nfcTagBase);
-      final code = tagId == null ? inviteCodeFromUri(uri, nfcTagBase) : null;
+      final code = tagId == null ? inviteCodeFromUri(uri, hosts) : null;
       if (tagId == null && code == null) return;
       if (tagId != null) _pendingTagId = tagId;
       if (code != null) _pendingInviteCode = code;
@@ -102,16 +104,16 @@ class NfcDeepLinkService extends ChangeNotifier {
     return id == null || id.isEmpty ? null : id;
   }
 
-  /// A quest invite → code: `https://<tag host>/c/{code}`, or
+  /// A quest invite → code: `https://<invite host>/c/{code}`, or
   /// `<app scheme>://quest?code={code}` from the web page's "I have the app"
   /// (Safari keeps a same-site tap on t.lazytax.club in the browser).
-  static String? questCodeFromUri(Uri uri, Uri base) {
+  static String? questCodeFromUri(Uri uri, Set<String> hosts) {
     final web = uri.scheme == 'https' || uri.scheme == 'http';
     final String? code;
     if (!web && uri.host == 'quest') {
       code = uri.queryParameters['code'];
     } else if (uri.scheme == 'https' &&
-        uri.host == base.host &&
+        hosts.contains(uri.host) &&
         uri.pathSegments.length >= 2 &&
         uri.pathSegments.first == 'c') {
       code = uri.pathSegments[1];
@@ -129,10 +131,10 @@ class NfcDeepLinkService extends ChangeNotifier {
     return code;
   }
 
-  /// `https://<tag host>/f/{code}` → code; other hosts and paths → null.
-  static String? inviteCodeFromUri(Uri uri, Uri base) =>
+  /// `https://<invite host>/f/{code}` → code; other hosts and paths → null.
+  static String? inviteCodeFromUri(Uri uri, Set<String> hosts) =>
       uri.scheme == 'https' &&
-          uri.host == base.host &&
+          hosts.contains(uri.host) &&
           uri.pathSegments.length >= 2 &&
           uri.pathSegments.first == 'f'
       ? inviteCodeFrom(uri.pathSegments[1])

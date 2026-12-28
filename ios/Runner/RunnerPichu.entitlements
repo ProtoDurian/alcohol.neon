@@ -28,6 +28,7 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:t.lazytax.club</string>
+		<string>applinks:argon-alcohol-pichu.kirinnee.workers.dev</string>
 	</array>
 </dict>
 </plist>

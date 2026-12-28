@@ -125,7 +125,10 @@ void main() {
     );
     expect(inviteCodeFrom(''), isNull);
     expect(inviteCodeFrom('https://lazytax.club/f/'), isNull);
-    expect(inviteLink('ab23cdefgh'), 'https://t.lazytax.club/f/ab23cdefgh');
+    expect(
+      inviteLink('ab23cdefgh', base: Uri.parse('https://argon.test/')),
+      'https://argon.test/f/ab23cdefgh',
+    );
   });
 
   group('inboxKindOf', () {

@@ -10,6 +10,9 @@ zincBaseUrl: 'http://localhost:9003'
 # any landscape's app opens the same tag; the tag id then resolves against that
 # app's own zinc).
 nfcTagBaseUrl: 'https://t.lazytax.club/t/'
+# Host of friend (/f/) and quest (/c/) invite links. A landscape whose argon
+# serves its own app-link files overrides this (see pichu.yaml).
+inviteLinkBaseUrl: 'https://t.lazytax.club/'
 logtoEndpoint: 'http://localhost:3301/'
 logtoAppId: 'REPLACE_WITH_NATIVE_LOGTO_APP_ID'
 zincResource: 'https://api.zinc.alcohol.lapras'

@@ -52,6 +52,7 @@ void main() async {
           create: (_) => NfcDeepLinkService()
             ..start(
               AppConfig.current.nfcTagBaseUrl,
+              inviteBase: AppConfig.current.inviteLinkBaseUrl,
               quests: AppConfig.current.friendQuests,
             ),
         ),
