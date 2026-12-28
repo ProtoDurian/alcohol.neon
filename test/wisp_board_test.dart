@@ -58,4 +58,23 @@ void main() {
       },
     );
   }
+
+  testWidgets('a short message sits in the middle of the slate', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: WispBoard(message: 'We did it\ntogether', still: true),
+          ),
+        ),
+      ),
+    );
+    final top = tester.getRect(asset('assets/brand/board/tw-t.webp').last);
+    final bottom = tester.getRect(asset('assets/brand/board/tw-b.webp').last);
+    final chalk = tester.getRect(find.byType(RichText).first);
+    final slateMiddle = (top.bottom + bottom.top) / 2;
+    expect(chalk.center.dy, closeTo(slateMiddle, 3));
+  });
 }
