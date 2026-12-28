@@ -39,6 +39,11 @@ class AppConfig {
   /// landscape's app opens tags.
   final Uri nfcTagBaseUrl;
 
+  /// Host that friend (`<base>f/{code}`) and quest (`<base>c/{code}`) invite
+  /// links use: the landscape's own argon, which serves the page and the
+  /// app-link files. zinc builds quest links from its own matching config.
+  final Uri inviteLinkBaseUrl;
+
   final String redirectUri;
   final List<String> scopes;
 
@@ -62,7 +67,7 @@ class AppConfig {
   /// landscape's `firebase:` block; null where push isn't set up.
   final FirebaseConfig? firebase;
 
-  const AppConfig({
+  AppConfig({
     required this.landscape,
     required this.zincBaseUrl,
     required this.logtoEndpoint,
@@ -70,6 +75,7 @@ class AppConfig {
     required this.zincResource,
     required this.airwallexEnv,
     required this.nfcTagBaseUrl,
+    Uri? inviteLinkBaseUrl,
     this.revenueCatAppleKey = '',
     this.revenueCatGoogleKey = '',
     this.redirectUri = 'cloud.durian.lapras.alcohol.neon.app://callback',
@@ -84,7 +90,9 @@ class AppConfig {
     this.googleServerClientId = '',
     this.socialConnectorIds = const {},
     this.firebase,
-  });
+  }) : inviteLinkBaseUrl = inviteLinkBaseUrl ?? defaultInviteLinkBase;
+
+  static final defaultInviteLinkBase = Uri.parse('https://t.lazytax.club/');
 
   /// Whether sign-in offers Continue with Apple (iPhone) or Google (Android)
   /// in the phone's own sheet, beside email. On only for pichu while the
@@ -181,6 +189,9 @@ class AppConfig {
       zincResource: resource,
       airwallexEnv: _parseAirwallexEnv(airwallex),
       nfcTagBaseUrl: Uri.parse(nfcBase),
+      inviteLinkBaseUrl: m['inviteLinkBaseUrl'] == null
+          ? null
+          : Uri.parse('${m['inviteLinkBaseUrl']}'),
       redirectUri: '${m['redirectUri']}',
       scopes: scopes,
       revenueCatAppleKey: '${m['revenueCatAppleKey'] ?? ''}',
