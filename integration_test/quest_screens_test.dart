@@ -180,6 +180,8 @@ void main() {
       List<Finder> taps = const [],
       List<Map<String, Object?>> quests = const [],
       List<Map<String, Object?>>? habits,
+      String? type,
+      bool pro = false,
     }) async {
       final h = SessionHarness(
         habits: habits,
@@ -189,6 +191,22 @@ void main() {
             return jsonResponse({'quests': quests});
           }
           if (path.endsWith('/asks')) return jsonResponse({'asks': []});
+          if (pro && path.endsWith('/Subscription/plans')) {
+            return jsonResponse([
+              {
+                'key': 'pro',
+                'priceCents': 499,
+                'habitsUnlimited': true,
+                'skipsMonthly': 5,
+                'vacationWindowsYearly': 2,
+                'freezeBase': 2,
+                'features': ['proof.strava'],
+              },
+            ]);
+          }
+          if (pro && path.endsWith('/Subscription/user-1')) {
+            return jsonResponse({'tier': 'pro', 'cancelAtPeriodEnd': false});
+          }
           if (path.endsWith('/history')) return jsonResponse(_historyJson());
           if (path.endsWith('/link')) {
             return jsonResponse({
@@ -233,6 +251,10 @@ void main() {
         ),
       );
       await wait(tester, 2500);
+      if (type != null) {
+        await tester.enterText(find.byType(TextField).last, type);
+        await wait(tester, 800);
+      }
       for (final t in taps) {
         await tester.tap(t.last);
         await wait(tester, 1200);
@@ -275,36 +297,76 @@ void main() {
         screen: const QuestHomeView(),
         quests: [_crew, _club, _worms],
       );
-      await shot('q04-start-habit', mode, screen: const StartQuestView());
+      // Start a quest, v5: the mockup's flow-1 to flow-11.
+      const read = QuestDraftView(
+        habit: 'Read',
+        cover: 'read',
+        amount: 10,
+        unit: 'pages',
+      );
+      const walk = QuestDraftView(
+        habit: 'Walk',
+        cover: 'walk',
+        amount: 20,
+        unit: 'minutes',
+      );
+      Finder line(String label) => find.bySemanticsLabel(RegExp('^$label: '));
+      await shot('q04-start', mode, screen: const StartQuestView());
       await shot(
-        'q05-start-sport',
+        'q05-type',
         mode,
-        screen: const StartQuestView(),
-        taps: [find.text('Sport')],
+        screen: const TypeHabitView(),
+        type: 'Practise guitar 15 minutes',
+      );
+      await shot('q06-card', mode, screen: read);
+      await shot('q07-amount', mode, screen: read, taps: [line('Goal')]);
+      await shot(
+        'q07b-own-amount',
+        mode,
+        screen: read,
+        taps: [line('Goal'), find.text('Type my own')],
+      );
+      await shot('q08-days', mode, screen: read, taps: [line('Days')]);
+      await shot('q08b-length', mode, screen: read, taps: [line('Length')]);
+      await shot(
+        'q09-details',
+        mode,
+        screen: read,
+        taps: [find.bySemanticsLabel('Details')],
       );
       await shot(
-        'q06-goal',
+        'q09b-strava',
         mode,
-        screen: const StartQuestView(),
-        taps: [find.text('Sport'), find.bySemanticsLabel('Goal: 1 km a day')],
+        screen: walk,
+        taps: [
+          find.bySemanticsLabel('Details'),
+          find.bySemanticsLabel('Strava'),
+        ],
       );
       await shot(
-        'q07-length',
+        'q09c-share-tick',
         mode,
-        screen: const StartQuestView(),
-        taps: [find.bySemanticsLabel('Length: 30 days')],
+        screen: walk,
+        pro: true,
+        taps: [
+          find.bySemanticsLabel('Details'),
+          find.bySemanticsLabel('Strava'),
+          find.text('Turn on'),
+        ],
+      );
+      final made = _quest(
+        'Read 10 pages',
+        [('You', 'not_yet')],
+        status: 'waiting',
+        host: true,
+        cover: 'read',
+        task: 'Read 10 pages',
       );
       await shot(
-        'q08-log',
+        'q09d-ready',
         mode,
-        screen: const StartQuestView(),
-        taps: [find.text('Sport'), find.text('How to log')],
-      );
-      await shot(
-        'q09-name',
-        mode,
-        screen: const StartQuestView(),
-        taps: [find.byTooltip('Name and cover')],
+        screen: QuestReadyView(quest: _q(made)),
+        quests: [made],
       );
       final waiting = _quest(
         'Sunday crew',
