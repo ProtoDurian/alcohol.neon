@@ -9,6 +9,7 @@ import 'auth/auth_service.dart';
 import 'config/app_config.dart';
 import 'core/launch_timeline.dart';
 import 'core/navigation.dart';
+import 'features/nfc/invite_handoff.dart';
 import 'features/nfc/nfc_deep_links.dart';
 import 'features/dashboard/row_hint.dart';
 import 'features/root/root_view.dart';
@@ -49,12 +50,23 @@ void main() async {
         // Parks /t/{tagId} Universal/App Links until the session is ready
         // (consumed by NfcTapListener inside the authed shell).
         ChangeNotifierProvider(
-          create: (_) => NfcDeepLinkService()
-            ..start(
-              AppConfig.current.nfcTagBaseUrl,
-              inviteBase: AppConfig.current.inviteLinkBaseUrl,
-              quests: AppConfig.current.friendQuests,
-            ),
+          create: (_) {
+            final links = NfcDeepLinkService()
+              ..start(
+                AppConfig.current.nfcTagBaseUrl,
+                inviteBase: AppConfig.current.inviteLinkBaseUrl,
+                quests: AppConfig.current.friendQuests,
+              );
+            // An invite tapped before the app was installed (pichu only).
+            if (AppConfig.current.inviteHandoff) {
+              final handoff = InviteHandoff.instance;
+              links.onInviteOpened = handoff.clear;
+              handoff.pending(links.hosts).then((uri) {
+                if (uri != null) links.receive(uri);
+              });
+            }
+            return links;
+          },
         ),
       ],
       child: const AlcoholNeonApp(),

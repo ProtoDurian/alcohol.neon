@@ -106,6 +106,11 @@ class AppConfig {
   /// screen widgets are gated the same way in the native builds.
   bool get friendQuests => landscape == Landscape.pichu;
 
+  /// Whether a new install opens the invite its user tapped before
+  /// installing (Play install referrer, or the link argon's page copied on
+  /// iPhone). On only for pichu, whose argon sends it (InviteHandoff).
+  bool get inviteHandoff => landscape == Landscape.pichu;
+
   /// Resources to request at sign-in — empty when no zinc resource is configured.
   List<String> get apiResources =>
       zincResource.isEmpty ? const [] : [zincResource];
