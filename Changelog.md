@@ -1,3 +1,21 @@
+## [1.79.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.78.0...v1.79.0) (2026-12-28)
+
+
+### ✨ Features ✨
+
+* **quest:** v5 Start a quest flow, chalk board like the quest card ([668e0c8](https://github.com/ProtoDurian/alcohol.neon/commit/668e0c8c326fd8a598e6977335427e8c814f12c2))
+
+
+### 🐛 Bug Fixes 🐛
+
+* **quest:** Start a quest screens on plain paper, no glows ([c44283f](https://github.com/ProtoDurian/alcohol.neon/commit/c44283f6f567cd9289728ed13122ece54edb6c14))
+
+
+### 🧪 Tests 🧪
+
+* **quest:** screens test shows the v5 Start a quest flow ([b4cb75e](https://github.com/ProtoDurian/alcohol.neon/commit/b4cb75e639ab8bd62d1ddd0b9f72fb9e43cd6ed9))
+* **quest:** split the quest screens into 2 emulator runs ([7e82c59](https://github.com/ProtoDurian/alcohol.neon/commit/7e82c59bffb1b09b5e829c28d745769b1c6d3831))
+
 ## [1.78.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.77.3...v1.78.0) (2026-12-28)
 
 
