@@ -1,3 +1,10 @@
+## [1.77.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.77.1...v1.77.2) (2026-12-28)
+
+
+### 🐛 Bug Fixes 🐛
+
+* center the chalk on Wisp's blackboard ([621954e](https://github.com/ProtoDurian/alcohol.neon/commit/621954edbe01a6665a2665c9634eda11b1060c08))
+
 ## [1.77.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.77.0...v1.77.1) (2026-12-27)
 
 
