@@ -38,6 +38,117 @@ UpdateChallengeReq questUpdate(
   autoLetIn: autoLetIn ?? q.autoLetIn,
 );
 
+/// A quest's invite link and what to do with it: send it in Messages, share
+/// it, copy it, or ask friends in the app. The invite sheet and the quest
+/// ready screen both use it.
+class QuestInvite extends ChangeNotifier {
+  final SessionController session;
+  ChallengeRes quest;
+  QuestInvite(this.session, this.quest);
+
+  late final QuestRepository _repo = QuestRepository(
+    session.auth.makeApiClient(),
+  );
+  String? url;
+  List<FriendRes> friends = const [];
+  final asked = <String>{};
+
+  String get _me => session.userId ?? '';
+
+  String get myName =>
+      quest.members
+          ?.where((m) => m.user.userId == _me)
+          .map((m) => m.user.username)
+          .firstOrNull ??
+      '';
+
+  /// Friends not in the quest and not asked yet.
+  List<FriendRes> get open => [
+    for (final f in friends)
+      if (!asked.contains(f.userId)) f,
+  ];
+
+  Future<void> load() async {
+    final link = _repo.link(_me, quest.id);
+    final f = FriendRepository(session.auth.makeApiClient()).friends(_me);
+    if (await link case Ok(:final value)) url = value.url;
+    if (await f case Ok(:final value)) {
+      final inQuest = {
+        for (final m in quest.members ?? const []) m.user.userId,
+      };
+      friends = [
+        for (final x in value)
+          if (!inQuest.contains(x.userId)) x,
+      ];
+    }
+    notifyListeners();
+  }
+
+  String get message =>
+      'Join my quest\n${quest.task ?? quest.name ?? ''}\n$url';
+
+  Future<void> messages(BuildContext context) async {
+    if (url == null) return;
+    final body = Uri.encodeComponent(message);
+    // iOS reads the body after "&", Android after "?".
+    final sms = Uri.parse(
+      Platform.isIOS ? 'sms:&body=$body' : 'sms:?body=$body',
+    );
+    if (!await launchUrl(sms) && context.mounted) await share(context);
+  }
+
+  Future<void> share(BuildContext context) async {
+    if (url == null) return;
+    final box = context.findRenderObject() as RenderBox?;
+    await SharePlus.instance.share(
+      ShareParams(
+        text: message,
+        sharePositionOrigin: box == null
+            ? null
+            : box.localToGlobal(Offset.zero) & box.size,
+      ),
+    );
+  }
+
+  Future<void> copy(BuildContext context) async {
+    if (url == null) return;
+    await Clipboard.setData(ClipboardData(text: url!));
+    HapticFeedback.lightImpact();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Link copied')));
+  }
+
+  Future<void> setAutoLetIn(bool on) async {
+    final res = await _repo.update(
+      _me,
+      quest.id,
+      questUpdate(quest, autoLetIn: on),
+    );
+    if (res case Ok(:final value)) quest = value;
+    notifyListeners();
+  }
+
+  Future<void> ask(BuildContext context) async {
+    final picked = await showQuestSheet<Set<String>>(
+      context,
+      title: 'Ask friends',
+      children: (ctx) => [_AskList(friends: friends, asked: asked)],
+    );
+    if (picked == null || picked.isEmpty) return;
+    final res = await _repo.askFriends(_me, quest.id, picked.toList());
+    if (res is Ok<int>) {
+      asked.addAll(picked);
+      notifyListeners();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(picked.length == 1 ? 'Asked' : 'Asked them')),
+      );
+    }
+  }
+}
+
 /// The invite sheet: one link for the group chat. Every member can share
 /// it; only the host sees "Auto let people in".
 Future<void> showInviteSheet(BuildContext context, ChallengeRes quest) {
@@ -64,115 +175,45 @@ class _InviteSheet extends StatefulWidget {
 }
 
 class _InviteSheetState extends State<_InviteSheet> {
-  late final SessionController session = context.read<SessionController>();
-  late final QuestRepository repo = QuestRepository(
-    session.auth.makeApiClient(),
-  );
-  late ChallengeRes q = widget.quest;
+  late final QuestInvite invite = QuestInvite(
+    context.read<SessionController>(),
+    widget.quest,
+  )..addListener(_changed);
   late bool autoLetIn = widget.quest.autoLetIn;
-  String? url;
-  List<FriendRes> friends = const [];
-  final asked = <String>{};
 
-  String get me => session.userId ?? '';
+  ChallengeRes get q => invite.quest;
+  String? get url => invite.url;
 
-  String get myName =>
-      q.members
-          ?.where((m) => m.user.userId == me)
-          .map((m) => m.user.username)
-          .firstOrNull ??
-      '';
+  void _changed() => setState(() {});
 
   @override
   void initState() {
     super.initState();
-    _load();
+    invite.load();
   }
 
-  Future<void> _load() async {
-    final link = repo.link(me, q.id);
-    final f = FriendRepository(session.auth.makeApiClient()).friends(me);
-    if (await link case Ok(:final value)) url = value.url;
-    if (await f case Ok(:final value)) {
-      final inQuest = {for (final m in q.members ?? const []) m.user.userId};
-      friends = [
-        for (final x in value)
-          if (!inQuest.contains(x.userId)) x,
-      ];
-    }
-    if (mounted) setState(() {});
+  @override
+  void dispose() {
+    invite.dispose();
+    super.dispose();
   }
 
-  String get message => 'Join my quest\n${q.task ?? q.name ?? ''}\n$url';
-
-  Future<void> _messages() async {
-    if (url == null) return;
-    final body = Uri.encodeComponent(message);
-    // iOS reads the body after "&", Android after "?".
-    final sms = Uri.parse(
-      Platform.isIOS ? 'sms:&body=$body' : 'sms:?body=$body',
-    );
-    if (!await launchUrl(sms)) await _share();
-  }
-
-  Future<void> _share() async {
-    if (url == null) return;
-    final box = context.findRenderObject() as RenderBox?;
-    await SharePlus.instance.share(
-      ShareParams(
-        text: message,
-        sharePositionOrigin: box == null
-            ? null
-            : box.localToGlobal(Offset.zero) & box.size,
-      ),
-    );
-  }
-
-  Future<void> _copy() async {
-    if (url == null) return;
-    await Clipboard.setData(ClipboardData(text: url!));
-    HapticFeedback.lightImpact();
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Link copied')));
-  }
+  Future<void> _messages() => invite.messages(context);
+  Future<void> _share() => invite.share(context);
+  Future<void> _copy() => invite.copy(context);
+  Future<void> _ask() => invite.ask(context);
 
   Future<void> _autoLetIn(bool on) async {
     setState(() => autoLetIn = on);
-    final res = await repo.update(me, q.id, questUpdate(q, autoLetIn: on));
-    if (!mounted) return;
-    setState(() {
-      if (res case Ok(:final value)) q = value;
-      autoLetIn = q.autoLetIn;
-    });
-  }
-
-  Future<void> _ask() async {
-    final picked = await showQuestSheet<Set<String>>(
-      context,
-      title: 'Ask friends',
-      children: (ctx) => [_AskList(friends: friends, asked: asked)],
-    );
-    if (picked == null || picked.isEmpty || !mounted) return;
-    final res = await repo.askFriends(me, q.id, picked.toList());
-    if (!mounted) return;
-    if (res is Ok<int>) {
-      setState(() => asked.addAll(picked));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(picked.length == 1 ? 'Asked' : 'Asked them')),
-      );
-    }
+    await invite.setAutoLetIn(on);
+    if (mounted) setState(() => autoLetIn = q.autoLetIn);
   }
 
   @override
   Widget build(BuildContext context) {
     final k = QuestInk.of(context);
     final host = q.me.isHost;
-    final open = [
-      for (final f in friends)
-        if (!asked.contains(f.userId)) f,
-    ];
+    final open = invite.open;
     return Container(
       decoration: BoxDecoration(
         color: k.glass,
@@ -200,7 +241,7 @@ class _InviteSheetState extends State<_InviteSheet> {
                 ),
               ),
             ),
-            InvitePoster(name: myName, task: q.task ?? q.name ?? ''),
+            InvitePoster(name: invite.myName, task: q.task ?? q.name ?? ''),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -246,9 +287,7 @@ class _InviteSheetState extends State<_InviteSheet> {
                 onTap: _ask,
                 label: const Text('Ask friends'),
                 trailing: FaceRow([
-                  for (final f in open.take(open.length > 3 ? 2 : 3))
-                    Face(f.username),
-                  if (open.length > 3) Face('+${open.length - 2}'),
+                  for (final f in open) Face(f.username),
                 ], max: 3),
               ),
             QuestTextButton(

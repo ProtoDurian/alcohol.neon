@@ -133,6 +133,10 @@ class QuestButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+
+  /// A glyph before the label, such as QuestGlyph(chat); drawn in the
+  /// label's colour.
+  final Widget? leading;
   final bool secondary;
   final bool busy;
   const QuestButton(
@@ -140,6 +144,7 @@ class QuestButton extends StatelessWidget {
     super.key,
     this.onPressed,
     this.icon,
+    this.leading,
     this.secondary = false,
     this.busy = false,
   });
@@ -204,6 +209,16 @@ class QuestButton extends StatelessWidget {
                           Icon(icon, size: 20, color: ink),
                           const SizedBox(width: 8),
                         ],
+                        if (leading case final l?) ...[
+                          IconTheme(
+                            data: IconThemeData(color: ink, size: 22),
+                            child: DefaultTextStyle.merge(
+                              style: TextStyle(color: ink),
+                              child: l,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
                         Flexible(
                           child: Text(
                             label,
@@ -228,10 +243,15 @@ class QuestButton extends StatelessWidget {
 
 /// The mockup's `.sheet`: a glass sheet from the bottom with a grab bar, a
 /// centred [title] and [children]. Completes with what the sheet pops.
+///
+/// With [close] (Start a quest), the header is the v5 one: a close X at the
+/// right, a 20 point title, and a round back button when [back] is given.
 Future<T?> showQuestSheet<T>(
   BuildContext context, {
   required String title,
   required List<Widget> Function(BuildContext) children,
+  bool close = false,
+  VoidCallback? back,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -256,10 +276,10 @@ Future<T?> showQuestSheet<T>(
             ],
           ),
           padding: EdgeInsets.fromLTRB(
-            20,
+            close ? 18 : 20,
             10,
-            20,
-            18 + MediaQuery.paddingOf(ctx).bottom,
+            close ? 18 : 20,
+            (close ? 14 : 18) + MediaQuery.paddingOf(ctx).bottom,
           ),
           child: SingleChildScrollView(
             child: Column(
@@ -270,23 +290,30 @@ Future<T?> showQuestSheet<T>(
                   child: Container(
                     width: 38,
                     height: 5,
-                    margin: const EdgeInsets.only(bottom: 12),
+                    margin: EdgeInsets.only(bottom: close ? 8 : 12),
                     decoration: BoxDecoration(
                       color: k.dash.withValues(alpha: 0.6),
                       borderRadius: BorderRadius.circular(3),
                     ),
                   ),
                 ),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: QuestText.heading(
-                      k,
-                    ).copyWith(fontSize: 22, letterSpacing: -0.4),
+                if (close)
+                  QuestSheetHeader(
+                    title: title,
+                    back: back,
+                    close: () => Navigator.of(ctx).pop(),
+                  )
+                else
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: QuestText.heading(
+                        k,
+                      ).copyWith(fontSize: 22, letterSpacing: -0.4),
+                    ),
                   ),
-                ),
                 ...children(ctx),
               ],
             ),
@@ -597,6 +624,117 @@ class QuestTextButton extends StatelessWidget {
                 fontSize: 16,
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The v5 mockup's `.hd` and `.sh`: a round back button or nothing, a centred
+/// title, and a close X, each 44 square.
+class QuestSheetHeader extends StatelessWidget {
+  final String title;
+  final VoidCallback? back;
+  final VoidCallback? close;
+  final double size;
+  const QuestSheetHeader({
+    super.key,
+    required this.title,
+    this.back,
+    this.close,
+    this.size = 20,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final k = QuestInk.of(context);
+    return Transform.translate(
+      offset: const Offset(0, -2),
+      child: SizedBox(
+        height: 44,
+        child: Row(
+          children: [
+            Transform.translate(
+              offset: const Offset(-6, 0),
+              child: back == null
+                  ? const SizedBox(width: 44)
+                  : QuestRoundButton(
+                      tooltip: 'Back',
+                      onTap: back!,
+                      icon: Icons.chevron_left_rounded,
+                    ),
+            ),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: size,
+                    fontWeight: FontWeight.w600,
+                    color: k.ink,
+                  ),
+                ),
+              ),
+            ),
+            Transform.translate(
+              offset: const Offset(6, 0),
+              child: close == null
+                  ? const SizedBox(width: 44)
+                  : IconButton(
+                      tooltip: 'Close',
+                      onPressed: close,
+                      constraints: const BoxConstraints(
+                        minWidth: 44,
+                        minHeight: 44,
+                      ),
+                      icon: Icon(Icons.close_rounded, color: k.ink, size: 26),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The mockup's `.rb`: a 44 round button with a hairline ring.
+class QuestRoundButton extends StatelessWidget {
+  final String tooltip;
+  final VoidCallback onTap;
+  final IconData icon;
+  const QuestRoundButton({
+    super.key,
+    required this.tooltip,
+    required this.onTap,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final k = QuestInk.of(context);
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: ExcludeSemantics(
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: k.dark ? const Color(0x801C1C1E) : const Color(0x8CFFFFFF),
+              border: Border.all(
+                color: k.dark
+                    ? const Color(0x20FFFFFF)
+                    : const Color(0x243C3C43),
+              ),
+            ),
+            child: Icon(icon, color: k.ink, size: 28),
           ),
         ),
       ),

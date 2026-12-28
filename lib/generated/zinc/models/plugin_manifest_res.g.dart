@@ -18,6 +18,9 @@ PluginManifestRes _$PluginManifestResFromJson(Map<String, dynamic> json) =>
       settingsSchema: json['settingsSchema'] as String?,
       minTier: json['minTier'] as String?,
       feature: json['feature'] as String?,
+      measures: (json['measures'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList(),
     );
 
 Map<String, dynamic> _$PluginManifestResToJson(PluginManifestRes instance) =>
@@ -30,4 +33,5 @@ Map<String, dynamic> _$PluginManifestResToJson(PluginManifestRes instance) =>
       'minTier': instance.minTier,
       'alwaysBound': instance.alwaysBound,
       'feature': instance.feature,
+      'measures': instance.measures,
     };
