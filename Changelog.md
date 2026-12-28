@@ -1,3 +1,10 @@
+## [1.77.3](https://github.com/ProtoDurian/alcohol.neon/compare/v1.77.2...v1.77.3) (2026-12-28)
+
+
+### 🐛 Bug Fixes 🐛
+
+* open pichu quest and friend invite links in the app ([7e75d8a](https://github.com/ProtoDurian/alcohol.neon/commit/7e75d8ad4abc3eab58a3305d46d56ff42c154782))
+
 ## [1.77.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.77.1...v1.77.2) (2026-12-28)
 
 
