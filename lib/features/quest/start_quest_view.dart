@@ -39,9 +39,9 @@ Route<T> questFlowRoute<T>(Widget page) => MaterialPageRoute<T>(
 void closeQuestFlow(BuildContext context) =>
     Navigator.of(context).popUntil((r) => r.settings.name != _flow);
 
-/// A Start a quest screen (the v5 mockup's `.P`): the `.hd` header with an
-/// optional round back button, a centred title and the close X; [body]
-/// below with 18 at the sides; [dock] pinned to the bottom.
+/// A Start a quest screen (the v5 mockup's `.P`): plain paper, the `.hd`
+/// header with an optional round back button, a centred title and the close
+/// X; [body] below with 18 at the sides; [dock] pinned to the bottom.
 class _FlowFrame extends StatelessWidget {
   final String title;
   final bool back;
@@ -59,7 +59,17 @@ class _FlowFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
-    return AmbientBackdrop(
+    // Plain paper with its grain and no glows, as in the mockup: the flow is
+    // for reading and choosing.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: QuestInk.of(context).bg,
+        image: const DecorationImage(
+          image: AssetImage('assets/brand/grain.png'),
+          repeat: ImageRepeat.repeat,
+          scale: 2,
+        ),
+      ),
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: Padding(
