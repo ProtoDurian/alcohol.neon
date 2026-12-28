@@ -1,3 +1,10 @@
+## [1.79.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.79.0...v1.79.1) (2026-12-28)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **quest:** quest button labels at 17, as the v5 spec ([08e6631](https://github.com/ProtoDurian/alcohol.neon/commit/08e663103aca14708c948c7e7099942a97143f35))
+
 ## [1.79.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.78.0...v1.79.0) (2026-12-28)
 
 
