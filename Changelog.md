@@ -1,3 +1,10 @@
+## [1.78.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.77.3...v1.78.0) (2026-12-28)
+
+
+### ✨ Features ✨
+
+* open the invite a friend tapped before installing (pichu) ([c0c0f46](https://github.com/ProtoDurian/alcohol.neon/commit/c0c0f46f32107c514028a7f4368f9ff43a3d716e))
+
 ## [1.77.3](https://github.com/ProtoDurian/alcohol.neon/compare/v1.77.2...v1.77.3) (2026-12-28)
 
 
