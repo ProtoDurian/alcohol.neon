@@ -54,6 +54,32 @@ import UserNotifications
           result(nil)
         }
     }
+    // An invite tapped before install: argon's "Get the app" copied the invite
+    // link. Checks for a web link without telling the user, and reads it (iOS
+    // asks to allow the paste) only when one is there. Asked once, on the first
+    // launch (InviteHandoff in Dart). Answers {link} or nil.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NeonInviteHandoff") {
+      FlutterMethodChannel(name: "neon/invite_handoff", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          guard call.method == "find" else {
+            result(FlutterMethodNotImplemented)
+            return
+          }
+          UIPasteboard.general.detectPatterns(for: [.probableWebURL]) { found in
+            guard case .success(let patterns) = found, patterns.contains(.probableWebURL) else {
+              DispatchQueue.main.async { result(nil) }
+              return
+            }
+            DispatchQueue.main.async {
+              if let link = UIPasteboard.general.string {
+                result(["link": link])
+              } else {
+                result(nil)
+              }
+            }
+          }
+        }
+    }
     // Removes widget keys from the App Group. home_widget can't: it stores a
     // null as NSNull, which UserDefaults rejects by crashing the app.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NeonWidgetStore") {

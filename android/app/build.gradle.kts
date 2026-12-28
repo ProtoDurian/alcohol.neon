@@ -130,6 +130,8 @@ dependencies {
     // RevenueCatTestStore sets pichu up as purchases_flutter 11.0.7 does: the
     // same purchases-hybrid-common as that plugin (its common_version).
     implementation("com.revenuecat.purchases:purchases-hybrid-common:20.16.0")
+    // InviteHandoff: the invite link in Play's install referrer.
+    implementation("com.android.installreferrer:installreferrer:2.2")
     // JVM tests for the widgets' pure logic (src/test; `pls test:android`).
     testImplementation("junit:junit:4.13.2")
 }

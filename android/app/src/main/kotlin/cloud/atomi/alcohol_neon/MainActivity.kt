@@ -15,6 +15,7 @@ class MainActivity : FlutterFragmentActivity() {
         RevenueCatTestStore.register(this, flutterEngine)
         NextUpNotification.register(this, flutterEngine.dartExecutor.binaryMessenger)
         WingHaptics.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        InviteHandoff.register(this, flutterEngine.dartExecutor.binaryMessenger)
         // New habit: "Reminders are off" → Open settings, and the NFC
         // section (no reader, NFC off → Open NFC settings).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "neon/settings")

@@ -45,32 +45,51 @@ class NfcDeepLinkService extends ChangeNotifier {
   /// off they are ignored like any unknown link. Invite links (`/c/`, `/f/`)
   /// count on the tag host and on [inviteBase] (AppConfig.inviteLinkBaseUrl).
   void start(Uri nfcTagBase, {Uri? inviteBase, bool quests = true}) {
-    final hosts = {nfcTagBase.host, ?inviteBase?.host};
-    _sub ??= _links().listen((uri) {
-      if (scanVersionFromUri(uri) case final v?) {
-        _pendingScan = v;
+    _nfcTagBase = nfcTagBase;
+    _hosts = {nfcTagBase.host, ?inviteBase?.host};
+    _quests = quests;
+    _sub ??= _links().listen(receive);
+  }
+
+  Uri? _nfcTagBase;
+  Set<String> _hosts = const {};
+  bool _quests = true;
+
+  /// The invite hosts [start] reads links from.
+  Set<String> get hosts => _hosts;
+
+  /// Called when a quest or friend invite is taken to open (InviteHandoff
+  /// forgets the invite it carried through the install).
+  VoidCallback? onInviteOpened;
+
+  /// Parks [uri] as if the OS had just opened it: a link from the platform
+  /// stream, or an invite carried through the install (InviteHandoff).
+  void receive(Uri uri) {
+    final nfcTagBase = _nfcTagBase;
+    if (nfcTagBase == null) return;
+    if (scanVersionFromUri(uri) case final v?) {
+      _pendingScan = v;
+      notifyListeners();
+      return;
+    }
+    if (_quests) {
+      if (questIdFromUri(uri) case final id?) {
+        _pendingQuestId = id;
         notifyListeners();
         return;
       }
-      if (quests) {
-        if (questIdFromUri(uri) case final id?) {
-          _pendingQuestId = id;
-          notifyListeners();
-          return;
-        }
-        if (questCodeFromUri(uri, hosts) case final code?) {
-          _pendingQuestCode = code;
-          notifyListeners();
-          return;
-        }
+      if (questCodeFromUri(uri, _hosts) case final code?) {
+        _pendingQuestCode = code;
+        notifyListeners();
+        return;
       }
-      final tagId = tagIdFromUri(uri, nfcTagBase);
-      final code = tagId == null ? inviteCodeFromUri(uri, hosts) : null;
-      if (tagId == null && code == null) return;
-      if (tagId != null) _pendingTagId = tagId;
-      if (code != null) _pendingInviteCode = code;
-      notifyListeners();
-    });
+    }
+    final tagId = tagIdFromUri(uri, nfcTagBase);
+    final code = tagId == null ? inviteCodeFromUri(uri, _hosts) : null;
+    if (tagId == null && code == null) return;
+    if (tagId != null) _pendingTagId = tagId;
+    if (code != null) _pendingInviteCode = code;
+    notifyListeners();
   }
 
   String? consumeScan() {
@@ -91,6 +110,7 @@ class NfcDeepLinkService extends ChangeNotifier {
   /// Takes the pending quest link: its invite code or its quest id.
   ({String? code, String? id}) consumeQuest() {
     final r = (code: _pendingQuestCode, id: _pendingQuestId);
+    if (r.code != null) onInviteOpened?.call();
     _pendingQuestCode = null;
     _pendingQuestId = null;
     return r;
@@ -127,6 +147,7 @@ class NfcDeepLinkService extends ChangeNotifier {
 
   String? consumeInvite() {
     final code = _pendingInviteCode;
+    if (code != null) onInviteOpened?.call();
     _pendingInviteCode = null;
     return code;
   }
