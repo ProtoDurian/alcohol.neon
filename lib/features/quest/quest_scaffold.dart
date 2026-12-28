@@ -223,10 +223,11 @@ class QuestButton extends StatelessWidget {
                           child: Text(
                             label,
                             textAlign: TextAlign.center,
+                            // The v5 mockup's `.go`: 17, 1.3.
                             style: TextStyle(
-                              fontSize: 16,
+                              fontSize: 17,
                               fontWeight: FontWeight.w600,
-                              height: 1.25,
+                              height: 1.3,
                               color: ink,
                             ),
                           ),
