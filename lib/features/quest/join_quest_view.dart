@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/problem.dart';
@@ -8,12 +9,12 @@ import '../../generated/zinc/models/join_req.dart';
 import '../../session/session_controller.dart';
 import '../../session/timezone_preference.dart';
 import '../../widgets/app_loader.dart';
+import '../habit/habit_picture.dart';
 import '../subscription/subscription_view.dart';
 import 'quest_glyph.dart';
 import 'quest_page_view.dart';
 import 'quest_scaffold.dart';
 import 'quest_style.dart';
-import 'start_quest_view.dart' show QuestCoverBanner;
 
 /// "Share your done tick?": asked once per quest, for the host too, before
 /// Strava may tick for them. True shares; false or closed checks in by hand.
@@ -326,6 +327,47 @@ class _JoinQuestViewState extends State<JoinQuestView> {
             ),
         ],
       ],
+    );
+  }
+}
+
+/// The quest's picture across the top of Join, 362:168 like the mockup's
+/// `.bnr`, showing the top of the art.
+class QuestCoverBanner extends StatelessWidget {
+  final String cover;
+  const QuestCoverBanner({super.key, required this.cover});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = QuestInk.of(context);
+    final asset = cover.startsWith('sport:')
+        ? 'assets/sport_art/${cover.substring(6)}.svg'
+        : pictureByKey(cover)?.asset;
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: k.shadow,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: AspectRatio(
+          aspectRatio: 362 / 168,
+          child: asset != null && asset.endsWith('.svg')
+              ? SvgPicture.asset(
+                  asset,
+                  fit: BoxFit.cover,
+                  alignment: const Alignment(0, -0.8),
+                )
+              : LayoutBuilder(
+                  builder: (_, box) => HabitArt(
+                    defaultPictureKey,
+                    size: box.maxWidth,
+                    radius: 0,
+                  ),
+                ),
+        ),
+      ),
     );
   }
 }

@@ -102,9 +102,9 @@ class _WispBoardState extends State<WispBoard>
     const chalkStyle = TextStyle(
       fontFamily: 'Gaegu',
       fontWeight: FontWeight.w700,
-      fontSize: 31,
-      height: 1.08,
-      wordSpacing: -31 * 0.17,
+      fontSize: 25,
+      height: 1.12,
+      wordSpacing: -25 * 0.12,
       color: Color(0xFFFFFAEC),
     );
     // The message breaks only where it says; no-break spaces keep a line
@@ -116,6 +116,37 @@ class _WispBoardState extends State<WispBoard>
       style: chalkStyle,
     );
     final chalk = _chalk;
+    // The same words as a thin outline, for the broken chalk edge.
+    final edgeStyle = TextStyle(
+      fontFamily: chalkStyle.fontFamily,
+      fontWeight: chalkStyle.fontWeight,
+      fontSize: chalkStyle.fontSize,
+      height: chalkStyle.height,
+      wordSpacing: chalkStyle.wordSpacing,
+      foreground: Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = chalkStyle.color!,
+    );
+    final edgeText = Text.rich(
+      chalkSpans(widget.message.replaceAll(' ', '\u00A0'), edgeStyle),
+      textAlign: TextAlign.center,
+      softWrap: false,
+      style: edgeStyle,
+    );
+    Widget grain(Widget child, {Offset shift = Offset.zero}) => ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (_) => ImageShader(
+        chalk!,
+        TileMode.repeated,
+        TileMode.repeated,
+        (Matrix4.identity()
+              ..translateByDouble(shift.dx, shift.dy, 0, 1)
+              ..scaleByDouble(64 / chalk.width, 64 / chalk.height, 1, 1))
+            .storage,
+      ),
+      child: child,
+    );
 
     final board = Stack(
       clipBehavior: Clip.none,
@@ -147,27 +178,37 @@ class _WispBoardState extends State<WispBoard>
           child: Padding(
             // The slate shows between the top and bottom twigs (8.6 each);
             // the chalk sits in the middle of it, whatever its line count.
-            padding: const EdgeInsets.symmetric(vertical: 11.9),
+            // Smaller than the board, with slate all round it, as on the
+            // quest card.
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
             child: Align(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: chalk == null
                     ? chalkText
-                    : ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (_) => ImageShader(
-                          chalk,
-                          TileMode.repeated,
-                          TileMode.repeated,
-                          (Matrix4.identity()..scaleByDouble(
-                                64 / chalk.width,
-                                64 / chalk.height,
-                                1,
-                                1,
-                              ))
-                              .storage,
-                        ),
-                        child: chalkText,
+                    : Stack(
+                        children: [
+                          // Chalk dust: a faint cream haze round the strokes.
+                          ImageFiltered(
+                            imageFilter: ui.ImageFilter.blur(
+                              sigmaX: 1.6,
+                              sigmaY: 1.6,
+                            ),
+                            child: Opacity(opacity: 0.22, child: chalkText),
+                          ),
+                          // Only the strongest grain of the outline stays,
+                          // so the letters' edges break up like chalk.
+                          ColorFiltered(
+                            colorFilter: const ColorFilter.matrix([
+                              1, 0, 0, 0, 0, //
+                              0, 1, 0, 0, 0, //
+                              0, 0, 1, 0, 0, //
+                              0, 0, 0, 4, -3 * 255,
+                            ]),
+                            child: grain(edgeText, shift: const Offset(17, 29)),
+                          ),
+                          grain(chalkText),
+                        ],
                       ),
               ),
             ),
@@ -211,6 +252,10 @@ class _WispBoardState extends State<WispBoard>
           Positioned.fromRect(
             rect: WispBoard._hold,
             child: Image.asset('assets/brand/wisp/hold.webp', fit: BoxFit.fill),
+          ),
+          // The claws curl over the top of the twig, in front of it.
+          Positioned.fill(
+            child: CustomPaint(painter: _Claws(pawL, pawR, tilt, dark: dark)),
           ),
         ],
       ),
@@ -319,4 +364,69 @@ class _Twig extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Wisp's claws: 3 cream hooks on each paw that rise over the twig and curl
+/// in toward the board, as on the quest card.
+class _Claws extends CustomPainter {
+  final Offset left, right;
+  final double tilt;
+  final bool dark;
+  const _Claws(this.left, this.right, this.tilt, {required this.dark});
+
+  /// One claw in paw space: x across the twig, y up from its middle.
+  static Path _claw(double x, double inward, double lean) {
+    const steps = 14;
+    final base = Offset(x, 1.5);
+    final top = Offset(x + lean - inward * 0.8, -20);
+    final tip = Offset(x + lean + inward * 5, -12.5);
+    Offset at(double t) =>
+        base * ((1 - t) * (1 - t)) + top * (2 * (1 - t) * t) + tip * (t * t);
+    final l = <Offset>[], r = <Offset>[];
+    for (var i = 0; i <= steps; i++) {
+      final t = i / steps;
+      final a = at(math.max(0, t - 0.01)), b = at(math.min(1, t + 0.01));
+      final d = b - a;
+      final n = Offset(-d.dy, d.dx) / d.distance;
+      final w = 2.4 * (1 - t) + 0.3 * t;
+      l.add(at(t) + n * w);
+      r.add(at(t) - n * w);
+    }
+    return Path()..addPolygon([...l, ...r.reversed], true);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fill = Paint()
+      ..shader = ui.Gradient.linear(
+        const Offset(0, -20),
+        const Offset(0, 2),
+        dark
+            ? const [Color(0xFFFFF8EA), Color(0xFFEBD3B4)]
+            : const [Color(0xFFFFFCF4), Color(0xFFF2DABC)],
+      );
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.7
+      ..color = const Color(0xB3A8754E);
+    final shade = Paint()
+      ..color = const Color(0x40492C18)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.8);
+    for (final (paw, inward) in [(left, 1.0), (right, -1.0)]) {
+      canvas.save();
+      canvas.translate(paw.dx, paw.dy);
+      canvas.rotate(tilt);
+      for (var i = -1; i <= 1; i++) {
+        final claw = _claw(i * 5.2, inward, i * 1.2);
+        canvas.drawPath(claw.shift(const Offset(0.6, 1)), shade);
+        canvas.drawPath(claw, fill);
+        canvas.drawPath(claw, edge);
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Claws old) =>
+      old.left != left || old.right != right || old.dark != dark;
 }

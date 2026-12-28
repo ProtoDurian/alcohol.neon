@@ -1,4 +1,5 @@
 import 'package:alcohol_neon/features/quest/invite_code_sheet.dart';
+import 'package:alcohol_neon/features/quest/quest_starters.dart';
 import 'package:alcohol_neon/features/quest/today_quests.dart';
 import 'package:alcohol_neon/generated/zinc/models/challenge_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_overview_habit_res.dart';
@@ -124,6 +125,67 @@ void main() {
       expect(inviteCodeFrom('  k7Pq2XwT9a '), 'k7Pq2XwT9a');
       expect(inviteCodeFrom('see you at 6'), isNull);
       expect(inviteCodeFrom('https://t.lazytax.club/f/abcdefgh'), isNull);
+    });
+  });
+
+  group('parseHabit', () {
+    (String, double?, String?) parts(String typed) {
+      final t = parseHabit(typed);
+      return (t.habit, t.amount, t.unit);
+    }
+
+    test('splits the goal off the end, in the list spelling', () {
+      expect(parts('Practise guitar 15 minutes'), (
+        'Practise guitar',
+        15,
+        'minutes',
+      ));
+      expect(parts('Run 5 km a day'), ('Run', 5, 'km'));
+      expect(parts('Walk 1 hr'), ('Walk', 1, 'hours'));
+      expect(parts('Swim 2,5 miles'), ('Swim', 2.5, 'mi'));
+    });
+
+    test('a number alone is times; another word is the host own unit', () {
+      expect(parts('Push ups 20'), ('Push ups', 20, 'times'));
+      expect(parts('Drink 2 litres'), ('Drink', 2, 'litres'));
+    });
+
+    test('keeps the whole text when there is no goal it can use', () {
+      expect(parts('Journal'), ('Journal', null, null));
+      expect(parts('20 minutes'), ('20 minutes', null, null));
+      expect(parts('Walk 0 minutes'), ('Walk 0 minutes', null, null));
+      expect(parts('Walk 100001 steps'), ('Walk 100001 steps', null, null));
+    });
+  });
+
+  group('questName', () {
+    test('is the task when it fits 40 characters', () {
+      expect(questName('Read', 10, 'pages'), 'Read 10 pages');
+    });
+
+    test('drops the goal before cutting the habit', () {
+      const habit = 'Practise the guitar with my sister'; // 34
+      expect(questName(habit, 15, 'minutes'), habit);
+    });
+
+    test('cuts a long habit at a word, 40 characters at most', () {
+      final name = questName(
+        'Practise the guitar slowly with my little sister after dinner',
+        null,
+        null,
+      );
+      expect(name, 'Practise the guitar slowly with my…');
+      expect(name.length, lessThanOrEqualTo(40));
+    });
+  });
+
+  group('measureOf', () {
+    test('matches what Strava can count: time and distance only', () {
+      expect(measureOf(null), 'done');
+      expect(measureOf('hours'), 'time');
+      expect(measureOf('mi'), 'distance');
+      expect(measureOf('pages'), 'count');
+      expect(measureOf('litres'), 'count');
     });
   });
 }

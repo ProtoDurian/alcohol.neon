@@ -14,9 +14,8 @@ Future<void> openQuest(BuildContext context, String id) => Navigator.of(
   context,
 ).push(MaterialPageRoute<void>(builder: (_) => QuestPageView(id: id)));
 
-Future<void> openStartQuest(BuildContext context) => Navigator.of(
-  context,
-).push(MaterialPageRoute<void>(builder: (_) => const StartQuestView()));
+Future<void> openStartQuest(BuildContext context) =>
+    Navigator.of(context).push(questFlowRoute<void>(const StartQuestView()));
 
 /// An invite link's code: the join screen.
 Future<void> openJoin(BuildContext context, String code) => Navigator.of(
