@@ -167,7 +167,10 @@ const week = [
 
 /// "every day", "Monday to Friday", "weekends", "Monday", or "Mon, Wed, Fri".
 String daysText(List<String> days) {
-  final on = [for (final d in week) if (days.contains(d)) d];
+  final on = [
+    for (final d in week)
+      if (days.contains(d)) d,
+  ];
   if (on.length == 7) return 'every day';
   if (on.length == 1) return on.first;
   if (on.length == 2 && on.contains('Saturday') && on.contains('Sunday')) {

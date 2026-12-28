@@ -119,23 +119,23 @@ class _WheelColumnState<T> extends State<WheelColumn<T>> {
         child: SizedBox(
           width: _width(context),
           child: ListWheelScrollView.useDelegate(
-              controller: _scroll,
-              itemExtent: QuestWheel.row,
-              diameterRatio: 1000,
-              physics: const FixedExtentScrollPhysics(),
-              onSelectedItemChanged: (i) {
-                HapticFeedback.selectionClick();
-                setState(() => at = i);
-                widget.onChanged(widget.items[i]);
-              },
-              childDelegate: ListWheelChildBuilderDelegate(
-                childCount: widget.items.length,
-                builder: (context, i) => WheelText(
-                  widget.text(widget.items[i]),
-                  far: (i - at).abs(),
-                  color: k.ink,
-                ),
+            controller: _scroll,
+            itemExtent: QuestWheel.row,
+            diameterRatio: 1000,
+            physics: const FixedExtentScrollPhysics(),
+            onSelectedItemChanged: (i) {
+              HapticFeedback.selectionClick();
+              setState(() => at = i);
+              widget.onChanged(widget.items[i]);
+            },
+            childDelegate: ListWheelChildBuilderDelegate(
+              childCount: widget.items.length,
+              builder: (context, i) => WheelText(
+                widget.text(widget.items[i]),
+                far: (i - at).abs(),
+                color: k.ink,
               ),
+            ),
           ),
         ),
       ),
@@ -149,9 +149,9 @@ class _WheelColumnState<T> extends State<WheelColumn<T>> {
       final p = TextPainter(
         text: TextSpan(
           text: widget.text(x),
-          style: DefaultTextStyle.of(
-            context,
-          ).style.merge(const TextStyle(fontSize: 29, fontWeight: FontWeight.w600)),
+          style: DefaultTextStyle.of(context).style.merge(
+            const TextStyle(fontSize: 29, fontWeight: FontWeight.w600),
+          ),
         ),
         textDirection: TextDirection.ltr,
         textScaler: MediaQuery.textScalerOf(context),
@@ -168,9 +168,8 @@ class WheelFixed extends StatelessWidget {
   const WheelFixed(this.text, {super.key});
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: WheelText(text, far: 0, color: QuestInk.of(context).ink),
-  );
+  Widget build(BuildContext context) =>
+      Center(child: WheelText(text, far: 0, color: QuestInk.of(context).ink));
 }
 
 /// The mockup's `.wc b`, `s` and `.far`: 29, then 23 at 60%, then 19 at 32%.
