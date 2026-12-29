@@ -4,6 +4,7 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/quests_feature.dart';
 import '../../session/session_controller.dart';
 import '../friends/friend_relation.dart';
 import '../friends/friends_view.dart';
@@ -35,25 +36,47 @@ class NfcDeepLinkService extends ChangeNotifier {
   String? get pendingTagId => _pendingTagId;
   String? get pendingInviteCode => _pendingInviteCode;
 
-  /// A quest invite (`/c/{code}`) or a quest widget's tap (its quest id).
-  bool get hasQuest => _pendingQuestCode != null || _pendingQuestId != null;
+  /// A quest invite (`/c/{code}`) or a quest widget's tap (its quest id),
+  /// ready to open: quests are on.
+  bool get hasQuest =>
+      _questsOn == true &&
+      (_pendingQuestCode != null || _pendingQuestId != null);
 
   /// The habit version whose Scan tag was tapped on a home screen widget.
   String? get pendingScan => _pendingScan;
 
-  /// [quests]: whether quest links count (AppConfig.friendQuests); when
-  /// off they are ignored like any unknown link. Invite links (`/c/`, `/f/`)
-  /// count on the tag host and on [inviteBase] (AppConfig.inviteLinkBaseUrl).
-  void start(Uri nfcTagBase, {Uri? inviteBase, bool quests = true}) {
+  /// [quests]: whether quest links count (null: always). A quest link that
+  /// arrives before it is known (a cold-start tap) waits for it; it opens
+  /// only while quests are on, and is dropped like any unknown link when
+  /// they are off. Invite links (`/c/`, `/f/`) count on the tag host and on
+  /// [inviteBase] (AppConfig.inviteLinkBaseUrl).
+  void start(Uri nfcTagBase, {Uri? inviteBase, QuestsFeature? quests}) {
     _nfcTagBase = nfcTagBase;
     _hosts = {nfcTagBase.host, ?inviteBase?.host};
-    _quests = quests;
+    if (quests != null && _quests == null) {
+      _quests = quests..addListener(_questsChanged);
+    }
     _sub ??= _links().listen(receive);
   }
 
   Uri? _nfcTagBase;
   Set<String> _hosts = const {};
-  bool _quests = true;
+  QuestsFeature? _quests;
+
+  /// true: on; false: off; null: not known yet.
+  bool? get _questsOn {
+    final q = _quests;
+    if (q == null) return true;
+    return q.known ? q.value : null;
+  }
+
+  void _questsChanged() {
+    if (_questsOn == false) {
+      _pendingQuestCode = null;
+      _pendingQuestId = null;
+    }
+    notifyListeners();
+  }
 
   /// The invite hosts [start] reads links from.
   Set<String> get hosts => _hosts;
@@ -72,7 +95,7 @@ class NfcDeepLinkService extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (_quests) {
+    if (_questsOn != false) {
       if (questIdFromUri(uri) case final id?) {
         _pendingQuestId = id;
         notifyListeners();
@@ -107,8 +130,10 @@ class NfcDeepLinkService extends ChangeNotifier {
     return v == null || v.isEmpty ? null : v;
   }
 
-  /// Takes the pending quest link: its invite code or its quest id.
+  /// Takes the pending quest link: its invite code or its quest id. Nothing
+  /// while quests are not on (a link waiting for the switch stays parked).
   ({String? code, String? id}) consumeQuest() {
+    if (_questsOn != true) return (code: null, id: null);
     final r = (code: _pendingQuestCode, id: _pendingQuestId);
     if (r.code != null) onInviteOpened?.call();
     _pendingQuestCode = null;
@@ -175,6 +200,7 @@ class NfcDeepLinkService extends ChangeNotifier {
   @override
   void dispose() {
     _sub?.cancel();
+    _quests?.removeListener(_questsChanged);
     super.dispose();
   }
 }

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_config.dart';
+import '../../config/quests_feature.dart';
 import '../../core/launch_timeline.dart';
 import '../../core/navigation.dart';
 import '../../core/problem.dart';
@@ -527,6 +528,8 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     final api = context.read<SessionController>().auth.makeApiClient()
       ..resetConnections();
     unawaited(api.warmUp());
+    // zinc may have turned quests on or off while the app sat open.
+    unawaited(QuestsFeature.instance.refresh(api));
     context.read<BuffersController>().load();
     await context.read<SessionController>().syncDeviceTimezone();
     // Quiet: Today stays on screen while it refreshes.
@@ -568,9 +571,12 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
               DashboardPhase.ready => _Today(c: c),
             },
             if (_seen.contains(1))
-              AppConfig.current.friendQuests
-                  ? const QuestHomeView()
-                  : const FriendsView(tab: true)
+              ValueListenableBuilder<bool>(
+                valueListenable: QuestsFeature.instance,
+                builder: (_, quests, _) => quests
+                    ? const QuestHomeView()
+                    : const FriendsView(tab: true),
+              )
             else
               const SizedBox.shrink(),
             if (_seen.contains(2))
@@ -680,11 +686,18 @@ class _TodayState extends State<_Today> {
     });
     widget.c.addListener(_watchChecks);
     _openRow.addListener(_revealed);
+    QuestsFeature.instance.addListener(_questsChanged);
+  }
+
+  // Quest habits move into their own card when quests turn on.
+  void _questsChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     widget.c.removeListener(_watchChecks);
+    QuestsFeature.instance.removeListener(_questsChanged);
     _openRow.dispose();
     _tick.cancel();
     _offerTimer?.cancel();
@@ -895,11 +908,12 @@ class _TodayState extends State<_Today> {
     // Today splits in two: what is still on the list, and what is finished
     // for the day (a row just checked off lingers on the list a moment).
     // Quest habits sit in their own card above To do.
-    final quests = <TodayQuestHabit>[];
+    final quests = QuestsFeature.instance.value;
+    final questHabits = <TodayQuestHabit>[];
     final first = <TodayItem>[], later = <TodayItem>[];
     for (final i in items) {
-      if (i.habit.challengeId != null && AppConfig.current.friendQuests) {
-        quests.add((habit: i.habit, done: i.state == TodayState.done));
+      if (i.habit.challengeId != null && quests) {
+        questHabits.add((habit: i.habit, done: i.state == TodayState.done));
         continue;
       }
       final finished = i.closed && !_linger.containsKey(i.habit.id);
@@ -980,13 +994,13 @@ class _TodayState extends State<_Today> {
                   : const SizedBox.shrink(),
             ),
           ),
-        if (quests.isNotEmpty) ...[
+        if (questHabits.isNotEmpty) ...[
           (
             'quests',
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: TodayQuests(
-                habits: quests,
+                habits: questHabits,
                 onCheck: (h) => _check(context, c, h),
               ),
             ),
