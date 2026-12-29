@@ -169,6 +169,7 @@ derive_entitlements "$APP" "$SCRATCH/app.entitlements" "$NEW_ID"
 LANDSCAPE_ENTS=$(landscape_entitlements_file "$ROOT" "$LANDSCAPE")
 add_sign_in_with_apple "$SCRATCH/app.entitlements" "$LANDSCAPE_ENTS"
 add_push_notifications "$SCRATCH/app.entitlements" "$LANDSCAPE_ENTS"
+add_associated_domains "$SCRATCH/app.entitlements" "$LANDSCAPE_ENTS"
 
 cp "$SCRATCH/app.mobileprovision" "$APP/embedded.mobileprovision"
 cp "$SCRATCH/widget.mobileprovision" "$APPEX/embedded.mobileprovision"
@@ -281,6 +282,18 @@ fi
 if [ "$grep_rc" -eq 0 ]; then
   echo "stamp-ios doctor: wildcard entitlement leaked into the app signature" >&2
   exit 1
+fi
+# Every Universal Link host the landscape's entitlements name must be signed
+# in, or its links open the browser instead of the app.
+if [ -n "$LANDSCAPE_ENTS" ]; then
+  i=0
+  while domain=$(/usr/libexec/PlistBuddy -c "Print :com.apple.developer.associated-domains:$i" "$LANDSCAPE_ENTS" 2>/dev/null); do
+    grep -qF "<string>$domain</string>" <<<"$app_ents" || {
+      echo "stamp-ios doctor: app signature lacks $domain" >&2
+      exit 1
+    }
+    i=$((i + 1))
+  done
 fi
 # The checks above ran against the extracted tree — also assert the packed IPA
 # itself carries the pieces App Store validation demands.
