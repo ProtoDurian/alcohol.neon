@@ -213,8 +213,23 @@ class _QuestPageViewState extends State<QuestPageView> {
     }
     return switch (quest.status) {
       'waiting' => _waiting(quest),
+      'active' => _active(quest),
       'ended' => _ended(quest),
-      _ => _active(quest),
+      // Stopped, or a status this app doesn't know yet: show the quest and
+      // offer nothing to do in it.
+      final status => QuestScaffold(
+        title: quest.name ?? '',
+        children: [
+          const SizedBox(height: 160),
+          Text(
+            status == 'cancelled'
+                ? 'This quest was stopped.'
+                : 'Update LazyTax to see this quest.',
+            textAlign: TextAlign.center,
+            style: QuestText.body(QuestInk.of(context)),
+          ),
+        ],
+      ),
     };
   }
 
@@ -296,7 +311,7 @@ class _QuestPageViewState extends State<QuestPageView> {
     );
     final open = [
       for (final m in todayRows)
-        if (m.canNudge && m.status != 'done' && m.user.userId != me) m,
+        if (m.canNudge && m.status == 'not_yet' && m.user.userId != me) m,
     ];
 
     // A friend who just joined: their practice day costs nothing.
