@@ -56,13 +56,23 @@ class PushService extends ChangeNotifier {
         sound: true,
       );
       FirebaseMessaging.onMessageOpenedApp.listen(_open);
-      FirebaseMessaging.onMessage.listen(dropSettledReminder);
+      FirebaseMessaging.onMessage.listen(_arrived);
       final initial = await m.getInitialMessage();
       if (initial != null) _open(initial);
       _ready = true;
     } catch (e) {
       debugPrint('Push is off: $e');
     }
+  }
+
+  /// Counts pushes that arrived while the app was open. Each one means zinc
+  /// changed something (a Strava done tick, a quest, a new Inbox item), so
+  /// Today and the Inbox badge re-read when it changes.
+  final ValueNotifier<int> arrivals = ValueNotifier(0);
+
+  Future<void> _arrived(RemoteMessage message) async {
+    arrivals.value++;
+    await dropSettledReminder(message);
   }
 
   void _open(RemoteMessage message) {

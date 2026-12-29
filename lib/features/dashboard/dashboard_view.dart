@@ -389,6 +389,7 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     WidgetsBinding.instance.addPostFrameCallback((_) => _scanFromWidget());
     // A tapped push (a Strava cheer) opens Today, with its tick.
     PushService.instance.addListener(_openTodayFromPush);
+    PushService.instance.arrivals.addListener(_reloadOnPush);
     WidgetsBinding.instance.addPostFrameCallback((_) => _openTodayFromPush());
   }
 
@@ -403,6 +404,12 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     Navigator.of(context).popUntil((r) => r.isFirst);
     _selectTab(0);
     _dashboard.load(quiet: true);
+  }
+
+  /// A push while Today is open (e.g. Strava finished a habit): show zinc's
+  /// state now, so no circle stays tappable for a day that is already done.
+  void _reloadOnPush() {
+    if (mounted) _dashboard.load(quiet: true);
   }
 
   NfcDeepLinkService? _links;
@@ -491,6 +498,7 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     _links?.removeListener(_scanFromWidget);
     _dashboard.removeListener(_scanFromWidget);
     PushService.instance.removeListener(_openTodayFromPush);
+    PushService.instance.arrivals.removeListener(_reloadOnPush);
     routeObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

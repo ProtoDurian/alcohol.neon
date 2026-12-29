@@ -4,13 +4,14 @@ import 'package:provider/provider.dart';
 import '../../core/navigation.dart';
 import '../../core/problem.dart';
 import '../../data/inbox_repository.dart';
+import '../../services/push_service.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
 import 'inbox_view.dart';
 
-/// The Today header's inbox button with an unread badge. No push yet, so the
-/// count is re-read when Today loads, when the app resumes and when the user
-/// comes back to Today from another screen.
+/// The Today header's inbox button with an unread badge. The count is re-read
+/// when Today loads, when the app resumes, when a push arrives while the app
+/// is open and when the user comes back to Today from another screen.
 class InboxBell extends StatefulWidget {
   const InboxBell({super.key});
 
@@ -31,6 +32,7 @@ class _InboxBellState extends State<InboxBell>
     WidgetsBinding.instance.addObserver(this);
     _session = context.read<SessionController>();
     _inbox = InboxRepository(_session.auth.makeApiClient());
+    PushService.instance.arrivals.addListener(_refresh);
     _refresh();
   }
 
@@ -43,6 +45,7 @@ class _InboxBellState extends State<InboxBell>
 
   @override
   void dispose() {
+    PushService.instance.arrivals.removeListener(_refresh);
     routeObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

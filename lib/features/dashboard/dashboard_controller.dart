@@ -393,6 +393,21 @@ class DashboardController extends ChangeNotifier {
         // A successful reload re-plans reminders itself; if it failed, re-plan
         // from the acknowledged action so today's reminder still goes away.
         if (_current && _refreshError != null) unawaited(_syncReminders());
+      // zinc has no open day to settle: most often another proof (Strava)
+      // already did, while this list was stale. Show what zinc has now, and
+      // say something only if the habit still looks open after that.
+      case Err(:final problem) when problem.status == 404:
+        _busy.remove(habitId);
+        await load(quiet: true);
+        if (!_current) return;
+        final now = habits.where((h) => h.id == habitId).firstOrNull;
+        if (now != null &&
+            todayStateOf(now, todayStatus(now)) == TodayState.todo) {
+          _actionError = Problem.local(
+            'Can’t tick this one right now. Try again soon.',
+            status: 404,
+          );
+        }
       case Err(:final problem):
         _actionError = problem;
     }
