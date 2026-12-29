@@ -16,6 +16,11 @@ import '../core/problem.dart';
 class ApiClient {
   final Uri baseUrl;
   final Future<String?> Function() tokenProvider;
+
+  /// A newer token after zinc refused the one sent (see
+  /// [AuthService.renewZincAccessToken]); without it a 401 asks
+  /// [tokenProvider] again.
+  final Future<String?> Function(String refused)? renewToken;
   late http.Client _client;
 
   /// The dart:io pool under [_client] when this client made its own.
@@ -46,6 +51,7 @@ class ApiClient {
   ApiClient({
     required this.baseUrl,
     required this.tokenProvider,
+    this.renewToken,
     http.Client? client,
   }) {
     if (client != null) {
@@ -209,12 +215,15 @@ class ApiClient {
     } catch (e) {
       return fail(Problem.network(e));
     }
-    // zinc refused the token: once, with a newer one if the sign-in has one
-    // (the token ran out on the way). zinc did nothing with the refused
+    // zinc refused the token: once, with a newer one (the token ran out on
+    // the way, or the phone's clock is off so the SDK still trusted it). zinc did nothing with the refused
     // request, so sending it again is safe for a write too.
     final sent = headers['Authorization'];
     if (res.statusCode == 401 && requiresAuth && sent != null) {
-      final token = await tokenProvider();
+      final renew = renewToken;
+      final token = renew == null
+          ? await tokenProvider()
+          : await renew(sent.substring('Bearer '.length));
       if (token == null) return fail(Problem.unauthenticated);
       if ('Bearer $token' != sent) {
         headers['Authorization'] = 'Bearer $token';

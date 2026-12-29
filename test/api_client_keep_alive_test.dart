@@ -149,4 +149,44 @@ void main() {
       expect(seen.single.headers.containsKey('Authorization'), isFalse);
     });
   });
+
+  group('a refused token', () {
+    test('a write is sent again once with the renewed token', () async {
+      final seen = <String?>[];
+      final refused = <String>[];
+      final api = ApiClient(
+        baseUrl: Uri.parse('https://zinc.test'),
+        tokenProvider: () async => 'old',
+        renewToken: (t) async {
+          refused.add(t);
+          return 'new';
+        },
+        client: MockClient((r) async {
+          seen.add(r.headers['Authorization']);
+          return r.headers['Authorization'] == 'Bearer new'
+              ? http.Response('{}', 200)
+              : http.Response('', 401);
+        }),
+      );
+      expect(await api.post('/x', null, (j) => j), isA<Ok<dynamic>>());
+      expect(refused, ['old']);
+      expect(seen, ['Bearer old', 'Bearer new']);
+    });
+
+    test('the same token again is not sent again', () async {
+      var calls = 0;
+      final api = ApiClient(
+        baseUrl: Uri.parse('https://zinc.test'),
+        tokenProvider: () async => 'old',
+        renewToken: (t) async => t,
+        client: MockClient((r) async {
+          calls++;
+          return http.Response('', 401);
+        }),
+      );
+      final r = await api.get('/x', (j) => j);
+      expect((r as Err<dynamic>).problem.status, 401);
+      expect(calls, 1);
+    });
+  });
 }

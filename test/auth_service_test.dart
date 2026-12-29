@@ -2,9 +2,12 @@
 // (PlatformException CANCELED from flutter_web_auth_2, rethrown unwrapped by
 // logto_dart_sdk) is benign; anything else is a real failure.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:airwallex_payment_flutter/types/environment.dart';
 import 'package:alcohol_neon/auth/auth_service.dart';
@@ -487,6 +490,95 @@ void main() {
       await auth.signIn();
       await storage.write(key: 'logto_id_token', value: 'new');
       expect(saved.values['logto_id_token'], 'new');
+    },
+  );
+
+  test(
+    'a zinc 401 on a token the SDK still trusts renews it with the SDK refresh',
+    () async {
+      // The phone's clock is behind, so the saved token still looks fresh to
+      // logto_dart_sdk while zinc says it ran out. The real SDK client must
+      // refresh it, keep the user signed in and save the rotated refresh token.
+      const zinc = 'https://api.zinc.example';
+      final resourceConfig = AppConfig(
+        landscape: Landscape.lapras,
+        zincBaseUrl: Uri.parse('https://zinc.example.com'),
+        logtoEndpoint: 'https://logto.example.com',
+        logtoAppId: 'test-app-id',
+        zincResource: zinc,
+        airwallexEnv: Environment.demo,
+        nfcTagBaseUrl: Uri.parse('https://t.lazytax.club/t/'),
+      );
+      String b64(Object o) =>
+          base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
+      final saved = _SavedStore()
+        ..values['logto_refresh_token'] = 'refresh-1'
+        ..values['logto_id_token'] =
+            '${b64({'alg': 'none'})}.${b64({'sub': 'u1', 'iss': 'x', 'aud': 'test-app-id', 'exp': 9999999999, 'iat': 1})}.c2ln'
+        ..values['logto_access_token'] = jsonEncode({
+          '@$zinc': {
+            'token': 'old',
+            'scope': '',
+            'expiresAt': DateTime.now()
+                .add(const Duration(hours: 1))
+                .toUtc()
+                .toIso8601String(),
+          },
+        });
+      const json = {'content-type': 'application/json'};
+      final grants = <Map<String, String>>[];
+      final logto = MockClient((req) async {
+        if (req.url.path.endsWith('openid-configuration')) {
+          return http.Response(
+            jsonEncode({
+              'authorization_endpoint': 'https://logto.example.com/oidc/auth',
+              'token_endpoint': 'https://logto.example.com/oidc/token',
+              'end_session_endpoint':
+                  'https://logto.example.com/oidc/session/end',
+              'revocation_endpoint':
+                  'https://logto.example.com/oidc/token/revocation',
+              'jwks_uri': 'https://logto.example.com/oidc/jwks',
+              'issuer': 'https://logto.example.com/oidc',
+              'userinfo_endpoint': 'https://logto.example.com/oidc/me',
+            }),
+            200,
+            headers: json,
+          );
+        }
+        grants.add(req.bodyFields);
+        return http.Response(
+          jsonEncode({
+            'access_token': 'new',
+            'refresh_token': 'refresh-2',
+            'scope': '',
+            'expires_in': 3600,
+          }),
+          200,
+          headers: json,
+        );
+      });
+      await http.runWithClient(() async {
+        final auth = AuthService(
+          resourceConfig,
+          storage: SessionStorage(saved),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(auth.status, AuthStatus.authenticated);
+        // The plain SDK call keeps handing back the refused token.
+        expect(await auth.zincAccessToken(), 'old');
+        expect(grants, isEmpty);
+
+        expect(await auth.renewZincAccessToken('old'), 'new');
+        expect(grants.single['grant_type'], 'refresh_token');
+        expect(grants.single['refresh_token'], 'refresh-1');
+        expect(grants.single['resource'], zinc);
+        expect(auth.status, AuthStatus.authenticated);
+        expect(saved.values['logto_refresh_token'], 'refresh-2');
+        expect(await auth.zincAccessToken(), 'new');
+        // A refusal of a token already replaced asks Logto for nothing.
+        expect(await auth.renewZincAccessToken('old'), 'new');
+        expect(grants, hasLength(1));
+      }, () => logto);
     },
   );
 }
