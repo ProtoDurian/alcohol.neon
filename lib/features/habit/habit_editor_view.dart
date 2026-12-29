@@ -16,6 +16,7 @@ import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_page.dart';
 import '../charity/charity_picker.dart';
 import '../friends/friend_watcher_sheet.dart';
@@ -126,7 +127,26 @@ class _HabitEditorViewState extends State<HabitEditorView> {
   bool _enabled = true;
   bool _loading = false; // loading an existing habit (edit)
   bool _saving = false;
+
+  /// One error at a time over the form: a short line of our own (a field
+  /// is missing) or the error card of a failed load, save or delete, with
+  /// what was being done and how to try again.
+  String? _invalid;
   Problem? _error;
+  String? _errorDoing;
+  VoidCallback? _errorRetry;
+
+  void _fail(Problem p, String doing, VoidCallback? retry) {
+    _invalid = null;
+    _error = p;
+    _errorDoing = doing;
+    _errorRetry = retry;
+  }
+
+  void _invalidate(String line) {
+    _error = null;
+    _invalid = line;
+  }
 
   @override
   void initState() {
@@ -185,7 +205,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
           _prefillDefaultCharity();
         }
       case Err(:final problem):
-        _error = problem;
+        _fail(problem, 'open this habit', _loadExisting);
     }
     setState(() => _loading = false);
   }
@@ -332,20 +352,22 @@ class _HabitEditorViewState extends State<HabitEditorView> {
     }
   }
 
-  /// Friendly message for save failures, mirroring the vacation view's mapping.
-  /// zinc's TierInsufficient (RFC7807 type ending in `/v1/tier_insufficient`,
-  /// title "Tier Insufficient") historically arrived with an EMPTY detail, so
-  /// match it explicitly and explain that the plan's habit limit was hit instead
-  /// of leaking a blank or raw server string. (Upgrade CTA sheet: 86ey77mr6.)
-  String _friendly(Problem p) {
-    final type = p.type.toLowerCase();
-    final title = p.title.toLowerCase();
-    if (type.contains('tier_insufficient') ||
-        (title.contains('tier') && title.contains('insufficient'))) {
-      return 'You’ve reached your plan’s habit limit. '
-          'Remove a habit or upgrade your plan to add more.';
+  /// A 400's field errors as the short line of the field they name, so
+  /// that field is marked in our own words. Null when none is one we know.
+  String? _fieldLine(Problem p) {
+    for (final key in (p.errors ?? const {}).keys) {
+      switch (key.toLowerCase()) {
+        case 'task':
+          return 'Give the habit a name';
+        case 'daysofweek':
+          return 'Choose at least one day';
+        case 'charityid':
+          return 'Choose a charity';
+        case 'stake':
+          return 'Stake must be a number';
+      }
     }
-    return p.displayMessage;
+    return null;
   }
 
   String? _validate() {
@@ -359,7 +381,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
   Future<void> _save() async {
     final problem = _validate();
     if (problem != null) {
-      setState(() => _error = Problem.local(problem));
+      setState(() => _invalidate(problem));
       return;
     }
     final uid = _session.userId;
@@ -369,7 +391,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
         ? _existingTimezone
         : _session.config?.timezone ?? 'UTC';
     if (tz == null || tz.isEmpty) {
-      setState(() => _error = Problem.local('Reload the habit before saving.'));
+      setState(() => _invalidate('Reload the habit before saving.'));
       return;
     }
     // zinc validates DaysOfWeek case-sensitively on update — keep canonical order.
@@ -381,6 +403,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
     setState(() {
       _saving = true;
       _error = null;
+      _invalid = null;
     });
 
     // Gate staked habits on payment consent. A positive stake needs a card on
@@ -392,7 +415,10 @@ class _HabitEditorViewState extends State<HabitEditorView> {
       if (consent case Err(:final problem)) {
         setState(() {
           _saving = false;
-          _error = problem;
+          // Cancelled: nothing went wrong.
+          if (!identical(problem, ConsentService.cancelled)) {
+            _fail(problem, 'set up your card', _save);
+          }
         });
         return;
       }
@@ -400,23 +426,31 @@ class _HabitEditorViewState extends State<HabitEditorView> {
 
     // With nothing at stake there is no charity to pay, so none is saved.
     final charityId = _staked ? _charityId : null;
-    final Result<dynamic> res;
+    Result<dynamic> res;
     if (widget.isEdit) {
-      res = await _session.habits.update(
-        uid,
-        widget.habitId!,
-        UpdateHabitReq(
-          task: _task.text.trim(),
-          daysOfWeek: days,
-          habitTime: _wire(_habitTime),
-          notificationTime: _wire(_reminder, seconds: true),
-          stake: _stakeWire,
-          charityId: charityId,
-          enabled: _enabled,
-          timezone: tz,
-          pictureKey: _pictureWire,
-        ),
+      final req = UpdateHabitReq(
+        task: _task.text.trim(),
+        daysOfWeek: days,
+        habitTime: _wire(_habitTime),
+        notificationTime: _wire(_reminder, seconds: true),
+        stake: _stakeWire,
+        charityId: charityId,
+        enabled: _enabled,
+        timezone: tz,
+        pictureKey: _pictureWire,
       );
+      res = await _session.habits.update(uid, widget.habitId!, req);
+      // No clear answer: it may have saved. Reload first, and if the habit
+      // now holds what was sent, that is the result.
+      if (res case Err(
+        :final problem,
+      ) when problem.noAnswer || problem.status >= 500) {
+        final again = await _session.habits.byId(uid, widget.habitId!);
+        if (again case Ok(:final value) when _holds(value, req)) {
+          res = Ok(value);
+        }
+        if (!mounted) return;
+      }
     } else {
       res = await _session.habits.create(
         uid,
@@ -443,11 +477,41 @@ class _HabitEditorViewState extends State<HabitEditorView> {
         }
         Navigator.of(context).pop(true);
       case Err(:final problem):
+        final field = _fieldLine(problem);
+        // A new habit with no answer may have been made: no Try again, so
+        // there's never a second one. A save of the same answers is safe.
+        final unknown = problem.noAnswer || problem.status >= 500;
         setState(() {
           _saving = false;
-          _error = problem;
+          if (field != null) {
+            _invalidate(field);
+          } else {
+            _fail(
+              problem,
+              widget.isEdit ? 'save ${_task.text.trim()}' : 'create the habit',
+              widget.isEdit || !unknown ? _save : null,
+            );
+          }
         });
     }
+  }
+
+  /// Whether the saved habit [h] holds what [req] sent. A null picture key
+  /// keeps the saved one, so it matches any.
+  static bool _holds(HabitVersionRes h, UpdateHabitReq req) {
+    String? clock(String? t) =>
+        t == null || t.length < 5 ? t : t.substring(0, 5);
+    final days = h.daysOfWeek ?? const [];
+    final sent = req.daysOfWeek ?? const [];
+    return h.task == req.task &&
+        days.length == sent.length &&
+        days.toSet().containsAll(sent) &&
+        clock(h.habitTime) == clock(req.habitTime) &&
+        clock(h.notificationTime) == clock(req.notificationTime) &&
+        double.tryParse(h.stake ?? '0') == double.tryParse(req.stake ?? '0') &&
+        (h.charityId ?? '') == (req.charityId ?? '') &&
+        h.timezone == req.timezone &&
+        (req.pictureKey == null || h.pictureKey == req.pictureKey);
   }
 
   /// After Create: tells the chosen friends, binds the Strava proof and links
@@ -462,7 +526,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
         uid,
         habitId,
         _friendsDraft,
-        title: 'Habit created, but friends weren’t saved',
+        doing: 'save your friends',
       );
       if (!saved) failed.add('your friends');
       if (!mounted) return;
@@ -506,14 +570,14 @@ class _HabitEditorViewState extends State<HabitEditorView> {
     );
   }
 
-  /// Saves [friends] as the habit's friends stake. On failure it says what
-  /// happened in [title] and offers to try again; false when the user gives
-  /// up with "Not now".
+  /// Saves [friends] as the habit's friends stake. On failure a sheet says
+  /// it couldn't [doing] and offers to try again; false when the user closes
+  /// it.
   Future<bool> _saveFriends(
     String uid,
     String habitId,
     List<FriendRes> friends, {
-    required String title,
+    required String doing,
   }) async {
     final stakes = FriendStakeRepository(_session.auth.makeApiClient());
     final ids = [for (final f in friends) f.userId];
@@ -527,13 +591,14 @@ class _HabitEditorViewState extends State<HabitEditorView> {
         case Err(problem: final p):
           problem = p;
       }
-      final retry = await showGlassConfirm(
+      var retry = false;
+      await showErrorSheet(
         context,
-        title: title,
-        message: problem.displayMessage,
-        confirmLabel: 'Try again',
-        cancelLabel: 'Not now',
-        destructive: false,
+        problem,
+        screen: 'habit_editor',
+        doing: doing,
+        thing: 'habit',
+        onRetry: () => retry = true,
       );
       if (!retry || !mounted) return false;
     }
@@ -563,7 +628,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
       uid,
       widget.habitId!,
       friends,
-      title: 'Friends weren’t saved',
+      doing: 'save your friends',
     );
     if (!mounted) return;
     setState(() {
@@ -673,7 +738,11 @@ class _HabitEditorViewState extends State<HabitEditorView> {
       case Err(:final problem):
         setState(() {
           _saving = false;
-          _error = problem;
+          _fail(
+            problem,
+            'delete ${name.isEmpty ? 'the habit' : name}',
+            _delete,
+          );
         });
     }
   }
@@ -747,11 +816,24 @@ class _HabitEditorViewState extends State<HabitEditorView> {
         onPressed: _save,
       ),
       children: [
-        if (_error != null)
+        if (_invalid != null)
           GlassBanner(
             icon: Icons.error_outline_rounded,
-            title: _friendly(_error!),
+            title: _invalid!,
             error: true,
+          ),
+        if (_error case final e?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: ErrorCard(
+              problem: e,
+              screen: 'habit_editor',
+              doing: _errorDoing,
+              thing: 'habit',
+              name: _task.text.trim(),
+              onRetry: _errorRetry,
+              onDismiss: () => setState(() => _error = null),
+            ),
           ),
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -858,18 +940,15 @@ class _HabitEditorViewState extends State<HabitEditorView> {
                 onTap: _pickCharity,
               ),
             ],
-            if (_friendsError != null)
-              GlassRow(
-                leading: const Icon(Icons.campaign_outlined),
-                title: 'Tell my friends',
-                subtitle: _friendsError!.displayMessage,
-                trailing: GlassTextButton(
-                  label: 'Retry',
-                  onPressed: () {
-                    setState(() => _friendsError = null);
-                    _loadFriends();
-                  },
-                ),
+            if (_friendsError case final e?)
+              ErrorCard(
+                problem: e,
+                screen: 'habit_editor',
+                doing: 'load your friends',
+                onRetry: () {
+                  setState(() => _friendsError = null);
+                  _loadFriends();
+                },
               )
             else if (_friendsDraft.isNotEmpty)
               GlassRow(

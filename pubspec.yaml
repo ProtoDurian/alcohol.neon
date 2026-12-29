@@ -37,7 +37,10 @@ dependencies:
 
   # Auth (Logto) — uses flutter_web_auth_2 (ASWebAuthenticationSession on iOS),
   # flutter_secure_storage for token persistence.
-  logto_dart_sdk: ^3.0.0
+  # Pinned: AuthService.renewZincAccessToken relies on LogtoClient's
+  # constructor replacing the SDK's static TokenStorage. Upgrade only with
+  # test/auth_service_test.dart's real-client renew test passing.
+  logto_dart_sdk: 3.0.0
   # HTTP client for the zinc REST API + Logto.
   http: ^1.2.2
   # Lightweight state/DI for the auth service.
@@ -180,6 +183,7 @@ flutter:
   assets:
     - assets/brand/
     - assets/brand/wisp/
+    - assets/brand/wisp/face/
     - assets/brand/board/
     - assets/brand/strava/
     - assets/habit_art/

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 
 import 'package:provider/provider.dart';
 
@@ -60,7 +61,6 @@ class _ProfileViewState extends State<ProfileView> {
 
   // Account-deletion action state (separate from the page-load _error above).
   bool _deleting = false;
-  Problem? _deleteError;
 
   // The plan for Wisp's sign, and Wisp's hints, per user.
   SubscriptionController? _plan;
@@ -189,10 +189,7 @@ class _ProfileViewState extends State<ProfileView> {
       }
     }
 
-    setState(() {
-      _deleting = true;
-      _deleteError = null;
-    });
+    setState(() => _deleting = true);
 
     final res = await session.users.deleteMe(appleCode: appleCode);
     if (!mounted) return;
@@ -214,10 +211,16 @@ class _ProfileViewState extends State<ProfileView> {
         }
         auth.signOut();
       case Err(:final problem):
-        setState(() {
-          _deleting = false;
-          _deleteError = problem;
-        });
+        setState(() => _deleting = false);
+        // account_deletion_blocked: "Pay what you owe first", See what I owe.
+        showErrorSheet(
+          context,
+          problem,
+          screen: 'profile',
+          doing: 'delete your account',
+          thing: 'account',
+          onRetry: _deleteAccount,
+        );
     }
   }
 
@@ -231,12 +234,11 @@ class _ProfileViewState extends State<ProfileView> {
       tab: widget.tab,
       children: _error != null
           ? [
-              GlassBanner(
-                icon: Icons.error_outline_rounded,
-                title: _error!.title,
-                body: _error!.detail,
-                error: true,
-                action: GlassTextButton(label: 'Retry', onPressed: _load),
+              ErrorPage(
+                problem: _error!,
+                screen: 'profile',
+                doing: 'open Me',
+                onRetry: _load,
               ),
             ]
           : _content(context),
@@ -443,17 +445,6 @@ class _ProfileViewState extends State<ProfileView> {
         kind: PaperButtonKind.danger,
         onPressed: _deleting ? null : _signOut,
       ),
-      if (_deleteError != null)
-        GlassBanner(
-          icon: Icons.error_outline_rounded,
-          title:
-              _deleteError!.status == 409 &&
-                  (_deleteError!.detail?.trim().isEmpty ?? true)
-              ? 'You have an outstanding debt. Please settle it before '
-                    'deleting your account.'
-              : _deleteError!.displayMessage,
-          error: true,
-        ),
       const SizedBox(height: 8),
       Center(
         child: GlassTextButton(

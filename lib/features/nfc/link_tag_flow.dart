@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_config.dart';
+import '../../core/error_words.dart';
 import '../../core/problem.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_modal.dart';
 import 'nfc_service.dart';
 
@@ -44,6 +46,27 @@ Future<bool> runLinkTagFlow(
   }
 
   void toast(String message) => showGlassToast(context, message);
+  // A tag that can't be used: our own words, with the tag face.
+  void tagToast(String message) =>
+      showToast(context, message, scenario: ErrorScenario.device);
+
+  /// A sheet for a failed check or link; what the person tapped: Try again,
+  /// Choose another, or null when they closed it.
+  Future<ErrorAction?> sheet(Problem problem, String doing) async {
+    ErrorAction? tapped;
+    await showErrorSheet(
+      context,
+      problem,
+      screen: 'link_tag',
+      doing: doing,
+      thing: 'tag',
+      onRetry: () => tapped = ErrorAction.retry,
+      actions: {
+        ErrorAction.chooseAnother: () => tapped = ErrorAction.chooseAnother,
+      },
+    );
+    return context.mounted ? tapped : null;
+  }
 
   _showScanSheet(context, habitName: habitName);
   var result = await scanOnce(overwriteForeign: false);
@@ -72,14 +95,19 @@ Future<bool> runLinkTagFlow(
     case Ok(:final value):
       scan = value;
     case Err(:final problem):
-      toast(problem.detail ?? problem.title);
+      showErrorToast(
+        context,
+        problem,
+        screen: 'link_tag',
+        doing: 'read the tag',
+      );
       return false;
   }
 
   final tagId = scan.tagId;
   switch (scan.kind) {
     case NfcTagKind.unusable:
-      toast(
+      tagToast(
         "This tag can't be used. It's locked by another app. "
         'Use a blank NFC sticker instead.',
       );
@@ -87,11 +115,11 @@ Future<bool> runLinkTagFlow(
     case NfcTagKind.blank:
     case NfcTagKind.foreignWritable:
       // Only reachable from the read-only paths — provision covers these.
-      toast('Could not prepare the tag. Try again.');
+      tagToast('Could not prepare the tag. Try again.');
       return false;
     case NfcTagKind.lazytax:
       if (tagId == null) {
-        toast('Could not read the tag id. Try scanning again.');
+        tagToast('Could not read the tag id. Try scanning again.');
         return false;
       }
   }
@@ -99,7 +127,7 @@ Future<bool> runLinkTagFlow(
   // Already pointing at another of my habits? Ask before stealing it.
   // (404 = fresh/unclaimed — expected, proceed silently. Any other failure
   // aborts: linking blind could silently re-point an existing mapping.)
-  if (!scan.provisioned) {
+  while (!scan.provisioned) {
     final resolved = await session.nfcTags.resolve(uid, tagId);
     if (!context.mounted) return false;
     switch (resolved) {
@@ -119,26 +147,38 @@ Future<bool> runLinkTagFlow(
         );
         if (!context.mounted || !relink) return false;
       case Err(:final problem) when problem.status != 404:
-        toast(problem.detail ?? problem.title);
-        return false;
+        if (await sheet(problem, 'check the tag') != ErrorAction.retry) {
+          return false;
+        }
+        continue;
       case Err():
         break; // 404 — unclaimed, proceed
     }
+    break;
   }
 
-  final linked = await session.nfcTags.link(uid, tagId, habitId);
-  if (!context.mounted) return false;
-  switch (linked) {
-    case Ok():
-      toast('✅ Tag linked to "$habitName". Tap it any day to complete.');
-      return true;
-    case Err(:final problem):
-      toast(
-        problem.status == 409
-            ? 'This tag belongs to another account. Use a different sticker.'
-            : (problem.detail ?? problem.title),
-      );
-      return false;
+  while (true) {
+    final linked = await session.nfcTags.link(uid, tagId, habitId);
+    if (!context.mounted) return false;
+    switch (linked) {
+      case Ok():
+        toast('✅ Tag linked to "$habitName". Tap it any day to complete.');
+        return true;
+      case Err(:final problem):
+        // 409: "This tag is on another account", Choose another scans again.
+        switch (await sheet(problem, 'link the tag')) {
+          case ErrorAction.retry:
+            continue;
+          case ErrorAction.chooseAnother when context.mounted:
+            return runLinkTagFlow(
+              context,
+              habitId: habitId,
+              habitName: habitName,
+            );
+          case _:
+            return false;
+        }
+    }
   }
 }
 

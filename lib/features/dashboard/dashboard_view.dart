@@ -27,6 +27,7 @@ import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_tab_bar.dart';
 import '../../widgets/paper_button.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../habit/create_habit_view.dart';
 import '../habit/habit_picture.dart';
 import '../habit/habit_editor_view.dart';
@@ -222,10 +223,8 @@ Future<void> _scanTag(BuildContext context, HabitOverviewHabitRes h) async {
         'That isn’t a LazyTax tag. Scan the tag for ${h.name ?? 'this habit'}.',
       );
     case Err(:final problem):
-      showGlassToast(
-        context,
-        '${problem.displayMessage} You can still tap the tick.',
-      );
+      // NFC off, a tag that didn't read; a cancelled scan says nothing.
+      showErrorToast(context, problem, screen: 'today', thing: 'tag');
   }
 }
 
@@ -386,7 +385,8 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     // A widget's Scan tag opens the app; scan once Today has the habit.
     _links = context.read<NfcDeepLinkService?>()?..addListener(_scanFromWidget);
     _dashboard = context.read<DashboardController>()
-      ..addListener(_scanFromWidget);
+      ..addListener(_scanFromWidget)
+      ..addListener(_showToastError);
     WidgetsBinding.instance.addPostFrameCallback((_) => _scanFromWidget());
     // A tapped push (a Strava cheer) opens Today, with its tick.
     PushService.instance.addListener(_openTodayFromPush);
@@ -430,6 +430,14 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
       return;
     }
     _scanTag(context, item.habit);
+  }
+
+  /// A reorder that didn't save, or an undo zinc refused: one toast.
+  void _showToastError() {
+    if (!mounted) return;
+    final t = _dashboard.takeToast();
+    if (t == null) return;
+    showErrorToast(context, t.problem, screen: 'today', doing: t.doing);
   }
 
   String? _timezone;
@@ -497,7 +505,9 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
       ..removeListener(_showTimezoneNotice)
       ..removeListener(_reloadOnTimezoneChange);
     _links?.removeListener(_scanFromWidget);
-    _dashboard.removeListener(_scanFromWidget);
+    _dashboard
+      ..removeListener(_scanFromWidget)
+      ..removeListener(_showToastError);
     PushService.instance.removeListener(_openTodayFromPush);
     PushService.instance.arrivals.removeListener(_reloadOnPush);
     routeObserver.unsubscribe(this);
@@ -564,9 +574,15 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
           children: [
             switch (c.phase) {
               DashboardPhase.loading => const AppLoader(),
-              DashboardPhase.error => _ErrorRetry(
-                message: c.error?.displayMessage ?? 'Could not load habits',
-                onRetry: c.load,
+              DashboardPhase.error => SafeArea(
+                child: ErrorPage(
+                  problem:
+                      c.error ??
+                      Problem.local('Today failed to load', type: 'neon:today'),
+                  screen: 'today',
+                  doing: 'open Today',
+                  onRetry: c.load,
+                ),
               ),
               DashboardPhase.ready => _Today(c: c),
             },
@@ -940,26 +956,34 @@ class _TodayState extends State<_Today> {
           title: 'Updating Today…',
           body: "Showing your last saved list until today's loads.",
         ),
-      if (c.refreshError != null)
-        GlassBanner(
-          icon: Icons.sync_problem,
-          title: 'Could not refresh the dashboard',
-          body:
-              'Saved actions are kept. Totals may be out of date. '
-              'Retry refresh. Do not submit the action again.',
-          action: GlassTextButton(
-            label: 'Retry',
-            onPressed: () => c.load(quiet: true),
+      // One error at a time: a failed tick, skip or undo, else a reload
+      // that failed while the last list stays.
+      if (c.actionError case final p?)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: ErrorCard(
+            problem: p,
+            screen: 'today',
+            doing: c.actionDoing,
+            name: c.actionName,
+            onRetry: switch (c.actionRetry) {
+              final retry? => () {
+                c.clearActionError();
+                retry();
+              },
+              null => null,
+            },
+            onDismiss: c.clearActionError,
           ),
-        ),
-      if (c.actionError != null)
-        GlassBanner(
-          icon: Icons.error_outline,
-          title: c.actionError!.displayMessage,
-          error: true,
-          action: IconButton(
-            icon: const Icon(Icons.close),
-            onPressed: c.clearActionError,
+        )
+      else if (c.refreshError case final p?)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: ErrorCard(
+            problem: p,
+            screen: 'today',
+            doing: 'refresh Today',
+            onRetry: () => c.load(quiet: true),
           ),
         ),
     ];
@@ -3340,30 +3364,6 @@ class _RenderSizeReport extends RenderProxyBox {
     _last = size;
     final report = size;
     WidgetsBinding.instance.addPostFrameCallback((_) => onSize(report));
-  }
-}
-
-class _ErrorRetry extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-  const _ErrorRetry({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: GlassMessage(
-            icon: Icons.cloud_off_rounded,
-            tint: Theme.of(context).colorScheme.error,
-            title: 'Could not load Today',
-            body: message,
-            actions: [GlassButton(label: 'Retry', onPressed: onRetry)],
-          ),
-        ),
-      ),
-    );
   }
 }
 

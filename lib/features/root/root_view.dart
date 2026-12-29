@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../core/problem.dart';
+import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
-import '../../widgets/glass_list.dart';
+import '../../widgets/error_card.dart';
 
 import 'package:provider/provider.dart';
 
@@ -49,14 +51,19 @@ class _AuthFailedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.read<AuthService>();
-    final problem = auth.lastError;
-    return GlassMessageScreen(
-      message: GlassMessage(
-        icon: Icons.lock_outline_rounded,
-        tint: Theme.of(context).colorScheme.error,
-        title: problem?.title ?? 'Sign-in failed',
-        body: problem?.detail,
-        actions: [GlassButton(label: 'Try again', onPressed: auth.signIn)],
+    return AmbientBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: ErrorPage(
+            problem:
+                auth.lastError ??
+                Problem.local('Sign-in failed', type: 'neon:auth'),
+            screen: 'sign_in_restore',
+            doing: 'sign in',
+            onRetry: auth.signIn,
+          ),
+        ),
       ),
     );
   }

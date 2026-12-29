@@ -5,6 +5,7 @@ import '../../core/problem.dart';
 import '../../data/nfc_tag_repository.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_page.dart';
 import 'habit_schedule.dart';
@@ -48,11 +49,7 @@ class _TapCompleteViewState extends State<TapCompleteView> {
       // Shouldn't happen inside the authed shell — but never leave a spinner.
       setState(() {
         _phase = _Phase.error;
-        _problem = Problem.local(
-          'Not signed in',
-          status: 401,
-          type: 'neon:auth',
-        );
+        _problem = Problem.unauthenticated;
       });
       return;
     }
@@ -65,18 +62,10 @@ class _TapCompleteViewState extends State<TapCompleteView> {
       case Ok(:final value):
         resolution = value;
       case Err(:final problem):
+        // A 404: the tag isn't linked to any of your habits.
         setState(() {
           _phase = _Phase.error;
-          _problem = problem.status == 404
-              ? Problem.local(
-                  'Unknown tag',
-                  status: 404,
-                  type: 'neon:nfc',
-                  detail:
-                      "This tag isn't linked to any of your habits. "
-                      'Link it from a habit, or scan it from Profile → NFC tags.',
-                )
-              : problem;
+          _problem = problem;
         });
         return;
     }
@@ -126,7 +115,11 @@ class _TapCompleteViewState extends State<TapCompleteView> {
         // A racing double-tap can land here (409/conflict) — treat as done.
         if (problem.status == 409) {
           setState(() => _phase = _Phase.alreadyDone);
-        } else {
+        } else if (await _tickedToday(uid)) {
+          // This tap's tick landed despite the error: the normal result.
+          if (!mounted) return;
+          setState(() => _phase = _Phase.done);
+        } else if (mounted) {
           setState(() {
             _phase = _Phase.error;
             _problem = problem;
@@ -135,9 +128,34 @@ class _TapCompleteViewState extends State<TapCompleteView> {
     }
   }
 
+  /// After a failed tick: it may have landed, so look again.
+  Future<bool> _tickedToday(String uid) async {
+    final again = await context.read<SessionController>().nfcTags.resolve(
+      uid,
+      widget.tagId,
+    );
+    if (again case Ok(:final value)) {
+      return value.todayExecution?.status == 'succeeded';
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    if (_phase == _Phase.error) {
+      return GlassPage(
+        title: 'NFC tag',
+        children: [
+          ErrorPage(
+            problem: _problem!,
+            screen: 'tap_complete',
+            doing: _habitName == null ? 'check the tag' : 'tick $_habitName',
+            thing: 'tag',
+            onRetry: _run,
+          ),
+        ],
+      );
+    }
     final t = GlassTokens.of(context);
     final name = _habitName ?? 'your habit';
 
@@ -177,12 +195,7 @@ class _TapCompleteViewState extends State<TapCompleteView> {
         'Nothing to do',
         _statusLabel,
       ),
-      _Phase.error => (
-        Icons.error_outline_rounded,
-        theme.colorScheme.error,
-        _problem?.title ?? 'Something went wrong',
-        _problem?.detail,
-      ),
+      _Phase.error => throw StateError('shown by ErrorPage'),
     };
 
     return GlassPage(
@@ -204,9 +217,7 @@ class _TapCompleteViewState extends State<TapCompleteView> {
           title: title,
           body: body,
           actions: [
-            if (_phase == _Phase.error)
-              GlassButton(label: 'Try again', onPressed: _run)
-            else if (_phase != _Phase.working)
+            if (_phase != _Phase.working)
               GlassButton(
                 label: 'Back to dashboard',
                 onPressed: () => Navigator.of(context).pop(),

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/error_words.dart';
 import '../../core/problem.dart';
 import '../../data/config_repository.dart';
 import '../../generated/zinc/models/configuration_res.dart';
@@ -73,8 +75,18 @@ class _SettingsViewState extends State<SettingsView> {
   bool _timezoneDiscoveryFailed = false;
   Problem? _loadError;
 
-  /// The last failed save or payment action, shown as a banner at the top.
+  /// The last failed save or payment action, shown as a card at the top,
+  /// with what it was doing and how to try it again.
   Problem? _error;
+  String? _errorDoing;
+  VoidCallback? _errorRetry;
+
+  /// Shows [problem] as the one error on the page, replacing any other.
+  void _fail(Problem problem, String doing, VoidCallback retry) {
+    _error = problem;
+    _errorDoing = doing;
+    _errorRetry = retry;
+  }
 
   @override
   void initState() {
@@ -195,7 +207,7 @@ class _SettingsViewState extends State<SettingsView> {
       case Err(:final problem):
         setState(() {
           _saving = false;
-          _error = problem;
+          _fail(problem, 'change your timezone', () => _savePicked(timezone));
         });
         return null;
     }
@@ -227,7 +239,11 @@ class _SettingsViewState extends State<SettingsView> {
             _timezone = principal.timezone ?? _timezone;
           }
         case Err(:final problem):
-          _error = problem;
+          _fail(
+            problem,
+            follow ? 'follow your phone' : 'save your timezone',
+            () => _setFollowPhone(follow),
+          );
       }
     });
     if (res is Ok) {
@@ -257,6 +273,12 @@ class _SettingsViewState extends State<SettingsView> {
       destructive: false,
     );
     if (!ok || !mounted) return;
+    await _savePicked(picked);
+  }
+
+  /// Saves the timezone picked by hand.
+  Future<void> _savePicked(String picked) async {
+    final city = timezoneCity(picked);
     final update = await _put(
       timezone: picked,
       charityId: _config?.principal.defaultCharityId,
@@ -294,7 +316,7 @@ class _SettingsViewState extends State<SettingsView> {
       if (res case Err(
         :final problem,
       ) when !identical(problem, ConsentService.cancelled)) {
-        _error = problem;
+        _fail(problem, 'add your card', _setUpConsent);
       }
     });
     if (res case Err(
@@ -333,7 +355,7 @@ class _SettingsViewState extends State<SettingsView> {
     if (res case Err(:final problem)) {
       setState(() {
         _consentBusy = false;
-        _error = problem;
+        _fail(problem, 'remove your card', _removeConsent);
       });
       return;
     }
@@ -354,12 +376,11 @@ class _SettingsViewState extends State<SettingsView> {
       title: 'Settings',
       children: _loadError != null
           ? [
-              GlassBanner(
-                icon: Icons.error_outline_rounded,
-                title: _loadError!.title,
-                body: _loadError!.detail,
-                error: true,
-                action: GlassTextButton(label: 'Retry', onPressed: _load),
+              ErrorPage(
+                problem: _loadError!,
+                screen: 'settings',
+                doing: 'open Settings',
+                onRetry: _load,
               ),
             ]
           : _content(context),
@@ -453,11 +474,19 @@ class _SettingsViewState extends State<SettingsView> {
     final busy = _saving || _consentBusy;
     final tz = _timezone;
     return [
-      if (_error != null)
-        GlassBanner(
-          icon: Icons.error_outline_rounded,
-          title: _error!.displayMessage,
-          error: true,
+      if (_error case final error?)
+        ErrorCard(
+          problem: error,
+          screen: 'settings',
+          doing: _errorDoing,
+          onRetry: _errorRetry,
+          onDismiss: () => setState(() => _error = null),
+          // A card problem here is the money-stake card: set it up again
+          // here, not on the plan page.
+          actions: {
+            ErrorAction.changeCard: _setUpConsent,
+            ErrorAction.addCard: _setUpConsent,
+          },
         ),
       if (_timezoneDiscoveryFailed)
         GlassBanner(

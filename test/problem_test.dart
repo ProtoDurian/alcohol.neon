@@ -1,31 +1,15 @@
+import 'package:alcohol_neon/core/error_words.dart';
 import 'package:alcohol_neon/core/problem.dart';
 import 'package:alcohol_neon/networking/api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// Guards the error-display rule: zinc can send RFC 7807 problems whose
-/// `detail` is an EMPTY string (e.g. TierInsufficient before it grew a default
-/// detail). An empty string is non-null, so `detail ?? title` renders invisible
-/// text — [Problem.displayMessage] must fall back to the title instead.
+/// Screens pick their words by [Problem.code] (see ErrorWords), never from
+/// the server's title or detail.
 void main() {
-  group('Problem.displayMessage', () {
-    test('returns the detail when it carries real text', () {
-      const p = Problem(
-        type: 'about:blank',
-        title: 'Tier Insufficient',
-        status: 400,
-        detail: 'Your free plan allows up to 2 habits.',
-      );
-      expect(p.displayMessage, 'Your free plan allows up to 2 habits.');
-    });
-
-    test('falls back to the title when detail is null', () {
-      const p = Problem(type: 'about:blank', title: 'Error', status: 500);
-      expect(p.displayMessage, 'Error');
-    });
-
-    test('falls back to the title when detail is an empty string', () {
+  group('Problem.code', () {
+    test('is the last part of a zinc problem type', () {
       const p = Problem(
         type:
             'https://api.zinc.alcohol.pichu.cluster.atomi.cloud'
@@ -34,27 +18,46 @@ void main() {
         status: 400,
         detail: '',
       );
-      expect(p.displayMessage, 'Tier Insufficient');
+      expect(p.code, 'tier_insufficient');
+      expect(ErrorWords.of(p).scenario, ErrorScenario.planLimit);
     });
 
-    test('falls back to the title when detail is only whitespace', () {
-      const p = Problem(
-        type: 'about:blank',
-        title: 'Error',
-        status: 400,
-        detail: '   ',
-      );
-      expect(p.displayMessage, 'Error');
+    test('is the type itself for a problem made on the phone', () {
+      expect(Problem.local('x', type: 'neon:nfc').code, 'neon:nfc');
     });
 
-    test('trims surrounding whitespace from a real detail', () {
-      const p = Problem(
-        type: 'about:blank',
-        title: 'Error',
-        status: 400,
-        detail: '  Something went wrong.  ',
+    test('is empty for ASP.NET\'s own types; a crash reads server_error', () {
+      const crash = Problem(
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.6.1',
+        title: 'An error occurred while processing your request.',
+        status: 500,
       );
-      expect(p.displayMessage, 'Something went wrong.');
+      expect(crash.code, '');
+      expect(crash.codeLabel, 'server_error');
+      const bad = Problem(
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+        title: 'One or more validation errors occurred.',
+        status: 400,
+      );
+      expect(bad.code, '');
+      expect(bad.codeLabel, isNull);
+    });
+
+    test('is empty for about:blank', () {
+      const p = Problem(type: 'about:blank', title: 'Error', status: 500);
+      expect(p.code, '');
+    });
+
+    test('a too-big file has its own words, not a wrong file type', () {
+      Problem of(String id) => Problem(
+        type: 'https://zinc.test/docs/pichu/alcohol/zinc/main/v1/$id',
+        title: 'x',
+        status: 400,
+      );
+      final big = ErrorWords.of(of('file_too_large'));
+      final ext = ErrorWords.of(of('invalid_file_ext'));
+      expect(big.headline, 'That file is too big');
+      expect(ext.headline, isNot(big.headline));
     });
   });
 
@@ -85,9 +88,12 @@ void main() {
       ]) {
         final p = problemOf(r);
         expect(p.status, 404);
-        expect(p.displayMessage, isNot(contains('<')));
-        expect(p.displayMessage, isNot(contains('nginx')));
-        expect(p.displayMessage, contains('HTTP 404'));
+        final w = ErrorWords.of(p, thing: 'habit');
+        expect(w.scenario, ErrorScenario.gone);
+        for (final text in [w.headline, w.line]) {
+          expect(text, isNot(contains('<')));
+          expect(text, isNot(contains('nginx')));
+        }
       }
     });
 
@@ -101,7 +107,9 @@ void main() {
       );
       final p = problemOf(await api.get('/x', (j) => j));
       expect(p.status, 402);
-      expect(p.displayMessage, 'Your free plan allows up to 2 habits.');
+      // Kept for the log and Details, never shown as the card's words.
+      expect(p.detail, 'Your free plan allows up to 2 habits.');
+      expect(ErrorWords.of(p).headline, isNot(contains('free plan')));
     });
   });
 }

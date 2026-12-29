@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import '../core/error_log.dart';
 import '../core/launch_timeline.dart';
-
 import '../core/problem.dart';
 
 /// Minimal async HTTP client for the zinc REST API. Every call returns `Result<T>`
@@ -15,6 +16,11 @@ import '../core/problem.dart';
 class ApiClient {
   final Uri baseUrl;
   final Future<String?> Function() tokenProvider;
+
+  /// A newer token after zinc refused the one sent (see
+  /// [AuthService.renewZincAccessToken]); without it a 401 asks
+  /// [tokenProvider] again.
+  final Future<String?> Function(String refused)? renewToken;
   late http.Client _client;
 
   /// The dart:io pool under [_client] when this client made its own.
@@ -45,6 +51,7 @@ class ApiClient {
   ApiClient({
     required this.baseUrl,
     required this.tokenProvider,
+    this.renewToken,
     http.Client? client,
   }) {
     if (client != null) {
@@ -121,26 +128,15 @@ class ApiClient {
     Object? body,
     bool requiresAuth = true,
     Map<String, String> extraHeaders = const {},
-  }) async {
-    final headers = await _headers(requiresAuth: requiresAuth);
-    if (headers == null) return const Err(Problem.unauthenticated);
-    headers.addAll(extraHeaders);
-    final encoded = body == null ? null : jsonEncode(body);
-    if (encoded != null) headers['Content-Type'] = 'application/json';
-
-    http.Response res;
-    try {
-      res = await _client
-          .delete(baseUrl.resolve(path), headers: headers, body: encoded)
-          .timeout(timeout);
-    } catch (e) {
-      return Err(Problem.network(e));
-    }
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      return Err(_problemFrom(res));
-    }
-    return const Ok(null);
-  }
+  }) => _send<void>(
+    'DELETE',
+    path,
+    body,
+    (_) {},
+    requiresAuth: requiresAuth,
+    extraHeaders: extraHeaders,
+    decodeBody: false,
+  );
 
   Future<Result<T>> _send<T>(
     String method,
@@ -149,6 +145,8 @@ class ApiClient {
     T Function(dynamic json) decode, {
     bool requiresAuth = true,
     Map<String, dynamic>? query,
+    Map<String, String> extraHeaders = const {},
+    bool decodeBody = true,
   }) async {
     var uri = baseUrl.resolve(path);
     if (query != null && query.isNotEmpty) {
@@ -162,9 +160,31 @@ class ApiClient {
     }
 
     final started = Stopwatch()..start();
-    final headers = await _headers(requiresAuth: requiresAuth);
+    final traceparent = newTraceparent();
+    final request = '$method ${routeOf(uri.path)}';
+    var tries = 1;
+    Err<T> fail(Problem p, {Duration? retryAfter}) {
+      final full = p.withRequest(
+        traceId: traceparent,
+        retryAfter: retryAfter,
+        request: request,
+        at: DateTime.now(),
+      );
+      ErrorLog.record(full, ms: started.elapsedMilliseconds, tries: tries);
+      return Err(full);
+    }
+
+    final Map<String, String>? headers;
+    try {
+      headers = await _headers(requiresAuth: requiresAuth);
+    } catch (e) {
+      // No token for now (offline, Logto slow); the session is still good.
+      return fail(Problem.network(e));
+    }
     final tokenMs = started.elapsedMilliseconds;
-    if (headers == null) return const Err(Problem.unauthenticated);
+    if (headers == null) return fail(Problem.unauthenticated);
+    headers['traceparent'] = traceparent;
+    headers.addAll(extraHeaders);
     // zinc actions bind [FromBody]; a bodyless POST/PUT/PATCH (e.g. optional-notes
     // complete/skip) must still send application/json or the server returns 415.
     // Send an empty object in that case.
@@ -191,20 +211,87 @@ class ApiClient {
       // A kept-alive connection can be dead on reuse (the phone dropped it
       // in the background, or the network changed). A GET is safe to send
       // again once, on a new connection; a write is not.
-      if (method != 'GET') return Err(Problem.network(e));
+      if (method != 'GET') return fail(Problem.network(e));
+      tries++;
       try {
         res = await call();
       } catch (e) {
-        return Err(Problem.network(e));
+        return fail(Problem.network(e));
       }
     } catch (e) {
-      return Err(Problem.network(e));
+      return fail(Problem.network(e));
+    }
+    // zinc refused the token: once, with a newer one (the token ran out on
+    // the way, or the phone's clock is off so the SDK still trusted it).
+    // zinc did nothing with the refused request, so sending it again is
+    // safe for a write too.
+    final sent = headers['Authorization'];
+    if (res.statusCode == 401 && requiresAuth && sent != null) {
+      final renew = renewToken;
+      final String? token;
+      try {
+        token = renew == null
+            ? await tokenProvider()
+            : await renew(sent.substring('Bearer '.length));
+      } catch (e) {
+        return fail(Problem.network(e));
+      }
+      if (token == null) return fail(Problem.unauthenticated);
+      if ('Bearer $token' != sent) {
+        headers['Authorization'] = 'Bearer $token';
+        tries++;
+        try {
+          res = await call();
+        } catch (e) {
+          return fail(Problem.network(e));
+        }
+      }
     }
     LaunchTimeline.mark(
       '$method ${uri.path} ${res.statusCode} '
       '${started.elapsedMilliseconds}ms (token ${tokenMs}ms)',
     );
-    return _handle(res, decode);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      return fail(_problemFrom(res), retryAfter: _retryAfter(res));
+    }
+    if (!decodeBody) return Ok(decode(null));
+    try {
+      final json = res.body.isEmpty ? null : jsonDecode(res.body);
+      return Ok(decode(json));
+    } catch (e) {
+      return fail(Problem.decoding(e));
+    }
+  }
+
+  static final _random = Random.secure();
+
+  static String _hex(int bytes) => [
+    for (var i = 0; i < bytes; i++)
+      _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
+
+  /// A new W3C traceparent, so every request has a reference, even one that
+  /// never got an answer. zinc keeps its trace id in the reply's traceId.
+  @visibleForTesting
+  static String newTraceparent() => '00-${_hex(16)}-${_hex(8)}-01';
+
+  /// [path] with the ids taken out, for the log:
+  /// `/api/v1.0/Habit/abc12345/1f…` is `/api/v1.0/Habit/{id}/{id}`. A part
+  /// with a digit is an id (user ids, GUIDs, link codes, dates), except the
+  /// version.
+  @visibleForTesting
+  static String routeOf(String path) => path
+      .split('/')
+      .map(
+        (s) => RegExp(r'\d').hasMatch(s) && !RegExp(r'^v\d').hasMatch(s)
+            ? '{id}'
+            : s,
+      )
+      .join('/');
+
+  static Duration? _retryAfter(http.Response res) {
+    final s = int.tryParse(res.headers['retry-after'] ?? '');
+    return s == null ? null : Duration(seconds: s);
   }
 
   /// Builds request headers, injecting a Bearer token when [requiresAuth].
@@ -219,33 +306,20 @@ class ApiClient {
     return headers;
   }
 
-  /// Maps an HTTP response into `Result<T>`: non-2xx → `Err(Problem)` (preferring
-  /// the server's RFC 7807 body), 2xx → decode, decode failure → `Err`.
-  Result<T> _handle<T>(http.Response res, T Function(dynamic json) decode) {
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      return Err(_problemFrom(res));
-    }
-    try {
-      final json = res.body.isEmpty ? null : jsonDecode(res.body);
-      return Ok(decode(json));
-    } catch (e) {
-      return Err(Problem.decoding(e));
-    }
-  }
-
-  /// A non-2xx response as a [Problem]: zinc's RFC 7807 body when it sent one.
-  /// Anything else (a proxy's HTML error page, plain text) never reaches the
-  /// user verbatim; it becomes a plain sentence with the status code.
+  /// A non-2xx response as a [Problem]: zinc's RFC 7807 body when it sent
+  /// one. Anything else (an empty 401 or 429, a proxy's HTML page) keeps only
+  /// the status: the card goes by the number.
   static Problem _problemFrom(http.Response res) {
     try {
-      return Problem.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+      final p = Problem.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+      return p.status == 0 ? p.withStatus(res.statusCode) : p;
     } catch (_) {
       return Problem.local(
-        'Request failed',
+        'HTTP ${res.statusCode}',
         status: res.statusCode,
-        detail:
-            'The server sent an unexpected response (HTTP ${res.statusCode}). '
-            'Try again in a moment.',
+        detail: res.body.isEmpty
+            ? null
+            : res.body.substring(0, min(res.body.length, 200)),
       );
     }
   }

@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:nfc_manager/nfc_manager.dart';
 
+import '../../core/error_words.dart';
 import '../../core/problem.dart';
 import 'ndef_uri.dart';
 
@@ -83,6 +84,7 @@ class NfcService {
           type: 'neon:nfc',
           detail:
               'This device cannot scan NFC tags (or NFC is turned off in system settings).',
+          data: {'reason': 'off'},
         ),
       );
     }
@@ -123,9 +125,15 @@ class NfcService {
                   );
               }
             case Err(:final problem):
-              await NfcManager.instance.stopSession(
-                errorMessage: problem.title,
-              );
+              // Our own words on iOS's sheet; a cancel shows nothing.
+              final words = ErrorWords.of(problem);
+              if (words.silent) {
+                await NfcManager.instance.stopSession();
+              } else {
+                await NfcManager.instance.stopSession(
+                  errorMessage: words.headline,
+                );
+              }
           }
         } catch (_) {
           // Session already gone — nothing to stop.
@@ -134,8 +142,15 @@ class NfcService {
       completer.complete(result);
     }
 
-    final cancel = _cancel = () =>
-        finish(Err(Problem.local('Scan cancelled', type: 'neon:nfc')));
+    final cancel = _cancel = () => finish(
+      Err(
+        Problem.local(
+          'Scan cancelled',
+          type: 'neon:nfc',
+          data: {'reason': 'cancelled'},
+        ),
+      ),
+    );
     unawaited(
       completer.future.whenComplete(() {
         if (_cancel == cancel) _cancel = null;
@@ -153,12 +168,14 @@ class NfcService {
         // User-cancel / system invalidation only surfaces here — without this
         // handler a cancelled iOS sheet would hang the flow until [timeout].
         onError: (NfcError error) async {
+          final cancelled = error.type == NfcErrorType.userCanceled;
           await finish(
             Err(
               Problem.local(
-                'Scan cancelled',
+                cancelled ? 'Scan cancelled' : 'Scan stopped',
                 type: 'neon:nfc',
                 detail: error.message,
+                data: cancelled ? {'reason': 'cancelled'} : null,
               ),
             ),
             stop: false, // the session is already invalidated

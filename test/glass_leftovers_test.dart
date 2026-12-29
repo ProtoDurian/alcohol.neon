@@ -17,6 +17,7 @@ import 'package:alcohol_neon/features/visit/visit_card.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/theme/colour_setting.dart';
+import 'package:alcohol_neon/widgets/error_card.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:alcohol_neon/widgets/glass_modal.dart';
 import 'package:alcohol_neon/widgets/glass_page.dart';
@@ -156,9 +157,17 @@ void main() {
 
         await tester.tap(find.text('Scan a tag'));
         await settle(tester);
+        expect(find.widgetWithText(ErrorPage, 'NFC is off'), findsOneWidget);
+        expect(find.textContaining('not available'), findsNothing);
+        // Android opens its NFC settings; an iPhone has no such page.
+        final android = platform == TargetPlatform.android;
         expect(
-          find.widgetWithText(GlassBanner, 'NFC is not available'),
-          findsOneWidget,
+          find.widgetWithText(ErrorPage, 'Open settings'),
+          android ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.widgetWithText(ErrorPage, 'Try again'),
+          android ? findsNothing : findsOneWidget,
         );
         expect(
           find.widgetWithText(GlassButton, 'Scan another tag'),
@@ -188,18 +197,17 @@ void main() {
       );
     });
 
-    testWidgets('an unknown tag offers Try again, which resolves it again', (
+    testWidgets('an unknown tag shows the Gone page, which offers Go back', (
       tester,
     ) async {
       final h = SessionHarness();
       await h.start();
       await pump(tester, h, const TapCompleteView(tagId: 'tag-1'));
 
-      expect(find.widgetWithText(GlassMessage, 'Unknown tag'), findsOneWidget);
+      expect(find.byType(ErrorPage), findsOneWidget);
+      expect(find.text('This tag isn’t here any more'), findsOneWidget);
+      expect(find.text('Go back'), findsOneWidget);
       expect(calls(h, 'GET', '/NfcTag/'), hasLength(1));
-      await tester.tap(find.widgetWithText(GlassButton, 'Try again'));
-      await settle(tester);
-      expect(calls(h, 'GET', '/NfcTag/'), hasLength(2));
     });
 
     testWidgets('linking a tag scans in a glass sheet that only the scan '
@@ -240,14 +248,13 @@ void main() {
       available.complete(false);
       await settle(tester);
       expect(find.byType(BottomSheet), findsNothing);
-      final toast = tester.widget<SnackBar>(find.byType(SnackBar));
-      expect(toast.shape, isA<StadiumBorder>());
-      expect(find.textContaining('cannot scan NFC tags'), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('NFC is off'), findsOneWidget);
     });
   });
 
   group('editor tiles', () {
-    testWidgets('the Strava tile is a glass row whose Retry reloads', (
+    testWidgets('the Strava tile shows an error card whose Try again reloads', (
       tester,
     ) async {
       var fail = false;
@@ -265,8 +272,9 @@ void main() {
       );
 
       expect(find.byType(ListTile), findsNothing);
-      expect(find.widgetWithText(GlassRow, 'Complete with Strava'), findsOne);
-      final retry = find.widgetWithText(GlassTextButton, 'Retry');
+      expect(find.byType(ErrorCard), findsOne);
+      expect(find.text('Couldn’t load Strava'), findsOne);
+      final retry = find.text('Try again');
       expect(retry, findsOne);
 
       final before = h.requests.length;
@@ -323,11 +331,17 @@ void main() {
       await pump(tester, h, const AuthedGate());
 
       expect(
-        find.widgetWithText(GlassMessage, 'Could not load Today'),
+        find.widgetWithText(ErrorPage, 'Couldn’t open Today'),
         findsOneWidget,
       );
+      expect(find.text('Server error'), findsNothing);
       final before = calls(h, 'GET', '/overview').length;
-      await tester.tap(find.widgetWithText(GlassButton, 'Retry'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ErrorPage),
+          matching: find.text('Try again'),
+        ),
+      );
       await settle(tester);
       expect(calls(h, 'GET', '/overview').length, before + 1);
     });
@@ -351,12 +365,11 @@ void main() {
     ) async {
       final h = SessionHarness();
       await pump(tester, h, const RootView(), auth: FailedAuth(h.client));
-      expect(
-        find.widgetWithText(GlassMessage, 'Sign-in failed'),
-        findsOneWidget,
-      );
-      expect(find.text('The browser was closed.'), findsOneWidget);
-      expect(find.widgetWithText(GlassButton, 'Try again'), findsOneWidget);
+      expect(find.widgetWithText(ErrorPage, 'Couldn’t sign in'), findsOne);
+      // Never the problem's own title or detail.
+      expect(find.text('Sign-in failed'), findsNothing);
+      expect(find.text('The browser was closed.'), findsNothing);
+      expect(find.widgetWithText(ErrorPage, 'Try again'), findsOneWidget);
     });
 
     testWidgets('a failed session start offers Try again and Sign out', (
@@ -368,8 +381,9 @@ void main() {
       );
       await pump(tester, h, const AuthedGate());
 
-      expect(find.widgetWithText(GlassMessage, 'Server error'), findsOne);
-      expect(find.widgetWithText(GlassButton, 'Try again'), findsOneWidget);
+      expect(find.widgetWithText(ErrorPage, 'Couldn’t open LazyTax'), findsOne);
+      expect(find.text('Server error'), findsNothing);
+      expect(find.widgetWithText(ErrorPage, 'Try again'), findsOneWidget);
       await tester.tap(find.widgetWithText(GlassTextButton, 'Sign out'));
       await settle(tester);
       expect(h.auth.status, AuthStatus.unauthenticated);

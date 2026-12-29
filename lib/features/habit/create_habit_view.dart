@@ -10,6 +10,7 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/error_words.dart';
 import '../../core/problem.dart';
 import '../../data/friend_repository.dart';
 import '../../data/friend_stake_repository.dart';
@@ -22,6 +23,7 @@ import '../../services/notification_service.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
 import '../../theme/raised_paper.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_page.dart';
 import '../friends/friend_relation.dart';
 import '../friends/friend_watcher_sheet.dart';
@@ -99,11 +101,30 @@ class _CreateHabitViewState extends State<CreateHabitView>
   String _nameBefore = '';
   String? _nameError;
 
-  /// The red line above the button.
-  String? _notice;
+  /// The red line above the button. A new one replaces the error card.
+  String? _noticeText;
+  String? get _notice => _noticeText;
+  set _notice(String? v) {
+    _noticeText = v;
+    _error = null;
+  }
+
+  /// The error card above the button (create or the first tick failed),
+  /// what was being done, and how to try again. A new one replaces the
+  /// notice.
+  Problem? _error;
+  String? _errorDoing;
+  VoidCallback? _errorRetry;
+
+  void _fail(Problem p, String doing, VoidCallback retry) {
+    _noticeText = null;
+    _error = p;
+    _errorDoing = doing;
+    _errorRetry = retry;
+  }
+
   bool _discard = false;
   bool _creating = false;
-  bool _saveError = false;
   Timer? _tick;
 
   bool _blocked = false;
@@ -378,7 +399,6 @@ class _CreateHabitViewState extends State<CreateHabitView>
       _step = step;
       _editing = true;
       _notice = null;
-      _saveError = false;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -684,7 +704,13 @@ class _CreateHabitViewState extends State<CreateHabitView>
           ShareParams(text: 'Be my LazyTax friend: ${inviteLink(value.code)}'),
         );
       case Err(:final problem):
-        setState(() => _notice = problem.displayMessage);
+        showErrorToast(
+          context,
+          problem,
+          screen: 'create_habit',
+          doing: 'make an invite link',
+          onRetry: _invite,
+        );
     }
   }
 
@@ -712,7 +738,14 @@ class _CreateHabitViewState extends State<CreateHabitView>
       if (res case Err(
         :final problem,
       ) when !identical(problem, ConsentService.cancelled)) {
-        setState(() => _notice = problem.displayMessage);
+        await showErrorSheet(
+          context,
+          problem,
+          screen: 'create_habit',
+          doing: 'set up your card',
+          onRetry: _submit,
+          actions: {ErrorAction.changeCard: _submit},
+        );
       }
       return;
     }
@@ -740,21 +773,20 @@ class _CreateHabitViewState extends State<CreateHabitView>
       case Ok(:final value):
         _versionId = value.id;
         return _finish(uid, value.habitId);
-      case Err(:final problem) when isTierProblem(problem):
+      case Err(:final problem) when problem.code == 'tier_insufficient':
         setState(() => _creating = false);
         await _checkLimit();
       case Err(:final problem):
         // An unknown result may still have made the habit: look before
         // offering a retry, so there's never a second one.
-        if (problem.status == 0 || problem.status >= 500) {
+        if (problem.noAnswer || problem.status >= 500) {
           final made = await _findCreated(uid, name);
           if (!mounted) return;
           if (made != null) return _finish(uid, made.$1, version: made.$2);
         }
         setState(() {
           _creating = false;
-          _saveError = true;
-          _notice = 'Couldn’t create your habit. Your answers are safe.';
+          _fail(problem, 'create your habit', _submit);
         });
     }
   }
@@ -844,15 +876,34 @@ class _CreateHabitViewState extends State<CreateHabitView>
     HapticFeedback.mediumImpact();
     final res = await _session.executions.complete(uid, version);
     if (!mounted) return;
-    setState(() {
-      switch (res) {
-        case Ok():
+    if (res case Err(:final problem)) {
+      // It may have landed: look before showing an error.
+      final done = await _tickedToday(uid);
+      if (!mounted) return;
+      setState(() {
+        if (done) {
           _checkedIn = true;
           _notice = null;
-        case Err(:final problem):
-          _notice = problem.displayMessage;
-      }
+        } else {
+          _fail(problem, 'tick ${_name.text.trim()}', () => _checkIn(tag: tag));
+        }
+      });
+      return;
+    }
+    setState(() {
+      _checkedIn = true;
+      _notice = null;
     });
+  }
+
+  Future<bool> _tickedToday(String uid) async {
+    final res = await _session.habits.overview(uid);
+    if (res case Ok(:final value)) {
+      for (final h in value.habits ?? const <HabitOverviewHabitRes>[]) {
+        if (h.id == _habitId) return h.status.isCompleteToday;
+      }
+    }
+    return false;
   }
 
   // ---- Build ---------------------------------------------------------------
@@ -1019,9 +1070,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
     final label = _step == _done
         ? 'Done'
         : review
-        ? _saveError
-              ? 'Try again'
-              : needsCard
+        ? needsCard
               ? 'Set up card'
               : 'Create habit'
         : _editing
@@ -1045,6 +1094,19 @@ class _CreateHabitViewState extends State<CreateHabitView>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_error case final e? when _editor == null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ErrorCard(
+                    problem: e,
+                    screen: 'create_habit',
+                    doing: _errorDoing,
+                    thing: 'habit',
+                    name: _name.text.trim(),
+                    onRetry: _errorRetry,
+                    onDismiss: () => setState(() => _error = null),
+                  ),
+                ),
               // An open panel shows its own notice.
               if (_notice != null && _editor == null)
                 Padding(

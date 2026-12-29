@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../generated/zinc/models/downgrade_habit_res.dart';
 import '../../theme/colour_setting.dart';
 import '../../theme/glass.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
 import '../../widgets/paper_button.dart';
@@ -154,11 +155,24 @@ class _KeepHabitsViewState extends State<KeepHabitsView> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    final problem = await widget.controller.keepHabits(_keep.toList());
+    final c = widget.controller;
+    final problem = await c.keepHabits(_keep.toList());
+    // It may have worked: reload first, and go on if zinc kept these.
+    if (problem != null) await c.loadPreview();
     if (!mounted) return;
     setState(() => _saving = false);
-    if (problem != null) {
-      showGlassToast(context, problem.displayMessage);
+    final saved = {
+      for (final h in [...?c.preview?.habits])
+        if (h.keep) h.habitId,
+    };
+    if (problem != null && !_same(saved)) {
+      showErrorToast(
+        context,
+        problem,
+        screen: 'keep_habits',
+        doing: 'save your choices',
+        onRetry: _save,
+      );
       return;
     }
     final s = widget.controller.status;

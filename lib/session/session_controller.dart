@@ -236,7 +236,14 @@ class SessionController extends ChangeNotifier {
     // that means a mid-session expiry self-heals instead of sending a stale token
     // to POST /User (zinc validates the id_token's lifetime). It also means the
     // parallel requests below all reuse that one fresh token.
-    final accessToken = await auth.zincAccessToken();
+    final String? accessToken;
+    try {
+      accessToken = await auth.zincAccessToken();
+    } catch (e) {
+      // No token for now (offline, Logto slow): a retryable error page.
+      if (generation != _generation) return;
+      return _fail(Problem.network(e));
+    }
     final idToken = await auth.idToken();
     LaunchTimeline.mark('bootstrap-tokens');
     if (generation != _generation) return;

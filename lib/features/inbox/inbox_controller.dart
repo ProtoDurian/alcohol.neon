@@ -23,6 +23,8 @@ class InboxController extends ChangeNotifier {
   InboxPhase _phase = InboxPhase.loading;
   Problem? _error;
   Problem? _actionError;
+  String? _actionDoing;
+  Future<void> Function()? _retry;
   List<InboxNotificationRes> _items = const [];
   bool _hasMore = false;
   bool _loadingMore = false;
@@ -33,6 +35,12 @@ class InboxController extends ChangeNotifier {
   InboxPhase get phase => _phase;
   Problem? get error => _error;
   Problem? get actionError => _actionError;
+
+  /// What failed, for the card's words: "accept the request".
+  String? get actionDoing => _actionDoing;
+
+  /// Tries the failed action again.
+  Future<void> Function()? get retry => _retry;
   List<InboxNotificationRes> get items => _items;
   bool get hasMore => _hasMore;
   bool get loadingMore => _loadingMore;
@@ -55,6 +63,15 @@ class InboxController extends ChangeNotifier {
     _notify();
   }
 
+  void _fail(Problem problem, String doing, Future<void> Function() retry) {
+    _actionError = problem;
+    _actionDoing = doing;
+    _retry = () async {
+      clearActionError();
+      await retry();
+    };
+  }
+
   Future<void> load() async {
     _error = null;
     _notify();
@@ -66,7 +83,7 @@ class InboxController extends ChangeNotifier {
         _phase = InboxPhase.ready;
       case Err(:final problem):
         if (_phase == InboxPhase.ready) {
-          _actionError = problem;
+          _fail(problem, 'refresh the inbox', load);
         } else {
           _phase = InboxPhase.error;
           _error = problem;
@@ -91,7 +108,7 @@ class InboxController extends ChangeNotifier {
         _items = [..._items, ...value.where((n) => !seen.contains(n.id))];
         _hasMore = value.length == pageSize;
       case Err(:final problem):
-        _actionError = problem;
+        _fail(problem, 'load more', loadMore);
     }
     _notify();
   }
@@ -121,7 +138,7 @@ class InboxController extends ChangeNotifier {
     _notify();
     final res = await _inbox.markRead(_userId, n.id);
     if (res case Err(:final problem)) {
-      _actionError = problem;
+      _fail(problem, 'mark it read', () => _retryRead(n.id));
       _notify();
     }
   }
@@ -134,9 +151,17 @@ class InboxController extends ChangeNotifier {
           _setRead(n.id);
         }
       case Err(:final problem):
-        _actionError = problem;
+        _fail(problem, 'mark all read', markAllRead);
     }
     _notify();
+  }
+
+  Future<void> _retryRead(String id) async {
+    final res = await _inbox.markRead(_userId, id);
+    if (res case Err(:final problem)) {
+      _fail(problem, 'mark it read', () => _retryRead(id));
+      _notify();
+    }
   }
 
   /// Accepts or declines the request behind notification [n].
@@ -153,6 +178,20 @@ class InboxController extends ChangeNotifier {
       requestId,
       accept ? FriendDecision.accept : FriendDecision.decline,
     );
+    if (res case Err(
+      :final problem,
+    ) when problem.noAnswer || problem.status >= 500) {
+      // It may have worked: when the request is no longer open, show that
+      // like an answer given elsewhere, with no error.
+      final open = await _friends.requests(_userId);
+      if (open case Ok(
+        :final value,
+      ) when !value.incoming.any((r) => r.requestId == requestId)) {
+        _busy.remove(n.id);
+        await load();
+        return;
+      }
+    }
     _busy.remove(n.id);
     switch (res) {
       case Ok():
@@ -165,10 +204,12 @@ class InboxController extends ChangeNotifier {
         await load();
         return;
       case Err(:final problem):
-        // 404: the request is gone.
-        _actionError = problem.status == 404
-            ? Problem.local('That request is no longer open.')
-            : problem;
+        // A 404: the request is gone ("This request isn't here any more").
+        _fail(
+          problem,
+          accept ? 'accept the request' : 'decline the request',
+          () => answer(n, requestId, accept: accept),
+        );
     }
     _notify();
   }

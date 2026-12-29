@@ -101,7 +101,7 @@ void main() {
       tester,
       jsonResponse({'title': 'Not Found', 'status': 404}, 404),
     );
-    expect(find.textContaining('isn’t valid'), findsOneWidget);
+    expect(find.text('This invite link isn’t here any more'), findsOneWidget);
     expect(find.textContaining('expired'), findsNothing);
   });
 }

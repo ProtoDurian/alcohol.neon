@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../core/error_words.dart';
+import '../../core/problem.dart';
+import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 
@@ -68,24 +72,41 @@ class _BootstrapError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final problem = session.error;
-    return GlassMessageScreen(
-      message: GlassMessage(
-        icon: Icons.cloud_off_rounded,
-        tint: Theme.of(context).colorScheme.error,
-        title: problem?.title ?? 'Something went wrong',
-        body: problem?.detail,
-        actions: [
-          GlassButton(label: 'Try again', onPressed: session.bootstrap),
-          const SizedBox(height: 4),
-          // Escape hatch when the failure is auth-related (e.g. an expired
-          // token that "Try again" can't recover) — re-authenticate.
-          GlassTextButton(
-            label: 'Sign out',
-            muted: true,
-            onPressed: () => context.read<AuthService>().signOut(),
+    final problem =
+        session.error ??
+        Problem.local('Session bootstrap failed', type: 'neon:bootstrap');
+    void signOut() => context.read<AuthService>().signOut();
+    final signedOut =
+        ErrorWords.of(problem).scenario == ErrorScenario.signedOut;
+    return AmbientBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: ErrorPage(
+                  problem: problem,
+                  screen: 'app_start',
+                  doing: 'open LazyTax',
+                  onRetry: session.bootstrap,
+                  actions: {ErrorAction.signIn: signOut},
+                ),
+              ),
+              // Escape hatch when the failure is auth-related but not a 401
+              // (a token that "Try again" can't recover): re-authenticate.
+              if (!signedOut)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: GlassTextButton(
+                    label: 'Sign out',
+                    muted: true,
+                    onPressed: signOut,
+                  ),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

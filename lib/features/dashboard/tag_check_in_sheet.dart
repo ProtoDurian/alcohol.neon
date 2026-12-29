@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../config/app_config.dart';
+import '../../core/error_log.dart';
+import '../../core/error_words.dart';
 import '../../core/problem.dart';
 import '../../theme/glass.dart';
 import '../../widgets/glass_modal.dart';
@@ -55,9 +57,12 @@ Future<TagCheckIn?> showTagCheckInSheet(
       case Ok():
         message = 'That isn’t a LazyTax tag.';
       case Err(:final problem):
-        // Short enough for the sheet title: "Scan cancelled.",
-        // "Tag read failed.", "No tag detected."
-        message = '${problem.title}.';
+        // Short enough for the sheet title: "We couldn’t read the tag.",
+        // "NFC is off." A cancelled scan is no error, but the sheet still
+        // needs a title to offer the hand check-in.
+        final words = ErrorWords.of(problem, thing: 'tag');
+        _log(problem);
+        message = words.silent ? 'Scan cancelled.' : '${words.headline}.';
     }
   }
   if (!context.mounted) return null;
@@ -67,6 +72,11 @@ Future<TagCheckIn?> showTagCheckInSheet(
     radius: 30,
   );
 }
+
+/// A scan problem made on the phone never went through ApiClient: log it
+/// here, once, as shown in this sheet.
+void _log(Problem p) =>
+    (ErrorLog.of(p) ?? ErrorLog.record(p)).shown ??= 'tag_check_in sheet';
 
 class TagCheckInSheet extends StatefulWidget {
   final String name;
@@ -139,10 +149,11 @@ class _TagCheckInSheetState extends State<TagCheckInSheet> {
         );
       case Err(:final problem):
         // Closing Apple's scanner is not an error worth a line.
+        final words = ErrorWords.of(problem, thing: 'tag');
+        _log(problem);
         setState(
-          () => _error = problem.title == 'Scan cancelled'
-              ? null
-              : problem.displayMessage,
+          () =>
+              _error = words.silent ? null : '${words.headline}. ${words.line}',
         );
     }
     unawaited(_scan());

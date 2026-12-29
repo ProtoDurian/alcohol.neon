@@ -11,6 +11,7 @@ import 'package:alcohol_neon/features/root/authed_gate.dart';
 import 'package:alcohol_neon/features/strava/strava_proof_tile.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
+import 'package:alcohol_neon/widgets/error_card.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -539,10 +540,7 @@ void main() {
         final h = harness([false, true]);
         await createWithMei(tester, h, platform);
 
-        expect(
-          find.text('Habit created, but friends weren’t saved'),
-          findsOneWidget,
-        );
+        expect(find.text('Couldn’t save your friends'), findsOneWidget);
         await tester.tap(find.text('Try again'));
         await settle(tester);
 
@@ -552,12 +550,13 @@ void main() {
         await finish(tester, h);
       });
 
-      testWidgets('${platform.name}: Not now opens the new habit to retry '
-          'friends there', (tester) async {
+      testWidgets('${platform.name}: closing the sheet opens the new habit to '
+          'retry friends there', (tester) async {
         final h = harness([false]);
         await createWithMei(tester, h, platform);
 
-        await tester.tap(find.text('Not now'));
+        // Over the sheet: the barrier closes it.
+        await tester.tapAt(const Offset(10, 10));
         await settle(tester);
 
         expect(
@@ -959,4 +958,67 @@ void main() {
       await finish(tester, h);
     });
   });
+
+  // Save changes gets a 500; the reload decides whether it saved.
+  for (final landed in [true, false]) {
+    testWidgets(
+      'a save that gets a 500 reloads: '
+      '${landed ? 'it saved, so Edit closes as saved' : 'it did not, so the error card'}',
+      (tester) async {
+        Map<String, Object?> saved = habitVersion;
+        final h = SessionHarness(
+          respond: (r) async {
+            if (!r.url.path.endsWith('/Habit/user-1/h1')) return null;
+            if (r.method == 'PUT') {
+              if (landed) {
+                saved = {
+                  ...habitVersion,
+                  ...jsonDecode(r.body) as Map<String, Object?>,
+                };
+              }
+              return http.Response('', 500);
+            }
+            return jsonResponse(saved);
+          },
+        );
+        await h.start();
+        Object? popped = 'not popped';
+        await pumpApp(
+          tester,
+          h,
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                popped = await Navigator.of(context).push<Object?>(
+                  MaterialPageRoute(
+                    builder: (_) => const HabitEditorView(habitId: 'h1'),
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+          platform: TargetPlatform.iOS,
+        );
+        await tester.tap(find.text('Open'));
+        await settle(tester);
+        await tester.enterText(find.byType(TextField).first, 'Morning run');
+        await settle(tester);
+        await tester.tap(find.text('Save changes'));
+        await settle(tester);
+
+        expect(h.requests.where((r) => r.method == 'PUT'), hasLength(1));
+        if (landed) {
+          expect(find.byType(HabitEditorView), findsNothing);
+          expect(popped, true);
+          expect(find.byType(ErrorCard), findsNothing);
+        } else {
+          expect(find.byType(HabitEditorView), findsOneWidget);
+          expect(find.byType(ErrorCard), findsOneWidget);
+          expect(find.textContaining('save Morning run'), findsOneWidget);
+        }
+        await finish(tester, h);
+      },
+    );
+  }
 }

@@ -82,7 +82,7 @@ class UserClaims {
 /// on Android), so we don't manage storage or presentation.
 class AuthService extends ChangeNotifier {
   final AppConfig config;
-  late final LogtoClient _client;
+  late LogtoClient _client;
 
   AuthStatus _status = AuthStatus.loading;
   Problem? _lastError;
@@ -114,20 +114,24 @@ class AuthService extends ChangeNotifier {
            ),
        _bridge = bridge,
        nativeStore = store ?? NativeSignInStore() {
-    _client =
-        client ??
-        LogtoClient(
-          config: LogtoConfig(
-            endpoint: config.logtoEndpoint,
-            appId: config.logtoAppId,
-            scopes: config.scopes,
-            resources: config.apiResources,
-          ),
-          storageProvider: _storage,
-          httpClient: http.Client(),
-        );
+    _ownsClient = client == null;
+    _client = client ?? _newClient();
     _bootstrap();
   }
+
+  LogtoClient _newClient() => LogtoClient(
+    config: LogtoConfig(
+      endpoint: config.logtoEndpoint,
+      appId: config.logtoAppId,
+      scopes: config.scopes,
+      resources: config.apiResources,
+    ),
+    storageProvider: _storage,
+    httpClient: http.Client(),
+  );
+
+  /// False when a test injects its own client: renew never replaces it.
+  late final bool _ownsClient;
 
   /// The SDK's token storage; null when a test injects its own client.
   final SessionStorage? _storage;
@@ -168,12 +172,15 @@ class AuthService extends ChangeNotifier {
     } catch (e) {
       // Unexpected failure (offline launch, decoding, …): the stored session
       // may be perfectly valid, so keep it and surface a retryable failure
-      // instead of wiping the Keychain.
-      _lastError = Problem.local(
-        'Could not restore your session',
-        detail: e.toString(),
-        type: 'neon:auth',
-      );
+      // instead of wiping the Keychain. Offline is told apart: the failure
+      // page's words come from the problem's code.
+      _lastError = isOffline(e)
+          ? Problem.network(e)
+          : Problem.local(
+              'Could not restore your session',
+              detail: e.toString(),
+              type: 'neon:auth',
+            );
       _status = AuthStatus.failed;
     }
     notifyListeners();
@@ -347,11 +354,13 @@ class AuthService extends ChangeNotifier {
         if (config.socialSignIn) {
           _issue = isOffline(e) ? SignInIssue.offline : SignInIssue.failed;
         }
-        _lastError = Problem.local(
-          'Sign-in failed',
-          detail: e.toString(),
-          type: 'neon:auth',
-        );
+        _lastError = isOffline(e)
+            ? Problem.network(e)
+            : Problem.local(
+                'Sign-in failed',
+                detail: e.toString(),
+                type: 'neon:auth',
+              );
         _status = AuthStatus.failed;
         if (_issue != null) _announce(_issue!.message);
       }
@@ -618,6 +627,71 @@ class AuthService extends ChangeNotifier {
 
   Future<String?>? _tokenInFlight;
 
+  /// A new zinc token after zinc refused [refused] (a 401) though the SDK
+  /// still thinks it is fresh: the phone's clock is off, or Logto changed its
+  /// signing key. logto_dart_sdk 3.0.0 has no public refresh: getAccessToken
+  /// runs the refresh-token grant only once its saved token's expiresAt has
+  /// passed, and its TokenStorage keeps the saved tokens in memory
+  /// (logto_client.dart getAccessToken, token_storage.dart getAccessToken).
+  /// So this deletes the saved access tokens and builds a new LogtoClient,
+  /// whose constructor replaces the SDK's static TokenStorage with an empty
+  /// one; the next getAccessToken then runs the SDK's own refresh grant and
+  /// saves the rotated refresh token as usual. The refresh token and id
+  /// token stay saved, so the user stays signed in for as long as the
+  /// refresh token is good; only a refresh Logto rejects signs out
+  /// ([_isDeadSessionError]).
+  ///
+  /// At most one renew a minute: if zinc refuses even a fresh token (a
+  /// server setting), renewing on every request would spend a refresh grant
+  /// each time.
+  Future<String?> renewZincAccessToken(String refused) async {
+    final session = _tokenSession;
+    final current = await zincAccessToken();
+    if (current == null || current != refused) return current;
+    final last = _renewedAt;
+    if (last != null && DateTime.now().difference(last) < renewEvery) {
+      return current;
+    }
+    if (session != _tokenSession) return null;
+    // A plain flight that started after ours ended hands back the refused
+    // token too: renew once it lands.
+    for (var i = 0; i < 2; i++) {
+      var flight = _tokenInFlight;
+      final mine = flight == null;
+      if (mine) {
+        _renewedAt = DateTime.now();
+        late final Future<String?> started;
+        started = _renew(session).whenComplete(() {
+          if (identical(_tokenInFlight, started)) _tokenInFlight = null;
+        });
+        flight = _tokenInFlight = started;
+      }
+      final t = await flight;
+      if (session != _tokenSession) return null;
+      if (mine || t != refused) return t;
+    }
+    return refused;
+  }
+
+  /// How often [renewZincAccessToken] may spend a refresh grant.
+  static const renewEvery = Duration(minutes: 1);
+  DateTime? _renewedAt;
+
+  Future<String?> _renew(int session) async {
+    final storage = _storage;
+    // A test's own client has no saved tokens to drop.
+    if (_ownsClient && storage != null && _status == AuthStatus.authenticated) {
+      try {
+        // SessionStorage.keys.first is the SDK's 'logto_access_token'.
+        await storage.delete(key: SessionStorage.keys.first);
+      } catch (_) {
+        // The keychain may refuse while locked; the old token stays.
+      }
+      if (session == _tokenSession) _client = _newClient();
+    }
+    return _zincAccessToken(session);
+  }
+
   /// The SDK's own token requests still running (a timeout does not cancel
   /// one, so after a timeout a second can start beside it).
   final _sdkTokenWork = <Future<AccessToken?>>{};
@@ -636,6 +710,15 @@ class AuthService extends ChangeNotifier {
     if (config.zincResource.isEmpty) return null;
     try {
       if (!await _client.isAuthenticated) return null;
+      // A grant that timed out may still be running. Starting another would
+      // spend the same refresh token twice, and Logto revokes a grant whose
+      // used refresh token comes back. Wait for it instead.
+      if (_sdkTokenWork.isNotEmpty) {
+        await Future.wait(
+          _sdkTokenWork.map((w) => w.then<void>((_) {}, onError: (_) {})),
+        ).timeout(tokenTimeout);
+        if (session != _tokenSession) return null;
+      }
       // The SDK's refresh has no timeout of its own; a stalled one would
       // hold every zinc request (and the launch loader) forever.
       final work = _client.getAccessToken(resource: config.zincResource);
@@ -665,9 +748,10 @@ class AuthService extends ChangeNotifier {
         }
         return null;
       }
-      // Transient failure (offline, 5xx, …): keep the session, let the caller
-      // surface a retryable error.
-      return null;
+      // Transient failure (offline, 5xx, a timeout): keep the session and
+      // throw, so the caller shows the offline or busy words. A null here
+      // would read as signed out, and that card's button signs out.
+      rethrow;
     }
   }
 
@@ -702,5 +786,6 @@ class AuthService extends ChangeNotifier {
   late final ApiClient _api = ApiClient(
     baseUrl: config.zincBaseUrl,
     tokenProvider: zincAccessToken,
+    renewToken: renewZincAccessToken,
   );
 }

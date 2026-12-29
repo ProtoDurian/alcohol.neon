@@ -6,6 +6,7 @@ import '../../core/problem.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_page.dart';
 import '../settings/timezone_picker.dart';
@@ -33,7 +34,12 @@ class _VacationCreateViewState extends State<VacationCreateView> {
 
   bool _loadingTz = true;
   bool _submitting = false;
+
+  /// The last failed save, shown as a card at the top.
   Problem? _error;
+
+  /// What is wrong with the dates, in our words, under the calendar.
+  String? _datesError;
 
   @override
   void initState() {
@@ -82,6 +88,7 @@ class _VacationCreateViewState extends State<VacationCreateView> {
       _end = d;
     }
     _error = null;
+    _datesError = null;
   });
 
   Future<void> _submit() async {
@@ -91,10 +98,7 @@ class _VacationCreateViewState extends State<VacationCreateView> {
     if (start == null || end == null || tz == null) return;
     if (start.isAfter(end)) {
       setState(
-        () => _error = Problem.local(
-          'Invalid dates',
-          detail: 'Start date must be on or before the end date.',
-        ),
+        () => _datesError = 'The last day must be on or after the first.',
       );
       return;
     }
@@ -102,6 +106,7 @@ class _VacationCreateViewState extends State<VacationCreateView> {
     setState(() {
       _submitting = true;
       _error = null;
+      _datesError = null;
     });
 
     final controller = context.read<VacationController>();
@@ -118,6 +123,13 @@ class _VacationCreateViewState extends State<VacationCreateView> {
           title: 'No vacations left this year',
           message: 'You have used all the vacations your plan gives this year.',
         );
+      case Err(:final problem) when problem.errors?.isNotEmpty ?? false:
+        // zinc names the dates (an overlap, or out of order): mark them.
+        setState(() {
+          _submitting = false;
+          _datesError =
+              'These dates won’t work. They may overlap another vacation.';
+        });
       case Err(:final problem):
         setState(() {
           _submitting = false;
@@ -126,45 +138,11 @@ class _VacationCreateViewState extends State<VacationCreateView> {
     }
   }
 
-  /// Friendly message for the failure cases zinc surfaces here. Note: zinc maps
-  /// both TierInsufficient and ValidationError to HTTP 400, and the validation
-  /// detail is the internal string "Invalid CreateVacationReq" — so we match on
-  /// title/type/detail BEFORE falling back to the server's detail (otherwise the
-  /// raw internal string would leak to the user).
-  /// zinc's yearly-count refusal. The length refusal says "days per
-  /// vacation" and shows as a banner instead.
-  bool _isYearlyLimit(Problem p) {
-    final tier =
-        p.type.toLowerCase().contains('tier') ||
-        p.title.toLowerCase().contains('insufficient');
-    return tier && !_isLengthLimit(p);
-  }
-
-  bool _isLengthLimit(Problem p) =>
-      (p.detail ?? '').toLowerCase().contains('days per vacation');
-
-  String _friendly(Problem p) {
-    if (_isLengthLimit(p)) return p.displayMessage;
-    final type = p.type.toLowerCase();
-    final title = p.title.toLowerCase();
-    final detail = p.detail?.trim() ?? '';
-
-    // Tier cap: zinc TierInsufficient (Title "Tier Insufficient", empty detail).
-    if (type.contains('tier') ||
-        title.contains('tier') ||
-        title.contains('insufficient')) {
-      return 'You’ve reached your yearly vacation limit for your plan.';
-    }
-    // Validation: overlap / out-of-order dates (detail = "Invalid CreateVacationReq").
-    if (type.contains('validation') ||
-        title.contains('validation') ||
-        detail.startsWith('Invalid ')) {
-      return 'That vacation window isn’t valid. It may overlap an existing one, '
-          'or the dates are out of order.';
-    }
-    // Otherwise prefer a genuinely human server detail, else the title.
-    return p.displayMessage;
-  }
+  /// zinc's yearly-count refusal. The length refusal (too many days) shows
+  /// as a card instead.
+  bool _isYearlyLimit(Problem p) =>
+      p.code == 'tier_insufficient' &&
+      p.data?['limitKey'] != 'ent.vacation.days.max';
 
   @override
   Widget build(BuildContext context) {
@@ -184,10 +162,13 @@ class _VacationCreateViewState extends State<VacationCreateView> {
           ? const [SizedBox(height: 320, child: AppLoader())]
           : [
               if (_error case final error?)
-                GlassBanner(
-                  icon: Icons.error_outline_rounded,
-                  title: _friendly(error),
-                  error: true,
+                ErrorCard(
+                  problem: error,
+                  screen: 'vacation_create',
+                  doing: 'schedule the vacation',
+                  thing: 'vacation',
+                  onRetry: _submit,
+                  onDismiss: () => setState(() => _error = null),
                 ),
               const SizedBox(height: 8),
               _Summary(start: _start, end: _end),
@@ -211,6 +192,7 @@ class _VacationCreateViewState extends State<VacationCreateView> {
                         'so later days are greyed out.',
                 ].join(' '),
               ),
+              if (_datesError case final line?) _DatesError(line),
               GlassSection(
                 title: 'Timezone',
                 children: [
@@ -476,4 +458,25 @@ class _RangeCalendarState extends State<RangeCalendar> {
       ),
     );
   }
+}
+
+/// What is wrong with the dates, in red under the calendar.
+class _DatesError extends StatelessWidget {
+  final String text;
+  const _DatesError(this.text);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.error,
+          fontSize: 14,
+        ),
+      ),
+    ),
+  );
 }

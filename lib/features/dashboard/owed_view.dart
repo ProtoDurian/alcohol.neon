@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/error_words.dart';
 import '../../core/navigation.dart';
 import '../../core/problem.dart';
 import '../../data/penalty_repository.dart';
@@ -8,6 +9,7 @@ import '../../session/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
@@ -50,7 +52,6 @@ class _OwedViewState extends State<OwedView>
   Problem? _loadError;
   bool _busy = false;
   bool _changed = false;
-  Problem? _error;
 
   @override
   void initState() {
@@ -100,10 +101,7 @@ class _OwedViewState extends State<OwedView>
 
   Future<void> _fixCard() async {
     final session = context.read<SessionController>();
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    setState(() => _busy = true);
     // A card on file that zinc couldn't charge is replaced with a new one.
     final res = await ConsentService(
       session,
@@ -116,10 +114,21 @@ class _OwedViewState extends State<OwedView>
         showGlassToast(context, 'Card saved. We’ll try again soon.');
         await _load();
       case Err(:final problem):
-        setState(() {
-          _busy = false;
-          _error = problem;
-        });
+        setState(() => _busy = false);
+        // Not now, or the card form closed: nothing went wrong.
+        if (identical(problem, ConsentService.cancelled)) return;
+        // Adding a card charges nothing, so trying again is safe.
+        await showErrorSheet(
+          context,
+          problem,
+          screen: 'owed',
+          doing: 'save your card',
+          onRetry: _fixCard,
+          actions: {
+            ErrorAction.changeCard: _fixCard,
+            ErrorAction.addCard: _fixCard,
+          },
+        );
     }
   }
 
@@ -135,19 +144,27 @@ class _OwedViewState extends State<OwedView>
         title: 'Owed',
         onRefresh: _load,
         children: [
-          if (_error != null)
-            GlassBanner(
-              icon: Icons.error_outline_rounded,
-              title: _error!.displayMessage,
-              error: true,
-            ),
-          if (_loadError != null)
-            GlassBanner(
-              icon: Icons.cloud_off_rounded,
-              title: 'Could not load what you owe',
-              body: _loadError!.displayMessage,
-              error: true,
-              action: GlassTextButton(label: 'Retry', onPressed: _load),
+          // Nothing loaded: the whole page. A reload that failed under the
+          // last list: a card above it.
+          if (_loadError case final p? when owed == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 40),
+              child: ErrorPage(
+                problem: p,
+                screen: 'owed',
+                doing: 'load what you owe',
+                onRetry: _load,
+              ),
+            )
+          else if (_loadError case final p?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: ErrorCard(
+                problem: p,
+                screen: 'owed',
+                doing: 'load what you owe',
+                onRetry: _load,
+              ),
             ),
           if (owed == null && _loadError == null)
             const SizedBox(height: 240, child: AppLoader())

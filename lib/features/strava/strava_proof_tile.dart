@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import '../../widgets/glass_modal.dart';
 
 import '../../theme/glass.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 
 import 'package:provider/provider.dart';
 
+import '../../core/error_words.dart';
 import '../../core/problem.dart';
 import '../../data/proof_repository.dart';
 import '../../data/strava_repository.dart';
@@ -61,8 +63,11 @@ class _StravaProofTileState extends State<StravaProofTile> {
   bool _connected = false;
   List<String> _bound = const []; // sport types; empty = not on Strava
   bool _saving = false;
+  // One at a time: our own "connect first" line, or the card of a failed
+  // save with the sport types it was saving.
   String? _saveError;
-  bool _saveErrorIsTier = false;
+  Problem? _saveProblem;
+  List<String> _saveTried = const [];
 
   @override
   void initState() {
@@ -164,7 +169,7 @@ class _StravaProofTileState extends State<StravaProofTile> {
     setState(() {
       _saving = true;
       _saveError = null;
-      _saveErrorIsTier = false;
+      _saveProblem = null;
     });
     final Result<Object?> res = sportTypes.isEmpty
         ? await _proof.unbind(uid, habitId)
@@ -182,7 +187,9 @@ class _StravaProofTileState extends State<StravaProofTile> {
           _bound = sportTypes;
         });
       case Err(:final problem):
-        final tier = isTierProblem(problem);
+        final tier =
+            problem.code == 'tier_insufficient' ||
+            problem.code == 'strava_not_allowed';
         // A 400 here is almost always "connect Strava first" (the picker
         // only offers allowed sport types), so re-read the connection.
         if (problem.status == 400 && !tier) {
@@ -192,12 +199,12 @@ class _StravaProofTileState extends State<StravaProofTile> {
         if (!mounted) return;
         setState(() {
           _saving = false;
-          _saveErrorIsTier = tier;
-          _saveError = tier
-              ? 'Strava proof needs the Pro plan or higher.'
-              : problem.status == 400 && !_connected
-              ? 'Connect Strava first, then choose it for this habit.'
-              : problem.displayMessage;
+          if (problem.status == 400 && !tier && !_connected) {
+            _saveError = 'Connect Strava first, then choose it for this habit.';
+          } else {
+            _saveProblem = problem;
+            _saveTried = sportTypes;
+          }
         });
     }
   }
@@ -219,13 +226,12 @@ class _StravaProofTileState extends State<StravaProofTile> {
           ),
         );
       case _Phase.error:
-        return Glass(
-          child: GlassRow(
-            leading: leading,
-            title: 'Complete with Strava',
-            subtitle: _error?.displayMessage ?? 'Could not load',
-            trailing: GlassTextButton(label: 'Retry', onPressed: _load),
-          ),
+        return ErrorCard(
+          problem: _error!,
+          screen: 'strava_proof',
+          doing: 'load Strava',
+          thing: 'Strava',
+          onRetry: _load,
         );
       case _Phase.ready:
         break;
@@ -299,11 +305,21 @@ class _StravaProofTileState extends State<StravaProofTile> {
                       ),
                     ),
                   ),
-                  if (_saveErrorIsTier)
-                    GlassTextButton(label: 'See plans', onPressed: _openPlans)
-                  else if (!_connected)
-                    GlassTextButton(label: 'Connect', onPressed: _openStrava),
+                  GlassTextButton(label: 'Connect', onPressed: _openStrava),
                 ],
+              ),
+            ),
+          if (_saveProblem case final p?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: ErrorCard(
+                problem: p,
+                screen: 'strava_proof',
+                doing: 'save Strava',
+                thing: 'Strava',
+                onRetry: () => _save(_saveTried),
+                onDismiss: () => setState(() => _saveProblem = null),
+                actions: {ErrorAction.seePlans: _openPlans},
               ),
             ),
         ],

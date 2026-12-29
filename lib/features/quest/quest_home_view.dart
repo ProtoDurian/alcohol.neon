@@ -7,7 +7,7 @@ import '../../generated/zinc/models/challenge_res.dart';
 import '../../generated/zinc/models/quest_ask_res.dart';
 import '../../session/session_controller.dart';
 import '../../widgets/app_loader.dart';
-import '../../widgets/glass_list.dart';
+import '../../widgets/error_card.dart';
 import '../friends/friends_view.dart';
 import 'quest_copy.dart';
 import 'quest_home_controller.dart';
@@ -73,12 +73,11 @@ class QuestHomeBody extends StatelessWidget {
         SizedBox(height: 320, child: AppLoader()),
       ],
       QuestHomePhase.error => [
-        const SizedBox(height: 16),
-        GlassBanner(
-          icon: Icons.cloud_off_rounded,
-          title: c.error?.displayMessage ?? 'Could not load quests',
-          error: true,
-          action: GlassTextButton(label: 'Retry', onPressed: c.load),
+        ErrorPage(
+          problem: c.error!,
+          screen: 'quest_home',
+          doing: 'open Friends',
+          onRetry: c.load,
         ),
       ],
       QuestHomePhase.ready => _content(context, c, reloadAfter),
@@ -204,6 +203,19 @@ class _AskCard extends StatelessWidget {
   final Future<void> Function(Future<void>) reload;
   const _AskCard({required this.ask, required this.c, required this.reload});
 
+  Future<void> _notNow(BuildContext context) async {
+    final problem = await c.notNow(ask);
+    if (problem == null || !context.mounted) return;
+    showErrorToast(
+      context,
+      problem,
+      screen: 'quest_home',
+      doing: 'answer ${ask.from.username ?? 'them'}',
+      thing: 'quest',
+      onRetry: () => _notNow(context),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final k = QuestInk.of(context);
@@ -250,7 +262,7 @@ class _AskCard extends StatelessWidget {
                       'Not now',
                       secondary: true,
                       busy: c.busy.contains(ask.id),
-                      onPressed: () => c.notNow(ask),
+                      onPressed: () => _notNow(context),
                     ),
                   ),
                 ],

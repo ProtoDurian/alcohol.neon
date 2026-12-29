@@ -15,6 +15,7 @@ import 'package:alcohol_neon/session/session_cache.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/widgets/app_loader.dart';
+import 'package:alcohol_neon/widgets/error_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -307,7 +308,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Could not refresh the dashboard'), findsOneWidget);
+      expect(find.byType(ErrorCard), findsOneWidget);
+      expect(find.text('Couldn’t refresh Today'), findsOneWidget);
       expect(find.text('Updating Today…'), findsOneWidget);
       expect(
         find.byWidgetPredicate(
@@ -318,14 +320,14 @@ void main() {
       );
       final before = overviews;
       hold = Completer();
-      await tester.tap(find.text('Retry'));
+      await tester.tap(find.text('Try again'));
       await tester.pump(const Duration(milliseconds: 500));
       expect(overviews, before + 1);
       expectTodayShown();
       hold!.complete();
       await tester.pumpAndSettle();
       expect(find.text('Updating Today…'), findsNothing);
-      expect(find.text('Could not refresh the dashboard'), findsNothing);
+      expect(find.byType(ErrorCard), findsNothing);
       await done(tester, h);
     });
 
@@ -428,9 +430,12 @@ void main() {
       expect(logto.refreshes, 2);
     });
 
-    testWidgets('sign-out waits for every SDK refresh still running', (
+    testWidgets('a timed-out refresh is never spent twice; sign-out waits', (
       tester,
     ) async {
+      // Logto revokes the whole sign-in when a used refresh token comes back,
+      // so a second ask waits for the grant still running instead of
+      // starting another with the same refresh token.
       final logto = _ManyGatesLogto();
       // Fake time: real file reads never finish, so keep the store in memory.
       final auth = AuthService(
@@ -439,21 +444,27 @@ void main() {
         store: MemoryStore(),
       );
       await tester.pump();
-      final first = auth.zincAccessToken();
+      Object? firstError;
+      unawaited(
+        auth.zincAccessToken().then<void>(
+          (_) {},
+          onError: (Object e) => firstError = e,
+        ),
+      );
       await tester.pump(AuthService.tokenTimeout + const Duration(seconds: 1));
-      expect(await first, isNull, reason: 'timed out; the SDK keeps going');
-      unawaited(auth.zincAccessToken());
+      expect(firstError, isA<TimeoutException>(), reason: 'SDK keeps going');
+      final second = auth.zincAccessToken();
       await tester.pump();
-      expect(logto.gates, hasLength(2));
-      logto.gates[1].complete();
-      await tester.pump();
+      expect(logto.gates, hasLength(1), reason: 'no second grant');
       final out = auth.signOut();
       await tester.pump();
-      expect(logto.events, ['refresh-landed'], reason: 'first still running');
+      expect(logto.events, isEmpty, reason: 'sign-out waits for the grant');
       logto.gates[0].complete();
       await tester.pump();
       await out;
-      expect(logto.events, ['refresh-landed', 'refresh-landed', 'cleared']);
+      expect(await second, isNull, reason: 'signed out meanwhile');
+      expect(logto.gates, hasLength(1));
+      expect(logto.events, ['refresh-landed', 'cleared']);
     });
 
     test('every caller gets the same zinc client', () async {

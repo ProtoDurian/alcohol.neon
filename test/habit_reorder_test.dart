@@ -210,16 +210,17 @@ void main() {
       h.dispose();
     });
 
-    test('a failed save restores the order and shows the banner', () async {
+    test('a failed save restores the order and shows a toast', () async {
       final zinc = _Zinc()..failWith = 503;
       final (h, c) = await ready(zinc);
       c.reorder(['C', 'A', 'B']);
       await pumpEventQueue();
       expect(_ids(c.plan.todo), ['A', 'B', 'C']);
-      expect(
-        c.actionError?.displayMessage,
-        "Couldn't save the new order. Try again.",
-      );
+      final toast = c.takeToast();
+      expect(toast?.doing, 'save the new order');
+      expect(toast?.problem.status, 503);
+      expect(c.takeToast(), isNull, reason: 'shown once');
+      expect(c.actionError, isNull);
       expect(zinc.overviews, 1, reason: 'no reload after a 503');
       h.dispose();
     });
@@ -230,7 +231,7 @@ void main() {
       c.reorder(['C', 'A', 'B']);
       await pumpEventQueue();
       expect(_ids(c.plan.todo), ['A', 'B', 'C']);
-      expect(c.actionError, isNotNull);
+      expect(c.takeToast(), isNotNull);
       expect(zinc.overviews, 2);
       h.dispose();
     });
@@ -390,7 +391,7 @@ void main() {
           expect(zinc.puts, hasLength(1));
           expect(y(tester, 'Bravo'), lessThan(y(tester, 'Charlie')));
           expect(
-            find.text("Couldn't save the new order. Try again."),
+            find.text('Couldn’t save the new order. LazyTax isn’t answering.'),
             findsOneWidget,
           );
           await done(tester, h);
