@@ -73,6 +73,17 @@ class InviteHandoff {
     }
   }
 
+  /// [pending] once the quest switch is known. [quests] true: reads the
+  /// invite (asking the phone on the first launch only). false (zinc said
+  /// off): marks the check done without asking, so turning quests on later
+  /// never reads an old clipboard on a long-installed app. null (zinc not
+  /// reached): leaves the first-launch check for a later start.
+  Future<Uri?> pendingIf(bool? quests, Set<String> hosts) async {
+    if (quests == true) return pending(hosts);
+    if (quests == false) await clear();
+    return null;
+  }
+
   /// The invite opened (or another link replaced it): forget it.
   Future<void> clear() async {
     try {

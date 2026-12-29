@@ -40,8 +40,27 @@ void main() {
 
   test('an older zinc without the endpoint turns quests off', () async {
     final f = feature()..value = true;
-    await f.refresh(zinc((_) => http.Response('', 404)));
+    expect(await f.refresh(zinc((_) => http.Response('', 404))), isFalse);
     expect(f.value, isFalse);
+    expect(f.known, isTrue);
+  });
+
+  test('known only after an answer, kept or new; the first one notifies '
+      'even when it matches the default', () async {
+    final f = feature();
+    expect(f.known, isFalse);
+    var notified = 0;
+    f.addListener(() => notified++);
+    expect(
+      await f.refresh(zinc((_) => http.Response('{"quests":false}', 200))),
+      isFalse,
+    );
+    expect(f.known, isTrue);
+    expect(notified, 1);
+
+    final fresh = feature();
+    await fresh.load();
+    expect(fresh.known, isTrue, reason: 'the kept answer counts');
   });
 
   test('an answer without the field is off', () async {
@@ -55,7 +74,7 @@ void main() {
     await f.refresh(
       zinc((_) => http.Response(jsonEncode({'quests': true}), 200)),
     );
-    await f.refresh(zinc((_) => http.Response('', 503)));
+    expect(await f.refresh(zinc((_) => http.Response('', 503))), isNull);
     expect(f.value, isTrue);
     final next = feature();
     await next.load();

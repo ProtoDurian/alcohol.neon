@@ -65,17 +65,21 @@ void main() async {
               ..start(
                 AppConfig.current.nfcTagBaseUrl,
                 inviteBase: AppConfig.current.inviteLinkBaseUrl,
-                quests: () => QuestsFeature.instance.value,
+                quests: QuestsFeature.instance,
               );
             // An invite tapped before the app was installed, where quests
-            // are on (argon carries it there only).
+            // are on (argon carries it there only). Waits a few seconds for
+            // zinc at most, then goes on the kept answer.
             final handoff = InviteHandoff.instance;
             links.onInviteOpened = handoff.clear;
-            questsKnown.then((_) async {
-              if (!QuestsFeature.instance.value) return;
-              final uri = await handoff.pending(links.hosts);
-              if (uri != null) links.receive(uri);
-            });
+            questsKnown
+                .timeout(const Duration(seconds: 5), onTimeout: () => null)
+                .then((answer) async {
+                  final quests =
+                      answer ?? (QuestsFeature.instance.value ? true : null);
+                  final uri = await handoff.pendingIf(quests, links.hosts);
+                  if (uri != null) links.receive(uri);
+                });
             return links;
           },
         ),

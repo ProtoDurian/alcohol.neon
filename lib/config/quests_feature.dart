@@ -25,21 +25,39 @@ class QuestsFeature extends ValueNotifier<bool> {
   Future<File> _file() async =>
       File('${(await _directory()).path}/quests_feature.json');
 
+  /// Whether [value] is an answer (zinc's, now or kept from before) rather
+  /// than the default before any. Quest links wait until it is.
+  bool get known => _known;
+  bool _known = false;
+
+  /// Sets the answer; listeners hear when it changes or first becomes known.
+  void answer(bool on) {
+    final wasKnown = _known;
+    _known = true;
+    if (value != on) {
+      value = on;
+    } else if (!wasKnown) {
+      notifyListeners();
+    }
+  }
+
   /// The last answer zinc gave, if any.
   Future<void> load() async {
     try {
       final f = await _file();
       if (!await f.exists()) return;
       final m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
-      value = m['quests'] == true;
+      answer(m['quests'] == true);
     } catch (_) {
       // Off until zinc answers.
     }
   }
 
-  /// Asks zinc now. A failed call keeps the last answer; an answer without
-  /// `quests` (or a zinc without the endpoint, 404) turns quests off.
-  Future<void> refresh(ApiClient api) async {
+  /// Asks zinc now and returns its answer, or null when zinc was not
+  /// reached. A failed call keeps the last answer (off when there is none);
+  /// an answer without `quests` (or a zinc without the endpoint, 404) turns
+  /// quests off.
+  Future<bool?> refresh(ApiClient api) async {
     final res = await api.get(
       '/api/v1.0/Feature',
       (j) => (j as Map<String, dynamic>)['quests'] == true,
@@ -52,13 +70,15 @@ class QuestsFeature extends ValueNotifier<bool> {
       case Err(:final problem) when problem.status == 404:
         on = false;
       case Err():
-        return;
+        answer(value);
+        return null;
     }
-    value = on;
+    answer(on);
     try {
       await (await _file()).writeAsString(jsonEncode({'quests': on}));
     } catch (_) {
       // Asked again next start.
     }
+    return on;
   }
 }

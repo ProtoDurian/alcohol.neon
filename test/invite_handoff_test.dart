@@ -40,6 +40,30 @@ void main() {
     expect(asks, 1, reason: 'the phone is only ever asked on the first launch');
   });
 
+  test('quests off on the first launch: turning them on later never reads '
+      'the phone', () async {
+    final link = {'link': 'https://argon.test/f/Friend12'};
+    expect(await handoff(link).pendingIf(false, hosts), isNull);
+    // A later start, after zinc turned quests on: the clipboard now holds
+    // the user's own invite, copied to share. It must not open.
+    expect(await handoff(link).pendingIf(true, hosts), isNull);
+    expect(asks, 0);
+  });
+
+  test(
+    'zinc not reached on the first launch: a later start still asks',
+    () async {
+      final link = {'link': 'https://argon.test/c/Quest1234'};
+      expect(await handoff(link).pendingIf(null, hosts), isNull);
+      expect(asks, 0);
+      expect(
+        await handoff(link).pendingIf(true, hosts),
+        Uri.parse(link['link']!),
+      );
+      expect(asks, 1);
+    },
+  );
+
   test('ignores a clipboard or referrer that is not an invite', () async {
     for (final raw in [
       'https://example.com/c/Quest1234', // another site

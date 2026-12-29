@@ -528,6 +528,8 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     final api = context.read<SessionController>().auth.makeApiClient()
       ..resetConnections();
     unawaited(api.warmUp());
+    // zinc may have turned quests on or off while the app sat open.
+    unawaited(QuestsFeature.instance.refresh(api));
     context.read<BuffersController>().load();
     await context.read<SessionController>().syncDeviceTimezone();
     // Quiet: Today stays on screen while it refreshes.

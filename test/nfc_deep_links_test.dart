@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:alcohol_neon/config/quests_feature.dart';
 import 'package:alcohol_neon/features/nfc/habit_schedule.dart';
 import 'package:alcohol_neon/features/nfc/nfc_deep_links.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -112,7 +113,7 @@ void main() {
         final links = StreamController<Uri>();
         final svc = NfcDeepLinkService(links: () => links.stream);
 
-        svc.start(base, quests: () => false);
+        svc.start(base, quests: QuestsFeature()..answer(false));
         links.add(Uri.parse('https://t.lazytax.club/c/k7Pq2XwT9a'));
         links.add(
           Uri.parse('cloud.durian.raichu.alcohol.neon.app://quest?id=q1'),
@@ -126,6 +127,65 @@ void main() {
         await links.close();
       },
     );
+
+    test(
+      'a quest link from a cold start waits for the switch, then opens',
+      () async {
+        final links = StreamController<Uri>();
+        final svc = NfcDeepLinkService(links: () => links.stream);
+        final quests = QuestsFeature();
+        var notified = 0;
+        svc.addListener(() => notified++);
+
+        svc.start(base, quests: quests);
+        links.add(Uri.parse('https://t.lazytax.club/c/k7Pq2XwT9a'));
+        await Future<void>.delayed(Duration.zero);
+        expect(svc.hasQuest, isFalse, reason: 'not known yet: nothing opens');
+        expect(svc.consumeQuest(), (code: null, id: null));
+
+        notified = 0;
+        quests.answer(true);
+        expect(notified, 1, reason: 'the listener re-checks once it is known');
+        expect(svc.hasQuest, isTrue);
+        expect(svc.consumeQuest(), (code: 'k7Pq2XwT9a', id: null));
+
+        await links.close();
+      },
+    );
+
+    test('a waiting quest link is dropped when zinc says off', () async {
+      final links = StreamController<Uri>();
+      final svc = NfcDeepLinkService(links: () => links.stream);
+      final quests = QuestsFeature();
+
+      svc.start(base, quests: quests);
+      links.add(
+        Uri.parse('cloud.durian.raichu.alcohol.neon.app://quest?id=q1'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      quests.answer(false);
+      expect(svc.hasQuest, isFalse);
+      quests.answer(true);
+      expect(svc.hasQuest, isFalse, reason: 'dropped, not kept for later');
+
+      await links.close();
+    });
+
+    test('a parked quest link does not open once quests turn off', () async {
+      final links = StreamController<Uri>();
+      final svc = NfcDeepLinkService(links: () => links.stream);
+      final quests = QuestsFeature()..answer(true);
+
+      svc.start(base, quests: quests);
+      links.add(Uri.parse('https://t.lazytax.club/c/k7Pq2XwT9a'));
+      await Future<void>.delayed(Duration.zero);
+      expect(svc.hasQuest, isTrue);
+      quests.answer(false);
+      expect(svc.hasQuest, isFalse);
+      expect(svc.consumeQuest(), (code: null, id: null));
+
+      await links.close();
+    });
 
     test('a quest widget tap parks its quest id', () async {
       final links = StreamController<Uri>();
