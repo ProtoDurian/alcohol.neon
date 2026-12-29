@@ -87,6 +87,23 @@ add_push_notifications() {
   /usr/libexec/PlistBuddy -c "Add :$key string production" "$ents"
 }
 
+# Universal Link hosts are per landscape too: pichu's RunnerPichu.entitlements
+# adds its own argon host (quest /c/ and friend /f/ links), and the raichu
+# donor's signature has only the shared hosts. Replaces the associated domains
+# in <entitlements> with <landscape-file>'s list when it has one; no-op
+# otherwise.
+add_associated_domains() {
+  local ents=$1 landscape_file=$2 key=com.apple.developer.associated-domains i=0 domain
+  [ -n "$landscape_file" ] || return 0
+  /usr/libexec/PlistBuddy -c "Print :$key" "$landscape_file" >/dev/null 2>&1 || return 0
+  /usr/libexec/PlistBuddy -c "Delete :$key" "$ents" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :$key array" "$ents"
+  while domain=$(/usr/libexec/PlistBuddy -c "Print :$key:$i" "$landscape_file" 2>/dev/null); do
+    /usr/libexec/PlistBuddy -c "Add :$key:$i string $domain" "$ents"
+    i=$((i + 1))
+  done
+}
+
 # A value from the landscape's xcconfig, such as BUNDLE_DISPLAY_NAME in
 # ios/Flutter/pichuRelease.xcconfig; empty when the file lacks the key.
 xcconfig_value() {

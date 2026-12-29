@@ -66,6 +66,19 @@ add_push_notifications "$PENTS" "$(landscape_entitlements_file "$ROOT" pichu)"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$PENTS")" = production ] ||
   fail "pichu lacks production push notifications"
 
+# Universal Links: pichu's entitlements add its own argon host; raichu keeps
+# the donor's shared hosts.
+DENTS="$WORK/domains.entitlements"
+cp "$ROOT/ios/Runner/Runner.entitlements" "$DENTS"
+add_associated_domains "$DENTS" "$(landscape_entitlements_file "$ROOT" raichu)"
+if /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains' "$DENTS" | grep -q workers.dev; then
+  fail "raichu got pichu's link host"
+fi
+add_associated_domains "$DENTS" "$(landscape_entitlements_file "$ROOT" pichu)"
+DOMAINS=$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains' "$DENTS")
+grep -qF applinks:argon-alcohol-pichu.kirinnee.workers.dev <<<"$DOMAINS" || fail "pichu lacks its link host"
+grep -qF applinks:t.lazytax.club <<<"$DOMAINS" || fail "pichu lost the shared link host"
+
 # Google: the donor's empty GIDClientID and empty scheme (they crashed
 # Continue with Google in 1.58.0) give way to pichu's xcconfig values.
 [ "$(pb 'Print :GIDClientID')" = "" ] || fail "donor plist should have an empty GIDClientID"
