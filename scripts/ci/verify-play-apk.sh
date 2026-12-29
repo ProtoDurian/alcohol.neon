@@ -12,7 +12,9 @@ set -euo pipefail
 #
 # Env:
 #   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON   Play publishing service account
-#   GCP_TEST_LAB_SERVICE_ACCOUNT_JSON  Test Lab service account (project durian-ci)
+#   Google Cloud credentials for Test Lab (project durian-ci): in CI the
+#   google-github-actions/auth step's (keyless); elsewhere set
+#   GCP_TEST_LAB_SERVICE_ACCOUNT_JSON to a service account key.
 #
 # Needs: apkanalyzer and a JDK (nix develop), gcloud, gradle, python3.
 # Evidence (screenshots, logcat) lands in build/play-gate/.
@@ -40,10 +42,12 @@ echo "sdk.dir=$ANDROID_HOME" >tools/linktest/local.properties
 gradle -q -p tools/linktest assembleDebug assembleDebugAndroidTest
 APKS=tools/linktest/app/build/outputs/apk
 
-KEY=$(mktemp)
-trap 'rm -f "$KEY"' EXIT
-printf '%s' "$GCP_TEST_LAB_SERVICE_ACCOUNT_JSON" >"$KEY"
-gcloud auth activate-service-account --key-file="$KEY" --quiet
+if [ -n "${GCP_TEST_LAB_SERVICE_ACCOUNT_JSON:-}" ]; then
+  KEY=$(mktemp)
+  trap 'rm -f "$KEY"' EXIT
+  printf '%s' "$GCP_TEST_LAB_SERVICE_ACCOUNT_JSON" >"$KEY"
+  gcloud auth activate-service-account --key-file="$KEY" --quiet
+fi
 gcloud config set project "$PROJECT" --quiet
 
 DIR="play-gate-$PACKAGE-$VERSION_CODE-$(date +%s)"

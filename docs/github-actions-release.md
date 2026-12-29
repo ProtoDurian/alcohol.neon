@@ -156,6 +156,46 @@ pipx install step.
   was intermittently killing `:<engine-rev>:compileKotlin` on the former 8 GB Namespace runner), and it overrides
   the project's dev-machine `-Xmx8G` in CI only.
 
+## Play APK gate
+
+After each Play upload, the `Play APK <flavor>` job tests what a Play install
+gets: `scripts/ci/verify-play-apk.sh` downloads the APK Play generated and
+signed for that versionCode and runs `tools/linktest` with it on a Firebase
+Test Lab phone (project `durian-ci`). The job fails when the app crashes on
+launch, when any link host it claims does not verify with Play's signing key
+(that host's `assetlinks.json`), or when a link on a host and path opens the
+browser instead of the app. Screenshots, logcat and the manifest are in the
+`play-gate-<flavor>` artifact.
+
+Play's license check (pairip) stops a non-Play install at "Something went
+wrong", so this gate covers launch and links, not screens. Screens are tested
+on direct builds (Android E2E) and TestFlight.
+
+The job signs in to Google Cloud without a stored key: Workload Identity
+Federation trusts this repository's GitHub OIDC token and lets it act as the
+Test Lab service account. One-time setup, by a `durian-ci` owner in Cloud
+Shell (repository id 1254128592, owner id 349664883):
+
+```sh
+gcloud config set project durian-ci
+gcloud services enable sts.googleapis.com
+gcloud iam workload-identity-pools create github --location=global \
+  --display-name="GitHub Actions"
+gcloud iam workload-identity-pools providers create-oidc alcohol-neon \
+  --location=global --workload-identity-pool=github \
+  --display-name="ProtoDurian/alcohol.neon" \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.repository_owner_id=assertion.repository_owner_id" \
+  --attribute-condition="assertion.repository_owner_id == '349664883' && assertion.repository_id == '1254128592'"
+gcloud iam service-accounts add-iam-policy-binding \
+  amp-test-lab@durian-ci.iam.gserviceaccount.com \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/503757098570/locations/global/workloadIdentityPools/github/attribute.repository_id/1254128592"
+```
+
+Firebase Test Lab shuts down on 30 September 2027; move the gate to its
+successor before then.
+
 ## Versioning
 
 - **Version name** = the tag (`v1.2.3` → `1.2.3`). Omitted on manual runs (pubspec version used).

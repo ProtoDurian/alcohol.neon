@@ -89,8 +89,20 @@ jobs:
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
+      # Keyless: durian-ci trusts this repository's GitHub OIDC token
+      # (docs/github-actions-release.md, "Play APK gate").
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: durian-ci
+          workload_identity_provider: projects/503757098570/locations/global/workloadIdentityPools/github/providers/alcohol-neon
+          service_account: amp-test-lab@durian-ci.iam.gserviceaccount.com
+      # gcloud, signed in with the credentials above.
+      - uses: google-github-actions/setup-gcloud@v3
       - uses: AtomiCloud/actions.setup-nix@v3
         with:
           namespacelabs: 'false'
@@ -100,10 +112,9 @@ jobs:
       - name: Test Play's APK on Test Lab
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          GCP_TEST_LAB_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_TEST_LAB_SERVICE_ACCOUNT_JSON }}
           PACKAGE: ${{ inputs.package-name }}
           VERSION_CODE: ${{ needs.publish.outputs.version-code }}
-        # gradle and gcloud from the runner; apkanalyzer and the JDK from the dev shell.
+        # gradle and gcloud from the steps above; apkanalyzer and the JDK from the dev shell.
         run: nix develop -c ./scripts/ci/verify-play-apk.sh "$PACKAGE" "$VERSION_CODE"
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
