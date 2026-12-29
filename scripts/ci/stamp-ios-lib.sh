@@ -85,6 +85,13 @@ build_entitlements() {
     -c "Add :get-task-allow bool false" \
     -c "Add :beta-reports-active bool true" "$out"
   plutil -convert xml1 "$out"
+  # Only $(NEON_APP_GROUP) is resolved above: any other build setting would be signed literally.
+  # shellcheck disable=SC2016
+  if grep -qF '$(' "$out"; then
+    echo "stamp-ios: $source uses a build setting the stamp doesn't resolve:" >&2
+    grep -nF '$(' "$out" >&2
+    return 1
+  fi
 }
 
 # Whether two entitlements plists hold exactly the same keys and values.

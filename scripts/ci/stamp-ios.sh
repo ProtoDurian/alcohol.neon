@@ -147,8 +147,11 @@ pb "Set :NeonAppGroup $GROUP" "$WINFO"
 # re-sign below) must equal what it builds for the donor's own landscape.
 # Frameworks are untouched (their signatures stay valid); re-signing the outer
 # bundles re-seals the resource envelope that covers them.
-codesign -d --entitlements - --xml "$APP" >"$SCRATCH/donor-app.plist" 2>/dev/null
-codesign -d --entitlements - --xml "$APPEX" >"$SCRATCH/donor-widget.plist" 2>/dev/null
+if ! codesign -d --entitlements - --xml "$APP" >"$SCRATCH/donor-app.plist" 2>/dev/null ||
+  ! codesign -d --entitlements - --xml "$APPEX" >"$SCRATCH/donor-widget.plist" 2>/dev/null; then
+  echo "stamp-ios: can't read the donor's signed entitlements" >&2
+  exit 1
+fi
 TEAM=$(pb "Print :com.apple.developer.team-identifier" "$SCRATCH/donor-app.plist")
 DONOR_APPID=$(pb "Print :application-identifier" "$SCRATCH/donor-app.plist")
 DONOR_APPID=${DONOR_APPID#*.}

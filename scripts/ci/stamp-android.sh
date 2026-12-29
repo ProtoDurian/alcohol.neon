@@ -16,7 +16,8 @@ set -euo pipefail
 #
 # Env:
 #   STAGED_DIR                 the donor job's per-landscape aapt2 output:
-#                              <landscape>/AndroidManifest.pb and resources.pb
+#                              <landscape>/AndroidManifest.pb, resources.pb and res.crc
+#                              ("<crc32> <path>" per res/ file)
 #   ANDROID_KEYSTORE_PATH      upload keystore (.jks) — re-sign after patching
 #   ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD
 #
@@ -59,8 +60,8 @@ NEW_LABEL=$(awk -v l="$LANDSCAPE" '
 }
 
 STAGED="${STAGED_DIR:-}/$LANDSCAPE"
-[ -f "$STAGED/AndroidManifest.pb" ] && [ -f "$STAGED/resources.pb" ] || {
-  echo "stamp-android: STAGED_DIR must hold $LANDSCAPE/AndroidManifest.pb and resources.pb" >&2
+[ -f "$STAGED/AndroidManifest.pb" ] && [ -f "$STAGED/resources.pb" ] && [ -f "$STAGED/res.crc" ] || {
+  echo "stamp-android: STAGED_DIR must hold $LANDSCAPE/AndroidManifest.pb, resources.pb and res.crc" >&2
   exit 1
 }
 
@@ -102,6 +103,14 @@ res_table "$STAGED/resources.pb" "$WORK/landscape.table"
 }
 diff -u "$WORK/donor.table" "$WORK/landscape.table" >&2 || {
   echo "stamp-android: $LANDSCAPE's resources differ from the donor's (- donor, + $LANDSCAPE)" >&2
+  exit 1
+}
+# The donor's resource values (strings, colors, ...) ship to every landscape, so
+# they must be every landscape's: its staged (unshrunk) table equals the donor
+# landscape's apart from the package name.
+values() { decode aapt.pb.ResourceTable <"$1" | grep -v '^  package_name: '; }
+diff <(values "$STAGED_DIR/$DONOR_LANDSCAPE/resources.pb") <(values "$STAGED/resources.pb") >/dev/null || {
+  echo "stamp-android: $LANDSCAPE's resource values differ from $DONOR_LANDSCAPE's" >&2
   exit 1
 }
 
@@ -213,9 +222,22 @@ python3 -I "$ROOT/scripts/ci/aab_res.py" refs "$WORK/out.txt" >"$WORK/refs"
   echo "stamp-android doctor: read no resource refs from the stamped manifest" >&2
   exit 1
 }
-missing=$(cut -d' ' -f1 "$WORK/donor.table" | sort | comm -13 - "$WORK/refs")
+python3 -I "$ROOT/scripts/ci/aab_res.py" valued "$WORK/donor.table.txt" >"$WORK/valued"
+missing=$(comm -13 "$WORK/valued" "$WORK/refs")
 [ -z "$missing" ] || {
-  echo "stamp-android doctor: the manifest points at resources the AAB lacks: $missing" >&2
+  echo "stamp-android doctor: the manifest points at resources the AAB has no value for: $missing" >&2
+  exit 1
+}
+# Every resource file in the stamped AAB (layouts, drawables, the swapped
+# icons, ...) is byte-for-byte the landscape's own build's (CRC per path).
+unzip -v "$OUT" | awk '$8 ~ /^base\/res\// { sub(/^base\//, "", $8); print $7, $8 }' | LC_ALL=C sort -k2 >"$WORK/out.crc"
+[ -s "$WORK/out.crc" ] || {
+  echo "stamp-android doctor: read no resource files from the stamped AAB" >&2
+  exit 1
+}
+wrong=$(LC_ALL=C join -1 2 -2 2 -a1 -e none -o 0,1.1,2.1 "$WORK/out.crc" <(LC_ALL=C sort -k2 "$STAGED/res.crc") | awk '$2 != $3 { print $1 }')
+[ -z "$wrong" ] || {
+  echo "stamp-android doctor: these resource files aren't $LANDSCAPE's own: $wrong" >&2
   exit 1
 }
 if [ "$OLD_ID" != "$NEW_ID" ] && grep -qF "$OLD_ID" <<<"$DUMP"; then

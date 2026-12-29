@@ -11,7 +11,7 @@ set -euo pipefail
 #   GITHUB_REF_TYPE / GITHUB_REF_NAME version name = tag (v1.2.3 -> 1.2.3) on a tag build
 #
 # Output: build/app/outputs/bundle/raichuRelease/*.aab (+ R8 mapping), and
-# build/app/outputs/landscapes/<landscape>/{AndroidManifest,resources}.pb
+# build/app/outputs/landscapes/<landscape>/{AndroidManifest.pb,resources.pb,res.crc}
 
 # GRADLE_USER_HOME is the only properties scope that reaches the flutter_tools included
 # build (its KGP 2.0.x has a daemon-startup race, KT-69929 — in-process avoids the daemon
@@ -58,4 +58,5 @@ for l in $LANDSCAPES; do
   mkdir -p "build/app/outputs/landscapes/$l"
   unzip -p "$ap" AndroidManifest.xml >"build/app/outputs/landscapes/$l/AndroidManifest.pb"
   unzip -p "$ap" resources.pb >"build/app/outputs/landscapes/$l/resources.pb"
+  unzip -v "$ap" | awk '$8 ~ /^res\// { print $7, $8 }' >"build/app/outputs/landscapes/$l/res.crc"
 done

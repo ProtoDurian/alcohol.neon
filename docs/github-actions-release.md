@@ -44,11 +44,12 @@ the run's artifacts (90 days).
   or R8), so every flavor-only entry (ids, label, link hosts, enabled widgets) ships as a real
   build of that flavor would; only versionCode and versionName change. It first checks the
   donor landscape's staged manifest is byte-identical to the donor's and that every landscape's
-  resource table holds the same resources at the same ids. It also patches the resource table's
+  resource table holds the same resources at the same ids and the same values. It also patches the resource table's
   `package_name` via a `protoc` text-format round-trip, swaps the launcher-icon PNGs (release PNG crunch is disabled so repo bytes
   match AAB bytes 1:1), re-signs with `jarsigner`, and runs a doctor (`bundletool
 validate` + dump assertions: the manifest is the landscape's own apart from its version
-  fields, every resource it points at is in the AAB, and that `…://strava` opens MainActivity and
+  fields, every resource it points at still has a value in the shrunk AAB, every resource file
+  is byte-for-byte the landscape's own build's, and that `…://strava` opens MainActivity and
   `…://callback` opens CallbackActivity with the stamped scheme) before anything is uploaded. Never edit inside the
   resource table's `source_pool` blob — it's a length-prefixed string pool and any width
   change corrupts it.

@@ -67,6 +67,14 @@ ep() { /usr/libexec/PlistBuddy -c "Print :$1" "$WORK/pichu-app"; }
 if entitlements_match "$WORK/pichu-app" "$WORK/raichu-app" >/dev/null; then
   fail "entitlements_match passed different entitlements"
 fi
+# A build setting the stamp can't resolve fails instead of being signed literally.
+cp "$ROOT/ios/Runner/Runner.entitlements" "$WORK/unresolved.entitlements"
+# shellcheck disable=SC2016
+/usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' \
+  -c 'Add :keychain-access-groups:0 string $(AppIdentifierPrefix)x' "$WORK/unresolved.entitlements"
+if build_entitlements "$WORK/unresolved.entitlements" "$WORK/unresolved" "$OLD" "$T" "group.$OLD" 2>/dev/null; then
+  fail "build_entitlements signed an unresolved build setting"
+fi
 
 # Google: the donor's empty GIDClientID and empty scheme (they crashed
 # Continue with Google in 1.58.0) give way to pichu's xcconfig values.
