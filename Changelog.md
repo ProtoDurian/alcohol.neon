@@ -1,3 +1,10 @@
+## [1.80.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.80.0...v1.80.1) (2026-12-29)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **cd:** stamp each landscape's own app-link hosts ([ff36b50](https://github.com/ProtoDurian/alcohol.neon/commit/ff36b50a1a8d9616d754ed595cd7f96e52e37e7e))
+
 ## [1.80.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.79.1...v1.80.0) (2026-12-29)
 
 
