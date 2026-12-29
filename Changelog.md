@@ -1,3 +1,10 @@
+## [1.81.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.81.0...v1.81.1) (2026-12-29)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **quest:** read-only page for an unknown status, nudge only not_yet ([a79001f](https://github.com/ProtoDurian/alcohol.neon/commit/a79001f33cfba4dd8ad682496218b7c58415eced))
+
 ## [1.81.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.80.3...v1.81.0) (2026-12-29)
 
 
