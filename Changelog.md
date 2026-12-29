@@ -1,3 +1,15 @@
+## [1.80.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.79.1...v1.80.0) (2026-12-29)
+
+
+### 🐛 Bug Fixes 🐛
+
+* refresh Today on a push and turn a check-in 404 into a quiet refresh ([d68dfac](https://github.com/ProtoDurian/alcohol.neon/commit/d68dfacc705a647124f266b6c6f3737d3f9d32d4))
+
+
+### 🧪 Tests 🧪
+
+* Android check for stale circles on Today ([01099a9](https://github.com/ProtoDurian/alcohol.neon/commit/01099a9013500414fad710e25b2e2c142a329865))
+
 ## [1.79.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.79.0...v1.79.1) (2026-12-28)
 
 
