@@ -13,6 +13,7 @@ import 'package:alcohol_neon/features/settings/timezone_picker.dart';
 import 'package:alcohol_neon/features/settings/settings_view.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
+import 'package:alcohol_neon/widgets/error_card.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -772,9 +773,8 @@ void main() {
           await tester.tap(find.text('Skip today'));
           await tester.pumpAndSettle();
         }
-        expect(find.text('Could not refresh the dashboard'), findsOneWidget);
         expect(
-          find.textContaining('Do not submit the action again'),
+          find.widgetWithText(ErrorCard, 'Couldn’t refresh Today'),
           findsOneWidget,
         );
         // It left the list for the row of habits finished today.
@@ -792,14 +792,20 @@ void main() {
         // No Undo in a normal build until zinc's undo route ships.
         expect(find.text('Undo'), findsNothing);
         // Even another failed refresh must not re-enable the successful action.
-        await tester.ensureVisible(find.text('Retry'));
-        await tester.tap(find.text('Retry'));
+        final retry = find.descendant(
+          of: find.byType(ErrorCard),
+          matching: find.text('Try again'),
+        );
+        await tester.ensureVisible(retry);
+        await tester.tap(retry);
         await tester.pumpAndSettle();
         expect(status, findsOneWidget);
+        expect(find.byType(ErrorCard), findsOneWidget);
         recover = true;
-        await tester.tap(find.text('Retry'));
+        await tester.ensureVisible(retry);
+        await tester.tap(retry);
         await tester.pumpAndSettle();
-        expect(find.text('Could not refresh the dashboard'), findsNothing);
+        expect(find.byType(ErrorCard), findsNothing);
         expect(status, findsOneWidget);
         expect(
           h.requests.where(
@@ -924,8 +930,12 @@ void main() {
     expect(find.text('Mark “Read a chapter” as not done?'), findsOneWidget);
     await tester.tap(find.text('Mark as not done'));
     await tester.pumpAndSettle();
+    // habit_day_locked, in the app's own words, as a toast.
     expect(
-      find.text('This day has settled, so it can no longer be changed.'),
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('That day is closed'),
+      ),
       findsOneWidget,
     );
     expect(reloads, 1);
@@ -947,7 +957,14 @@ void main() {
     await pumpScreen(tester, h, const DashboardView());
     await tester.tap(find.bySemanticsLabel('Check in Read a chapter'));
     await tester.pumpAndSettle();
-    expect(find.text('Try later'), findsOneWidget);
+    // The reload shows it is still open, so the card says why, in the app's
+    // own words: never the server's title.
+    expect(
+      find.widgetWithText(ErrorCard, 'Couldn’t tick Read a chapter'),
+      findsOneWidget,
+    );
+    expect(find.text('LazyTax isn’t answering.'), findsOneWidget);
+    expect(find.text('Try later'), findsNothing);
     expect(find.bySemanticsLabel('Check in Read a chapter'), findsOneWidget);
     expect(find.bySemanticsLabel('Done'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

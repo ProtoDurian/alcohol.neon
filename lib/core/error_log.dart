@@ -34,7 +34,9 @@ class ErrorLog {
 
   static String _os() {
     if (kIsWeb) return 'web';
-    final v = RegExp(r'\d+(\.\d+)*').firstMatch(Platform.operatingSystemVersion);
+    final v = RegExp(
+      r'\d+(\.\d+)*',
+    ).firstMatch(Platform.operatingSystemVersion);
     final name = Platform.isIOS
         ? 'iOS'
         : Platform.isAndroid
@@ -94,13 +96,15 @@ class ErrorEntry {
     return [
       '${level.name.toUpperCase()} ${w.headline}: ${w.line}',
       'code=$code status=${p.status} scenario=${w.scenario.name}',
-      if (p.request != null) 'request="${p.request}" ms=${ms ?? '-'} try=$tries',
+      if (p.request != null)
+        'request="${p.request}" ms=${ms ?? '-'} try=$tries',
       if (p.traceId != null) 'trace=${p.traceId} ref=${p.reference}',
       'app="${ErrorLog.app}" os="${ErrorLog.os}"',
       'server_title=${jsonEncode(p.title)}',
       if (p.detail != null) 'server_detail=${jsonEncode(p.detail)}',
       if (p.data != null) 'server_data=${jsonEncode(safeData(p.data!))}',
-      if (p.errors != null) 'server_errors=${jsonEncode(p.errors!.keys.toList())}',
+      if (p.errors != null)
+        'server_errors=${jsonEncode(p.errors!.keys.toList())}',
     ].join(' ');
   }
 
@@ -108,7 +112,8 @@ class ErrorEntry {
   /// ids, emails, names, tokens.
   static Map<String, dynamic> safeData(Map<String, dynamic> data) => {
     for (final e in data.entries)
-      e.key: RegExp(
+      e.key:
+          RegExp(
             r'(id|identifier|email|name|token|errors)$',
             caseSensitive: false,
           ).hasMatch(e.key)

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/date_format.dart';
+import '../../core/error_words.dart';
 import '../../session/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
@@ -109,11 +111,12 @@ class _VacationPageState extends State<_VacationPage> {
           SizedBox(height: 320, child: AppLoader()),
         ],
         VacationPhase.error => [
-          GlassBanner(
-            icon: Icons.cloud_off_rounded,
-            title: c.error?.displayMessage ?? 'Could not load vacations',
-            error: true,
-            action: GlassTextButton(label: 'Retry', onPressed: c.load),
+          ErrorPage(
+            problem: c.error!,
+            screen: 'vacations',
+            doing: 'open Vacations',
+            thing: 'vacation',
+            onRetry: c.load,
           ),
         ],
         VacationPhase.ready => _content(c),
@@ -129,15 +132,18 @@ class _VacationPageState extends State<_VacationPage> {
     final ios = isCupertino(context);
     return [
       if (c.actionError case final error?)
-        GlassBanner(
-          icon: Icons.error_outline_rounded,
-          title: error.displayMessage,
-          error: true,
-          action: IconButton(
-            tooltip: 'Dismiss',
-            icon: const Icon(Icons.close_rounded),
-            onPressed: c.clearActionError,
-          ),
+        ErrorCard(
+          problem: error,
+          screen: 'vacations',
+          doing: c.actionDoing,
+          thing: 'vacation',
+          onRetry: c.actionRetry,
+          onDismiss: c.clearActionError,
+          // The list is here: Go back would leave it.
+          actions: {ErrorAction.goBack: c.clearActionError},
+          actionLabel: ErrorWords.of(error).scenario == ErrorScenario.gone
+              ? 'OK'
+              : null,
         ),
       if (c.allowedThisYear case final allowed?)
         GlassSection(

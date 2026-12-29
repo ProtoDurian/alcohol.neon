@@ -8,6 +8,7 @@ import '../../services/store_billing.dart';
 import '../../services/storefront_service.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
@@ -128,12 +129,11 @@ class _SubscriptionViewState extends State<SubscriptionView>
           return GlassPage(
             title: 'Subscription',
             children: [
-              GlassBanner(
-                icon: Icons.cloud_off_rounded,
-                title: error.title,
-                body: error.detail,
-                error: true,
-                action: GlassTextButton(label: 'Retry', onPressed: c.load),
+              ErrorPage(
+                problem: error,
+                screen: 'subscription',
+                doing: 'open your plan',
+                onRetry: c.load,
               ),
             ],
           );
@@ -209,6 +209,15 @@ class _SubscriptionViewState extends State<SubscriptionView>
           body:
               'Open it yourself. Use the account you paid with. Choose '
               'Subscriptions, then LazyTax.',
+        ),
+      // The web billing page didn't open: no link, or no browser.
+      if (c.openError case final problem?)
+        ErrorCard(
+          problem: problem,
+          screen: 'subscription',
+          doing: 'open the billing page',
+          onRetry: c.openPortal,
+          onDismiss: c.clearOpenError,
         ),
       ?status,
       PlanNote(
@@ -511,11 +520,21 @@ class _SubscriptionViewState extends State<SubscriptionView>
     );
     if (!ok) return;
     final problem = await c.cancelWeb();
-    if (problem != null && context.mounted) {
-      showGlassToast(context, problem.displayMessage);
-    } else {
+    if (problem == null) {
       await c.loadPreview();
+      return;
     }
+    // It may have worked: reload first, and say nothing if it did.
+    await c.load();
+    if (!context.mounted || c.error != null) return;
+    if (!(c.status?.autoRenew ?? false)) return;
+    await showErrorSheet(
+      context,
+      problem,
+      screen: 'subscription',
+      doing: 'stop renewal',
+      onRetry: () => _cancelWeb(context, c),
+    );
   }
 
   Widget? _dock(BuildContext context, SubscriptionController c) {

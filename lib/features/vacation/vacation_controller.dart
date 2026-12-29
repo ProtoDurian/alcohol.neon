@@ -54,6 +54,13 @@ class VacationController extends ChangeNotifier {
   /// Transient failure from delete/end-today (shown as a banner, then cleared).
   Problem? get actionError => _actionError;
 
+  /// What the failed action was doing ("delete the vacation"), and how to
+  /// try it again.
+  String? get actionDoing => _actionDoing;
+  VoidCallback? get actionRetry => _actionRetry;
+  String? _actionDoing;
+  VoidCallback? _actionRetry;
+
   List<VacationItem> get items => _items;
 
   /// The user's tier, such as `pro`. Null until it loads, or when it failed.
@@ -157,10 +164,12 @@ class VacationController extends ChangeNotifier {
       case Ok():
         await _refresh();
       case Err(:final problem):
-        if (problem.status == 404) {
-          await _refresh();
-        } else {
+        // It may have worked: reload first, and say nothing if it's gone.
+        await _refresh();
+        if (problem.status != 404 && _items.any((i) => i.id == id)) {
           _actionError = problem;
+          _actionDoing = 'delete the vacation';
+          _actionRetry = () => remove(id);
         }
     }
     _busy.remove(id);
@@ -180,10 +189,20 @@ class VacationController extends ChangeNotifier {
       case Ok():
         await _refresh();
       case Err(:final problem):
-        if (problem.status == 404) {
-          await _refresh();
-        } else {
+        // It may have worked: reload first, and say nothing if it's gone or
+        // now ends today or earlier.
+        await _refresh();
+        final n = DateTime.now();
+        final today = DateTime(n.year, n.month, n.day);
+        final ended = !_items.any((i) {
+          if (i.id != id) return false;
+          final end = tryParseStandardDate(i.res.endDate);
+          return end == null || end.isAfter(today);
+        });
+        if (problem.status != 404 && !ended) {
           _actionError = problem;
+          _actionDoing = 'end the vacation';
+          _actionRetry = () => endToday(id);
         }
     }
     _busy.remove(id);
@@ -209,6 +228,19 @@ class VacationController extends ChangeNotifier {
     if (res case Ok()) {
       await _refresh();
       notifyListeners(); // refresh updates _items silently; notify so the list rebuilds
+    }
+    // No answer, or our side broke: it may have worked. Reload first, and
+    // if the vacation is there, that is the result.
+    if (res case Err(
+      :final problem,
+    ) when problem.noAnswer || problem.status >= 500) {
+      await _refresh();
+      notifyListeners();
+      for (final i in _items) {
+        if (i.res.startDate == req.startDate && i.res.endDate == req.endDate) {
+          return Ok(i.res);
+        }
+      }
     }
     return res;
   }

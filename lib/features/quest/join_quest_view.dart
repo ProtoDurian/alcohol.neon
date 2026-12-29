@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/error_words.dart';
 import '../../core/problem.dart';
 import '../../data/quest_repository.dart';
 import '../../generated/zinc/models/join_preview_res.dart';
@@ -9,6 +10,7 @@ import '../../generated/zinc/models/join_req.dart';
 import '../../session/session_controller.dart';
 import '../../session/timezone_preference.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../habit/habit_picture.dart';
 import '../subscription/subscription_view.dart';
 import 'quest_glyph.dart';
@@ -165,18 +167,36 @@ class _JoinQuestViewState extends State<JoinQuestView> {
       ),
     );
     if (!mounted) return;
-    setState(() => busy = false);
     switch (res) {
       case Ok(:final value):
+        setState(() => busy = false);
         if (value.status == 'asked') {
           setState(() => waiting = true);
         } else {
           _open(value.challengeId);
         }
       case Err(:final problem):
-        ScaffoldMessenger.of(
+        // Reload first: it may have worked (joined, or asked to join).
+        final again = await repo.preview(me, widget.code);
+        if (!mounted) return;
+        setState(() => busy = false);
+        if (again case Ok(:final value)) {
+          if (value.myStatus == 'joined') return _open(value.quest.id);
+          if (value.myStatus == 'asked') {
+            return setState(() {
+              p = value;
+              waiting = true;
+            });
+          }
+        }
+        await showErrorSheet(
           context,
-        ).showSnackBar(SnackBar(content: Text(problem.title)));
+          problem,
+          screen: 'join_quest',
+          doing: 'join',
+          thing: 'quest',
+          onRetry: join,
+        );
     }
   }
 
@@ -186,38 +206,31 @@ class _JoinQuestViewState extends State<JoinQuestView> {
     final preview = p;
     if (preview == null) {
       final e = error;
-      final gone = e?.status == 410;
-      final ended = e?.status == 409;
+      // An expired link or an ended quest: nothing to go back to.
+      final gone = e != null && ErrorWords.of(e).scenario == ErrorScenario.gone;
       return QuestScaffold(
         title: '',
         children: [
-          const SizedBox(height: 120),
-          if (e == null)
-            const Center(child: AppLoader())
-          else ...[
-            Center(
-              child: Image.asset('assets/brand/wisp/puzzled.webp', width: 150),
+          if (e == null) ...[
+            const SizedBox(height: 120),
+            const Center(child: AppLoader()),
+          ] else
+            ErrorPage(
+              problem: e,
+              screen: 'join_quest',
+              doing: 'open this invite',
+              thing: 'quest',
+              onRetry: () {
+                setState(() => error = null);
+                _load();
+              },
+              actionLabel: gone ? 'Go to Today' : null,
+              actions: {
+                if (gone)
+                  ErrorAction.goBack: () =>
+                      Navigator.of(context).popUntil((route) => route.isFirst),
+              },
             ),
-            const SizedBox(height: 14),
-            Text(
-              gone
-                  ? 'This link has expired'
-                  : ended
-                  ? 'This quest has ended'
-                  : e.title,
-              textAlign: TextAlign.center,
-              style: QuestText.heading(k),
-            ),
-            if (gone || ended)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'Ask your friend for a new link',
-                  textAlign: TextAlign.center,
-                  style: QuestText.body(k),
-                ),
-              ),
-          ],
         ],
       );
     }

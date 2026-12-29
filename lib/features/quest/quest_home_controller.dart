@@ -78,19 +78,29 @@ class QuestHomeController extends ChangeNotifier {
     _notify();
   }
 
-  /// "Not now" on a friend's ask: it leaves the list at once.
+  /// "Not now" on a friend's ask: it leaves the list at once. On a failure
+  /// the asks reload first: when the ask is gone it worked, and there is no
+  /// problem to show.
   Future<Problem?> notNow(QuestAskRes ask) async {
     busy.add(ask.id);
     _notify();
     final res = await _quests.notNowAsk(userId, ask.id);
-    busy.remove(ask.id);
-    if (res is Ok) {
-      asks = [
-        for (final x in asks)
-          if (x.id != ask.id) x,
-      ];
+    Problem? problem;
+    switch (res) {
+      case Ok():
+        asks = [
+          for (final x in asks)
+            if (x.id != ask.id) x,
+        ];
+      case Err(problem: final p):
+        problem = p;
+        if (await _quests.asks(userId) case Ok(:final value)) {
+          asks = value;
+          if (!value.any((x) => x.id == ask.id)) problem = null;
+        }
     }
+    busy.remove(ask.id);
     _notify();
-    return res is Err<void> ? res.problem : null;
+    return problem;
   }
 }

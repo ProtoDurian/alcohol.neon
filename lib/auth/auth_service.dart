@@ -114,6 +114,7 @@ class AuthService extends ChangeNotifier {
            ),
        _bridge = bridge,
        nativeStore = store ?? NativeSignInStore() {
+    _ownsClient = client == null;
     _client = client ?? _newClient();
     _bootstrap();
   }
@@ -128,6 +129,9 @@ class AuthService extends ChangeNotifier {
     storageProvider: _storage,
     httpClient: http.Client(),
   );
+
+  /// False when a test injects its own client: renew never replaces it.
+  late final bool _ownsClient;
 
   /// The SDK's token storage; null when a test injects its own client.
   final SessionStorage? _storage;
@@ -636,26 +640,47 @@ class AuthService extends ChangeNotifier {
   /// token stay saved, so the user stays signed in for as long as the
   /// refresh token is good; only a refresh Logto rejects signs out
   /// ([_isDeadSessionError]).
+  ///
+  /// At most one renew a minute: if zinc refuses even a fresh token (a
+  /// server setting), renewing on every request would spend a refresh grant
+  /// each time.
   Future<String?> renewZincAccessToken(String refused) async {
     final session = _tokenSession;
     final current = await zincAccessToken();
     if (current == null || current != refused) return current;
-    if (session != _tokenSession) return null;
-    var flight = _tokenInFlight;
-    if (flight == null) {
-      late final Future<String?> started;
-      started = _renew(session, refused).whenComplete(() {
-        if (identical(_tokenInFlight, started)) _tokenInFlight = null;
-      });
-      flight = _tokenInFlight = started;
+    final last = _renewedAt;
+    if (last != null && DateTime.now().difference(last) < renewEvery) {
+      return current;
     }
-    return flight.then((t) => session == _tokenSession ? t : null);
+    if (session != _tokenSession) return null;
+    // A plain flight that started after ours ended hands back the refused
+    // token too: renew once it lands.
+    for (var i = 0; i < 2; i++) {
+      var flight = _tokenInFlight;
+      final mine = flight == null;
+      if (mine) {
+        _renewedAt = DateTime.now();
+        late final Future<String?> started;
+        started = _renew(session).whenComplete(() {
+          if (identical(_tokenInFlight, started)) _tokenInFlight = null;
+        });
+        flight = _tokenInFlight = started;
+      }
+      final t = await flight;
+      if (session != _tokenSession) return null;
+      if (mine || t != refused) return t;
+    }
+    return refused;
   }
 
-  Future<String?> _renew(int session, String refused) async {
+  /// How often [renewZincAccessToken] may spend a refresh grant.
+  static const renewEvery = Duration(minutes: 1);
+  DateTime? _renewedAt;
+
+  Future<String?> _renew(int session) async {
     final storage = _storage;
     // A test's own client has no saved tokens to drop.
-    if (storage != null && _status == AuthStatus.authenticated) {
+    if (_ownsClient && storage != null && _status == AuthStatus.authenticated) {
       try {
         // SessionStorage.keys.first is the SDK's 'logto_access_token'.
         await storage.delete(key: SessionStorage.keys.first);
@@ -685,6 +710,15 @@ class AuthService extends ChangeNotifier {
     if (config.zincResource.isEmpty) return null;
     try {
       if (!await _client.isAuthenticated) return null;
+      // A grant that timed out may still be running. Starting another would
+      // spend the same refresh token twice, and Logto revokes a grant whose
+      // used refresh token comes back. Wait for it instead.
+      if (_sdkTokenWork.isNotEmpty) {
+        await Future.wait(
+          _sdkTokenWork.map((w) => w.then<void>((_) {}, onError: (_) {})),
+        ).timeout(tokenTimeout);
+        if (session != _tokenSession) return null;
+      }
       // The SDK's refresh has no timeout of its own; a stalled one would
       // hold every zinc request (and the launch loader) forever.
       final work = _client.getAccessToken(resource: config.zincResource);
@@ -714,9 +748,10 @@ class AuthService extends ChangeNotifier {
         }
         return null;
       }
-      // Transient failure (offline, 5xx, …): keep the session, let the caller
-      // surface a retryable error.
-      return null;
+      // Transient failure (offline, 5xx, a timeout): keep the session and
+      // throw, so the caller shows the offline or busy words. A null here
+      // would read as signed out, and that card's button signs out.
+      rethrow;
     }
   }
 

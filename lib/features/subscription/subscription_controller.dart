@@ -203,6 +203,12 @@ class SubscriptionController extends ChangeNotifier {
   bool get opening => _opening;
   Problem? get openError => _openError;
 
+  /// Closes the card that says the web billing page didn't open.
+  void clearOpenError() {
+    _openError = null;
+    _notify();
+  }
+
   /// The store's subscription page didn't open. Screen 4.5.
   bool get manageFailed => _manageFailed;
 
@@ -232,7 +238,7 @@ class SubscriptionController extends ChangeNotifier {
         _setStatus(value);
         _offline = false;
       case Err(:final problem):
-        if (problem.type == 'neon:network' && _lastKnown != null) {
+        if (problem.noAnswer && _lastKnown != null) {
           _status = _lastKnown;
           _offline = true;
         } else {
@@ -454,11 +460,11 @@ class SubscriptionController extends ChangeNotifier {
       case Ok(:final value):
         c = value;
       case Err(:final problem):
-        return problem.type.contains('billing_source_conflict')
+        return problem.code == 'billing_source_conflict'
             ? BillingEnd.conflict
             : problem.status == 503
             ? BillingEnd.unavailable
-            : problem.type == 'neon:network'
+            : problem.noAnswer
             ? BillingEnd.checkFailed
             : BillingEnd.failed;
     }

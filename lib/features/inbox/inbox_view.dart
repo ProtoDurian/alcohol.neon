@@ -7,6 +7,7 @@ import '../../session/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_page.dart';
 import '../friends/friends_view.dart';
@@ -53,11 +54,11 @@ class _InboxScaffold extends StatelessWidget {
       children: switch (c.phase) {
         InboxPhase.loading => const [SizedBox(height: 320, child: AppLoader())],
         InboxPhase.error => [
-          GlassBanner(
-            icon: Icons.cloud_off_rounded,
-            title: c.error?.displayMessage ?? 'Could not load your inbox',
-            error: true,
-            action: GlassTextButton(label: 'Retry', onPressed: c.load),
+          ErrorPage(
+            problem: c.error!,
+            screen: 'inbox',
+            doing: 'open your inbox',
+            onRetry: c.load,
           ),
         ],
         InboxPhase.ready => _list(context, c),
@@ -76,15 +77,13 @@ class _InboxScaffold extends StatelessWidget {
     final earlier = c.items.where((n) => !isToday(n)).toList();
     return [
       if (c.actionError case final error?)
-        GlassBanner(
-          icon: Icons.error_outline_rounded,
-          title: error.displayMessage,
-          error: true,
-          action: IconButton(
-            tooltip: 'Dismiss',
-            icon: const Icon(Icons.close_rounded),
-            onPressed: c.clearActionError,
-          ),
+        ErrorCard(
+          problem: error,
+          screen: 'inbox',
+          doing: c.actionDoing,
+          thing: 'request',
+          onRetry: c.retry,
+          onDismiss: c.clearActionError,
         ),
       if (c.items.isEmpty) ...[const SizedBox(height: 8), const _Empty()],
       if (today.isNotEmpty)

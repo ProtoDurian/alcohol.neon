@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
+
 /// RFC 7807 Problem Details: the single error currency across the app (the
 /// shape zinc returns). House rule: never throw across boundaries; convert to
 /// `Result<T>` and carry a `Problem` on failure.
@@ -63,7 +65,8 @@ class Problem implements Exception {
       traceId: json['traceId'] as String?,
       data: data is Map<String, dynamic> ? data : null,
       errors: _errors(
-        json['errors'] ?? (data is Map<String, dynamic> ? data['errors'] : null),
+        json['errors'] ??
+            (data is Map<String, dynamic> ? data['errors'] : null),
       ),
     );
   }
@@ -99,14 +102,12 @@ class Problem implements Exception {
   /// The request got no answer. A timeout (zinc too slow) and no connection
   /// (the phone is offline) are told apart: they need different words.
   static Problem network(Object error) => error is TimeoutException
-      ? Problem.local(
-          'Timeout',
-          detail: '$error',
-          type: 'neon:timeout',
-        )
+      ? Problem.local('Timeout', detail: '$error', type: 'neon:timeout')
       : Problem.local(
           'Offline',
-          detail: '$error',
+          // ClientException's text carries the full address (user ids,
+          // what was searched); the log and Details keep only its message.
+          detail: error is http.ClientException ? error.message : '$error',
           type: _offline(error) ? 'neon:offline' : 'neon:network',
         );
 
@@ -143,11 +144,8 @@ class Problem implements Exception {
   }
 
   /// The request got no answer at all: offline, timeout, connection lost.
-  bool get noAnswer => const {
-    'neon:offline',
-    'neon:timeout',
-    'neon:network',
-  }.contains(type);
+  bool get noAnswer =>
+      const {'neon:offline', 'neon:timeout', 'neon:network'}.contains(type);
 
   /// [traceId]'s trace part, as a short reference people can read out:
   /// `EEF1-596E`. Null without a trace.

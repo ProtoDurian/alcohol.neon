@@ -24,6 +24,7 @@ import 'package:alcohol_neon/services/widget_service.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/theme/colour_setting.dart';
+import 'package:alcohol_neon/widgets/error_card.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:alcohol_neon/widgets/glass_modal.dart';
 import 'package:alcohol_neon/widgets/glass_page.dart';
@@ -200,6 +201,42 @@ void main() {
         await tester.pumpAndSettle();
         expect(_calls(h, 'DELETE', '/Vacation/user-1/v2'), hasLength(1));
         await tearDownHarness(tester, h);
+      });
+    }
+
+    for (final landed in [true, false]) {
+      testWidgets('End today gets a 500: the reload decides '
+          '(${landed ? 'it ended, no error' : 'still on, error'})', (
+        tester,
+      ) async {
+        var ended = false;
+        final h = SessionHarness(
+          respond: (r) async {
+            if (r.method == 'PATCH' && r.url.path.endsWith('/end-today')) {
+              ended = landed;
+              return http.Response('', 500);
+            }
+            if (r.method == 'GET' && r.url.path.endsWith('/Vacation/user-1')) {
+              return jsonResponse([_vacation('v1', -2, ended ? 0 : 3)]);
+            }
+            return null;
+          },
+        );
+        await h.start();
+        final controller = VacationController(h.session);
+        await controller.load();
+        expect(controller.items.single.isActive, isTrue);
+
+        await controller.endToday('v1');
+        expect(_calls(h, 'PATCH', '/v1/end-today'), hasLength(1));
+        if (landed) {
+          expect(controller.actionError, isNull);
+        } else {
+          expect(controller.actionError?.status, 500);
+          expect(controller.actionDoing, 'end the vacation');
+        }
+        controller.dispose();
+        h.dispose();
       });
     }
 
@@ -547,9 +584,12 @@ void main() {
         'zzzz',
       );
       await tester.pumpAndSettle(const Duration(milliseconds: 400));
-      expect(find.text('Couldn’t load charities.'), findsOneWidget);
+      expect(
+        find.widgetWithText(ErrorCard, 'Couldn’t load charities'),
+        findsOneWidget,
+      );
       fail = false;
-      await tester.tap(find.text('Retry'));
+      await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       final retried = _calls(h, 'GET', '/Charity').last.url.queryParameters;
       expect(retried['Name'], 'zzzz');

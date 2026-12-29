@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/error_words.dart';
 import '../../core/problem.dart';
 import '../../data/friend_repository.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
@@ -40,16 +42,41 @@ class FriendsView extends StatelessWidget {
   }
 }
 
-/// The toast after accepting an invite code.
-String inviteResultMessage(Result<String> res) => switch (res) {
+/// The toast after accepting an invite code. Null when it failed: the error
+/// sheet says why, see [showInviteResult].
+String? inviteResultMessage(Result<String> res) => switch (res) {
   Ok(value: 'friend') => 'You’re now friends.',
   Ok() => 'Friend request sent. You’ll be friends once they accept.',
-  Err(:final problem) when problem.status == 404 =>
-    'That invite link isn’t valid. Ask your friend to send it again.',
-  Err(:final problem) when problem.status == 400 =>
+  Err(:final problem)
+      when problem.status == 400 && (problem.errors?.isEmpty ?? true) =>
     'That’s your own invite. Send it to a friend instead.',
-  Err(:final problem) => problem.displayMessage,
+  Err() => null,
 };
+
+/// How using an invite code went: a toast of our own words, or the error
+/// sheet when it failed.
+void showInviteResult(
+  BuildContext context,
+  Result<String> res, {
+  VoidCallback? onRetry,
+}) {
+  if (inviteResultMessage(res) case final message?) {
+    showGlassToast(context, message);
+  } else if (res case Err(:final problem)) {
+    // The sheet is closed by then: Go back would leave Friends.
+    final gone = ErrorWords.of(problem).scenario == ErrorScenario.gone;
+    showErrorSheet(
+      context,
+      problem,
+      screen: 'friends',
+      doing: 'use the invite',
+      thing: 'invite link',
+      onRetry: onRetry,
+      actionLabel: gone ? 'OK' : null,
+      actions: {ErrorAction.goBack: () {}},
+    );
+  }
+}
 
 class _FriendsScaffold extends StatefulWidget {
   final String? inviteCode;
@@ -66,11 +93,13 @@ class _FriendsScaffoldState extends State<_FriendsScaffold> {
     super.initState();
     final code = widget.inviteCode;
     if (code == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final res = await context.read<FriendsController>().acceptInvite(code);
-      if (!mounted) return;
-      showGlassToast(context, inviteResultMessage(res));
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _accept(code));
+  }
+
+  Future<void> _accept(String code) async {
+    final res = await context.read<FriendsController>().acceptInvite(code);
+    if (!mounted) return;
+    showInviteResult(context, res, onRetry: () => _accept(code));
   }
 
   @override
@@ -85,11 +114,11 @@ class _FriendsScaffoldState extends State<_FriendsScaffold> {
           SizedBox(height: 320, child: AppLoader()),
         ],
         FriendsPhase.error => [
-          GlassBanner(
-            icon: Icons.cloud_off_rounded,
-            title: c.error?.displayMessage ?? 'Could not load friends',
-            error: true,
-            action: GlassTextButton(label: 'Retry', onPressed: c.load),
+          ErrorPage(
+            problem: c.error!,
+            screen: 'friends',
+            doing: 'open Friends',
+            onRetry: c.load,
           ),
         ],
         FriendsPhase.ready => _content(context, c),
@@ -104,15 +133,13 @@ class _FriendsScaffoldState extends State<_FriendsScaffold> {
       const SizedBox(height: 4),
       GlassSearchField(hint: 'Find people by username', onChanged: c.search),
       if (c.actionError case final error?)
-        GlassBanner(
-          icon: Icons.error_outline_rounded,
-          title: error.displayMessage,
-          error: true,
-          action: IconButton(
-            tooltip: 'Dismiss',
-            icon: const Icon(Icons.close_rounded),
-            onPressed: c.clearActionError,
-          ),
+        ErrorCard(
+          problem: error,
+          screen: 'friends',
+          doing: c.actionDoing,
+          thing: 'request',
+          onRetry: c.retry,
+          onDismiss: c.clearActionError,
         ),
       if (c.query.isNotEmpty)
         _SearchResults(c: c)
@@ -242,14 +269,9 @@ class _SearchResults extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = GlassTokens.of(context);
-    Widget note(String text, {bool error = false}) => Padding(
+    Widget note(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: error ? Theme.of(context).colorScheme.error : t.muted,
-        ),
-      ),
+      child: Text(text, style: TextStyle(color: t.muted)),
     );
     if (c.query.length < 2) return note('Type at least 2 characters.');
     if (c.searching) {
@@ -259,7 +281,15 @@ class _SearchResults extends StatelessWidget {
       );
     }
     if (c.searchError case final error?) {
-      return note(error.displayMessage, error: true);
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: ErrorCard(
+          problem: error,
+          screen: 'friends_search',
+          doing: 'search',
+          onRetry: c.retrySearch,
+        ),
+      );
     }
     if (c.results.isEmpty) {
       return note('No one with a username starting “${c.query}”.');
@@ -316,7 +346,13 @@ class _InviteCard extends StatelessWidget {
       case Ok(:final value):
         await _share(context, inviteLink(value.code));
       case Err(:final problem):
-        showGlassToast(context, problem.displayMessage);
+        showErrorToast(
+          context,
+          problem,
+          screen: 'friends',
+          failed: 'No invite link made',
+          onRetry: () => _create(context),
+        );
     }
   }
 
@@ -346,9 +382,13 @@ class _InviteCard extends StatelessWidget {
       (_) => const _InviteCodeSheet(),
     );
     if (code == null || !context.mounted) return;
+    await _accept(context, code);
+  }
+
+  Future<void> _accept(BuildContext context, String code) async {
     final res = await c.acceptInvite(code);
     if (!context.mounted) return;
-    showGlassToast(context, inviteResultMessage(res));
+    showInviteResult(context, res, onRetry: () => _accept(context, code));
   }
 
   @override

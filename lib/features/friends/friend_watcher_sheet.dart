@@ -4,7 +4,7 @@ import '../../core/problem.dart';
 import '../../data/friend_repository.dart';
 import '../../data/friend_stake_repository.dart';
 import '../../theme/glass.dart';
-import '../../widgets/glass_list.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_modal.dart';
 import '../habit/flow_widgets.dart';
 import 'friends_view.dart';
@@ -251,11 +251,11 @@ class _FriendPickerState extends State<FriendPicker> {
           ),
         ),
       ),
-      Err(:final problem) => GlassBanner(
-        icon: Icons.error_outline_rounded,
-        title: problem.displayMessage,
-        error: true,
-        action: GlassTextButton(label: 'Retry', onPressed: _fetch),
+      Err(:final problem) => ErrorCard(
+        problem: problem,
+        screen: 'friend_watcher_sheet',
+        doing: 'load your friends',
+        onRetry: _fetch,
       ),
       Ok(:final value) when value.isEmpty => _Block(
         child: Padding(

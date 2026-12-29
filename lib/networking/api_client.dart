@@ -174,7 +174,13 @@ class ApiClient {
       return Err(full);
     }
 
-    final headers = await _headers(requiresAuth: requiresAuth);
+    final Map<String, String>? headers;
+    try {
+      headers = await _headers(requiresAuth: requiresAuth);
+    } catch (e) {
+      // No token for now (offline, Logto slow); the session is still good.
+      return fail(Problem.network(e));
+    }
     final tokenMs = started.elapsedMilliseconds;
     if (headers == null) return fail(Problem.unauthenticated);
     headers['traceparent'] = traceparent;
@@ -216,14 +222,20 @@ class ApiClient {
       return fail(Problem.network(e));
     }
     // zinc refused the token: once, with a newer one (the token ran out on
-    // the way, or the phone's clock is off so the SDK still trusted it). zinc did nothing with the refused
-    // request, so sending it again is safe for a write too.
+    // the way, or the phone's clock is off so the SDK still trusted it).
+    // zinc did nothing with the refused request, so sending it again is
+    // safe for a write too.
     final sent = headers['Authorization'];
     if (res.statusCode == 401 && requiresAuth && sent != null) {
       final renew = renewToken;
-      final token = renew == null
-          ? await tokenProvider()
-          : await renew(sent.substring('Bearer '.length));
+      final String? token;
+      try {
+        token = renew == null
+            ? await tokenProvider()
+            : await renew(sent.substring('Bearer '.length));
+      } catch (e) {
+        return fail(Problem.network(e));
+      }
       if (token == null) return fail(Problem.unauthenticated);
       if ('Bearer $token' != sent) {
         headers['Authorization'] = 'Bearer $token';

@@ -19,10 +19,5 @@ bool tierMeets(String? tier, String? minTier) {
 String tierLabel(String tier) =>
     tier.isEmpty ? tier : tier[0].toUpperCase() + tier.substring(1);
 
-/// zinc's TierInsufficient problem (type ending in `tier_insufficient`).
-bool isTierProblem(Problem p) {
-  final t = p.type.toLowerCase();
-  final ti = p.title.toLowerCase();
-  return t.contains('tier_insufficient') ||
-      (ti.contains('tier') && ti.contains('insufficient'));
-}
+/// zinc's TierInsufficient problem (code `tier_insufficient`).
+bool isTierProblem(Problem p) => p.code == 'tier_insufficient';

@@ -19,6 +19,7 @@ import 'package:alcohol_neon/features/auth/wisp_hill.dart';
 import 'package:alcohol_neon/features/root/root_view.dart';
 import 'package:alcohol_neon/theme/app_theme.dart';
 import 'package:alcohol_neon/widgets/brand_mark.dart';
+import 'package:alcohol_neon/widgets/error_card.dart';
 import 'package:alcohol_neon/widgets/glass_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -442,7 +443,22 @@ void main() {
         await tester.tap(find.text('Sign in'));
         await tester.pump();
         await tester.pump();
-        expect(find.text('Sign-in failed'), findsOneWidget, reason: l.name);
+        expect(
+          find.widgetWithText(ErrorPage, 'Couldn’t sign in'),
+          findsOneWidget,
+          reason: l.name,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ErrorPage),
+            matching: find.text('Try again'),
+          ),
+          findsOneWidget,
+          reason: l.name,
+        );
+        // The app's own words: never the problem's title or the exception.
+        expect(find.text('Sign-in failed'), findsNothing);
+        expect(find.textContaining('boom'), findsNothing);
         expect(find.text('Couldn’t sign in. Please try again.'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       }

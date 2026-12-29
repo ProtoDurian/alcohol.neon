@@ -10,8 +10,10 @@ import '../../data/quest_repository.dart';
 import '../../generated/zinc/models/challenge_res.dart';
 import '../../generated/zinc/models/history_date_res.dart';
 import '../../generated/zinc/models/member_today_res.dart';
+import '../../generated/zinc/models/user_ref_res.dart';
 import '../../session/session_controller.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../dashboard/pencil_tick.dart';
 import 'invite_sheet.dart';
 import 'quest_copy.dart';
@@ -97,12 +99,18 @@ class _QuestPageViewState extends State<QuestPageView> {
     if (!mounted) return;
     if (problem == null) HapticFeedback.mediumImpact();
     setState(() => checking = false);
-    if (problem != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(problem.title)));
-    }
+    // Reload first: a failed check in may still have worked.
     await load();
+    if (!mounted || problem == null) return;
+    if (q?.me.todayStatus == 'done') return;
+    showErrorToast(
+      context,
+      problem,
+      screen: 'quest_page',
+      doing: 'check in',
+      thing: 'quest',
+      onRetry: checkIn,
+    );
   }
 
   Future<void> nudge(List<MemberTodayRes> open) async {
@@ -130,11 +138,24 @@ class _QuestPageViewState extends State<QuestPageView> {
       if (picked == null) return;
       target = picked;
     }
+    await _sendNudge(quest, target);
+  }
+
+  Future<void> _sendNudge(ChallengeRes quest, MemberTodayRes target) async {
     final res = await repo.nudge(me, quest.id, target.user.userId ?? '');
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(res is Ok ? 'Nudged' : 'Try again tomorrow')),
-    );
+    switch (res) {
+      case Ok():
+        showToast(context, 'Nudged');
+      case Err(:final problem):
+        showErrorToast(
+          context,
+          problem,
+          screen: 'quest_page',
+          failed: 'No nudge sent',
+          onRetry: () => _sendNudge(quest, target),
+        );
+    }
     await load();
   }
 
@@ -144,12 +165,57 @@ class _QuestPageViewState extends State<QuestPageView> {
     setState(() => againBusy = true);
     final res = await repo.goAgain(me, quest.id);
     if (!mounted) return;
+    var next = switch (res) {
+      Ok(:final value) => value.challengeId,
+      Err() => null,
+    };
+    if (res case Err(:final problem)) {
+      // Reload first: it may have worked, and then the quest links the next.
+      await load();
+      if (!mounted) return;
+      next = q?.nextId;
+      if (next == null) {
+        setState(() => againBusy = false);
+        showErrorToast(
+          context,
+          problem,
+          screen: 'quest_page',
+          doing: 'start it again',
+          thing: 'quest',
+          onRetry: goAgain,
+        );
+        return;
+      }
+    }
     setState(() => againBusy = false);
-    if (res case Ok(:final value)) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => QuestPageView(id: value.challengeId),
-        ),
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => QuestPageView(id: next!)),
+    );
+  }
+
+  /// Lets [asker] in, or not now. On a failure, reload first: when the
+  /// request is gone it worked.
+  Future<void> answer(UserRefRes asker, {required bool letIn}) async {
+    final quest = q;
+    if (quest == null) return;
+    final id = asker.userId ?? '';
+    final res = letIn
+        ? await repo.letIn(me, quest.id, id)
+        : await repo.notNow(me, quest.id, id);
+    await load();
+    if (!mounted) return;
+    if (res case Err(:final problem)) {
+      final open = q?.requests ?? const [];
+      if (!open.any((r) => r.userId == id)) return;
+      showErrorToast(
+        context,
+        problem,
+        screen: 'quest_page',
+        doing: letIn
+            ? 'let ${asker.username ?? 'them'} in'
+            : 'answer ${asker.username ?? 'them'}',
+        thing: 'quest',
+        onRetry: () => answer(asker, letIn: letIn),
       );
     }
   }
@@ -198,16 +264,18 @@ class _QuestPageViewState extends State<QuestPageView> {
       return QuestScaffold(
         title: '',
         children: [
-          const SizedBox(height: 160),
-          if (error case final e?) ...[
-            Text(
-              e.title,
-              textAlign: TextAlign.center,
-              style: QuestText.body(QuestInk.of(context)),
-            ),
-            QuestTextButton('Try again', onPressed: load),
-          ] else
+          if (error case final e?)
+            ErrorPage(
+              problem: e,
+              screen: 'quest_page',
+              doing: 'open this quest',
+              thing: 'quest',
+              onRetry: load,
+            )
+          else ...[
+            const SizedBox(height: 160),
             const Center(child: AppLoader()),
+          ],
         ],
       );
     }
@@ -284,14 +352,8 @@ class _QuestPageViewState extends State<QuestPageView> {
             const SizedBox(height: 12),
             _RequestCard(
               name: r.username ?? '',
-              onLetIn: () async {
-                await repo.letIn(me, quest.id, r.userId ?? '');
-                await load();
-              },
-              onNotNow: () async {
-                await repo.notNow(me, quest.id, r.userId ?? '');
-                await load();
-              },
+              onLetIn: () => answer(r, letIn: true),
+              onNotNow: () => answer(r, letIn: false),
             ),
           ],
       ],

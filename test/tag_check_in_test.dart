@@ -13,6 +13,7 @@ import 'package:alcohol_neon/features/nfc/tap_complete_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'mobile_review_fixes_test.dart' show pumpScreen;
@@ -38,7 +39,15 @@ class FakeReader extends TagReader {
     cancels++;
     final last = scans.lastOrNull;
     if (last != null && !last.isCompleted) {
-      last.complete(Err(Problem.local('Scan cancelled', type: 'neon:nfc')));
+      last.complete(
+        Err(
+          Problem.local(
+            'Scan cancelled',
+            type: 'neon:nfc',
+            data: {'reason': 'cancelled'},
+          ),
+        ),
+      );
     }
   }
 
@@ -178,14 +187,20 @@ void main() {
 
   for (final (result, text) in [
     (
-      Err<NfcScanResult>(Problem.local('Scan cancelled', type: 'neon:nfc')),
+      Err<NfcScanResult>(
+        Problem.local(
+          'Scan cancelled',
+          type: 'neon:nfc',
+          data: {'reason': 'cancelled'},
+        ),
+      ),
       'Scan cancelled.',
     ),
     (
       Err<NfcScanResult>(
         Problem.local('Tag read failed', type: 'neon:nfc', detail: 'x'),
       ),
-      'Tag read failed.',
+      'We couldn’t read the tag.',
     ),
     (
       const Ok<NfcScanResult>(NfcScanResult(NfcTagKind.unusable)),
@@ -243,4 +258,51 @@ void main() {
       );
     }
   }
+
+  testWidgets('a tag tick that gets a 500 but landed shows Done, not '
+      'Already done', (tester) async {
+    var ticked = false;
+    final h = SessionHarness(
+      respond: (r) async {
+        if (r.method == 'POST' && r.url.path.endsWith('/v1/executions')) {
+          ticked = true;
+          return http.Response('', 500);
+        }
+        if (r.method == 'GET' && r.url.path.contains('/NfcTag/')) {
+          return jsonResponse({
+            'tag': {'id': 'tag-1', 'userId': 'user-1', 'habitId': 'h1'},
+            'habitVersion': {
+              ...habitVersion,
+              'daysOfWeek': [
+                'Monday',
+                'Tuesday',
+                'Wednesday',
+                'Thursday',
+                'Friday',
+                'Saturday',
+                'Sunday',
+              ],
+            },
+            'today': '12-11-2026',
+            'todayExecution': ticked
+                ? {
+                    'id': 'e1',
+                    'habitVersionId': 'v1',
+                    'paymentProcessed': false,
+                    'status': 'succeeded',
+                  }
+                : null,
+          });
+        }
+        return null;
+      },
+    );
+    await h.start();
+    await pumpScreen(tester, h, const TapCompleteView(tagId: 'tag-1'));
+    expect(posts(h), hasLength(1));
+    expect(find.text('Done!'), findsOneWidget);
+    expect(find.text('Already done today'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
 }

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/app_config.dart';
+import '../../core/error_words.dart';
 import '../../core/problem.dart';
 import '../../data/nfc_tag_repository.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
@@ -55,8 +57,13 @@ class _TagInspectorViewState extends State<TagInspectorView> {
         scan = value;
       case Err(:final problem):
         setState(() {
-          _phase = _Phase.error;
-          _problem = problem;
+          // A cancelled scan shows nothing: back to the start.
+          if (ErrorWords.of(problem).silent) {
+            _phase = _Phase.idle;
+          } else {
+            _phase = _Phase.error;
+            _problem = problem;
+          }
         });
         return;
     }
@@ -126,7 +133,14 @@ class _TagInspectorViewState extends State<TagInspectorView> {
       _acting = true;
       _actionError = null;
     });
-    final res = await session.nfcTags.unlink(uid, tagId);
+    var res = await session.nfcTags.unlink(uid, tagId);
+    if (res case Err(
+      :final problem,
+    ) when problem.noAnswer || problem.status >= 500) {
+      // It may have landed: a tag no longer linked to us is unlinked.
+      final check = await session.nfcTags.resolve(uid, tagId);
+      if (check case Err(problem: Problem(status: 404))) res = const Ok(null);
+    }
     if (!mounted) return;
     setState(() => _acting = false);
     switch (res) {
@@ -183,11 +197,16 @@ class _TagInspectorViewState extends State<TagInspectorView> {
       ),
       children: [
         if (_actionError case final e?)
-          GlassBanner(
-            icon: Icons.error_outline_rounded,
-            title: e.title,
-            body: e.detail,
-            error: true,
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: ErrorCard(
+              problem: e,
+              screen: 'tag_inspector',
+              doing: 'unlink the tag',
+              thing: 'tag',
+              onRetry: _unlink,
+              onDismiss: () => setState(() => _actionError = null),
+            ),
           ),
         ..._result(context),
       ],
@@ -297,11 +316,13 @@ class _TagInspectorViewState extends State<TagInspectorView> {
         ];
       case _Phase.error:
         return [
-          GlassBanner(
-            icon: Icons.error_outline_rounded,
-            title: _problem?.title ?? 'Something went wrong',
-            body: _problem?.detail ?? 'Try scanning again.',
-            error: true,
+          ErrorPage(
+            problem: _problem!,
+            screen: 'tag_inspector',
+            doing: 'check the tag',
+            thing: 'tag',
+            onRetry: _scan,
+            actions: {ErrorAction.scan: _scan},
           ),
         ];
     }

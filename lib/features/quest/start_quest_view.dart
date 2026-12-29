@@ -13,6 +13,7 @@ import '../../generated/zinc/models/create_challenge_req.dart';
 import '../../session/session_controller.dart';
 import '../../session/timezone_preference.dart';
 import '../../theme/glass.dart';
+import '../../widgets/error_card.dart';
 import '../habit/habit_picture.dart';
 import '../subscription/plan_perks.dart';
 import 'invite_sheet.dart';
@@ -582,6 +583,7 @@ class _QuestDraftViewState extends State<QuestDraftView> {
   late String activity = activityFor(widget.cover, widget.habit) ?? 'run';
   bool? shareDone;
   bool busy = false;
+  Problem? createError;
 
   /// Whether the host's own plan has Strava; null until it loads.
   bool? planHasStrava;
@@ -630,10 +632,20 @@ class _QuestDraftViewState extends State<QuestDraftView> {
     final session = context.read<SessionController>();
     final id = session.userId;
     if (id == null || busy) return;
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      createError = null;
+    });
     final strava = allowStrava && stravaCan;
     final tz = await deviceTimezone();
-    final res = await QuestRepository(session.auth.makeApiClient()).create(
+    final repo = QuestRepository(session.auth.makeApiClient());
+    // The quests there before, so a reload after no answer only takes a new
+    // one as made. Unknown when this fails: then none is.
+    final before = switch (await repo.list(id)) {
+      Ok(:final value) => {for (final q in value) q.id},
+      Err() => null,
+    };
+    var res = await repo.create(
       id,
       CreateChallengeReq(
         // No name: zinc names the quest after its task, cut to fit.
@@ -652,6 +664,25 @@ class _QuestDraftViewState extends State<QuestDraftView> {
         timezone: tz,
       ),
     );
+    // No clear answer: it may have worked. Look for the new quest first.
+    if (res case Err(
+      :final problem,
+    ) when before != null && (problem.noAnswer || problem.status >= 500)) {
+      if (await repo.list(id) case Ok(:final value)) {
+        final made = value
+            .where(
+              (q) =>
+                  !before.contains(q.id) &&
+                  q.status == 'waiting' &&
+                  q.me.isHost &&
+                  q.habit == habit &&
+                  q.cover == cover &&
+                  q.lengthDays == length,
+            )
+            .firstOrNull;
+        if (made != null) res = Ok(made);
+      }
+    }
     if (!mounted) return;
     setState(() => busy = false);
     switch (res) {
@@ -661,9 +692,7 @@ class _QuestDraftViewState extends State<QuestDraftView> {
           context,
         ).pushReplacement(questFlowRoute<void>(QuestReadyView(quest: value)));
       case Err(:final problem):
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(problem.title)));
+        setState(() => createError = problem);
     }
   }
 
@@ -796,6 +825,17 @@ class _QuestDraftViewState extends State<QuestDraftView> {
               ),
             ),
           ),
+          if (createError case final e?) ...[
+            const SizedBox(height: 14),
+            ErrorCard(
+              problem: e,
+              screen: 'start_quest',
+              doing: 'create your quest',
+              thing: 'quest',
+              onRetry: _create,
+              onDismiss: () => setState(() => createError = null),
+            ),
+          ],
         ],
       ),
     );

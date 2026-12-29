@@ -216,7 +216,7 @@ void main() {
       expect(out.done, isEmpty);
     });
 
-    testWidgets('a failed load shows Retry, not Add friends first', (
+    testWidgets('a failed load shows Try again, not Add friends first', (
       tester,
     ) async {
       var calls = 0;
@@ -231,9 +231,9 @@ void main() {
               : Ok(friends(2));
         },
       );
-      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
       expect(find.text('Add friends first'), findsNothing);
-      await tapText(tester, 'Retry');
+      await tapText(tester, 'Try again');
       expect(find.text('f01'), findsOneWidget);
       expect(calls, 2);
     });

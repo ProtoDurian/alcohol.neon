@@ -68,7 +68,12 @@ class DashboardController extends ChangeNotifier {
   /// (zinc base URL + a current access token + user id) into the shared App Group so
   /// the widget's "Complete" button can POST the completion directly. Best-effort.
   Future<void> _pushToWidget(TodayPlan plan) async {
-    final token = await _session.auth.zincAccessToken();
+    final String? token;
+    try {
+      token = await _session.auth.zincAccessToken();
+    } catch (_) {
+      return; // Best-effort: the next load pushes again.
+    }
     if (!_current) return;
     await _session.syncDevice(_generation, () async {
       if (!_current) return;
@@ -96,12 +101,47 @@ class DashboardController extends ChangeNotifier {
   final Set<String> _busy = {}; // habit ids with an in-flight action
   final Map<String, (String?, String)> _settled = {};
 
+  String? _actionDoing;
+  String? _actionName;
+  Future<void> Function()? _actionRetry;
+  ({Problem problem, String doing})? _toast;
+
   DashboardPhase get phase => _phase;
   Problem? get error => _error;
 
-  /// Surfaces a transient failure from complete/skip (shown as a banner, then cleared).
+  /// Surfaces a transient failure from complete/skip/undo (shown as a card
+  /// in the page, then cleared).
   Problem? get actionError => _actionError;
   Problem? get refreshError => _refreshError;
+
+  /// What [actionError] was doing, for its card: "tick Run".
+  String? get actionDoing => _actionDoing;
+
+  /// The habit [actionError] was about, for "Run is already ticked".
+  String? get actionName => _actionName;
+
+  /// Tries the failed action again; null when it can't be.
+  Future<void> Function()? get actionRetry => _actionRetry;
+
+  /// A failure with nothing to fix in the page (a reorder that didn't save,
+  /// an undo zinc refused): the Today screen shows it once as a toast.
+  ({Problem problem, String doing})? takeToast() {
+    final t = _toast;
+    _toast = null;
+    return t;
+  }
+
+  void _fail(
+    Problem problem, {
+    required String doing,
+    String? name,
+    Future<void> Function()? retry,
+  }) {
+    _actionError = problem;
+    _actionDoing = doing;
+    _actionName = name;
+    _actionRetry = retry;
+  }
 
   /// Acknowledged POSTs remain settled until an overview reconciles them.
   String? todayStatus(HabitOverviewHabitRes habit) {
@@ -178,11 +218,7 @@ class DashboardController extends ChangeNotifier {
       case Err(:final problem):
         _shownOrder = null;
         _waitingOrder = null;
-        _actionError = Problem.local(
-          "Couldn't save the new order. Try again.",
-          status: problem.status,
-          type: problem.type,
-        );
+        _toast = (problem: problem, doing: 'save the new order');
         notifyListeners();
         // A 400 means our list was stale (say, a habit deleted elsewhere).
         if (problem.status == 400) await load(quiet: true);
@@ -252,33 +288,51 @@ class DashboardController extends ChangeNotifier {
     final res = await _executions.undoComplete(uid, versionId);
     if (!_current) return;
     _busy.remove(habitId);
+    final name = habit.name ?? 'this habit';
     switch (res) {
       case Ok():
         _settled[habitId] = (habit.status.today, 'not_applicable');
         notifyListeners();
         await load(quiet: true);
       // The day can't be taken back after all (zinc's view changed since the
-      // overview loaded): say why and show what zinc has now.
+      // overview loaded): say why (habit_day_locked, completion_not_undoable)
+      // and show what zinc has now.
       case Err(:final problem) when problem.status == 409:
-        _actionError = Problem.local(
-          problem.type.contains('habit_day_locked')
-              ? 'This day has settled, so it can no longer be changed.'
-              : 'This check-in can’t be undone.',
-          status: 409,
-        );
+        _toast = (problem: problem, doing: 'undo $name');
         notifyListeners();
         await load(quiet: true);
       case Err(:final problem):
-        _actionError = problem;
+        // No answer, or our side broke: it may have worked. Reload first.
+        if (_mayHaveWorked(problem)) {
+          await load(quiet: true);
+          if (!_current) return;
+          final now = habits.where((h) => h.id == habitId).firstOrNull;
+          if (now == null || todayStatus(now) != 'succeeded') return;
+        }
+        _fail(
+          problem,
+          doing: 'undo $name',
+          name: habit.name,
+          retry: () async {
+            final now = habits.where((h) => h.id == habitId).firstOrNull;
+            if (now != null) await undo(now);
+          },
+        );
         notifyListeners();
     }
   }
+
+  /// The request got no answer, or zinc broke: it may have been saved.
+  static bool _mayHaveWorked(Problem p) => p.noAnswer || p.status >= 500;
 
   bool isBusy(HabitOverviewHabitRes habit) =>
       habit.id != null && _busy.contains(habit.id);
 
   void clearActionError() {
     _actionError = null;
+    _actionDoing = null;
+    _actionName = null;
+    _actionRetry = null;
     notifyListeners();
   }
 
@@ -378,6 +432,11 @@ class DashboardController extends ChangeNotifier {
     _busy.add(habitId);
     _actionError = null;
     notifyListeners();
+    final doing = '${skip ? 'skip' : 'tick'} ${habit.name ?? 'this habit'}';
+    Future<void> retry() async {
+      final now = habits.where((h) => h.id == habitId).firstOrNull;
+      if (now != null) await _act(now, skip: skip);
+    }
 
     final res = skip
         ? await _executions.skip(uid, versionId)
@@ -407,7 +466,8 @@ class DashboardController extends ChangeNotifier {
         if (_current && _refreshError != null) unawaited(_syncReminders());
       // zinc has no open day to settle: it settled while this list was
       // stale. Show what zinc has now, and say something only if it still
-      // looks open.
+      // looks open: then zinc is busy settling it ("Couldn't tick Run", the
+      // busy scenario), with the 404's trace for support.
       case Err(:final problem) when isNoOpenDay(problem):
         _busy.remove(habitId);
         await load(quiet: true);
@@ -415,13 +475,36 @@ class DashboardController extends ChangeNotifier {
         final now = habits.where((h) => h.id == habitId).firstOrNull;
         if (now != null &&
             todayStateOf(now, todayStatus(now)) == TodayState.todo) {
-          _actionError = Problem.local(
-            'Can’t tick this one right now. Try again soon.',
-            status: 404,
+          _fail(
+            Problem(
+              type: 'neon:busy',
+              title: 'Can’t tick this one right now. Try again soon.',
+              status: problem.status,
+              data: problem.data,
+              traceId: problem.traceId,
+              request: problem.request,
+              at: problem.at,
+            ),
+            doing: doing,
+            name: habit.name,
+            retry: retry,
           );
         }
       case Err(:final problem):
-        _actionError = problem;
+        // No answer, or our side broke: it may have worked. Reload first,
+        // and say nothing if it did.
+        if (_mayHaveWorked(problem)) {
+          _busy.remove(habitId);
+          await load(quiet: true);
+          if (!_current) return;
+          final now = habits.where((h) => h.id == habitId).firstOrNull;
+          if (now != null &&
+              todayStateOf(now, todayStatus(now)) != TodayState.todo) {
+            notifyListeners();
+            return;
+          }
+        }
+        _fail(problem, doing: doing, name: habit.name, retry: retry);
     }
     if (!_current) return;
     _busy.remove(habitId);

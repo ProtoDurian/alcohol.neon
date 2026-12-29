@@ -10,6 +10,7 @@ import '../core/error_log.dart';
 import '../core/error_words.dart';
 import '../core/problem.dart';
 import '../features/dashboard/owed_view.dart';
+import '../features/nfc/tag_scanner.dart';
 import '../features/quest/quest_scaffold.dart';
 import '../features/quest/quest_style.dart';
 import '../features/subscription/subscription_view.dart';
@@ -161,6 +162,9 @@ class ErrorPage extends StatefulWidget {
   final String screen;
   final String? doing;
   final String? thing;
+
+  /// The habit's name, for "Run is already ticked".
+  final String? name;
   final VoidCallback? onRetry;
   final Map<ErrorAction, VoidCallback> actions;
   final String? actionLabel;
@@ -171,6 +175,7 @@ class ErrorPage extends StatefulWidget {
     required this.screen,
     this.doing,
     this.thing,
+    this.name,
     this.onRetry,
     this.actions = const {},
     this.actionLabel,
@@ -197,11 +202,13 @@ class _ErrorPageState extends State<ErrorPage> {
       widget.problem,
       doing: widget.doing,
       thing: widget.thing,
+      name: widget.name,
       onRetry: widget.onRetry,
       actions: widget.actions,
       actionLabel: widget.actionLabel,
     );
     final w = _words(args);
+    if (w.silent) return const SizedBox.shrink();
     _shown(widget.problem, widget.screen, 'full');
     final buttons = _Buttons.of(context, w, args);
     final nap = w.scenario == ErrorScenario.down;
@@ -553,12 +560,8 @@ class _Args {
   });
 }
 
-ErrorWords _words(_Args a) => ErrorWords.of(
-  a.problem,
-  doing: a.doing,
-  thing: a.thing,
-  name: a.name,
-);
+ErrorWords _words(_Args a) =>
+    ErrorWords.of(a.problem, doing: a.doing, thing: a.thing, name: a.name);
 
 /// Notes where [p] showed. A problem made on the phone (a tag, a card, the
 /// store) never went through ApiClient, so it is logged here, once.
@@ -590,16 +593,25 @@ class _Buttons {
         ErrorAction.signIn => () => context.read<AuthService>().signOut(),
         ErrorAction.seePlans => () => push(const SubscriptionView()),
         ErrorAction.seeOwed => () => push(const OwedView()),
-        ErrorAction.changeCard || ErrorAction.addCard => () => push(
-          const SubscriptionView(),
-        ),
+        ErrorAction.changeCard ||
+        ErrorAction.addCard => () => push(const SubscriptionView()),
         ErrorAction.getHelp => () => _getHelp(w, a),
+        // NFC is the only setting a card sends people to; only Android has
+        // a page for it.
+        ErrorAction.openSettings
+            when Theme.of(context).platform == TargetPlatform.android =>
+          () => const TagScanner().openSettings(),
         _ => null, // the screen's own: without a handler, no button
       };
     }
 
     var main = handler(w.action);
     var mainLabel = a.actionLabel ?? ErrorWords.label(w.action);
+    // No settings page on this phone: scanning again is the way on.
+    if (main == null && w.action == ErrorAction.openSettings) {
+      main = a.onRetry;
+      mainLabel = ErrorWords.label(ErrorAction.retry);
+    }
     // Without a way to try again (a payment with an unknown result), the
     // card only closes.
     if (main == null && a.onDismiss != null) {
@@ -708,7 +720,9 @@ class _Link extends StatelessWidget {
         minimumSize: const Size(44, 48),
         foregroundColor: k.link,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        textStyle: DefaultTextStyle.of(context).style.copyWith(fontSize: 17, fontWeight: FontWeight.w700),
+        textStyle: DefaultTextStyle.of(
+          context,
+        ).style.copyWith(fontSize: 17, fontWeight: FontWeight.w700),
       ),
       child: Text(label),
     );
@@ -729,7 +743,9 @@ class _DetailsLink extends StatelessWidget {
         minimumSize: const Size(44, 48),
         foregroundColor: k.ink,
         padding: const EdgeInsets.only(left: 12, right: 8),
-        textStyle: DefaultTextStyle.of(context).style.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
+        textStyle: DefaultTextStyle.of(
+          context,
+        ).style.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

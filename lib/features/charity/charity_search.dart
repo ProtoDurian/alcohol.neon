@@ -141,14 +141,18 @@ class CharitySearch extends ChangeNotifier {
 
   List<String>? _countries;
   List<CharityCause>? _causes;
-  bool _countriesFailed = false;
-  bool _causesFailed = false;
+  Problem? _countriesError;
+  Problem? _causesError;
 
   /// The filter options by name; null while loading.
   List<String>? get countries => _countries;
   List<CharityCause>? get causes => _causes;
-  bool get countriesFailed => _countriesFailed;
-  bool get causesFailed => _causesFailed;
+  bool get countriesFailed => _countriesError != null;
+  bool get causesFailed => _causesError != null;
+
+  /// Why the filter options didn't load.
+  Problem? get countriesError => _countriesError;
+  Problem? get causesError => _causesError;
 
   bool get filtered =>
       _name.trim().isNotEmpty || _country.isNotEmpty || _cause.isNotEmpty;
@@ -225,7 +229,7 @@ class CharitySearch extends ChangeNotifier {
   }
 
   Future<void> loadCountries() async {
-    _countriesFailed = false;
+    _countriesError = null;
     _countries = null;
     _notify();
     final res = await charities.supportedCountries();
@@ -234,8 +238,8 @@ class CharitySearch extends ChangeNotifier {
       case Ok(:final value):
         _countries = [...value]
           ..sort((a, b) => countryName(a).compareTo(countryName(b)));
-      case Err():
-        _countriesFailed = true;
+      case Err(:final problem):
+        _countriesError = problem;
     }
     _notify();
   }
@@ -245,7 +249,7 @@ class CharitySearch extends ChangeNotifier {
   Future<void> loadCauses() async {
     final repo = causeRepository;
     if (repo == null) return;
-    _causesFailed = false;
+    _causesError = null;
     _causes = null;
     _notify();
     const page = 100;
@@ -257,8 +261,8 @@ class CharitySearch extends ChangeNotifier {
         case Ok(:final value):
           all.addAll(value);
           if (value.length == page) continue;
-        case Err():
-          _causesFailed = true;
+        case Err(:final problem):
+          _causesError = problem;
           _notify();
           return;
       }

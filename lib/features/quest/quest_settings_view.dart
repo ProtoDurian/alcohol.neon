@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +8,7 @@ import '../../data/quest_repository.dart';
 import '../../generated/zinc/models/challenge_res.dart';
 import '../../generated/zinc/models/update_me_req.dart';
 import '../../session/session_controller.dart';
+import '../../widgets/error_card.dart';
 import 'quest_glyph.dart';
 import 'quest_scaffold.dart';
 import 'quest_style.dart';
@@ -36,9 +39,22 @@ class _QuestSettingsViewState extends State<QuestSettingsView> {
       case Ok(:final value):
         setState(() => q = value);
       case Err(:final problem):
-        ScaffoldMessenger.of(
+        // Reload first: it may have worked. When my settings changed, it did.
+        final before = jsonEncode(q.me.toJson());
+        final fresh = await repo.get(me, q.id);
+        if (!mounted) return;
+        if (fresh case Ok(:final value)) {
+          setState(() => q = value);
+          if (jsonEncode(value.me.toJson()) != before) return;
+        }
+        showErrorToast(
           context,
-        ).showSnackBar(SnackBar(content: Text(problem.title)));
+          problem,
+          screen: 'quest_settings',
+          doing: 'save your setting',
+          thing: 'quest',
+          onRetry: () => save(req),
+        );
     }
   }
 

@@ -7,6 +7,7 @@ import '../../data/strava_repository.dart';
 import '../../session/session_controller.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
@@ -44,6 +45,7 @@ class _StravaViewState extends State<StravaView> with WidgetsBindingObserver {
   bool _waiting = false; // sent to Strava, waiting for the redirect back
   StravaLinkResult? _result;
   Problem? _actionError;
+  bool _disconnecting = false; // what [_actionError] was doing
 
   @override
   void initState() {
@@ -78,6 +80,7 @@ class _StravaViewState extends State<StravaView> with WidgetsBindingObserver {
     if (r == null || !mounted) return;
     setState(() {
       _result = r;
+      _actionError = null;
       _waiting = false;
     });
     _load();
@@ -118,6 +121,7 @@ class _StravaViewState extends State<StravaView> with WidgetsBindingObserver {
     setState(() {
       _busy = true;
       _actionError = null;
+      _disconnecting = false;
       _result = null;
     });
     final res = await _strava.connectUrl(uid);
@@ -158,6 +162,7 @@ class _StravaViewState extends State<StravaView> with WidgetsBindingObserver {
     setState(() {
       _busy = true;
       _actionError = null;
+      _disconnecting = true;
       _result = null;
     });
     final res = await _strava.disconnect(uid);
@@ -188,11 +193,11 @@ class _StravaViewState extends State<StravaView> with WidgetsBindingObserver {
           ),
         ],
         _Phase.error => [
-          GlassBanner(
-            icon: Icons.cloud_off_rounded,
-            title: _error?.displayMessage ?? 'Could not load Strava',
-            error: true,
-            action: GlassTextButton(label: 'Retry', onPressed: _load),
+          ErrorPage(
+            problem: _error!,
+            screen: 'strava',
+            doing: 'open Strava',
+            onRetry: _load,
           ),
         ],
         _Phase.ready => _content(context),
@@ -223,10 +228,16 @@ class _StravaViewState extends State<StravaView> with WidgetsBindingObserver {
           ),
         ),
       if (_actionError case final error?)
-        GlassBanner(
-          icon: Icons.error_outline_rounded,
-          title: error.displayMessage,
-          error: true,
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: ErrorCard(
+            problem: error,
+            screen: 'strava',
+            doing: _disconnecting ? 'disconnect Strava' : 'connect Strava',
+            thing: 'Strava',
+            onRetry: _disconnecting ? _disconnect : _connect,
+            onDismiss: () => setState(() => _actionError = null),
+          ),
         ),
       const SizedBox(height: 8),
       Glass(
@@ -372,14 +383,30 @@ Future<Result<void>> openStravaAuthorize(StravaConnectUrlRes urls) async {
     }
     final web = Uri.tryParse(urls.url);
     if (web == null || web.scheme != 'https') {
-      return Err(Problem.local('The server returned an unusable Strava link.'));
+      return Err(
+        Problem.local(
+          'The server returned an unusable Strava link.',
+          type: 'neon:handoff',
+        ),
+      );
     }
     if (await launchUrl(web, mode: LaunchMode.externalApplication)) {
       return const Ok(null);
     }
-    return Err(Problem.local('No browser was available to open Strava.'));
+    return Err(
+      Problem.local(
+        'No browser was available to open Strava.',
+        type: 'neon:handoff',
+      ),
+    );
   } catch (e) {
-    return Err(Problem.local('Could not open Strava', detail: '$e'));
+    return Err(
+      Problem.local(
+        'Could not open Strava',
+        detail: '$e',
+        type: 'neon:handoff',
+      ),
+    );
   }
 }
 

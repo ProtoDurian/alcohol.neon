@@ -14,6 +14,8 @@ import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/auth/session_storage.dart';
 import 'package:alcohol_neon/config/app_config.dart';
 import 'package:alcohol_neon/config/landscape.dart';
+import 'package:alcohol_neon/core/error_words.dart';
+import 'package:alcohol_neon/core/problem.dart';
 import 'package:logto_dart_sdk/logto_dart_sdk.dart';
 
 /// What flutter_web_auth_2 throws when the user closes the system login sheet
@@ -242,7 +244,7 @@ void main() {
       final auth = AuthService(resourceConfig, client: client);
       await Future<void>.delayed(Duration.zero);
 
-      expect(await auth.zincAccessToken(), isNull);
+      await expectLater(auth.zincAccessToken(), throwsA(anything));
       expect(auth.status, AuthStatus.authenticated);
       expect(client.signOutCalled, isFalse);
     },
@@ -266,7 +268,7 @@ void main() {
     final auth = AuthService(resourceConfig, client: client);
     await Future<void>.delayed(Duration.zero);
 
-    expect(await auth.zincAccessToken(), isNull);
+    await expectLater(auth.zincAccessToken(), throwsA(anything));
     expect(auth.status, AuthStatus.authenticated);
     expect(client.signOutCalled, isFalse);
   });
@@ -288,9 +290,12 @@ void main() {
       final auth = AuthService(resourceConfig, client: client);
       await Future<void>.delayed(Duration.zero);
 
-      final token = await auth.zincAccessToken();
-
-      expect(token, isNull);
+      // A zinc call says "no answer", never "Please sign in again": that
+      // card's button signs out a session that is still good.
+      final r = await auth.makeApiClient().get('/x', (j) => j);
+      final p = (r as Err<dynamic>).problem;
+      expect(p.noAnswer, isTrue);
+      expect(ErrorWords.of(p).scenario, isNot(ErrorScenario.signedOut));
       expect(auth.status, AuthStatus.authenticated);
       expect(client.signOutCalled, isFalse);
     },
@@ -316,16 +321,19 @@ void main() {
       final auth = AuthService(resourceConfig, client: client);
       await tester.pump();
 
-      String? token = 'pending';
+      Object? error;
       var done = false;
-      auth.zincAccessToken().then((t) {
-        token = t;
-        done = true;
-      });
+      auth.zincAccessToken().then<void>(
+        (_) => done = true,
+        onError: (Object e) {
+          error = e;
+          done = true;
+        },
+      );
       await tester.pump(const Duration(seconds: 25));
 
       expect(done, isTrue, reason: 'the refresh must time out');
-      expect(token, isNull);
+      expect(error, isA<TimeoutException>());
       expect(auth.status, AuthStatus.authenticated, reason: 'retryable');
       expect(client.signOutCalled, isFalse);
     },
@@ -577,6 +585,9 @@ void main() {
         expect(await auth.zincAccessToken(), 'new');
         // A refusal of a token already replaced asks Logto for nothing.
         expect(await auth.renewZincAccessToken('old'), 'new');
+        expect(grants, hasLength(1));
+        // zinc refusing even the fresh token: no second grant this minute.
+        expect(await auth.renewZincAccessToken('new'), 'new');
         expect(grants, hasLength(1));
       }, () => logto);
     },

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../generated/zinc/models/charity_principal_res.dart';
 import '../../theme/glass.dart';
+import '../../widgets/error_card.dart';
 import '../habit/flow_widgets.dart';
 import 'charity_search.dart';
 
@@ -166,11 +167,13 @@ class _CharityFinderState extends State<CharityFinder> {
             onChanged: (_) => setState(() {}),
           ),
           if (failed)
-            _Message(
-              country ? 'Couldn’t load countries.' : 'Couldn’t load causes.',
-              action: ChooserLink(
-                'Retry',
-                onTap: country ? _s.loadCountries : _s.loadCauses,
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: ErrorCard(
+                problem: (country ? _s.countriesError : _s.causesError)!,
+                screen: 'charity_finder',
+                doing: country ? 'load countries' : 'load causes',
+                onRetry: country ? _s.loadCountries : _s.loadCauses,
               ),
             )
           else
@@ -202,11 +205,14 @@ class _CharityFinderState extends State<CharityFinder> {
 
   List<Widget> _results() {
     final ink = FlowInk.of(context);
-    if (_s.error != null && !_s.busy) {
+    if (_s.error case final error? when !_s.busy) {
       return [
-        _Message(
-          'Couldn’t load charities.',
-          action: ChooserLink('Retry', onTap: _s.search),
+        ErrorCard(
+          problem: error,
+          screen: 'charity_finder',
+          doing: 'load charities',
+          thing: 'charity',
+          onRetry: _s.search,
         ),
       ];
     }
@@ -456,8 +462,7 @@ class _Item extends StatelessWidget {
 class _Message extends StatelessWidget {
   final String text;
   final String? detail;
-  final Widget? action;
-  const _Message(this.text, {this.detail, this.action});
+  const _Message(this.text, {this.detail});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -474,7 +479,6 @@ class _Message extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: FlowInk.of(context).muted),
             ),
           ),
-        ?action,
       ],
     ),
   );

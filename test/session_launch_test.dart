@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alcohol_neon/core/error_words.dart';
 import 'package:alcohol_neon/generated/zinc/models/configuration_principal_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_overview_response.dart';
 import 'package:alcohol_neon/session/session_cache.dart';
@@ -169,7 +170,10 @@ void main() {
 
       expect(finished, isTrue);
       expect(h.session.phase, SessionPhase.error);
-      expect(h.session.error?.type, 'neon:network');
+      // A timeout, told apart from offline: zinc down or busy.
+      expect(h.session.error?.type, 'neon:timeout');
+      expect(h.session.error?.noAnswer, isTrue);
+      expect(ErrorWords.of(h.session.error!).scenario, ErrorScenario.down);
       h.dispose();
     });
 
@@ -185,11 +189,8 @@ void main() {
         );
         await h.start();
         expect(h.session.phase, SessionPhase.error);
-        expect(h.session.error?.title, 'Network error');
-        expect(
-          h.session.error?.displayMessage,
-          'Check your connection and try again.',
-        );
+        expect(h.session.error?.noAnswer, isTrue);
+        expect(ErrorWords.of(h.session.error!).scenario, ErrorScenario.offline);
         h.dispose();
       },
     );
@@ -204,11 +205,10 @@ void main() {
         );
         await h.start();
         expect(h.session.phase, SessionPhase.error);
-        expect(h.session.error?.title, 'Unexpected response');
-        expect(
-          h.session.error?.displayMessage,
-          'Something went wrong on our side. Try again in a moment.',
-        );
+        expect(h.session.error?.code, 'neon:decoding');
+        final w = ErrorWords.of(h.session.error!);
+        expect(w.headline, isNot(contains('principal')));
+        expect(w.line, isNot(contains('FormatException')));
         h.dispose();
       },
     );

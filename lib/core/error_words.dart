@@ -282,12 +282,7 @@ String _limitThing(String? key) => switch (key) {
 
 /// Every code and its words: the spec's "For the builder" table. A new
 /// error is one new line here.
-_Entry _entry(
-  Problem p, {
-  String? thing,
-  String? name,
-  String? planName,
-}) {
+_Entry _entry(Problem p, {String? thing, String? name, String? planName}) {
   final data = p.data ?? const {};
   final reason = '${data['reason'] ?? ''}';
   final it = thing ?? 'item';
@@ -296,6 +291,10 @@ _Entry _entry(
       return const _Entry(ErrorScenario.offline);
     case 'neon:timeout' || 'neon:network' || 'neon:decoding':
       return const _Entry(ErrorScenario.down);
+    // zinc had no open day though the fresh list still shows one: it is
+    // settling that day right now.
+    case 'neon:busy':
+      return const _Entry(ErrorScenario.down, line: 'Try again soon.');
     case 'user_busy':
       return const _Entry(
         ErrorScenario.down,
@@ -409,6 +408,13 @@ _Entry _entry(
       return (p.errors?.isNotEmpty ?? false)
           ? const _Entry(ErrorScenario.fix)
           : const _Entry(ErrorScenario.unknown);
+    case 'file_too_large':
+      return const _Entry(
+        ErrorScenario.fix,
+        headline: 'That file is too big',
+        line: 'Pick a smaller one.',
+        action: ErrorAction.chooseAnother,
+      );
     case 'invalid_file_ext' ||
         'invalid_file_type' ||
         'invalid_file_upload' ||
@@ -538,7 +544,8 @@ _Entry _entry(
     429 => _Entry(
       ErrorScenario.down,
       headline: 'Too many tries',
-      line: 'Wait ${(p.retryAfter?.inSeconds ?? 30).clamp(1, 3600)} seconds, '
+      line:
+          'Wait ${(p.retryAfter?.inSeconds ?? 30).clamp(1, 3600)} seconds, '
           'then try again.',
     ),
     502 || 503 || 504 => const _Entry(ErrorScenario.down),
@@ -553,10 +560,8 @@ const _forbidden = _Entry(
   headline: 'You can’t do this here',
 );
 
-_Entry _gone(String thing) => _Entry(
-  ErrorScenario.gone,
-  headline: 'This $thing isn’t here any more',
-);
+_Entry _gone(String thing) =>
+    _Entry(ErrorScenario.gone, headline: 'This $thing isn’t here any more');
 
 _Entry _taken(String thing) => _Entry(
   ErrorScenario.taken,

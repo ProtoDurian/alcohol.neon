@@ -6,8 +6,8 @@ import '../../data/charity_repository.dart';
 import '../../generated/zinc/models/charity_principal_res.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
+import '../../widgets/error_card.dart';
 import '../../widgets/glass_list.dart';
-import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
 
 /// Charity detail (M4): the mission, countries, registration and, only when
@@ -69,7 +69,14 @@ class _CharityDetailViewState extends State<CharityDetailView> {
 
   Future<void> _openWebsite(Uri uri) async {
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && mounted) showGlassToast(context, 'Could not open the website');
+    if (ok || !mounted) return;
+    showErrorToast(
+      context,
+      Problem.local('Could not open the website', type: 'neon:handoff'),
+      screen: 'charity_detail',
+      doing: 'open the website',
+      onRetry: () => _openWebsite(uri),
+    );
   }
 
   @override
@@ -92,12 +99,12 @@ class _CharityDetailViewState extends State<CharityDetailView> {
   List<Widget> _body(CharityPrincipalRes? c) {
     if (_error case final error?) {
       return [
-        GlassBanner(
-          icon: Icons.cloud_off_rounded,
-          title: error.title,
-          body: error.detail,
-          error: true,
-          action: GlassTextButton(label: 'Retry', onPressed: _load),
+        ErrorPage(
+          problem: error,
+          screen: 'charity_detail',
+          doing: 'open this charity',
+          thing: 'charity',
+          onRetry: _load,
         ),
       ];
     }
