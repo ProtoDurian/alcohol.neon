@@ -26,6 +26,23 @@ void main() {
       expect(Problem.local('x', type: 'neon:nfc').code, 'neon:nfc');
     });
 
+    test('is empty for ASP.NET\'s own types; a crash reads server_error', () {
+      const crash = Problem(
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.6.1',
+        title: 'An error occurred while processing your request.',
+        status: 500,
+      );
+      expect(crash.code, '');
+      expect(crash.codeLabel, 'server_error');
+      const bad = Problem(
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+        title: 'One or more validation errors occurred.',
+        status: 400,
+      );
+      expect(bad.code, '');
+      expect(bad.codeLabel, isNull);
+    });
+
     test('is empty for about:blank', () {
       const p = Problem(type: 'about:blank', title: 'Error', status: 500);
       expect(p.code, '');

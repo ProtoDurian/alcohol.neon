@@ -538,7 +538,7 @@ const _months = [
 String _two(int n) => n.toString().padLeft(2, '0');
 
 String _code(Problem p) {
-  final c = p.code.isEmpty ? null : p.code;
+  final c = p.codeLabel;
   if (p.status == 0) return c ?? '-';
   return c == null ? '${p.status}' : '$c (${p.status})';
 }
@@ -794,7 +794,7 @@ class _Details extends StatelessWidget {
         ],
       ),
     );
-    final code = problem.code.isEmpty ? null : problem.code;
+    final code = problem.codeLabel;
     return Container(
       margin: const EdgeInsets.only(top: 14),
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),

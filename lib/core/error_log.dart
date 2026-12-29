@@ -92,7 +92,7 @@ class ErrorEntry {
   /// One log line, as the spec's "What we log".
   String line(ErrorWords w) {
     final p = problem;
-    final code = p.code.isEmpty ? '-' : p.code;
+    final code = p.codeLabel ?? '-';
     return [
       '${level.name.toUpperCase()} ${w.headline}: ${w.line}',
       'code=$code status=${p.status} scenario=${w.scenario.name}',

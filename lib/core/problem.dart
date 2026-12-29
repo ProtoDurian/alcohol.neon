@@ -138,10 +138,22 @@ class Problem implements Exception {
   /// (`about:blank`, ASP.NET's rfc links): then the [status] decides.
   String get code {
     if (type.startsWith('neon:')) return type;
-    if (!type.contains('/')) return ''; // about:blank
-    final last = Uri.tryParse(type)?.pathSegments.lastOrNull ?? '';
+    // Only zinc's own problems (…/docs/…/v1/<id>). ASP.NET's defaults, such
+    // as a crash's https://tools.ietf.org/html/rfc9110#section-15.6.1, name
+    // no problem: their last segment is "rfc9110".
+    final segments = Uri.tryParse(type)?.pathSegments ?? const <String>[];
+    if (!segments.contains('docs')) return '';
+    final last = segments.lastOrNull ?? '';
     return RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(last) ? last : '';
   }
+
+  /// The code for Details, Copy details and the log: [code], or
+  /// `server_error` for a 5xx that names no problem (a crash).
+  String? get codeLabel => code.isNotEmpty
+      ? code
+      : status >= 500
+      ? 'server_error'
+      : null;
 
   /// The request got no answer at all: offline, timeout, connection lost.
   bool get noAnswer =>
