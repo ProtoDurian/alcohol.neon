@@ -1,3 +1,15 @@
+## [1.82.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.81.1...v1.82.0) (2026-12-29)
+
+
+### ✨ Features ✨
+
+* **quests:** read the friend quest switch from zinc ([a882c44](https://github.com/ProtoDurian/alcohol.neon/commit/a882c448f08f305760cace167083229a01a1a4af))
+
+
+### 🐛 Bug Fixes 🐛
+
+* **quests:** hold quest links until the switch is known, and skip the handoff when off ([e88f010](https://github.com/ProtoDurian/alcohol.neon/commit/e88f010b80359d405896e434d52fcf2659b43eb0))
+
 ## [1.81.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.81.0...v1.81.1) (2026-12-29)
 
 
