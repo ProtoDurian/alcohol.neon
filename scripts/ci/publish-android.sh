@@ -47,3 +47,8 @@ fi
 mkdir -p build/app/outputs/stamped
 STAGED_DIR="$STAGED_DIR" ./scripts/ci/stamp-android.sh "$DONOR_AAB" "$LANDSCAPE" "$VERSION_CODE" \
   "build/app/outputs/stamped/$LANDSCAPE.aab" "$VERSION_NAME"
+
+# The release gate (verify-play-apk.sh) tests Play's APK of this versionCode.
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "version-code=$VERSION_CODE" >>"$GITHUB_OUTPUT"
+fi
