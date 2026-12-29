@@ -54,7 +54,8 @@ jobs:
       - name: Stamp ${{ inputs.flavor }}
         run: |
           set -euo pipefail
-          nix develop .#publish-android -c ./scripts/ci/publish-android.sh "$FLAVOR" "$(find donor -name '*.aab' | head -1)"
+          nix develop .#publish-android -c ./scripts/ci/publish-android.sh "$FLAVOR" "$(find donor -name '*.aab' | head -1)" \
+            "$(dirname "$(find donor -path '*/landscapes/*/AndroidManifest.pb' | head -1)")/.."
 
       # Save the stamped AAB before the Play upload, so it is downloadable even
       # when the upload fails — e.g. the very first release of a new Play app,

@@ -82,6 +82,7 @@ jobs:
           path: |
             build/app/outputs/bundle/raichuRelease/*.aab
             build/app/outputs/mapping/raichuRelease/mapping.txt
+            build/app/outputs/landscapes/
           if-no-files-found: error
           retention-days: 14
       - name: Report free disk space
