@@ -16,6 +16,7 @@ class HabitExecutionRes {
     this.status,
     this.completedAt,
     this.notes,
+    this.settledBy,
   });
 
   factory HabitExecutionRes.fromJson(Map<String, Object?> json) =>
@@ -28,6 +29,7 @@ class HabitExecutionRes {
   final String? completedAt;
   final String? notes;
   final bool paymentProcessed;
+  final String? settledBy;
 
   Map<String, Object?> toJson() => _$HabitExecutionResToJson(this);
 }

@@ -89,7 +89,8 @@ class _QuestPageViewState extends State<QuestPageView> {
     switch (version) {
       case Ok(:final value):
         final done = await ExecutionRepository(api).complete(me, value.id);
-        if (done case Err(problem: final p)) problem = p;
+        // No open day (it settled meanwhile): the reload below shows it.
+        if (done case Err(problem: final p) when !isNoOpenDay(p)) problem = p;
       case Err(problem: final p):
         problem = p;
     }

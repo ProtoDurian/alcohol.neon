@@ -8905,6 +8905,10 @@
           },
           "paymentProcessed": {
             "type": "boolean"
+          },
+          "settledBy": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
