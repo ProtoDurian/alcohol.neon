@@ -176,18 +176,23 @@ class _JoinQuestViewState extends State<JoinQuestView> {
           _open(value.challengeId);
         }
       case Err(:final problem):
-        // Reload first: it may have worked (joined, or asked to join).
+        // Reload first: it may have worked (joined, or asked to join). The
+        // page shows what the reload found either way: a quest that filled
+        // while it was open now says so, instead of offering Join again.
         final again = await repo.preview(me, widget.code);
         if (!mounted) return;
-        setState(() => busy = false);
+        setState(() {
+          busy = false;
+          if (again case Ok(:final value)) {
+            p = value;
+            waiting = value.myStatus == 'asked';
+          }
+        });
         if (again case Ok(:final value)) {
           if (value.myStatus == 'joined') return _open(value.quest.id);
-          if (value.myStatus == 'asked') {
-            return setState(() {
-              p = value;
-              waiting = true;
-            });
-          }
+          if (value.myStatus == 'asked') return;
+          // A full quest is not an error: the page now shows it is full.
+          if (value.full) return;
         }
         await showErrorSheet(
           context,
