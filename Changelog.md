@@ -1,3 +1,23 @@
+## [1.83.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.82.1...v1.83.0) (2026-12-29)
+
+
+### ✨ Features ✨
+
+* **errors:** error card core ([4be9d52](https://github.com/ProtoDurian/alcohol.neon/commit/4be9d52b705c0edfb25eef6fd5f6e484d8ca511b))
+* **errors:** move every screen onto the error cards ([171a410](https://github.com/ProtoDurian/alcohol.neon/commit/171a4100da12d87256bf23949eac88d93b7557d9))
+
+
+### 🐛 Bug Fixes 🐛
+
+* **errors:** read codes only from zinc's own problem types ([d43931f](https://github.com/ProtoDurian/alcohol.neon/commit/d43931fc3413a76e2cf9dc0e2987991cf4cd859b))
+* **auth:** renew a token zinc refuses with the SDK refresh ([0a2eee7](https://github.com/ProtoDurian/alcohol.neon/commit/0a2eee76c19c94545b801458f3221b447ccd1e5a))
+
+
+### 🧪 Tests 🧪
+
+* **errors:** error card screens on a phone, light and dark ([2a498f5](https://github.com/ProtoDurian/alcohol.neon/commit/2a498f58e4767467c7680eaa9c763756e4d45147))
+* **errors:** raichu config shows no Details or Copy details ([85fe395](https://github.com/ProtoDurian/alcohol.neon/commit/85fe3955c63dff42686c233d19ebe13b46102edd))
+
 ## [1.82.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.82.0...v1.82.1) (2026-12-29)
 
 
