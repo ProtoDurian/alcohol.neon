@@ -1136,13 +1136,21 @@ class _TodayState extends State<_Today> {
                   : _SizeReport(
                       key: ValueKey(offer.id ?? offer.name),
                       onSize: _undoSized,
-                      child: _UndoBar(
-                        name: offer.name ?? 'Habit',
-                        onUndo: () {
-                          HapticFeedback.lightImpact();
-                          c.undo(offer);
-                        },
-                      ),
+                      child: switch (c.undoOfferBy) {
+                        null => _UndoBar(
+                          text: '${offer.name ?? 'Habit'} done',
+                          onUndo: () {
+                            HapticFeedback.lightImpact();
+                            c.undo(offer);
+                          },
+                        ),
+                        '' => _UndoBar(
+                          text: '${offer.name ?? 'Habit'} was already done',
+                        ),
+                        final by => _UndoBar(
+                          text: '$by ticked ${offer.name ?? 'Habit'}',
+                        ),
+                      },
                     ),
             ),
           ),
@@ -2534,13 +2542,14 @@ class _BigTickState extends State<_BigTick> {
   );
 }
 
-/// "Read 10 pages done" with Undo, for 5 seconds after a manual check-in. A
-/// thin accent line along the bottom runs down over those 5 seconds (it
+/// "Read 10 pages done" with Undo, for 5 seconds after a manual check-in, or
+/// "Strava ticked Run" without Undo when another proof had already done the
+/// day. A thin accent line along the bottom runs down over those 5 seconds (it
 /// holds still under Reduce Motion).
 class _UndoBar extends StatelessWidget {
-  final String name;
-  final VoidCallback onUndo;
-  const _UndoBar({required this.name, required this.onUndo});
+  final String text;
+  final VoidCallback? onUndo;
+  const _UndoBar({required this.text, this.onUndo});
 
   @override
   Widget build(BuildContext context) {
@@ -2569,51 +2578,57 @@ class _UndoBar extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 3, 16, 3),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '$name done',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                // As tall with or without Undo (its 48 pt target).
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    // Its own node, apart from the bar's "done" message.
-                    Semantics(
-                      container: true,
-                      button: true,
-                      label: 'Undo',
-                      onTap: onUndo,
-                      excludeSemantics: true,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onUndo,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minHeight: 48,
-                            minWidth: 48,
-                          ),
-                          child: Center(
-                            child: Text(
-                              'Undo',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: t.accent,
-                                decoration: TextDecoration.underline,
-                                decorationColor: t.accent,
+                      if (onUndo case final undo?) ...[
+                        const SizedBox(width: 12),
+                        // Its own node, apart from the bar's "done" message.
+                        Semantics(
+                          container: true,
+                          button: true,
+                          label: 'Undo',
+                          onTap: undo,
+                          excludeSemantics: true,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: undo,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: 48,
+                                minWidth: 48,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Undo',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: t.accent,
+                                    decoration: TextDecoration.underline,
+                                    decorationColor: t.accent,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    ],
+                  ),
                 ),
               ),
               Positioned(

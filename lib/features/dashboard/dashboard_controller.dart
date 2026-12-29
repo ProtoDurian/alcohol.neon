@@ -224,9 +224,14 @@ class DashboardController extends ChangeNotifier {
   /// by the Today screen after 5 seconds.
   String? undoOffer;
 
+  /// Set with [undoOffer] when another proof had already completed the day
+  /// (zinc's `settledBy`, such as Strava): the bar says so, with no Undo.
+  String? undoOfferBy;
+
   void clearUndoOffer() {
     if (undoOffer == null) return;
     undoOffer = null;
+    undoOfferBy = null;
     notifyListeners();
   }
 
@@ -241,6 +246,7 @@ class DashboardController extends ChangeNotifier {
     if (!canUndo(habit) || _busy.contains(habitId)) return;
     _busy.add(habitId);
     undoOffer = null;
+    undoOfferBy = null;
     _actionError = null;
     notifyListeners();
     final res = await _executions.undoComplete(uid, versionId);
@@ -378,25 +384,31 @@ class DashboardController extends ChangeNotifier {
         : await _executions.complete(uid, versionId);
     if (!_current) return;
     switch (res) {
-      case Ok():
+      case Ok(:final value):
         _settled[habitId] = (habit.status.today, skip ? 'skip' : 'succeeded');
         _busy.remove(habitId);
         notifyListeners();
         await load(quiet: true); // reconcile streaks / debt / skip budget
-        // Offer Undo when the reloaded overview says this check-in can be
-        // taken back.
-        if (!skip &&
+        // Another proof had already done the day: say which, without Undo.
+        // Else offer Undo when the reloaded overview says this check-in can
+        // be taken back.
+        final by = skip ? null : settledByOtherProof(value);
+        if (by != null && _current) {
+          undoOffer = habitId;
+          undoOfferBy = proofLabel(habit) ?? '';
+        } else if (!skip &&
             _current &&
             habits.any((h) => h.id == habitId && canUndo(h))) {
           undoOffer = habitId;
+          undoOfferBy = null;
         }
         // A successful reload re-plans reminders itself; if it failed, re-plan
         // from the acknowledged action so today's reminder still goes away.
         if (_current && _refreshError != null) unawaited(_syncReminders());
-      // zinc has no open day to settle: most often another proof (Strava)
-      // already did, while this list was stale. Show what zinc has now, and
-      // say something only if the habit still looks open after that.
-      case Err(:final problem) when problem.status == 404:
+      // zinc has no open day to settle: it settled while this list was
+      // stale. Show what zinc has now, and say something only if it still
+      // looks open.
+      case Err(:final problem) when isNoOpenDay(problem):
         _busy.remove(habitId);
         await load(quiet: true);
         if (!_current) return;

@@ -15,6 +15,7 @@ HabitExecutionRes _$HabitExecutionResFromJson(Map<String, dynamic> json) =>
       status: json['status'] as String?,
       completedAt: json['completedAt'] as String?,
       notes: json['notes'] as String?,
+      settledBy: json['settledBy'] as String?,
     );
 
 Map<String, dynamic> _$HabitExecutionResToJson(HabitExecutionRes instance) =>
@@ -26,4 +27,5 @@ Map<String, dynamic> _$HabitExecutionResToJson(HabitExecutionRes instance) =>
       'completedAt': instance.completedAt,
       'notes': instance.notes,
       'paymentProcessed': instance.paymentProcessed,
+      'settledBy': instance.settledBy,
     };

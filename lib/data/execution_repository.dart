@@ -14,7 +14,9 @@ class ExecutionRepository {
   static const _base = '/api/v1.0/Habit';
 
   /// Marks a habit version complete for the user
-  /// (`POST /Habit/{userId}/{habitVersionId}/executions`).
+  /// (`POST /Habit/{userId}/{habitVersionId}/executions`). A day another proof
+  /// already completed is 200 too, with `settledBy` naming that proof (zinc
+  /// 1.72+). 404 when no day is open: see [isNoOpenDay].
   Future<Result<HabitExecutionRes>> complete(
     String userId,
     String habitVersionId, {
@@ -28,7 +30,8 @@ class ExecutionRepository {
   }
 
   /// Skips a habit version for the user
-  /// (`POST /Habit/{userId}/{habitVersionId}/executions/skip`).
+  /// (`POST /Habit/{userId}/{habitVersionId}/executions/skip`). 404 when no day
+  /// is open, a repeat skip included: see [isNoOpenDay].
   Future<Result<HabitExecutionRes>> skip(
     String userId,
     String habitVersionId, {
@@ -66,3 +69,19 @@ class ExecutionRepository {
     );
   }
 }
+
+/// zinc found no open day to complete or skip: the day settled meanwhile, so
+/// reload to show how. zinc 1.72+ says `habit_day_not_open`; older zinc said
+/// `entity_not_found` for it (and for a habit that's gone or paused, which a
+/// reload shows too). Any other 404, such as a wrong route, is a real error.
+bool isNoOpenDay(Problem p) =>
+    p.status == 404 &&
+    (p.type.contains('habit_day_not_open') ||
+        p.type.contains('entity_not_found'));
+
+/// The proof that completed a day ("run", ...) when it wasn't a tap in the
+/// app; null for a tap or an older zinc. An open set: don't switch on it.
+String? settledByOtherProof(HabitExecutionRes r) => switch (r.settledBy) {
+  null || 'manual' => null,
+  final by => by,
+};
