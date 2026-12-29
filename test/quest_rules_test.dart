@@ -188,4 +188,13 @@ void main() {
       expect(measureOf('litres'), 'count');
     });
   });
+
+  group('ownGoalStep', () {
+    test('steps minutes by 5, in both spellings zinc has used', () {
+      expect(ownGoalStep('minutes'), 5);
+      expect(ownGoalStep('min'), 5);
+      expect(ownGoalStep('hours'), 0.5);
+      expect(ownGoalStep('km'), 0.5);
+    });
+  });
 }

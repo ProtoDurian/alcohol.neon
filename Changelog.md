@@ -1,3 +1,10 @@
+## [1.80.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.80.1...v1.80.2) (2026-12-29)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **quest:** own goal steps minutes by 5 again ([d0e265d](https://github.com/ProtoDurian/alcohol.neon/commit/d0e265d3e0510686b322de4982d92574b344d867))
+
 ## [1.80.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.80.0...v1.80.1) (2026-12-29)
 
 

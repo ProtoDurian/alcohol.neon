@@ -9,7 +9,7 @@ import '../../session/session_controller.dart';
 import 'quest_glyph.dart';
 import 'quest_scaffold.dart';
 import 'quest_style.dart';
-import 'start_quest_view.dart' show goalText;
+import 'quest_starters.dart' show goalText, ownGoalStep;
 
 /// My settings in one quest, saved for each quest: share my done tick (a
 /// Strava quest), my own goal, mute, and leave.
@@ -46,7 +46,7 @@ class _QuestSettingsViewState extends State<QuestSettingsView> {
     final unit = q.goalUnit, base = q.goalAmount;
     if (unit == null || base == null) return;
     var value = q.me.ownGoal ?? base;
-    final step = unit == 'min' ? 5.0 : 0.5;
+    final step = ownGoalStep(unit);
     final picked = await showQuestSheet<double>(
       context,
       title: 'My own goal',
