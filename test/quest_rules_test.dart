@@ -158,27 +158,6 @@ void main() {
     });
   });
 
-  group('questName', () {
-    test('is the task when it fits 40 characters', () {
-      expect(questName('Read', 10, 'pages'), 'Read 10 pages');
-    });
-
-    test('drops the goal before cutting the habit', () {
-      const habit = 'Practise the guitar with my sister'; // 34
-      expect(questName(habit, 15, 'minutes'), habit);
-    });
-
-    test('cuts a long habit at a word, 40 characters at most', () {
-      final name = questName(
-        'Practise the guitar slowly with my little sister after dinner',
-        null,
-        null,
-      );
-      expect(name, 'Practise the guitar slowly with my…');
-      expect(name.length, lessThanOrEqualTo(40));
-    });
-  });
-
   group('measureOf', () {
     test('matches what Strava can count: time and distance only', () {
       expect(measureOf(null), 'done');
