@@ -62,46 +62,42 @@ landscape_entitlements_file() {
   if [ -f "$file" ]; then echo "$file"; fi
 }
 
-# Sign in with Apple is per landscape (the Xcode project gives pichu
-# RunnerPichu.entitlements), but every landscape is stamped from the raichu
-# donor, whose signature lacks it. Copies the key from <landscape-file> into
-# the <entitlements> the app is re-signed with; no-op when the file is empty
-# or lacks the key.
-add_sign_in_with_apple() {
-  local ents=$1 landscape_file=$2 key=com.apple.developer.applesignin
-  [ -n "$landscape_file" ] || return 0
-  /usr/libexec/PlistBuddy -c "Print :$key" "$landscape_file" >/dev/null 2>&1 || return 0
-  /usr/libexec/PlistBuddy -c "Delete :$key" "$ents" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Add :$key array" -c "Add :$key:0 string Default" "$ents"
+# The entitlements an App Store build of a landscape signs a bundle with, as
+# Xcode makes them: the bundle's entitlements file (<source>, such as
+# RunnerPichu.entitlements) with its build setting resolved ($(NEON_APP_GROUP)
+# -> <group>), APNs set to production (TestFlight and the App Store), and the
+# identity keys signing adds from the profile. Written to <out>. Signing with
+# these, instead of patching the donor's, keeps every per-landscape key
+# (Sign in with Apple, push, associated domains, ...) in its one source file.
+build_entitlements() {
+  local source=$1 out=$2 appid=$3 team=$4 group=$5 pb=/usr/libexec/PlistBuddy
+  plutil -convert xml1 -o "$out" "$source"
+  # The entitlements file's literal build-setting reference, not a shell expansion.
+  # shellcheck disable=SC2016
+  if [ "$($pb -c "Print :com.apple.security.application-groups:0" "$out" 2>/dev/null)" = '$(NEON_APP_GROUP)' ]; then
+    $pb -c "Set :com.apple.security.application-groups:0 $group" "$out"
+  fi
+  if $pb -c "Print :aps-environment" "$out" >/dev/null 2>&1; then
+    $pb -c "Set :aps-environment production" "$out"
+  fi
+  $pb -c "Add :application-identifier string $team.$appid" \
+    -c "Add :com.apple.developer.team-identifier string $team" \
+    -c "Add :get-task-allow bool false" \
+    -c "Add :beta-reports-active bool true" "$out"
+  plutil -convert xml1 "$out"
 }
 
-# Phone pushes are per landscape too (pichu's RunnerPichu.entitlements has
-# aps-environment) and the raichu donor's signature lacks them. Adds
-# aps-environment = production (TestFlight and the App Store use the
-# production APNs) when <landscape-file> has the key; no-op otherwise.
-add_push_notifications() {
-  local ents=$1 landscape_file=$2 key=aps-environment
-  [ -n "$landscape_file" ] || return 0
-  /usr/libexec/PlistBuddy -c "Print :$key" "$landscape_file" >/dev/null 2>&1 || return 0
-  /usr/libexec/PlistBuddy -c "Delete :$key" "$ents" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Add :$key string production" "$ents"
-}
-
-# Universal Link hosts are per landscape too: pichu's RunnerPichu.entitlements
-# adds its own argon host (quest /c/ and friend /f/ links), and the raichu
-# donor's signature has only the shared hosts. Replaces the associated domains
-# in <entitlements> with <landscape-file>'s list when it has one; no-op
-# otherwise.
-add_associated_domains() {
-  local ents=$1 landscape_file=$2 key=com.apple.developer.associated-domains i=0 domain
-  [ -n "$landscape_file" ] || return 0
-  /usr/libexec/PlistBuddy -c "Print :$key" "$landscape_file" >/dev/null 2>&1 || return 0
-  /usr/libexec/PlistBuddy -c "Delete :$key" "$ents" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Add :$key array" "$ents"
-  while domain=$(/usr/libexec/PlistBuddy -c "Print :$key:$i" "$landscape_file" 2>/dev/null); do
-    /usr/libexec/PlistBuddy -c "Add :$key:$i string $domain" "$ents"
-    i=$((i + 1))
-  done
+# Whether two entitlements plists hold exactly the same keys and values.
+# Prints a diff (- <want>, + <got>) and fails when they differ.
+entitlements_match() {
+  local got=$1 want=$2 dir
+  dir=$(mktemp -d)
+  plutil -convert xml1 -o "$dir/want.plist" "$want"
+  plutil -convert xml1 -o "$dir/got.plist" "$got"
+  local rc=0
+  diff -u "$dir/want.plist" "$dir/got.plist" || rc=$?
+  rm -rf "$dir"
+  return "$rc"
 }
 
 # A value from the landscape's xcconfig, such as BUNDLE_DISPLAY_NAME in

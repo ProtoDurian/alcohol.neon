@@ -4,19 +4,24 @@ set -euo pipefail
 # Re-badges the single built AAB into one landscape's release artifact — the
 # Android half of the build-once/stamp-per-landscape CD model. The Dart binary
 # is landscape-agnostic by design (bundle-id-as-marker, docs/developer/standard/
-# bundle-id.md), so the only per-landscape content is packaging: applicationId
-# (== Logto scheme == provider-authority prefixes), display name, launcher-icon
-# art, and versionCode. All of it lives in two protobuf files and a handful of
-# PNG entries, patched here without rebuilding.
+# bundle-id.md), so the only per-landscape content is packaging: the manifest,
+# the resource table's package name and launcher-icon art. The manifest is the
+# landscape's own, as aapt2 compiled it for a real build of that flavor (the
+# donor job stages one per landscape), so every flavor-only entry (ids, label,
+# link hosts, enabled widgets, …) ships as that build would; only the version
+# fields change.
 #
 # Usage:
 #   stamp-android.sh <in.aab> <landscape> <version-code> <out.aab>
 #
 # Env:
+#   STAGED_DIR                 the donor job's per-landscape aapt2 output:
+#                              <landscape>/AndroidManifest.pb and resources.pb
 #   ANDROID_KEYSTORE_PATH      upload keystore (.jks) — re-sign after patching
 #   ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD
 #
-# Needs: protoc + bundletool + jarsigner (nix cd-android and publish-android shells), yq.
+# Needs: protoc + bundletool + jarsigner (nix cd-android and publish-android shells), yq,
+# python3 (scripts/ci/aab_res.py; the runner's, like zip).
 #
 # Invariants this relies on (verified 2026-07-07, see docs/github-actions-release.md):
 #   - resource namespace is constant across flavors, so resources.pb only carries
@@ -53,11 +58,10 @@ NEW_LABEL=$(awk -v l="$LANDSCAPE" '
   exit 1
 }
 
-# https App Link hosts a landscape's own manifest adds; empty for most.
-landscape_link_hosts() {
-  local file="$ROOT/android/app/src/$1/AndroidManifest.xml"
-  [ -f "$file" ] || return 0
-  sed -n 's/.*android:host="\([^"]*\)".*/\1/p' "$file"
+STAGED="${STAGED_DIR:-}/$LANDSCAPE"
+[ -f "$STAGED/AndroidManifest.pb" ] && [ -f "$STAGED/resources.pb" ] || {
+  echo "stamp-android: STAGED_DIR must hold $LANDSCAPE/AndroidManifest.pb and resources.pb" >&2
+  exit 1
 }
 
 WORK=$(mktemp -d)
@@ -74,72 +78,51 @@ decode aapt.pb.XmlNode <"$WORK/base/manifest/AndroidManifest.xml" >"$WORK/manife
 
 OLD_ID=$(awk '/name: "package"/ { grab = 1 } grab && /value: "/ {
   sub(/.*value: "/, ""); sub(/".*/, ""); print; exit }' "$WORK/manifest.txt")
-# The application label is the first android:label in the tree (the
-# <application> element precedes its activities in document order).
-OLD_LABEL=$(awk '/name: "label"/ { grab = 1 } grab && /value: "/ {
-  sub(/.*value: "/, ""); sub(/".*/, ""); print; exit }' "$WORK/manifest.txt")
-[ -n "$OLD_ID" ] && [ -n "$OLD_LABEL" ] || {
-  echo "stamp-android: failed to read package/label from manifest" >&2
+[ -n "$OLD_ID" ] || {
+  echo "stamp-android: failed to read the donor's package from its manifest" >&2
   exit 1
 }
 
-# One pass: swap the applicationId everywhere it appears (package attr, Logto
-# scheme, provider authorities, dynamic-receiver permissions), retag the app
-# label, rewrite versionCode (its attribute carries the value twice: the raw
-# string and the compiled int), and — when given — versionName (plain string
-# attribute, no compiled twin).
-awk -v old_id="$OLD_ID" -v new_id="$NEW_ID" \
-  -v old_label="$OLD_LABEL" -v new_label="$NEW_LABEL" \
-  -v vc="$VERSION_CODE" -v vn="$VERSION_NAME" '
-  /name: "versionCode"/ { in_vc = 1 }
-  in_vc && /value: "/            { sub(/value: "[^"]*"/, "value: \"" vc "\"") }
-  in_vc && /int_decimal_value: / { sub(/int_decimal_value: [0-9]*/, "int_decimal_value: " vc); in_vc = 0 }
-  /name: "versionName"/ { in_vn = 1 }
-  in_vn && /value: "/ {
-    if (vn != "") sub(/value: "[^"]*"/, "value: \"" vn "\"")
-    in_vn = 0
-  }
-  /name: "label"/ { in_label = 1 }
-  in_label && /value: "/ {
-    if (index($0, "value: \"" old_label "\"")) sub(/value: "[^"]*"/, "value: \"" new_label "\"")
-    in_label = 0
-  }
-  { gsub(old_id, new_id); print }
-' "$WORK/manifest.txt" >"$WORK/manifest.new.txt"
+# The staging must be what a build produces: the donor's own landscape's
+# staged manifest is byte-identical to the donor's, and every landscape's
+# staged resource table holds the same resources at the same ids as the
+# donor's, so the swapped-in manifest's resource ids mean the same here.
+DONOR_LANDSCAPE=$(cut -d. -f3 <<<"$OLD_ID")
+cmp -s "$WORK/base/manifest/AndroidManifest.xml" "${STAGED_DIR}/$DONOR_LANDSCAPE/AndroidManifest.pb" || {
+  echo "stamp-android: the staged $DONOR_LANDSCAPE manifest isn't the donor's — stale or mismatched staging" >&2
+  exit 1
+}
+res_table() { decode aapt.pb.ResourceTable <"$1" >"$2.txt" && python3 -I "$ROOT/scripts/ci/aab_res.py" table "$2.txt" >"$2"; }
+unzip -qq "$IN" base/resources.pb -d "$WORK/donor"
+res_table "$WORK/donor/base/resources.pb" "$WORK/donor.table"
+res_table "$STAGED/resources.pb" "$WORK/landscape.table"
+[ -s "$WORK/donor.table" ] || {
+  echo "stamp-android: read no resources from the donor's table" >&2
+  exit 1
+}
+diff -u "$WORK/donor.table" "$WORK/landscape.table" >&2 || {
+  echo "stamp-android: $LANDSCAPE's resources differ from the donor's (- donor, + $LANDSCAPE)" >&2
+  exit 1
+}
 
-# Landscape-only App Link hosts (src/<landscape>/AndroidManifest.xml, such as
-# pichu's own argon for quest /c/ and friend /f/ links). The donor was built
-# without them, so clone its verified (autoVerify) t.lazytax.club filter once
-# per missing host, with the host swapped and /t/ (NFC tags) made /f/.
-LINK_HOSTS=$(landscape_link_hosts "$LANDSCAPE")
-for host in $LINK_HOSTS; do
-  grep -qF "value: \"$host\"" "$WORK/manifest.new.txt" && continue
-  awk -v host="$host" '
-    { line[NR] = $0 }
-    END {
-      for (i = 1; i <= NR; i++) {
-        if (!start && line[i] ~ /name: "intent-filter"/ && line[i+3] ~ /name: "autoVerify"/) start = i - 2
-      }
-      if (!start || line[start] !~ /child \{/) { print "no verified intent-filter to clone" > "/dev/stderr"; exit 1 }
-      depth = 0
-      for (i = start; i <= NR; i++) {
-        depth += gsub(/\{/, "{", line[i]) - gsub(/\}/, "}", line[i])
-        if (depth == 0) { end = i; break }
-      }
-      for (i = 1; i <= NR; i++) {
-        print line[i]
-        if (i == end) {
-          for (j = start; j <= end; j++) {
-            l = line[j]
-            sub(/value: "t\.lazytax\.club"/, "value: \"" host "\"", l)
-            sub(/value: "\/t\/"/, "value: \"/f/\"", l)
-            print l
-          }
-        }
-      }
-    }' "$WORK/manifest.new.txt" >"$WORK/manifest.hosts.txt"
-  mv "$WORK/manifest.hosts.txt" "$WORK/manifest.new.txt"
-done
+# This landscape's own compiled manifest replaces the donor's. Only the version
+# fields change: versionCode (its attribute carries the value twice: the raw
+# string and the compiled int) and — when given — versionName (plain string
+# attribute, no compiled twin).
+set_version() { # <vc> <vn> < manifest.txt > manifest.txt
+  awk -v vc="$1" -v vn="$2" '
+    /name: "versionCode"/ { in_vc = 1 }
+    in_vc && /value: "/            { sub(/value: "[^"]*"/, "value: \"" vc "\"") }
+    in_vc && /int_decimal_value: / { sub(/int_decimal_value: [0-9]*/, "int_decimal_value: " vc); in_vc = 0 }
+    /name: "versionName"/ { in_vn = 1 }
+    in_vn && /value: "/ {
+      if (vn != "") sub(/value: "[^"]*"/, "value: \"" vn "\"")
+      in_vn = 0
+    }
+    { print }'
+}
+decode aapt.pb.XmlNode <"$STAGED/AndroidManifest.pb" >"$WORK/landscape.txt"
+set_version "$VERSION_CODE" "$VERSION_NAME" <"$WORK/landscape.txt" >"$WORK/manifest.new.txt"
 
 encode aapt.pb.XmlNode <"$WORK/manifest.new.txt" >"$WORK/base/manifest/AndroidManifest.xml"
 (cd "$WORK" && zip -qq "$OUT_ABS" base/manifest/AndroidManifest.xml)
@@ -217,28 +200,24 @@ for want in "strava cloud.atomi.alcohol_neon.MainActivity" \
     exit 1
   }
 done
-# This landscape's App Link hosts open MainActivity from a verified filter for
-# both invite paths; another landscape's hosts never appear.
-for host in $LINK_HOSTS; do
-  for path in /c/ /f/; do
-    got=$(bundletool dump manifest --bundle="$OUT" \
-      --xpath "/manifest/application/activity[intent-filter[@android:autoVerify='true'][data/@android:host='$host'][data/@android:pathPrefix='$path']]/@android:name")
-    [ "$got" = "cloud.atomi.alcohol_neon.MainActivity" ] || {
-      echo "stamp-android doctor: https://$host$path should open MainActivity (verified), got: $got" >&2
-      exit 1
-    }
-  done
-done
-for other in "$ROOT"/android/app/src/*/AndroidManifest.xml; do
-  name=$(basename "$(dirname "$other")")
-  case $name in main | debug | profile | "$LANDSCAPE") continue ;; esac
-  for host in $(landscape_link_hosts "$name"); do
-    if grep -qF "android:host=\"$host\"" <<<"$DUMP"; then
-      echo "stamp-android doctor: $name's host $host leaked into $LANDSCAPE" >&2
-      exit 1
-    fi
-  done
-done
+# The stamped manifest is the landscape's own apart from its version fields,
+# and every app resource it points at survived the donor's resource shrinking.
+unzip -qq -o "$OUT" base/manifest/AndroidManifest.xml -d "$WORK/out"
+decode aapt.pb.XmlNode <"$WORK/out/base/manifest/AndroidManifest.xml" >"$WORK/out.txt"
+diff <(set_version 0 0 <"$WORK/landscape.txt") <(set_version 0 0 <"$WORK/out.txt") >&2 || {
+  echo "stamp-android doctor: the stamped manifest isn't $LANDSCAPE's own" >&2
+  exit 1
+}
+python3 -I "$ROOT/scripts/ci/aab_res.py" refs "$WORK/out.txt" >"$WORK/refs"
+[ -s "$WORK/refs" ] || {
+  echo "stamp-android doctor: read no resource refs from the stamped manifest" >&2
+  exit 1
+}
+missing=$(cut -d' ' -f1 "$WORK/donor.table" | sort | comm -13 - "$WORK/refs")
+[ -z "$missing" ] || {
+  echo "stamp-android doctor: the manifest points at resources the AAB lacks: $missing" >&2
+  exit 1
+}
 if [ "$OLD_ID" != "$NEW_ID" ] && grep -qF "$OLD_ID" <<<"$DUMP"; then
   echo "stamp-android doctor: donor id $OLD_ID still present" >&2
   exit 1

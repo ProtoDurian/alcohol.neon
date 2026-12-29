@@ -44,40 +44,29 @@ pb "Set :CFBundleIdentifier $NEW"
 pb "Set :NeonAppGroup group.$NEW"
 assert_no_donor_id "$PLIST" "$OLD" || fail "donor id still present after stamping"
 
-# Sign in with Apple: pichu's own entitlements add it; raichu's shared file doesn't.
-ENTS="$WORK/app.entitlements"
-cp "$ROOT/ios/Runner/Runner.entitlements" "$ENTS"
-add_sign_in_with_apple "$ENTS" "$(landscape_entitlements_file "$ROOT" raichu)"
-if /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.applesignin' "$ENTS" >/dev/null 2>&1; then
-  fail "raichu got Sign in with Apple"
+# Entitlements: build_entitlements reproduces what Xcode signed into the CD
+# raichu donor (fixtures/raichu-*.signed.plist, from v1.80.1's ipa-raichu), and
+# pichu's come from RunnerPichu.entitlements alone.
+F="$ROOT/scripts/ci/fixtures"
+T=65MNKVTTH4
+build_entitlements "$ROOT/ios/Runner/Runner.entitlements" "$WORK/raichu-app" "$OLD" "$T" "group.$OLD"
+build_entitlements "$ROOT/ios/NeonWidgetExtension.entitlements" "$WORK/raichu-widget" "$OLD.widget" "$T" "group.$OLD"
+entitlements_match "$F/raichu-app.signed.plist" "$WORK/raichu-app" || fail "raichu app entitlements aren't Xcode's"
+entitlements_match "$F/raichu-widget.signed.plist" "$WORK/raichu-widget" || fail "raichu widget entitlements aren't Xcode's"
+PICHU_ENTS=$(landscape_entitlements_file "$ROOT" pichu)
+[ -n "$PICHU_ENTS" ] && [ -z "$(landscape_entitlements_file "$ROOT" raichu)" ] ||
+  fail "pichu should have its own entitlements file and raichu the shared one"
+build_entitlements "$PICHU_ENTS" "$WORK/pichu-app" "$NEW" "$T" "group.$NEW"
+ep() { /usr/libexec/PlistBuddy -c "Print :$1" "$WORK/pichu-app"; }
+[ "$(ep aps-environment)" = production ] || fail "pichu's APNs should be production"
+[ "$(ep com.apple.developer.applesignin:0)" = Default ] || fail "pichu lacks Sign in with Apple"
+[ "$(ep com.apple.developer.associated-domains:1)" = applinks:argon-alcohol-pichu.kirinnee.workers.dev ] ||
+  fail "pichu lacks its link host"
+[ "$(ep com.apple.security.application-groups:0)" = "group.$NEW" ] || fail "pichu's App Group"
+[ "$(ep application-identifier)" = "$T.$NEW" ] || fail "pichu's application-identifier"
+if entitlements_match "$WORK/pichu-app" "$WORK/raichu-app" >/dev/null; then
+  fail "entitlements_match passed different entitlements"
 fi
-add_sign_in_with_apple "$ENTS" "$(landscape_entitlements_file "$ROOT" pichu)"
-[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.applesignin:0' "$ENTS")" = Default ] ||
-  fail "pichu lacks Sign in with Apple"
-
-# Phone pushes: pichu's entitlements add production APNs; raichu's don't.
-PENTS="$WORK/push.entitlements"
-cp "$ROOT/ios/Runner/Runner.entitlements" "$PENTS"
-add_push_notifications "$PENTS" "$(landscape_entitlements_file "$ROOT" raichu)"
-if /usr/libexec/PlistBuddy -c 'Print :aps-environment' "$PENTS" >/dev/null 2>&1; then
-  fail "raichu got push notifications"
-fi
-add_push_notifications "$PENTS" "$(landscape_entitlements_file "$ROOT" pichu)"
-[ "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$PENTS")" = production ] ||
-  fail "pichu lacks production push notifications"
-
-# Universal Links: pichu's entitlements add its own argon host; raichu keeps
-# the donor's shared hosts.
-DENTS="$WORK/domains.entitlements"
-cp "$ROOT/ios/Runner/Runner.entitlements" "$DENTS"
-add_associated_domains "$DENTS" "$(landscape_entitlements_file "$ROOT" raichu)"
-if /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains' "$DENTS" | grep -q workers.dev; then
-  fail "raichu got pichu's link host"
-fi
-add_associated_domains "$DENTS" "$(landscape_entitlements_file "$ROOT" pichu)"
-DOMAINS=$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains' "$DENTS")
-grep -qF applinks:argon-alcohol-pichu.kirinnee.workers.dev <<<"$DOMAINS" || fail "pichu lacks its link host"
-grep -qF applinks:t.lazytax.club <<<"$DOMAINS" || fail "pichu lost the shared link host"
 
 # Google: the donor's empty GIDClientID and empty scheme (they crashed
 # Continue with Google in 1.58.0) give way to pichu's xcconfig values.

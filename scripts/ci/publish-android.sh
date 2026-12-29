@@ -7,7 +7,7 @@ set -euo pipefail
 # — the workflow uploads it to the Play internal track. Runs inside
 # `nix develop .#publish-android`. See docs/github-actions-release.md.
 #
-# Usage: publish-android.sh <landscape> <donor.aab>
+# Usage: publish-android.sh <landscape> <donor.aab> <staged-landscapes-dir>
 #
 # Env:
 #   ANDROID_KEYSTORE_BASE64                 base64 of the upload keystore (.jks)
@@ -15,7 +15,7 @@ set -euo pipefail
 #   GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS Play SA JSON (versionCode query)
 #   GITHUB_REF_TYPE / GITHUB_REF_NAME       version name on tag builds
 
-LANDSCAPE=$1 DONOR_AAB=$2
+LANDSCAPE=$1 DONOR_AAB=$2 STAGED_DIR=$3
 
 # The donor is debug-signed (its build job holds no secrets) — stamping
 # re-signs with the upload key from here.
@@ -45,5 +45,5 @@ else
 fi
 
 mkdir -p build/app/outputs/stamped
-./scripts/ci/stamp-android.sh "$DONOR_AAB" "$LANDSCAPE" "$VERSION_CODE" \
+STAGED_DIR="$STAGED_DIR" ./scripts/ci/stamp-android.sh "$DONOR_AAB" "$LANDSCAPE" "$VERSION_CODE" \
   "build/app/outputs/stamped/$LANDSCAPE.aab" "$VERSION_NAME"

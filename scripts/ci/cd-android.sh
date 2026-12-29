@@ -10,7 +10,8 @@ set -euo pipefail
 # Env:
 #   GITHUB_REF_TYPE / GITHUB_REF_NAME version name = tag (v1.2.3 -> 1.2.3) on a tag build
 #
-# Output: build/app/outputs/bundle/raichuRelease/*.aab (+ R8 mapping)
+# Output: build/app/outputs/bundle/raichuRelease/*.aab (+ R8 mapping), and
+# build/app/outputs/landscapes/<landscape>/{AndroidManifest,resources}.pb
 
 # GRADLE_USER_HOME is the only properties scope that reaches the flutter_tools included
 # build (its KGP 2.0.x has a daemon-startup race, KT-69929 — in-process avoids the daemon
@@ -34,3 +35,27 @@ flutter pub get
 # chain stays release-invariant and the Gradle build cache hits across
 # releases (varying versionName re-keyed it all).
 flutter build appbundle --release --flavor raichu --build-number=1 --build-name=1.0.0
+
+# Each landscape's own compiled manifest and resource table, as aapt2 links
+# them for a real build of that flavor (Gradle's bundle-resources task only:
+# no Dart, no R8), staged with the donor. The stamp ships each landscape's own
+# manifest, so flavor-only entries can't be lost; its doctor checks the donor's
+# own landscape's staged manifest is byte-identical to the donor's.
+LANDSCAPES=$(yq '.landscapes[].name' lpsm.yaml)
+[ -n "$LANDSCAPES" ] || {
+  echo "cd-android: no landscapes in lpsm.yaml" >&2
+  exit 1
+}
+tasks=()
+for l in $LANDSCAPES; do tasks+=(":app:bundle${l^}ReleaseResources"); done
+(cd android && ./gradlew --project-cache-dir=../build/gradle-project-cache "${tasks[@]}")
+for l in $LANDSCAPES; do
+  ap=$(find "build/app/intermediates/linked_resources_for_bundle_proto_format/${l}Release" -name '*.ap_' | head -1)
+  [ -n "$ap" ] || {
+    echo "cd-android: no linked resources for $l" >&2
+    exit 1
+  }
+  mkdir -p "build/app/outputs/landscapes/$l"
+  unzip -p "$ap" AndroidManifest.xml >"build/app/outputs/landscapes/$l/AndroidManifest.pb"
+  unzip -p "$ap" resources.pb >"build/app/outputs/landscapes/$l/resources.pb"
+done

@@ -45,6 +45,7 @@ with env;
       packages.flutter
       packages.androidsdk
       packages.jdk17
+      packages.yq-go # the landscape list (lpsm.yaml) for each flavor's staged manifest
     ];
     ANDROID_SDK_ROOT = "${packages.androidsdk}/libexec/android-sdk";
     ANDROID_HOME = "${packages.androidsdk}/libexec/android-sdk";
