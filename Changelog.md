@@ -1,3 +1,10 @@
+## [1.83.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.83.0...v1.83.1) (2026-12-29)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **quest:** a quest that fills while its Join page is open shows full ([f95f534](https://github.com/ProtoDurian/alcohol.neon/commit/f95f534d91ca1552ffba0d5a462f6c81307f3b14))
+
 ## [1.83.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.82.1...v1.83.0) (2026-12-29)
 
 
