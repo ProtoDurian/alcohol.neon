@@ -564,7 +564,8 @@ class _Zinc {
       checkoutBody = jsonDecode(req.body) as Map<String, Object?>;
       if (conflict) {
         return _json({
-          'type': 'https://zinc.test/docs/pichu/alcohol/zinc/api/v1/billing_source_conflict',
+          'type':
+              'https://zinc.test/docs/pichu/alcohol/zinc/api/v1/billing_source_conflict',
           'title': 'Billing source conflict',
           'status': 409,
         }, 409);

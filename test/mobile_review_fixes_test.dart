@@ -913,7 +913,8 @@ void main() {
         if (r.method == 'DELETE') {
           refused = true;
           return jsonResponse({
-            'type': 'https://zinc.test/docs/pichu/alcohol/zinc/api/v1/habit_day_locked',
+            'type':
+                'https://zinc.test/docs/pichu/alcohol/zinc/api/v1/habit_day_locked',
             'title': 'Habit day locked',
             'status': 409,
             'localDate': '2026-11-09',

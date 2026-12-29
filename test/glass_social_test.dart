@@ -145,7 +145,8 @@ void main() {
           if (r.url.path.endsWith('/requests/r-priya/resolve') &&
               jsonDecode(r.body)['decision'] == 'decline') {
             return jsonResponse({
-              'type': 'https://zinc.test/docs/pichu/alcohol/zinc/api/v1/friend_request_resolved',
+              'type':
+                  'https://zinc.test/docs/pichu/alcohol/zinc/api/v1/friend_request_resolved',
               'title': 'Friend Request Resolved',
               'status': 409,
               'detail': 'This friend request has already been resolved.',
