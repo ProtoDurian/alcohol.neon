@@ -30,20 +30,26 @@ the run's artifacts (90 days).
   `scripts/ci/stamp-ios.sh` re-badges per landscape: PlistBuddy patches to app + widget
   Info.plists (bundle ids, display name, icon pointer, App Group, CFBundleVersion,
   CFBundleShortVersionString), the landscape's provisioning profiles embedded,
-  signing entitlements derived from the donor's own signature (identity bits patched;
-  app-authored values like NFC formats and associated domains carry over — profile
+  signing entitlements built from each target's own source `.entitlements` file (App Group
+  and `aps-environment` resolved, plus the identity keys Xcode adds when it signs; the stamp
+  first proves this rebuilds the donor's own signed entitlements exactly, and profile
   entitlements would ship Apple's wildcards), then `codesign` re-signs appex→app and
-  a doctor asserts every field plus the signed App Group before upload. Only raichu's
+  a doctor asserts every field plus an exact entitlements match before upload. Only raichu's
   profiles exist at build time, so `use-profiles`/export see exactly the single-flavor
   setup; each publish job fetches its own landscape's profiles.
 - **Android** (`nscloud-ubuntu-22.04-amd64-4x8` runners; the donor build needs no secrets — it debug-signs and every
   publish job re-signs with the upload key). `scripts/ci/stamp-android.sh` re-badges per
-  landscape: it patches the protobuf `AndroidManifest.xml` (applicationId — which is also
-  the Logto scheme and the provider-authority prefix — plus label, versionCode and
-  versionName) and the resource table's `package_name` via a `protoc` text-format
-  round-trip, swaps the launcher-icon PNGs (release PNG crunch is disabled so repo bytes
+  landscape: it swaps in the landscape's own compiled `AndroidManifest.xml`, which the donor
+  job stages per landscape from Gradle's `bundle<Flavor>ReleaseResources` (aapt2 only, no Dart
+  or R8), so every flavor-only entry (ids, label, link hosts, enabled widgets) ships as a real
+  build of that flavor would; only versionCode and versionName change. It first checks the
+  donor landscape's staged manifest is byte-identical to the donor's and that every landscape's
+  resource table holds the same resources at the same ids and the same values. It also patches the resource table's
+  `package_name` via a `protoc` text-format round-trip, swaps the launcher-icon PNGs (release PNG crunch is disabled so repo bytes
   match AAB bytes 1:1), re-signs with `jarsigner`, and runs a doctor (`bundletool
-validate` + dump assertions, including that `…://strava` opens MainActivity and
+validate` + dump assertions: the manifest is the landscape's own apart from its version
+  fields, every resource it points at still has a value in the shrunk AAB, every resource file
+  is byte-for-byte the landscape's own build's, and that `…://strava` opens MainActivity and
   `…://callback` opens CallbackActivity with the stamped scheme) before anything is uploaded. Never edit inside the
   resource table's `source_pool` blob — it's a length-prefixed string pool and any width
   change corrupts it.

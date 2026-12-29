@@ -96,26 +96,6 @@ find_profile() {
   return 1
 }
 
-# --- signing entitlements: derived from the donor's own signature -------------
-# The donor was built from the real Xcode project, so its signed entitlements
-# carry every app-authored value (NFC reader formats, associated domains,
-# beta-reports-active, team id, …) exactly as a per-flavor build would. Only
-# the identity bits change per landscape. Profile-verbatim entitlements would
-# instead ship Apple's wildcards (associated-domains = *), which break
-# Universal Links and App Store validation.
-derive_entitlements() {
-  local bundle=$1 out=$2 new_appid=$3 cur seed
-  codesign -d --entitlements - --xml "$bundle" >"$out" 2>/dev/null
-  plutil -lint "$out" >/dev/null || {
-    echo "stamp-ios: could not extract entitlements from $bundle" >&2
-    return 1
-  }
-  cur=$(pb "Print :application-identifier" "$out")
-  seed=${cur%%.*}
-  pb "Set :application-identifier $seed.$new_appid" "$out"
-  pb "Set :com.apple.security.application-groups:0 $GROUP" "$out"
-}
-
 find_profile "$NEW_ID" "$SCRATCH/app.mobileprovision"
 find_profile "$WIDGET_ID" "$SCRATCH/widget.mobileprovision"
 
@@ -161,15 +141,38 @@ if [ -n "$VERSION_NAME" ]; then pb "Set :CFBundleShortVersionString $VERSION_NAM
 pb "Set :NeonAppGroup $GROUP" "$WINFO"
 
 # --- embed profiles + re-sign inner→outer --------------------------------------
-# Entitlements are derived from the donor's ORIGINAL signatures (before any
-# re-sign below). Frameworks are untouched (their signatures stay valid);
-# re-signing the outer bundles re-seals the resource envelope that covers them.
-derive_entitlements "$APPEX" "$SCRATCH/widget.entitlements" "$WIDGET_ID"
-derive_entitlements "$APP" "$SCRATCH/app.entitlements" "$NEW_ID"
+# Each bundle is signed with what an App Store build of this landscape signs:
+# its own entitlements file plus identity (build_entitlements). First prove the
+# builder reproduces Xcode: the donor's ORIGINAL signatures (before any
+# re-sign below) must equal what it builds for the donor's own landscape.
+# Frameworks are untouched (their signatures stay valid); re-signing the outer
+# bundles re-seals the resource envelope that covers them.
+if ! codesign -d --entitlements - --xml "$APP" >"$SCRATCH/donor-app.plist" 2>/dev/null ||
+  ! codesign -d --entitlements - --xml "$APPEX" >"$SCRATCH/donor-widget.plist" 2>/dev/null; then
+  echo "stamp-ios: can't read the donor's signed entitlements" >&2
+  exit 1
+fi
+TEAM=$(pb "Print :com.apple.developer.team-identifier" "$SCRATCH/donor-app.plist")
+DONOR_APPID=$(pb "Print :application-identifier" "$SCRATCH/donor-app.plist")
+DONOR_APPID=${DONOR_APPID#*.}
+DONOR_LANDSCAPE=$(cut -d. -f3 <<<"$DONOR_APPID")
+DONOR_ENTS=$(landscape_entitlements_file "$ROOT" "$DONOR_LANDSCAPE")
+build_entitlements "${DONOR_ENTS:-$ROOT/ios/Runner/Runner.entitlements}" "$SCRATCH/donor-app.want" \
+  "$DONOR_APPID" "$TEAM" "group.$DONOR_APPID"
+build_entitlements "$ROOT/ios/NeonWidgetExtension.entitlements" "$SCRATCH/donor-widget.want" \
+  "$DONOR_APPID.widget" "$TEAM" "group.$DONOR_APPID"
+for b in app widget; do
+  entitlements_match "$SCRATCH/donor-$b.plist" "$SCRATCH/donor-$b.want" >&2 || {
+    echo "stamp-ios: the $DONOR_LANDSCAPE donor's $b signature isn't what build_entitlements makes (- built, + Xcode)" >&2
+    exit 1
+  }
+done
+
 LANDSCAPE_ENTS=$(landscape_entitlements_file "$ROOT" "$LANDSCAPE")
-add_sign_in_with_apple "$SCRATCH/app.entitlements" "$LANDSCAPE_ENTS"
-add_push_notifications "$SCRATCH/app.entitlements" "$LANDSCAPE_ENTS"
-add_associated_domains "$SCRATCH/app.entitlements" "$LANDSCAPE_ENTS"
+build_entitlements "${LANDSCAPE_ENTS:-$ROOT/ios/Runner/Runner.entitlements}" "$SCRATCH/app.entitlements" \
+  "$NEW_ID" "$TEAM" "$GROUP"
+build_entitlements "$ROOT/ios/NeonWidgetExtension.entitlements" "$SCRATCH/widget.entitlements" \
+  "$WIDGET_ID" "$TEAM" "$GROUP"
 
 cp "$SCRATCH/app.mobileprovision" "$APP/embedded.mobileprovision"
 cp "$SCRATCH/widget.mobileprovision" "$APPEX/embedded.mobileprovision"
@@ -261,14 +264,8 @@ codesign -d --entitlements :- "$APPEX" 2>/dev/null | grep -qF "$GROUP" || {
   echo "stamp-ios doctor: widget signature lacks App Group $GROUP" >&2
   exit 1
 }
-# App-authored entitlement values must survive the stamp — a profile-derived
-# wildcard (e.g. associated-domains = *) in the app signature breaks Universal
-# Links and App Store validation.
-if [ -n "$LANDSCAPE_ENTS" ] && grep -qF com.apple.developer.applesignin "$LANDSCAPE_ENTS" &&
-  ! codesign -d --entitlements :- "$APP" 2>/dev/null | grep -qF com.apple.developer.applesignin; then
-  echo "stamp-ios doctor: app signature lacks Sign in with Apple" >&2
-  exit 1
-fi
+# A profile-derived wildcard (e.g. associated-domains = *) in the app
+# signature breaks Universal Links and App Store validation.
 app_ents=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null) || {
   echo "stamp-ios doctor: could not read the app signature entitlements" >&2
   exit 1
@@ -283,18 +280,15 @@ if [ "$grep_rc" -eq 0 ]; then
   echo "stamp-ios doctor: wildcard entitlement leaked into the app signature" >&2
   exit 1
 fi
-# Every Universal Link host the landscape's entitlements name must be signed
-# in, or its links open the browser instead of the app.
-if [ -n "$LANDSCAPE_ENTS" ]; then
-  i=0
-  while domain=$(/usr/libexec/PlistBuddy -c "Print :com.apple.developer.associated-domains:$i" "$LANDSCAPE_ENTS" 2>/dev/null); do
-    grep -qF "<string>$domain</string>" <<<"$app_ents" || {
-      echo "stamp-ios doctor: app signature lacks $domain" >&2
-      exit 1
-    }
-    i=$((i + 1))
-  done
-fi
+# Each bundle carries exactly the entitlements it was built with.
+codesign -d --entitlements - --xml "$APPEX" >"$SCRATCH/widget.signed.plist" 2>/dev/null
+printf '%s' "$app_ents" >"$SCRATCH/app.signed.plist"
+for b in app widget; do
+  entitlements_match "$SCRATCH/$b.signed.plist" "$SCRATCH/$b.entitlements" >&2 || {
+    echo "stamp-ios doctor: the $b's signed entitlements differ from $LANDSCAPE's (- want, + got)" >&2
+    exit 1
+  }
+done
 # The checks above ran against the extracted tree — also assert the packed IPA
 # itself carries the pieces App Store validation demands.
 PACKED=$(unzip -Z1 "$OUT")

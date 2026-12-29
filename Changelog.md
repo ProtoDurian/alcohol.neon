@@ -1,3 +1,11 @@
+## [1.80.3](https://github.com/ProtoDurian/alcohol.neon/compare/v1.80.2...v1.80.3) (2026-12-29)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **cd:** prove resource values and files are each landscape's own ([76c4b95](https://github.com/ProtoDurian/alcohol.neon/commit/76c4b9555b4612dbf3b030a788b67744b6ed7aee))
+* **cd:** ship each landscape's own compiled manifest and entitlements ([6295008](https://github.com/ProtoDurian/alcohol.neon/commit/629500801aae3cd01d7cc76c33534ac63596c528))
+
 ## [1.80.2](https://github.com/ProtoDurian/alcohol.neon/compare/v1.80.1...v1.80.2) (2026-12-29)
 
 
