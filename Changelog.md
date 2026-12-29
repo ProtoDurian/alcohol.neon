@@ -1,3 +1,10 @@
+## [1.81.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.80.3...v1.81.0) (2026-12-29)
+
+
+### ✨ Features ✨
+
+* **today:** name the proof that already ticked a habit ([e8b6981](https://github.com/ProtoDurian/alcohol.neon/commit/e8b698116a0f71abdea1a2586094149af97575ae))
+
 ## [1.80.3](https://github.com/ProtoDurian/alcohol.neon/compare/v1.80.2...v1.80.3) (2026-12-29)
 
 
