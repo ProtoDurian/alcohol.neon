@@ -1,3 +1,10 @@
+## [1.82.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.82.0...v1.82.1) (2026-12-29)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **quest:** let zinc name a quest instead of cutting the name in the app ([ad98a20](https://github.com/ProtoDurian/alcohol.neon/commit/ad98a20f5667578d3db8476def3a8fd18694e05f))
+
 ## [1.82.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.81.1...v1.82.0) (2026-12-29)
 
 
