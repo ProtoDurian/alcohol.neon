@@ -7,12 +7,14 @@ import 'package:provider/provider.dart';
 
 import 'auth/auth_service.dart';
 import 'config/app_config.dart';
+import 'config/quests_feature.dart';
 import 'core/launch_timeline.dart';
 import 'core/navigation.dart';
 import 'features/nfc/invite_handoff.dart';
 import 'features/nfc/nfc_deep_links.dart';
 import 'features/dashboard/row_hint.dart';
 import 'features/root/root_view.dart';
+import 'networking/api_client.dart';
 import 'services/push_service.dart';
 import 'session/session_controller.dart';
 import 'theme/app_theme.dart';
@@ -34,10 +36,18 @@ void main() async {
     GoogleSetup.load(),
     AppearanceSetting.instance.load(),
     RowHint.instance.load(),
+    QuestsFeature.instance.load(),
   ]);
   LaunchTimeline.mark('config-loaded');
   // Not awaited: a slow Firebase start must not hold up Today.
   unawaited(PushService.instance.init(AppConfig.current.firebase));
+  // Not awaited: Today starts on the last answer. The install handoff waits.
+  final questsKnown = QuestsFeature.instance.refresh(
+    ApiClient(
+      baseUrl: AppConfig.current.zincBaseUrl,
+      tokenProvider: () async => null,
+    ),
+  );
   runApp(
     MultiProvider(
       providers: [
@@ -55,16 +65,17 @@ void main() async {
               ..start(
                 AppConfig.current.nfcTagBaseUrl,
                 inviteBase: AppConfig.current.inviteLinkBaseUrl,
-                quests: AppConfig.current.friendQuests,
+                quests: () => QuestsFeature.instance.value,
               );
-            // An invite tapped before the app was installed (pichu only).
-            if (AppConfig.current.inviteHandoff) {
-              final handoff = InviteHandoff.instance;
-              links.onInviteOpened = handoff.clear;
-              handoff.pending(links.hosts).then((uri) {
-                if (uri != null) links.receive(uri);
-              });
-            }
+            // An invite tapped before the app was installed, where quests
+            // are on (argon carries it there only).
+            final handoff = InviteHandoff.instance;
+            links.onInviteOpened = handoff.clear;
+            questsKnown.then((_) async {
+              if (!QuestsFeature.instance.value) return;
+              final uri = await handoff.pending(links.hosts);
+              if (uri != null) links.receive(uri);
+            });
             return links;
           },
         ),

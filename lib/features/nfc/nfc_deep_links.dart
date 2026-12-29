@@ -41,10 +41,15 @@ class NfcDeepLinkService extends ChangeNotifier {
   /// The habit version whose Scan tag was tapped on a home screen widget.
   String? get pendingScan => _pendingScan;
 
-  /// [quests]: whether quest links count (AppConfig.friendQuests); when
-  /// off they are ignored like any unknown link. Invite links (`/c/`, `/f/`)
-  /// count on the tag host and on [inviteBase] (AppConfig.inviteLinkBaseUrl).
-  void start(Uri nfcTagBase, {Uri? inviteBase, bool quests = true}) {
+  /// [quests]: whether quest links count now (QuestsFeature), read as each
+  /// link arrives; when off they are ignored like any unknown link. Invite
+  /// links (`/c/`, `/f/`) count on the tag host and on [inviteBase]
+  /// (AppConfig.inviteLinkBaseUrl).
+  void start(
+    Uri nfcTagBase, {
+    Uri? inviteBase,
+    bool Function() quests = _always,
+  }) {
     _nfcTagBase = nfcTagBase;
     _hosts = {nfcTagBase.host, ?inviteBase?.host};
     _quests = quests;
@@ -53,7 +58,8 @@ class NfcDeepLinkService extends ChangeNotifier {
 
   Uri? _nfcTagBase;
   Set<String> _hosts = const {};
-  bool _quests = true;
+  bool Function() _quests = _always;
+  static bool _always() => true;
 
   /// The invite hosts [start] reads links from.
   Set<String> get hosts => _hosts;
@@ -72,7 +78,7 @@ class NfcDeepLinkService extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (_quests) {
+    if (_quests()) {
       if (questIdFromUri(uri) case final id?) {
         _pendingQuestId = id;
         notifyListeners();

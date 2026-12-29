@@ -112,7 +112,7 @@ void main() {
         final links = StreamController<Uri>();
         final svc = NfcDeepLinkService(links: () => links.stream);
 
-        svc.start(base, quests: false);
+        svc.start(base, quests: () => false);
         links.add(Uri.parse('https://t.lazytax.club/c/k7Pq2XwT9a'));
         links.add(
           Uri.parse('cloud.durian.raichu.alcohol.neon.app://quest?id=q1'),
