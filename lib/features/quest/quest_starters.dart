@@ -37,8 +37,6 @@ const goalUnits = [
 const maxUnitLength = 24;
 const maxGoal = 100000.0;
 
-/// zinc's quest name limit; a longer habit is shortened ([questName]).
-const maxQuestName = 40;
 const maxHabit = 240;
 
 /// What a goal in [unit] needs a proof to measure, as zinc's
@@ -66,17 +64,6 @@ String goalText(double amount, String unit) => '${amountText(amount)} $unit';
 /// The quest's task, as zinc builds it: "Read 10 pages", or the habit alone.
 String questTask(String habit, double? amount, String? unit) =>
     amount != null && unit != null ? '$habit ${goalText(amount, unit)}' : habit;
-
-/// The quest's name: its task when it fits zinc's 40 characters, else the
-/// habit, else the habit cut at a word with "…".
-String questName(String habit, double? amount, String? unit) {
-  final task = questTask(habit, amount, unit);
-  if (task.length <= maxQuestName) return task;
-  if (habit.length <= maxQuestName) return habit;
-  final cut = habit.substring(0, maxQuestName - 1);
-  final space = cut.lastIndexOf(' ');
-  return '${(space > 20 ? cut.substring(0, space) : cut).trimRight()}…';
-}
 
 /// The Strava sport a habit picture suggests: run, walk, ride or swim.
 String? activityFor(String cover, String habit) {

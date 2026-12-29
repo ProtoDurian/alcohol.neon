@@ -636,7 +636,7 @@ class _QuestDraftViewState extends State<QuestDraftView> {
     final res = await QuestRepository(session.auth.makeApiClient()).create(
       id,
       CreateChallengeReq(
-        name: questName(habit, amount, unit),
+        // No name: zinc names the quest after its task, cut to fit.
         cover: cover,
         habit: habit,
         goalAmount: amount,
