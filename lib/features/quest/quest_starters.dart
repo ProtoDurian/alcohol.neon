@@ -50,6 +50,11 @@ String measureOf(String? unit) => switch (unit) {
   _ => 'count',
 };
 
+/// How far one tap moves "My own goal": 5 for minutes, else 0.5. Quests made
+/// before zinc 1.71 may still say "min".
+double ownGoalStep(String unit) =>
+    unit == 'minutes' || unit == 'min' ? 5.0 : 0.5;
+
 /// "10", "2.5".
 String amountText(double amount) => amount == amount.roundToDouble()
     ? amount.toInt().toString()
