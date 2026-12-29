@@ -64,6 +64,29 @@ jq '.components.schemas.SubscriptionRes.required |= map(select(. != "hasAccess" 
   "$SPEC_FILE" >"$SPEC_FILE.tmp"
 mv "$SPEC_FILE.tmp" "$SPEC_FILE"
 
+# Any field zinc makes required after its model first shipped stays optional:
+# installed apps meet older zinc (a landscape behind, or a rollback), and one
+# missing required field fails the whole response. openapi/zinc.required.json
+# holds each model's required fields as they first reached this script; a
+# model's list never grows, and a new model's list is recorded as it is.
+REQUIRED="openapi/zinc.required.json"
+[ -f "$REQUIRED" ] || echo '{}' >"$REQUIRED"
+echo "==> Keeping fields zinc made required later optional ($REQUIRED)"
+jq -r --slurpfile base "$REQUIRED" '.components.schemas | to_entries[]
+  | .key as $k | ($base[0][$k]) as $b
+  | select($b != null) | (.value.required // [])[] | select(. as $f | $b | index($f) | not)
+  | "    optional: \($k).\(.)"' "$SPEC_FILE"
+jq --slurpfile base "$REQUIRED" '.components.schemas |= with_entries(
+    .key as $k | ($base[0][$k]) as $b
+    | if $b == null or .value.required == null then .
+      else .value.required |= map(select(. as $f | $b | index($f))) end)' \
+  "$SPEC_FILE" >"$SPEC_FILE.tmp"
+mv "$SPEC_FILE.tmp" "$SPEC_FILE"
+jq --slurpfile spec "$SPEC_FILE" -S 'reduce ($spec[0].components.schemas | to_entries[]) as $e (.;
+    if has($e.key) then . else .[$e.key] = (($e.value.required // []) | sort) end)' \
+  "$REQUIRED" >"$REQUIRED.tmp"
+mv "$REQUIRED.tmp" "$REQUIRED"
+
 echo "==> Generating DTOs (swagger_parser)"
 rm -rf "$OUT"
 flutter pub run swagger_parser
