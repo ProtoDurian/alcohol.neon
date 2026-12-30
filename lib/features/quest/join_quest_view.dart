@@ -340,7 +340,7 @@ class _JoinQuestViewState extends State<JoinQuestView> {
                       textAlign: TextAlign.center,
                       style: QuestText.body(
                         k,
-                      ).copyWith(fontSize: 18, height: 1.35),
+                      ).copyWith(fontSize: 18, height: 1.35, color: k.ink),
                     ),
                   ),
                 ],
