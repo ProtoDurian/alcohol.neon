@@ -3,8 +3,10 @@ name: ⚡ Reusable Publish Android
 # Stamp the donor AAB into ONE landscape's release (scripts/ci/
 # publish-android.sh — re-signs with the upload key) and roll it out to the
 # Play internal track. One call per landscape — uploads run in parallel and
-# each retries without rebuilding. Secrets come from the caller via
-# `secrets: inherit`. See docs/github-actions-release.md.
+# each retries without rebuilding. Then the release gate tests the APK Play
+# generated from that upload on a Firebase Test Lab phone (what a Play install
+# gets). Secrets come from the caller via `secrets: inherit`. See
+# docs/github-actions-release.md.
 
 on:
   workflow_call:
@@ -23,6 +25,8 @@ jobs:
     name: Play ${{ inputs.flavor }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      version-code: ${{ steps.stamp.outputs.version-code }}
     env:
       FLAVOR: ${{ inputs.flavor }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -52,6 +56,7 @@ jobs:
           path: donor
 
       - name: Stamp ${{ inputs.flavor }}
+        id: stamp
         run: |
           set -euo pipefail
           nix develop .#publish-android -c ./scripts/ci/publish-android.sh "$FLAVOR" "$(find donor -name '*.aab' | head -1)" \
@@ -78,3 +83,47 @@ jobs:
       - name: Report free disk space
         if: ${{ always() }}
         run: df -h /
+
+  gate:
+    name: Play APK ${{ inputs.flavor }}
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      # Keyless: durian-ci trusts this repository's GitHub OIDC token
+      # (docs/github-actions-release.md, "Play APK gate").
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: durian-ci
+          workload_identity_provider: projects/503757098570/locations/global/workloadIdentityPools/github/providers/alcohol-neon
+          service_account: amp-test-lab@durian-ci.iam.gserviceaccount.com
+      # gcloud, signed in with the credentials above.
+      - uses: google-github-actions/setup-gcloud@v3
+      - uses: AtomiCloud/actions.setup-nix@v3
+        with:
+          namespacelabs: 'false'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 8.14.3
+      - name: Test Play's APK on Test Lab
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          PACKAGE: ${{ inputs.package-name }}
+          VERSION_CODE: ${{ needs.publish.outputs.version-code }}
+        # gradle and gcloud from the steps above; apkanalyzer and the JDK from the dev shell.
+        run: nix develop -c ./scripts/ci/verify-play-apk.sh "$PACKAGE" "$VERSION_CODE"
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: play-gate-${{ inputs.flavor }}
+          path: |
+            build/play-gate/artifacts
+            build/play-gate/logcat
+            build/play-gate/testlab.log
+            build/play-gate/manifest.xml
+          if-no-files-found: warn
+          retention-days: 30

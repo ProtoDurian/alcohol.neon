@@ -69,6 +69,11 @@ jobs:
   publish-android:
     name: Publish Android
     needs: [setup, build-android]
+    # id-token: the release gate signs in to Google Cloud (Test Lab) with
+    # GitHub's OIDC token (Workload Identity Federation), no stored key.
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
