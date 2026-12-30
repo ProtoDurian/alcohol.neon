@@ -11,7 +11,8 @@ import 'support/session_harness.dart';
 /// A quest can fill while its invite page is open. Join then fails with
 /// quest_full. That is not an error: the page shows what the reload found
 /// (full), with no error sheet, instead of offering Join on a stale preview.
-/// Other join failures still get the sheet.
+/// Other join failures still get the sheet. A full quest offers "Start my
+/// own": the same quest, filled in, to start with their own friends.
 void main() {
   final messenger =
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
@@ -30,9 +31,12 @@ void main() {
       'id': 'q1',
       'name': 'Run club',
       'cover': 'walk',
-      'task': 'Walk 20 min',
+      'task': 'Walk 20 minutes',
+      'habit': 'Walk',
+      'goalAmount': 20,
+      'goalUnit': 'minutes',
       'daysOfWeek': ['Monday'],
-      'lengthDays': 30,
+      'lengthDays': 45,
       'status': 'active',
       'allowNfc': true,
       'allowStrava': false,
@@ -93,7 +97,20 @@ void main() {
     expect(find.text('OK'), findsNothing);
     expect(find.text('Join'), findsNothing);
     expect(find.text('This quest is full'), findsOneWidget);
+    expect(find.text('Start the same one with your friends.'), findsOneWidget);
     expect(joins, 1);
+
+    // Start my own: the same habit, goal, days and length, not the defaults.
+    final handle = tester.ensureSemantics();
+    await tester.tap(find.text('Start my own'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your quest'), findsOneWidget);
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.bySemanticsLabel('Goal: 20 minutes. Change'), findsOneWidget);
+    expect(find.bySemanticsLabel('Days: Monday. Change'), findsOneWidget);
+    expect(find.bySemanticsLabel('Length: 45 days. Change'), findsOneWidget);
+    expect(joins, 1);
+    handle.dispose();
 
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();

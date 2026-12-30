@@ -469,6 +469,34 @@ void runQuestScreens({required bool create}) {
         mode,
         screen: JoinQuestView(code: 'k7Pq2XwT9a', preview: join),
       );
+      // Quest full, option A: the same quest to start with their friends,
+      // then the draft it opens, all filled in.
+      final full = JoinPreviewRes.fromJson({
+        'quest': {
+          ..._quest('Walk club', [], task: 'Walk 20 minutes'),
+          'goalUnit': 'minutes',
+        },
+        'inviter': _user('Mia'),
+        'members': [
+          for (final n in ['Mia', 'Ana', 'Leo']) _user(n),
+          for (var i = 4; i <= 20; i++) _user('F$i'),
+        ],
+        'memberCount': 20,
+        'full': true,
+        'canUseStrava': false,
+        'expiresAt': '2027-01-03T00:00:00Z',
+      });
+      await shot(
+        'qfull-join',
+        mode,
+        screen: JoinQuestView(code: 'k7Pq2XwT9a', preview: full),
+      );
+      await shot(
+        'qfull-own',
+        mode,
+        screen: JoinQuestView(code: 'k7Pq2XwT9a', preview: full),
+        taps: [find.text('Start my own')],
+      );
       await shot(
         'q31-consent',
         mode,

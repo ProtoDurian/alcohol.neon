@@ -558,12 +558,18 @@ class QuestDraftView extends StatefulWidget {
   final String habit, cover;
   final double? amount;
   final String? unit;
+
+  /// Days and length to start from; a full quest's "Start my own" copies them.
+  final List<String> days;
+  final int length;
   const QuestDraftView({
     super.key,
     required this.habit,
     required this.cover,
     this.amount,
     this.unit,
+    this.days = week,
+    this.length = 30,
   });
 
   @override
@@ -574,8 +580,8 @@ class _QuestDraftViewState extends State<QuestDraftView> {
   late String cover = widget.cover;
   late double? amount = widget.amount;
   late String? unit = widget.unit;
-  List<String> days = [...week];
-  int length = 30;
+  late List<String> days = [...widget.days];
+  late int length = widget.length;
   bool allowGrace = true;
   bool autoLetIn = true;
   bool allowNfc = true;
