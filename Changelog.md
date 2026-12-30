@@ -1,3 +1,10 @@
+## [1.84.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.84.0...v1.84.1) (2026-12-30)
+
+
+### 🐛 Bug Fixes 🐛
+
+* **stakes:** no money or charge words while stakes are off ([29d0209](https://github.com/ProtoDurian/alcohol.neon/commit/29d0209a739e9021d8181db3cfe3f72c5307d1fe))
+
 ## [1.84.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.83.1...v1.84.0) (2026-12-30)
 
 
