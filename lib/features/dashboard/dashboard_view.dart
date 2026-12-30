@@ -2859,17 +2859,23 @@ void _showSafetyNets(BuildContext context, BuffersController buffers) {
               Icons.fast_forward_rounded,
               null,
               'Skips',
-              'You choose these. Swipe a habit right, or tap its name, when '
-                  'you know you won’t do it today. It won’t break your streak '
-                  'or charge you. Limited to a monthly allowance.',
+              StakesScope.on(ctx)
+                  ? 'You choose these. Swipe a habit right, or tap its name, '
+                        'when you know you won’t do it today. It won’t break '
+                        'your streak or charge you. Limited to a monthly '
+                        'allowance.'
+                  : NoStakeWords.skips,
             ),
             _infoRow(
               ctx,
               Icons.beach_access_rounded,
               AppColors.vacation,
               'Vacation',
-              'Pause all habits for a date range, for longer breaks. No misses '
-                  'and no charges while a vacation is active. Tap Vacation to plan one.',
+              StakesScope.on(ctx)
+                  ? 'Pause all habits for a date range, for longer breaks. No '
+                        'misses and no charges while a vacation is active. Tap '
+                        'Vacation to plan one.'
+                  : NoStakeWords.vacationInfo,
             ),
           ],
         ),

@@ -1,3 +1,5 @@
+import 'package:alcohol_neon/config/stakes_feature.dart';
+import 'package:alcohol_neon/features/subscription/freeze_policy.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_charity_ref_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_overview_habit_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_status_res.dart';
@@ -303,6 +305,26 @@ void main() {
       expect(wisp.where((r) => r.lastCall), isEmpty);
       expect(wisp.every((r) => wispLines.contains(r.body)), isTrue);
       expect(wisp.first.title, 'Wisp: ${wisp.first.habit.name}');
+    });
+
+    test('stakes off: no money lines, and no off words mention money', () {
+      StakesFeature.instance.answer(false);
+      addTearDown(() => StakesFeature.instance.answer(true));
+      final plan = weeks([
+        for (var i = 0; i < 6; i++) habit(id: 'h$i', count: 1),
+      ]);
+      expect(plan.where((r) => moneyLines.contains(r.body)), isEmpty);
+      final money = RegExp(r'charg|money|\bpay|\$', caseSensitive: false);
+      expect(freezeRules(null, const []), NoStakeWords.freezes);
+      for (final w in [
+        NoStakeWords.vacationPause,
+        NoStakeWords.vacationEmpty,
+        NoStakeWords.skips,
+        NoStakeWords.vacationInfo,
+        NoStakeWords.freezes,
+      ]) {
+        expect(money.hasMatch(w), isFalse, reason: w);
+      }
     });
 
     test('up to 13 everyday lines on one day are all different; more repeat '

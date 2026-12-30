@@ -150,8 +150,9 @@ class _ProfileViewState extends State<ProfileView> {
       title: 'Delete account?',
       message:
           'This permanently deletes your account and sign-in: your profile, '
-          'habits, history, vacations, freeze balances, payment details and '
-          'settings. It can’t be undone.'
+          'habits, history, vacations, freeze balances, '
+          '${StakesFeature.on ? 'payment details and ' : ''}settings. It '
+          'can’t be undone.'
           '${StakesFeature.on ? '\n\nPast charity-donation records are '
                     'kept for accounting, with your personal details removed.' : ''}',
       confirmLabel: 'Delete account',
