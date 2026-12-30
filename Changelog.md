@@ -1,3 +1,15 @@
+## [1.84.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.83.1...v1.84.0) (2026-12-30)
+
+
+### ✨ Features ✨
+
+* **stakes:** hide money stakes behind zinc's stakes switch ([c827a44](https://github.com/ProtoDurian/alcohol.neon/commit/c827a444ffdbc9242c9a83ddfca3de92876b5335))
+
+
+### 🐛 Bug Fixes 🐛
+
+* **stakes:** Me says Settings holds the timezone only ([4eb212b](https://github.com/ProtoDurian/alcohol.neon/commit/4eb212bf4bdc8b428140adb558e645dce2e7e946))
+
 ## [1.83.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.83.0...v1.83.1) (2026-12-29)
 
 
