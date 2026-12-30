@@ -1,3 +1,20 @@
+## [1.85.0](https://github.com/ProtoDurian/alcohol.neon/compare/v1.84.1...v1.85.0) (2026-12-30)
+
+
+### ✨ Features ✨
+
+* **quest:** a full quest offers Start my own ([d2e1e0b](https://github.com/ProtoDurian/alcohol.neon/commit/d2e1e0b0fa0c1f26d1ed35d42d85fc59618a141b))
+
+
+### 🐛 Bug Fixes 🐛
+
+* **quest:** full card line in ink, as the mockup ([59f8d83](https://github.com/ProtoDurian/alcohol.neon/commit/59f8d83256af04292c6773a2491d5e17f120a21b))
+
+
+### 🧪 Tests 🧪
+
+* **quest:** quest full shots in their own e2e file ([06eb378](https://github.com/ProtoDurian/alcohol.neon/commit/06eb378770be4d22fd00a702d4445108051faa70))
+
 ## [1.84.1](https://github.com/ProtoDurian/alcohol.neon/compare/v1.84.0...v1.84.1) (2026-12-30)
 
 
