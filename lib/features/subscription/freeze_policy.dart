@@ -1,3 +1,4 @@
+import '../../config/stakes_feature.dart';
 import '../../generated/zinc/models/plan_res.dart';
 import '../../generated/zinc/models/protection_balance_res.dart';
 import 'tier.dart';
@@ -53,6 +54,7 @@ List<({String from, String to, int adds})> _upgradeSteps(List<PlanRes> paid) =>
 /// [policy] is the user's balance policy.
 String freezeRules(String? policy, List<PlanRes> plans) {
   if (policy == null) {
+    if (!StakesFeature.on) return NoStakeWords.freezes;
     return 'Automatic. If you miss a scheduled day, a freeze is spent for '
         'you. Your streak survives and you’re not charged. You earn them '
         'over time, and the cap grows as your streak grows.';

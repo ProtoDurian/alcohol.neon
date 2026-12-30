@@ -23,6 +23,31 @@ abstract final class NoStakeWords {
 
   /// The middle of the sign-in tagline: "Prove it. Share it. Stick to it."
   static const tagline = 'Share it.';
+
+  /// What a vacation does, on its own line and on the vacation card.
+  static const vacationPause = 'Nothing is missed.';
+
+  /// Vacations with none planned.
+  static const vacationEmpty =
+      'Pause every habit for a date range. Nothing is missed while you’re '
+      'away.';
+
+  /// Skips in the safety-net sheet.
+  static const skips =
+      'You choose these. Swipe a habit right, or tap its name, when you know '
+      'you won’t do it today. It won’t break your streak. Limited to a '
+      'monthly allowance.';
+
+  /// Vacation in the safety-net sheet.
+  static const vacationInfo =
+      'Pause all habits for a date range, for longer breaks. No misses while '
+      'a vacation is active. Tap Vacation to plan one.';
+
+  /// Freezes in the safety-net sheet, for a balance with no policy yet.
+  static const freezes =
+      'Automatic. If you miss a scheduled day, a freeze is spent for you. '
+      'Your streak stays safe. You earn them over time, and the cap grows as '
+      'your streak grows.';
 }
 
 /// Puts [StakesFeature] above every route, so a screen that asks with
