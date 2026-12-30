@@ -7,6 +7,7 @@ import '../../core/problem.dart';
 import '../../data/quest_repository.dart';
 import '../../generated/zinc/models/join_preview_res.dart';
 import '../../generated/zinc/models/join_req.dart';
+import '../../generated/zinc/models/quest_summary_res.dart';
 import '../../session/session_controller.dart';
 import '../../session/timezone_preference.dart';
 import '../../widgets/app_loader.dart';
@@ -16,7 +17,9 @@ import '../subscription/subscription_view.dart';
 import 'quest_glyph.dart';
 import 'quest_page_view.dart';
 import 'quest_scaffold.dart';
+import 'quest_starters.dart';
 import 'quest_style.dart';
+import 'start_quest_view.dart';
 
 /// "Share your done tick?": asked once per quest, for the host too, before
 /// Strava may tick for them. True shares; false or closed checks in by hand.
@@ -205,6 +208,21 @@ class _JoinQuestViewState extends State<JoinQuestView> {
     }
   }
 
+  /// A copy of the full quest to start with their own friends: the same
+  /// habit, picture, goal, days and length, all still changeable.
+  void _startOwn(QuestSummaryRes q) => Navigator.of(context).push(
+    questFlowRoute<void>(
+      QuestDraftView(
+        habit: q.habit ?? q.task ?? q.name ?? '',
+        cover: q.cover ?? 'walk',
+        amount: q.goalAmount,
+        unit: q.goalAmount == null ? null : q.goalUnit,
+        days: q.daysOfWeek ?? week,
+        length: q.lengthDays,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final k = QuestInk.of(context);
@@ -268,14 +286,14 @@ class _JoinQuestViewState extends State<JoinQuestView> {
       for (final m in preview.members ?? const []) Face(m.username ?? ''),
     ];
     final everyDay = (q.daysOfWeek?.length ?? 7) == 7;
-    final strava = q.allowStrava;
+    // Full: not an error. Offer the same quest, to start with their friends.
+    final full = preview.full;
+    final strava = q.allowStrava && !full;
     return QuestScaffold(
-      title: 'Join ${q.name ?? ''}',
-      dock: QuestButton(
-        preview.full ? 'This quest is full' : 'Join',
-        busy: busy,
-        onPressed: preview.full ? null : join,
-      ),
+      title: full ? q.name ?? '' : 'Join ${q.name ?? ''}',
+      dock: full
+          ? QuestButton('Start my own', onPressed: () => _startOwn(q))
+          : QuestButton('Join', busy: busy, onPressed: join),
       children: [
         QuestCoverBanner(cover: q.cover ?? 'walk'),
         Padding(
@@ -299,6 +317,36 @@ class _JoinQuestViewState extends State<JoinQuestView> {
             ],
           ),
         ),
+        if (full)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: QuestCard(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 22),
+              child: Column(
+                children: [
+                  Image.asset('assets/brand/wisp/wave.webp', height: 132),
+                  const SizedBox(height: 12),
+                  Text(
+                    'This quest is full',
+                    textAlign: TextAlign.center,
+                    style: QuestText.heading(
+                      k,
+                    ).copyWith(fontSize: 24, height: 1.2),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Start the same one with your friends.',
+                      textAlign: TextAlign.center,
+                      style: QuestText.body(
+                        k,
+                      ).copyWith(fontSize: 18, height: 1.35, color: k.ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (strava) ...[
           QuestCard(
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
