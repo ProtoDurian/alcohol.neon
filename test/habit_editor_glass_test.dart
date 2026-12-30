@@ -272,6 +272,47 @@ void main() {
     await finish(tester, h);
   });
 
+  testWidgets('stakes off: an old money stake is hidden, needs no card, and '
+      'saves unchanged', (tester) async {
+    stakesOff();
+    final h = SessionHarness(
+      respond: (r) async => r.url.path.endsWith('/Habit/user-1/h1')
+          ? jsonResponse({...habitVersion, 'stake': '5'})
+          : null,
+    );
+    await h.start();
+    expect(h.session.hasPaymentConsent, isFalse);
+    await pumpApp(
+      tester,
+      h,
+      const HabitEditorView(habitId: 'h1'),
+      platform: TargetPlatform.iOS,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Pause this habit'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.widgetWithText(GlassRow, 'Money'), findsNothing);
+    expect(find.text('USD 5.00'), findsNothing);
+    expect(find.text('Red Cross'), findsNothing);
+    expect(
+      find.textContaining(RegExp('stake|charit|charge', caseSensitive: false)),
+      findsNothing,
+    );
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add a card to stake'), findsNothing);
+    final put = h.requests.singleWhere(
+      (r) => r.method == 'PUT' && r.url.path.contains('/Habit/'),
+    );
+    final body = jsonDecode(put.body) as Map<String, Object?>;
+    expect(body['stake'], '5');
+    expect(body['charityId'], 'ch1');
+    expect(find.byType(HabitEditorView), findsNothing, reason: 'saved');
+    await finish(tester, h);
+  });
+
   group('Edit: habit time and a reminder before it', () {
     /// zinc's habit h1 saved with these two clocks.
     SessionHarness saved(String? habitTime, String? notificationTime) =>

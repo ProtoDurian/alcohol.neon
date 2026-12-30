@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:alcohol_neon/auth/auth_service.dart';
 import 'package:alcohol_neon/auth/email_flow.dart';
 import 'package:alcohol_neon/config/app_config.dart';
+import 'package:alcohol_neon/config/stakes_feature.dart';
 import 'package:alcohol_neon/generated/zinc/models/configuration_principal_res.dart';
 import 'package:alcohol_neon/generated/zinc/models/habit_overview_response.dart';
 import 'package:alcohol_neon/networking/api_client.dart';
@@ -10,6 +11,7 @@ import 'package:alcohol_neon/session/session_cache.dart';
 import 'package:alcohol_neon/session/session_controller.dart';
 import 'package:alcohol_neon/session/timezone_preference.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -283,4 +285,10 @@ class SessionHarness {
     auth.dispose();
     client.close();
   }
+}
+
+/// Turns money stakes off for this test; flutter_test_config has them on.
+void stakesOff() {
+  StakesFeature.instance.answer(false);
+  addTearDown(() => StakesFeature.instance.answer(true));
 }

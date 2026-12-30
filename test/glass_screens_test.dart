@@ -835,6 +835,16 @@ void main() {
       await tearDownHarness(tester, h);
     });
 
+    testWidgets('stakes off: Settings has no card section', (tester) async {
+      stakesOff();
+      final h = await settings(tester, [noCard]);
+      expect(find.text('Timezone'), findsWidgets);
+      expect(find.text('Payment'), findsNothing);
+      expect(find.text('No card on file'), findsNothing);
+      expect(find.text('Add card'), findsNothing);
+      await tearDownHarness(tester, h);
+    });
+
     testWidgets('ConsentStatus_IncompleteShowsFinishSetup', (tester) async {
       final h = await settings(tester, [
         () => jsonResponse({

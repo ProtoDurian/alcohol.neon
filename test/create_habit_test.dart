@@ -224,6 +224,39 @@ void main() {
     h.dispose();
   });
 
+  testWidgets('stakes off: the last step is Accountability, with friends '
+      'only, and the habit still gets created', (tester) async {
+    stakesOff();
+    final h = harness();
+    await h.start();
+    await openCreate(tester, h);
+    await toStep(tester, 3);
+    expect(find.text('4 of 4 · Accountability'), findsOneWidget);
+    expect(find.widgetWithText(SummaryRow, 'Charity'), findsNothing);
+    expect(find.widgetWithText(SummaryRow, 'Friends'), findsOneWidget);
+    expect(find.text('Tap Next to leave this out.'), findsOneWidget);
+    await tapText(tester, 'Next');
+
+    expect(find.text('Review your habit'), findsOneWidget);
+    expect(find.text('Accountability'), findsOneWidget);
+    expect(find.text('Friends: None'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp('stake|charit|charge', caseSensitive: false)),
+      findsNothing,
+    );
+    await tapText(tester, 'Create habit');
+    final body =
+        jsonDecode(calls(h, 'POST', '/Habit/user-1').single.body)
+            as Map<String, Object?>;
+    expect(body['stake'], '0');
+    expect(body['charityId'], isNull);
+    expect(find.text('Habit created'), findsOneWidget);
+    await tapText(tester, 'Done');
+    expect(find.byType(CreateHabitView), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
   testWidgets('the picture follows the name until one is picked, then a '
       'rename keeps it and Create saves it', (tester) async {
     final h = harness();

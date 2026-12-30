@@ -1,3 +1,4 @@
+import '../config/stakes_feature.dart';
 import 'problem.dart';
 
 /// The 12 kinds of error a person can meet. Each has its own Wisp face,
@@ -474,6 +475,14 @@ _Entry _entry(Problem p, {String? thing, String? name, String? planName}) {
         line: where == null
             ? 'Change it where you bought it.'
             : 'Change it in $where.',
+      );
+    case 'account_deletion_blocked' when !StakesFeature.on:
+      // What is owed is hidden while stakes are off.
+      return const _Entry(
+        ErrorScenario.notNow,
+        headline: 'Your account can’t be deleted yet',
+        line: 'Get help and we’ll sort it out.',
+        action: ErrorAction.getHelp,
       );
     case 'account_deletion_blocked':
       return const _Entry(
