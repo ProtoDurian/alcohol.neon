@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:alcohol_neon/config/quests_feature.dart';
+import 'package:alcohol_neon/config/stakes_feature.dart';
 import 'package:alcohol_neon/networking/api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -80,4 +81,22 @@ void main() {
     await next.load();
     expect(next.value, isTrue);
   });
+
+  test(
+    'stakes read their own field: quests on alone leaves stakes off',
+    () async {
+      final answer = jsonEncode({'quests': true});
+      final stakes = StakesFeature(directory: () async => dir);
+      await stakes.refresh(zinc((_) => http.Response(answer, 200)));
+      expect(stakes.value, isFalse);
+      await stakes.refresh(
+        zinc((_) => http.Response(jsonEncode({'stakes': true}), 200)),
+      );
+      expect(stakes.value, isTrue);
+
+      final quests = feature();
+      await quests.load();
+      expect(quests.known, isFalse, reason: 'each switch keeps its own file');
+    },
+  );
 }

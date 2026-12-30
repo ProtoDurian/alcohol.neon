@@ -18,6 +18,7 @@ import '../../theme/raised_paper.dart';
 import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
+import '../../config/stakes_feature.dart';
 import 'timezone_picker.dart';
 import '../payment/consent_service.dart';
 import '../payment/payment_consent_collector.dart';
@@ -536,11 +537,13 @@ class _SettingsViewState extends State<SettingsView> {
           ),
         ],
       ),
-      GlassSection(
-        title: 'Payment',
-        raised: true,
-        children: _paymentRows(busy),
-      ),
+      // The card is only for money stakes.
+      if (StakesScope.on(context))
+        GlassSection(
+          title: 'Payment',
+          raised: true,
+          children: _paymentRows(busy),
+        ),
       GlassSection(
         title: 'Plan',
         raised: true,

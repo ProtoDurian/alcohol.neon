@@ -10,6 +10,7 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../config/stakes_feature.dart';
 import '../../core/error_words.dart';
 import '../../core/problem.dart';
 import '../../data/friend_repository.dart';
@@ -47,6 +48,11 @@ import 'habit_editor_view.dart';
 import 'time_panel.dart';
 
 const _labels = ['Habit', 'Schedule', 'Check-in', 'Stake'];
+
+/// The step names; the last one is [NoStakeWords.accountability] while
+/// money stakes are off.
+List<String> _stepLabels(bool stakes) =>
+    stakes ? _labels : [..._labels.take(3), NoStakeWords.accountability];
 const _review = 4;
 const _done = 5;
 
@@ -958,9 +964,9 @@ class _CreateHabitViewState extends State<CreateHabitView>
             if (_step < _review)
               Text(
                 _editing
-                    ? 'Edit ${_labels[_step]}'
+                    ? 'Edit ${_stepLabels(StakesScope.on(context))[_step]}'
                     : '${_step + 1} of ${_labels.length} · '
-                          '${_labels[_step]}'
+                          '${_stepLabels(StakesScope.on(context))[_step]}'
                           '${_step == 2 ? ' · Optional extras' : ''}',
                 style: TextStyle(
                   fontSize: 14,
@@ -1360,20 +1366,25 @@ class _CreateHabitViewState extends State<CreateHabitView>
 
   List<Widget> _stakePage() => [
     const GuidedTitle('What happens if you miss?'),
-    SummaryRow(
-      title: 'Charity',
-      value: _draft.staked
-          ? '${_draft.charityName ?? 'Your charity'}, ${usd(_draft.stakeCents)}'
-          : 'None',
-      onTap: () => _open(_Editor.charity),
-    ),
+    if (StakesScope.on(context))
+      SummaryRow(
+        title: 'Charity',
+        value: _draft.staked
+            ? '${_draft.charityName ?? 'Your charity'}, ${usd(_draft.stakeCents)}'
+            : 'None',
+        onTap: () => _open(_Editor.charity),
+      ),
     SummaryRow(
       title: 'Friends',
       value: friendsSummary([for (final f in _draft.friends) f.username]),
       onTap: () => _open(_Editor.friends),
     ),
     if (!_draft.staked && _draft.friends.isEmpty)
-      const _Footnote('Tap Next to leave this out. No charge.'),
+      _Footnote(
+        StakesScope.on(context)
+            ? 'Tap Next to leave this out. No charge.'
+            : 'Tap Next to leave this out.',
+      ),
   ];
 
   /// The editor open in the panel, or null.
@@ -1754,8 +1765,15 @@ class _CreateHabitViewState extends State<CreateHabitView>
       '${_draft.daysLabel} · ${time == null ? 'Anytime' : _clock(time)} · '
           'Reminder: ${_reminderValue()}',
       proof.isEmpty ? 'Tick by hand' : proof,
-      '${_draft.staked ? '${usd(_draft.stakeCents)} to ${_draft.charityName ?? 'your charity'} per miss' : 'No charge'}\n'
-          '${_draft.friends.isEmpty ? 'Friends: None' : friendsSummary([for (final f in _draft.friends) f.username])}',
+      [
+        if (StakesScope.on(context))
+          _draft.staked
+              ? '${usd(_draft.stakeCents)} to ${_draft.charityName ?? 'your charity'} per miss'
+              : 'No charge',
+        _draft.friends.isEmpty
+            ? 'Friends: None'
+            : friendsSummary([for (final f in _draft.friends) f.username]),
+      ].join('\n'),
     ];
     return [
       const GuidedTitle('Review your habit'),
@@ -1774,7 +1792,7 @@ class _CreateHabitViewState extends State<CreateHabitView>
               if (i > 0) Divider(height: 1, thickness: 1, color: ink.line),
               _ReviewRow(
                 picture: i == 0 ? _picture.shown : null,
-                label: _labels[i],
+                label: _stepLabels(StakesScope.on(context))[i],
                 value: value,
                 onTap: () => _edit(i),
               ),

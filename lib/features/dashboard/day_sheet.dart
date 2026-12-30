@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../config/stakes_feature.dart';
 import '../../theme/colour_setting.dart';
 import '../../widgets/paper_button.dart';
 import '../../widgets/wisp.dart';
@@ -685,7 +686,9 @@ class _Privacy extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Friends see how many you finished. Never your habits or stakes.',
+              StakesScope.on(context)
+                  ? 'Friends see how many you finished. Never your habits or stakes.'
+                  : 'Friends see how many you finished. Never your habits.',
               style: TextStyle(fontSize: 14, height: 1.35, color: ink.mut),
             ),
           ),

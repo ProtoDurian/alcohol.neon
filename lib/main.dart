@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'auth/auth_service.dart';
 import 'config/app_config.dart';
 import 'config/quests_feature.dart';
+import 'config/stakes_feature.dart';
 import 'core/launch_timeline.dart';
 import 'core/navigation.dart';
 import 'features/nfc/invite_handoff.dart';
@@ -37,17 +38,18 @@ void main() async {
     AppearanceSetting.instance.load(),
     RowHint.instance.load(),
     QuestsFeature.instance.load(),
+    StakesFeature.instance.load(),
   ]);
   LaunchTimeline.mark('config-loaded');
   // Not awaited: a slow Firebase start must not hold up Today.
   unawaited(PushService.instance.init(AppConfig.current.firebase));
   // Not awaited: Today starts on the last answer. The install handoff waits.
-  final questsKnown = QuestsFeature.instance.refresh(
-    ApiClient(
-      baseUrl: AppConfig.current.zincBaseUrl,
-      tokenProvider: () async => null,
-    ),
+  final signedOut = ApiClient(
+    baseUrl: AppConfig.current.zincBaseUrl,
+    tokenProvider: () async => null,
   );
+  final questsKnown = QuestsFeature.instance.refresh(signedOut);
+  unawaited(StakesFeature.instance.refresh(signedOut));
   runApp(
     MultiProvider(
       providers: [
@@ -158,7 +160,7 @@ class _AlcoholNeonAppState extends State<AlcoholNeonApp> {
                   ? Brightness.light
                   : Brightness.dark,
             ),
-            child: child!,
+            child: StakesScope(child: child!),
           );
         },
         home: const RootView(),

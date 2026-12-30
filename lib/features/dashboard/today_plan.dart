@@ -1,3 +1,4 @@
+import '../../config/stakes_feature.dart';
 import '../../core/date_format.dart';
 import '../../generated/zinc/models/habit_overview_habit_res.dart';
 
@@ -200,7 +201,7 @@ String? sortTimeLabel(HabitOverviewHabitRes h) {
 /// The stake, short, for a row: "$5 at stake"; null when nothing is.
 String? stakeShort(HabitOverviewHabitRes h) {
   final a = h.stake.amount;
-  if (a <= 0) return null;
+  if (a <= 0 || !StakesFeature.on) return null;
   final amount = a == a.roundToDouble()
       ? a.toStringAsFixed(0)
       : a.toStringAsFixed(2);
@@ -212,7 +213,7 @@ String? stakeShort(HabitOverviewHabitRes h) {
 
 /// What's at stake on a miss, as one quiet line; null when nothing is.
 String? stakeLine(HabitOverviewHabitRes h) {
-  if (h.stake.amount <= 0) return null;
+  if (h.stake.amount <= 0 || !StakesFeature.on) return null;
   final amount =
       '${h.stake.currency ?? ''} ${h.stake.amount.toStringAsFixed(2)}'.trim();
   return '$amount to ${h.charity?.name ?? 'charity'} if you miss';
