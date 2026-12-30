@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/app_config.dart';
 import '../../config/quests_feature.dart';
+import '../../config/stakes_feature.dart';
 import '../../core/launch_timeline.dart';
 import '../../core/navigation.dart';
 import '../../core/problem.dart';
@@ -248,7 +249,7 @@ Widget _meta(
           alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
         );
   final amount = h.stake.amount;
-  final stake = amount <= 0
+  final stake = amount <= 0 || !StakesScope.on(context)
       ? null
       : (h.stake.currency == null || h.stake.currency == 'USD'
                 ? '\$'
@@ -538,8 +539,9 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
     final api = context.read<SessionController>().auth.makeApiClient()
       ..resetConnections();
     unawaited(api.warmUp());
-    // zinc may have turned quests on or off while the app sat open.
+    // zinc may have turned quests or stakes on or off while the app sat open.
     unawaited(QuestsFeature.instance.refresh(api));
+    unawaited(StakesFeature.instance.refresh(api));
     context.read<BuffersController>().load();
     await context.read<SessionController>().syncDeviceTimezone();
     // Quiet: Today stays on screen while it refreshes.
@@ -564,7 +566,7 @@ class _DashboardScaffoldState extends State<_DashboardScaffold>
             GlassTab(
               Icons.person_rounded,
               'Me',
-              badge: parseMoney(c.totalDebt) > 0,
+              badge: StakesScope.on(context) && parseMoney(c.totalDebt) > 0,
               badgeLabel: 'You owe money',
             ),
           ],
@@ -2857,17 +2859,23 @@ void _showSafetyNets(BuildContext context, BuffersController buffers) {
               Icons.fast_forward_rounded,
               null,
               'Skips',
-              'You choose these. Swipe a habit right, or tap its name, when '
-                  'you know you won’t do it today. It won’t break your streak '
-                  'or charge you. Limited to a monthly allowance.',
+              StakesScope.on(ctx)
+                  ? 'You choose these. Swipe a habit right, or tap its name, '
+                        'when you know you won’t do it today. It won’t break '
+                        'your streak or charge you. Limited to a monthly '
+                        'allowance.'
+                  : NoStakeWords.skips,
             ),
             _infoRow(
               ctx,
               Icons.beach_access_rounded,
               AppColors.vacation,
               'Vacation',
-              'Pause all habits for a date range, for longer breaks. No misses '
-                  'and no charges while a vacation is active. Tap Vacation to plan one.',
+              StakesScope.on(ctx)
+                  ? 'Pause all habits for a date range, for longer breaks. No '
+                        'misses and no charges while a vacation is active. Tap '
+                        'Vacation to plan one.'
+                  : NoStakeWords.vacationInfo,
             ),
           ],
         ),

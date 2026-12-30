@@ -1487,6 +1487,53 @@ void main() {
     h.dispose();
   });
 
+  testWidgets('stakes off: Today shows no stake, and Me has no dot, Owed or '
+      'Charities', (tester) async {
+    stakesOff();
+    final h = SessionHarness(
+      respond: (r) async => r.url.path.endsWith('/overview')
+          ? jsonResponse({
+              ...overviewBody(),
+              'totalDebt': '8.50',
+              'habits': [
+                {
+                  ...overviewHabit('h1', 'Read a chapter'),
+                  'stake': {'amount': 5, 'currency': 'USD'},
+                },
+              ],
+            })
+          : null,
+    );
+    await h.start();
+    tester.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+    addTearDown(tester.view.resetPadding);
+    await pumpScreen(tester, h, const DashboardView());
+    expect(find.text('Read a chapter'), findsWidgets);
+    expect(find.textContaining(r'$5'), findsNothing);
+    expect(find.bySemanticsLabel('Me. You owe money'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Me'));
+    await tester.pumpAndSettle();
+    final friends = find.text('Who hears when you miss');
+    await tester.scrollUntilVisible(
+      friends,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ProfileView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Accountability'), findsOneWidget);
+    expect(find.text('Stakes'), findsNothing);
+    expect(find.text('Charities'), findsNothing);
+    expect(find.text('Owed'), findsNothing);
+    expect(find.text(r'$8.50'), findsNothing);
+    expect(find.textContaining('card'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+
   for (final debt in ['8.50', '0.00']) {
     final owes = debt != '0.00';
     testWidgets(

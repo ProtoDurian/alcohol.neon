@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../auth/auth_service.dart';
 import '../../config/landscape.dart';
+import '../../config/stakes_feature.dart';
 import '../../theme/colour_setting.dart';
 import '../../theme/glass.dart';
 import '../../theme/raised_paper.dart';
@@ -191,7 +192,8 @@ class _SignInViewState extends State<SignInView> {
   }
 }
 
-/// "Prove it. Stake it. Stick to it." in Gaegu Bold, the hand of the LazyTax
+/// "Prove it. Stake it. Stick to it." in Gaegu Bold (the middle phrase is
+/// [NoStakeWords.tagline] while stakes are off), the hand of the LazyTax
 /// wordmark. Like the wordmark, it keeps the Sky brand colours in every app
 /// colour. Each phrase holds together, so a narrow phone wraps between them.
 class SignInTagline extends StatelessWidget {
@@ -226,7 +228,10 @@ class SignInTagline extends StatelessWidget {
         children: [
           _phrase('Prove it.', brand.ink),
           const TextSpan(text: ' '),
-          _phrase('Stake it.', brand.ink),
+          _phrase(
+            StakesScope.on(context) ? 'Stake it.' : NoStakeWords.tagline,
+            brand.ink,
+          ),
           const TextSpan(text: ' '),
           _phrase('Stick to it.', brand.link),
         ],

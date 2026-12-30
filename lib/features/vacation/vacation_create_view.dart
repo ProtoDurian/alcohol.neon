@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/stakes_feature.dart';
 import '../../core/problem.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass.dart';
@@ -226,8 +227,9 @@ class _Summary extends StatelessWidget {
       (final s?, final e?) => (
         daysLabel(e.difference(s).inDays + 1),
         dateRange(s, e, weekday: true),
-        'Every habit pauses. Nothing is missed or charged. Habits resume '
-            '${longDate(e.add(const Duration(days: 1)))}.',
+        'Every habit pauses. '
+            '${StakesScope.on(context) ? 'Nothing is missed or charged.' : NoStakeWords.vacationPause} '
+            'Habits resume ${longDate(e.add(const Duration(days: 1)))}.',
       ),
       (final s?, null) => (
         'Starts ${longDate(s)}',
@@ -237,7 +239,9 @@ class _Summary extends StatelessWidget {
       _ => (
         'New vacation',
         'Choose your dates',
-        'Every habit pauses. Nothing is missed or charged while you’re away.',
+        StakesScope.on(context)
+            ? 'Every habit pauses. Nothing is missed or charged while you’re away.'
+            : 'Every habit pauses. ${NoStakeWords.vacationPause}',
       ),
     };
     return Glass(

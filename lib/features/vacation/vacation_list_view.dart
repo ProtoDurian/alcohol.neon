@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/stakes_feature.dart';
 import '../../core/date_format.dart';
 import '../../core/error_words.dart';
 import '../../session/session_controller.dart';
@@ -466,8 +467,10 @@ class _Empty extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Pause every habit for a date range. Nothing is missed or '
-            'charged while you’re away.',
+            StakesScope.on(context)
+                ? 'Pause every habit for a date range. Nothing is missed or '
+                      'charged while you’re away.'
+                : NoStakeWords.vacationEmpty,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: t.muted),
           ),

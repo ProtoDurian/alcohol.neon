@@ -4,6 +4,7 @@ import '../../widgets/app_loader.dart';
 
 import 'package:provider/provider.dart';
 
+import '../../config/stakes_feature.dart';
 import '../../core/problem.dart';
 import '../../data/friend_repository.dart';
 import '../../data/friend_stake_repository.dart';
@@ -409,7 +410,9 @@ class _HabitEditorViewState extends State<HabitEditorView> {
     // Gate staked habits on payment consent. A positive stake needs a card on
     // file, so collect consent first; only proceed if it succeeds. Truth is the
     // session's cached `/consent` GET, never the Logto claim.
-    if (_staked && !_session.hasPaymentConsent) {
+    // While money stakes are off, an old stake is sent back unchanged and
+    // needs no card.
+    if (StakesFeature.on && _staked && !_session.hasPaymentConsent) {
       final consent = await ConsentService(_session).ensureConsent(context);
       if (!mounted) return;
       if (consent case Err(:final problem)) {
@@ -639,13 +642,15 @@ class _HabitEditorViewState extends State<HabitEditorView> {
 
   /// Stake types not on the habit yet, offered by "Add a stake".
   List<_StakeKind> get _addableStakes => [
-    if (!_staked) _StakeKind.money,
+    if (!_staked && StakesFeature.on) _StakeKind.money,
     if (_friendsAvailable && _friendsError == null && _friendsDraft.isEmpty)
       _StakeKind.friends,
   ];
 
   /// "Add a stake": pick a type first; only then its own input opens.
   Future<void> _addStake() async {
+    // Friends are the only kind while money stakes are off.
+    if (!StakesFeature.on) return _pickFriends();
     final kind = await showGlassSheet<_StakeKind>(
       context,
       (_) => _StakeTypeSheet(kinds: _addableStakes),
@@ -765,12 +770,13 @@ class _HabitEditorViewState extends State<HabitEditorView> {
           if (_days.contains(key)) label,
       ].join(', ');
     }
-    final money = _staked
+    final stakes = StakesScope.on(context);
+    final money = _staked && stakes
         ? '${_stakeDisplay()} to ${_charityName ?? 'a charity you choose'}'
         : null;
     final friends = _friendsDraft.isEmpty ? null : 'friends told';
     final stake = switch ((money, friends)) {
-      (null, null) => 'nothing at stake',
+      (null, null) => stakes ? 'nothing at stake' : 'no one told',
       (final m?, null) => '$m if you miss',
       (null, final f?) => '$f if you miss',
       (final m?, final f?) => '$m and $f if you miss',
@@ -789,10 +795,13 @@ class _HabitEditorViewState extends State<HabitEditorView> {
     final session = context.watch<SessionController>();
     final hasDefaultCharity =
         session.config?.defaultCharityId?.isNotEmpty ?? false;
+    final stakes = StakesScope.on(context);
     final stakeFooter = [
-      if (!_staked && _friendsDraft.isEmpty)
+      if (stakes && !_staked && _friendsDraft.isEmpty)
         'Nothing happens yet when you miss a day. Add money, friends or both.',
-      if (_staked && !hasDefaultCharity)
+      if (!stakes && _friendsDraft.isEmpty)
+        'Nothing happens yet when you miss a day. Add friends to tell.',
+      if (stakes && _staked && !hasDefaultCharity)
         'A charity is only needed because there’s money at stake. The '
             'last one you use is filled in next time.',
       if (widget.isEdit && _friendsAvailable)
@@ -921,7 +930,7 @@ class _HabitEditorViewState extends State<HabitEditorView> {
           title: 'If you miss',
           footer: stakeFooter.isEmpty ? null : stakeFooter,
           children: [
-            if (_staked) ...[
+            if (_staked && stakes) ...[
               GlassRow(
                 leading: Icon(Icons.attach_money_rounded, color: t.accent),
                 title: 'Money',
@@ -965,14 +974,14 @@ class _HabitEditorViewState extends State<HabitEditorView> {
                         ),
                       )
                     : _RemoveButton(
-                        label: 'Remove friends stake',
+                        label: 'Remove friends',
                         onTap: () => _setFriends(const []),
                       ),
               ),
             if (_addableStakes.isNotEmpty)
               GlassRow(
                 leading: Icon(Icons.add_rounded, color: t.accent),
-                title: 'Add a stake',
+                title: stakes ? 'Add a stake' : 'Add friends',
                 accent: true,
                 onTap: _addStake,
               ),
@@ -1001,7 +1010,9 @@ class _HabitEditorViewState extends State<HabitEditorView> {
               GlassRow(
                 leading: const Icon(Icons.pause_rounded),
                 title: 'Pause this habit',
-                subtitle: 'No checks or charges while paused',
+                subtitle: stakes
+                    ? 'No checks or charges while paused'
+                    : 'No checks while paused',
                 trailing: GlassSwitch(
                   value: !_enabled,
                   onChanged: (v) => setState(() => _enabled = !v),

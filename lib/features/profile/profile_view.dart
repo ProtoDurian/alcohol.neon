@@ -21,6 +21,7 @@ import '../../widgets/glass_list.dart';
 import '../../widgets/glass_modal.dart';
 import '../../widgets/glass_page.dart';
 import '../../widgets/paper_button.dart';
+import '../../config/stakes_feature.dart';
 import '../charity/charity_picker.dart';
 import '../dashboard/dashboard_controller.dart';
 import '../dashboard/owed.dart';
@@ -149,9 +150,11 @@ class _ProfileViewState extends State<ProfileView> {
       title: 'Delete account?',
       message:
           'This permanently deletes your account and sign-in: your profile, '
-          'habits, history, vacations, freeze balances, payment details and '
-          'settings. It can’t be undone.\n\nPast charity-donation records are '
-          'kept for accounting, with your personal details removed.',
+          'habits, history, vacations, freeze balances, '
+          '${StakesFeature.on ? 'payment details and ' : ''}settings. It '
+          'can’t be undone.'
+          '${StakesFeature.on ? '\n\nPast charity-donation records are '
+                    'kept for accounting, with your personal details removed.' : ''}',
       confirmLabel: 'Delete account',
     );
     if (!confirmed || !mounted) return;
@@ -257,7 +260,8 @@ class _ProfileViewState extends State<ProfileView> {
     // What Today's overview says is owed; absent when Profile is opened
     // outside the home tabs.
     final dashboard = context.watch<DashboardController?>();
-    final owed = parseMoney(dashboard?.totalDebt);
+    final stakes = StakesScope.on(context);
+    final owed = stakes ? parseMoney(dashboard?.totalDebt) : 0.0;
     final currency = dashboard == null || dashboard.habits.isEmpty
         ? null
         : dashboard.habits.first.stake.currency;
@@ -379,7 +383,7 @@ class _ProfileViewState extends State<ProfileView> {
         ],
       ),
       GlassSection(
-        title: 'Stakes',
+        title: stakes ? 'Stakes' : NoStakeWords.accountability,
         raised: true,
         children: [
           GlassRow(
@@ -388,18 +392,19 @@ class _ProfileViewState extends State<ProfileView> {
             subtitle: 'Who hears when you miss',
             onTap: () => _push(const FriendsView()),
           ),
-          GlassRow(
-            leading: const PaperTile(Icons.favorite_rounded, PaperTint.rose),
-            title: 'Charities',
-            subtitle: 'Where money stakes go',
-            onTap: () => _push(
-              CharityBrowse(
-                repository: session.charities,
-                causeRepository: session.causes,
-                selectionMode: false,
+          if (stakes)
+            GlassRow(
+              leading: const PaperTile(Icons.favorite_rounded, PaperTint.rose),
+              title: 'Charities',
+              subtitle: 'Where money stakes go',
+              onTap: () => _push(
+                CharityBrowse(
+                  repository: session.charities,
+                  causeRepository: session.causes,
+                  selectionMode: false,
+                ),
               ),
             ),
-          ),
         ],
       ),
       GlassSection(
@@ -424,7 +429,7 @@ class _ProfileViewState extends State<ProfileView> {
           GlassRow(
             leading: const PaperTile(Icons.settings_rounded, PaperTint.sand),
             title: 'Settings',
-            subtitle: 'Timezone and card',
+            subtitle: stakes ? 'Timezone and card' : 'Timezone',
             onTap: () => _push(const SettingsView()),
           ),
           GlassRow(

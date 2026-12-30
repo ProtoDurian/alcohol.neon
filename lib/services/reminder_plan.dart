@@ -3,6 +3,7 @@ library;
 
 import 'package:timezone/timezone.dart' as tz;
 
+import '../config/stakes_feature.dart';
 import '../core/date_format.dart';
 import '../generated/zinc/models/habit_overview_habit_res.dart';
 
@@ -223,7 +224,9 @@ List<PlannedReminder> _words(List<_Slot> slots) {
     final String body;
     if (s.lastCall) {
       body = lastCallLines[turn % 2];
-    } else if (h.stake.amount > 0 && _roll(id, day, 'money') % 3 == 0) {
+    } else if (StakesFeature.on &&
+        h.stake.amount > 0 &&
+        _roll(id, day, 'money') % 3 == 0) {
       body = moneyLines[turn % moneyLines.length];
     } else if (s.count && streak >= 3) {
       body = countLines(streak)[turn % 2];
