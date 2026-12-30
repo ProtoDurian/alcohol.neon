@@ -428,7 +428,7 @@ class _ProfileViewState extends State<ProfileView> {
           GlassRow(
             leading: const PaperTile(Icons.settings_rounded, PaperTint.sand),
             title: 'Settings',
-            subtitle: 'Timezone and card',
+            subtitle: stakes ? 'Timezone and card' : 'Timezone',
             onTap: () => _push(const SettingsView()),
           ),
           GlassRow(

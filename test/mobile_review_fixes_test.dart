@@ -1529,6 +1529,7 @@ void main() {
     expect(find.text('Charities'), findsNothing);
     expect(find.text('Owed'), findsNothing);
     expect(find.text(r'$8.50'), findsNothing);
+    expect(find.textContaining('card'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     h.dispose();
   });
