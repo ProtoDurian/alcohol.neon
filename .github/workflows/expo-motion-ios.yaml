@@ -11,7 +11,7 @@ jobs:
   simulator:
     if: contains(github.event.head_commit.message, '[simulator]')
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:

@@ -26,12 +26,12 @@ final class Meter: NSObject {
 
     func firstScreen() {
         ready = true
-        observe()
+        observeFrames()
     }
 
-    private func observe() {
+    private func observeFrames() {
         if link != nil { return }
-        let display = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        let display = CADisplayLink(target: self, selector: #selector(sampleFrame(_:)))
         // MeasureModule runs both entry points on the main queue.
         let rate = MainActor.assumeIsolated { Float(UIScreen.main.maximumFramesPerSecond) }
         display.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, rate), maximum: rate, preferred: rate)
@@ -39,8 +39,8 @@ final class Meter: NSObject {
         link = display
     }
 
-    func start(_ pause: Bool) {
-        stop()
+    func startSampling(_ pause: Bool) {
+        stopSampling()
         samples = [[Double]](repeating: [], count: 4)
         late = [Int](repeating: 0, count: 4)
         peak = 0
@@ -48,15 +48,15 @@ final class Meter: NSObject {
         planted = false
         origin = CACurrentMediaTime()
         nextMemory = 0
-        observe()
+        observeFrames()
     }
 
-    @objc private func tick(_ display: CADisplayLink) {
+    @objc private func sampleFrame(_ display: CADisplayLink) {
         let stamp = display.timestamp
         if ready && cold == nil {
             ready = false
             if let start = launchTime() { cold = (Date().timeIntervalSince1970 - start) * 1000 }
-            if origin == nil { stop(); return }
+            if origin == nil { stopSampling(); return }
         }
         guard let start = origin else { return }
         defer { previous = stamp }
@@ -86,8 +86,8 @@ final class Meter: NSObject {
         }
     }
 
-    func finish() -> String {
-        stop()
+    func finishReport() -> String {
+        stopSampling()
         var lines = [String(format: "iOS CADisplayLink · %.1f Hz", hz)]
         lines.append("First Today frame: " + (cold.map { String(format: "%.0f ms", $0) } ?? "unavailable"))
         lines.append(String(format: "Peak sampled footprint: %.1f MiB", peak))
@@ -112,7 +112,7 @@ final class Meter: NSObject {
         return lines.joined(separator: "\n")
     }
 
-    func stop() {
+    func stopSampling() {
         link?.invalidate()
         link = nil
         previous = nil
