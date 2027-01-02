@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import { useAuth } from '../src/auth/SignIn';
 import { ErrorLog } from '../src/core/errorLog';
 import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
+import { startDeviceServices } from '../src/services/deviceServices';
 import { SessionProvider, useSession } from '../src/session/hooks';
 import { loadAppearance, usePaper } from '../src/theme';
 import { SheetHost, useScreenLifetime, useSheets } from '../src/ui';
@@ -54,8 +55,6 @@ const pages = [
   'settings',
   'timezone',
   'inbox',
-  'flight-demo',
-  'wisp-gallery',
 ];
 
 function Routes() {
@@ -65,6 +64,7 @@ function Routes() {
   const { showGlassToast } = useSheets();
   const ready = login.state.status === 'signedIn' && !login.cheering && session.phase === 'ready';
   useScreenLifetime();
+  useEffect(() => startDeviceServices(session), [session]);
   useEffect(() => {
     if (!ready) return;
     const notice = login.auth.takeLinkNotice();
@@ -100,6 +100,8 @@ function Routes() {
           <Stack.Screen name="gate" options={{ animation: 'none' }} />
         </Stack.Protected>
         <Stack.Screen name="dev-config" />
+        <Stack.Screen name="flight-demo" />
+        <Stack.Screen name="wisp-gallery" />
       </Stack>
     </>
   );

@@ -1,4 +1,1 @@
-// S5
-export default function SettingsView() {
-  return null;
-}
+export { SettingsView as default } from '../src/features/settings/settingsView';

@@ -1,4 +1,1 @@
-// S5
-export default function FlightDemoView() {
-  return null;
-}
+export { FlightDemoView as default } from '../src/features/dev/flightDemoView';
