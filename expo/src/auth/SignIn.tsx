@@ -2,13 +2,14 @@ import * as Apple from 'expo-apple-authentication';
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppConfig } from '../config/appConfig';
 import { Paper, usePaper } from '../paper';
 import { device, store } from './device';
 import type { Prompt } from './experience';
 import { Cancelled, offlineText } from './logto';
 import { Auth, type State } from './session';
 
-type Question = Prompt & { answer: (value: string) => void; cancel: () => void };
+type Question = Prompt & { keepDraft: (value: string) => void; answer: (value: string) => void; cancel: () => void };
 export function useAuth() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [question, setQuestion] = useState<Question>();
@@ -30,11 +31,15 @@ export function useAuth() {
     new Promise<string>((resolve, reject) => {
       setQuestion({
         ...prompt,
+        keepDraft: value => {
+          if (prompt.account) void auth.nativeStore.saveDraft(prompt.account, value);
+        },
         answer: value => {
           setQuestion(undefined);
           resolve(value);
         },
         cancel: () => {
+          if (prompt.kind === 'email' || prompt.kind === 'code') void auth.nativeStore.saveEmailDraft(null);
           setQuestion(undefined);
           reject(new Cancelled());
         },
@@ -56,7 +61,7 @@ function Action({ label, press }: { label: string; press: () => void }) {
 }
 function Field({ question }: { question: Question }) {
   const p = usePaper();
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(question.draft ?? '');
   const [now, setNow] = useState(Date.now);
   const wait = Math.max(0, Math.ceil(((question.resendAt ?? 0) - now) / 1000));
   useEffect(() => {
@@ -93,7 +98,10 @@ function Field({ question }: { question: Question }) {
         autoFocus
         accessibilityLabel={title}
         value={value}
-        onChangeText={setValue}
+        onChangeText={text => {
+          setValue(text);
+          question.keepDraft(text);
+        }}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType={code ? 'number-pad' : email ? 'email-address' : 'default'}
@@ -120,6 +128,11 @@ function Field({ question }: { question: Question }) {
 }
 export function SignIn({ login }: { login: ReturnType<typeof useAuth> }) {
   const { state, question, auth, ask } = login;
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (state.status === 'signedOut') setNotice(auth.takeSignedOutNotice());
+    else setNotice(null);
+  }, [auth, state.status]);
   const p = usePaper();
   const insets = useSafeAreaInsets();
   return (
@@ -141,6 +154,7 @@ export function SignIn({ login }: { login: ReturnType<typeof useAuth> }) {
         ) : (
           <>
             <Text style={{ fontSize: 32, fontWeight: '700', color: p.text }}>LazyTax</Text>
+            {notice && <Text style={{ color: p.text }}>{notice}</Text>}
             {'offline' in state && state.offline && (
               <Text accessibilityRole="alert" style={{ color: p.text }}>
                 {offlineText}
@@ -160,7 +174,7 @@ export function SignIn({ login }: { login: ReturnType<typeof useAuth> }) {
                     Sign-in failed. Try again.
                   </Text>
                 )}
-                {device.apple && (
+                {AppConfig.current.socialSignIn && device.apple && (
                   <Apple.AppleAuthenticationButton
                     buttonType={Apple.AppleAuthenticationButtonType.CONTINUE}
                     buttonStyle={
@@ -171,8 +185,13 @@ export function SignIn({ login }: { login: ReturnType<typeof useAuth> }) {
                     onPress={() => void auth.signIn('apple', ask)}
                   />
                 )}
-                <Action label="Continue with Google" press={() => void auth.signIn('google', ask)} />
-                <Action label="Continue with email" press={() => void auth.signIn('email', ask)} />
+                {AppConfig.current.socialSignIn && (
+                  <Action label="Continue with Google" press={() => void auth.signIn('google', ask)} />
+                )}
+                <Action
+                  label={AppConfig.current.socialSignIn ? 'Continue with email' : 'Sign in'}
+                  press={() => void auth.signIn('email', ask)}
+                />
               </>
             )}
           </>

@@ -92,3 +92,58 @@ test('proxy text stays out of cards and retry seconds are bounded', async () => 
   if (res.ok) throw new Error('expected failure');
   expect(ErrorWords.of(res.problem).line).toBe('Wait 3600 seconds, then try again.');
 });
+test('Zinc error words use codes and never show the server message', () => {
+  const problem = (code: string, data: Record<string, unknown> = {}) =>
+    new Problem('private', { type: `https://example.test/docs/v1/${code}`, detail: 'private', status: 400, data });
+  expect(ErrorWords.of(problem('file_too_large')).headline).toBe('That file is too big');
+  expect(ErrorWords.of(problem('invalid_file_ext')).headline).toBe('That file won’t work');
+  expect(
+    ErrorWords.of(problem('tier_insufficient', { limitKey: 'ent.habits.max', limitValue: 3 }), {
+      planName: 'Ultimate',
+    }),
+  ).toMatchObject({ line: 'Your plan has 3 habits.', action: 'ok', second: null });
+  expect(ErrorWords.of(problem('habit_day_not_open', { dayStatus: 'done' }), { name: 'Read' }).headline).toBe(
+    'Read is already ticked',
+  );
+  expect(ErrorWords.of(problem('account_deletion_blocked'), { stakes: false }).action).toBe('getHelp');
+  expect(ErrorWords.of(problem('account_deletion_blocked'), { stakes: true }).action).toBe('seeOwed');
+  expect(ErrorWords.of(new Problem('private', { type: 'neon:nfc', data: { reason: 'cancelled' } })).silent).toBeTrue();
+});
+test('a repeated token does not retry and server trace wins', async () => {
+  let calls = 0;
+  const api = new ApiClient(
+    'https://example.test',
+    async () => 'token',
+    undefined,
+    async () => {
+      calls++;
+      return Response.json(
+        { title: 'private', traceId: '00-abcdef0123456789abcdef0123456789-0123456789abcdef-01' },
+        { status: 401 },
+      );
+    },
+  );
+  const res = await api.get('/test', String);
+  if (res.ok) throw new Error('expected failure');
+  expect(res.problem.reference).toBe('ABCD-EF01');
+  expect(res.problem.status).toBe(401);
+  expect(calls).toBe(1);
+});
+test('a warm-up sends no bearer and a missing token stops before the request', async () => {
+  let calls = 0;
+  const api = new ApiClient(
+    'https://example.test',
+    async () => null,
+    undefined,
+    async (_, init) => {
+      calls++;
+      expect(new Headers(init.headers).has('authorization')).toBeFalse();
+      throw new TypeError('offline');
+    },
+  );
+  await api.warmUp();
+  const result = await api.get('/test', String);
+  if (result.ok) throw new Error('expected failure');
+  expect(result.problem.code).toBe('neon:unauthenticated');
+  expect(calls).toBe(1);
+});
