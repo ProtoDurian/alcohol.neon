@@ -26,7 +26,7 @@ export function useSheets() {
   if (!sheets) throw new Error('Sheets need a SheetHost');
   return sheets;
 }
-function Surface({ layer, close }: { layer: Layer; close: Tap }) {
+function Surface({ layer, close, toast }: { layer: Layer; close: Tap; toast: ReactNode }) {
   const p = usePaper();
   const { bottom } = useSafeAreaInsets();
   const { dismissible = true, modal, child, radius = 28 } = layer;
@@ -75,6 +75,7 @@ function Surface({ layer, close }: { layer: Layer; close: Tap }) {
           </View>
         </View>
       )}
+      {toast}
     </Modal>
   );
 }
@@ -124,7 +125,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
         if (!errorWords(options).silent)
           await open(
             <SafeAreaView edges={['left', 'right']} style={{ padding: 16 }}>
-              <ErrorCard {...options} onDismiss={() => close()} />
+              <ErrorCard {...options} beforeAction={() => close()} onDismiss={() => {}} />
             </SafeAreaView>,
           );
       },
@@ -140,46 +141,52 @@ export function SheetHost({ children }: { children: ReactNode }) {
       },
     };
   }, []);
+  const notice = toast && (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{
+        position: 'absolute',
+        bottom: bottom + 72,
+        left: 24,
+        right: 24,
+        borderRadius: 32,
+        borderWidth: 0.5,
+        borderColor: p.edge,
+        backgroundColor: p.dark ? '#242428f0' : '#fffffff2',
+        paddingHorizontal: 18,
+        paddingVertical: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexDirection: 'row',
+      }}
+    >
+      {toast.face && <Image source={toast.face} style={{ width: 32, height: 32 }} resizeMode="contain" />}
+      <Text style={[textTheme.bodyMedium, { color: p.ink, textAlign: 'center', fontWeight: '500', flexShrink: 1 }]}>
+        {toast.text}
+      </Text>
+      {toast.action && (
+        <GlassTextButton
+          label={toast.actionLabel ?? 'Try again'}
+          onPressed={() => {
+            setToast(undefined);
+            toast.action?.();
+          }}
+        />
+      )}
+    </View>
+  );
   return (
     <Context.Provider value={sheets}>
       {children}
       {layers.map(layer => (
-        <Surface key={layer.id} layer={layer} close={() => sheets.close()} />
+        <Surface
+          key={layer.id}
+          layer={layer}
+          close={() => sheets.close()}
+          toast={layer === layers.at(-1) ? notice : null}
+        />
       ))}
-      {toast && (
-        <View
-          accessibilityLiveRegion="polite"
-          style={{
-            position: 'absolute',
-            bottom: bottom + 72,
-            left: 24,
-            right: 24,
-            borderRadius: 32,
-            borderWidth: 0.5,
-            borderColor: p.edge,
-            backgroundColor: p.dark ? '#242428f0' : '#fffffff2',
-            paddingHorizontal: 18,
-            paddingVertical: 12,
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexDirection: 'row',
-          }}
-        >
-          {toast.face && <Image source={toast.face} style={{ width: 32, height: 32 }} resizeMode="contain" />}
-          <Text style={[textTheme.bodyMedium, { color: p.ink, textAlign: 'center', fontWeight: '500', flexShrink: 1 }]}>
-            {toast.text}
-          </Text>
-          {toast.action && (
-            <GlassTextButton
-              label={toast.actionLabel ?? 'Try again'}
-              onPressed={() => {
-                setToast(undefined);
-                toast.action?.();
-              }}
-            />
-          )}
-        </View>
-      )}
+      {!layers.length && notice}
     </Context.Provider>
   );
 }
