@@ -83,6 +83,19 @@ simulator() {
   change expo/app/_layout.tsx '    void loadAppearance();' '    void loadAppearance();
     setTimeout(() => router.push("/wisp-gallery"), 15000);
     setTimeout(() => router.push("/measure"), 27000);'
+  # Record the signed-out route and its first layout, without printing any
+  # account data. A running process alone cannot tell us what it displayed.
+  change expo/app/_layout.tsx '    void loadAppearance();' '    console.info("neon-start root", Date.now());
+    void loadAppearance();'
+  change expo/app/gate.tsx '  const { state, auth, cheering } = useLogin();' '  const { state, auth, cheering } = useLogin();
+  console.info("neon-start gate", Date.now(), state.status);'
+  change expo/src/ui/SignInView.tsx '    <ScrollView
+      contentContainerStyle={{' '    <ScrollView
+      onLayout={event => {
+        const { width, height } = event.nativeEvent.layout;
+        console.info("neon-start landing", Date.now(), width, height);
+      }}
+      contentContainerStyle={{'
   change expo/src/features/dev/wispGalleryView.tsx "import { useState } from 'react';" "import { useEffect, useState } from 'react';"
   change expo/src/features/dev/wispGalleryView.tsx "useState<WispClip>('wave');" "useState<WispClip>('wave');
   useEffect(() => {
@@ -163,6 +176,7 @@ simulator() {
   at() { while ((SECONDS - begin < $1)); do sleep 0.2; done; }
   at 12
   capture start
+  grep -hF 'neon-start ' "$out/stdout.txt" "$out/stderr.txt" || true
   at 19
   capture gallery-sitting
   at 23
