@@ -1,22 +1,24 @@
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useState } from 'react';
 import { Pressable as NativePressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
+  useAnimatedReaction,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { scheduleOnRN } from 'react-native-worklets';
 import { usePaper } from '../theme';
 import { GlassIconButton, GlassTextButton } from './controls';
 import { BadgeDot } from './list';
 import { useNavigation } from './navigation';
 import { useModalClose } from './sheets';
-import { AmbientBackdrop, isCupertino } from './surfaces';
+import { AmbientBackdrop, isCupertino, useTabTarget } from './surfaces';
 import type { GlassPageProps, GlassTabBarProps } from './types';
 
 export function GlassPage({
@@ -37,12 +39,19 @@ export function GlassPage({
   const ios = isCupertino();
   const nav = useNavigation();
   const router = useRouter();
-  const target = useRef<ComponentRef<typeof View>>(null);
+  const target = useTabTarget();
   const [refreshing, setRefreshing] = useState(false);
+  const [folding, setFolding] = useState(false);
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler(e => {
     y.value = e.contentOffset.y;
   });
+  useAnimatedReaction(
+    () => y.value > 28,
+    (visible, previous) => {
+      if (visible !== previous) scheduleOnRN(setFolding, visible);
+    },
+  );
   const folded = useAnimatedStyle(() => ({
     opacity: modal ? 1 : interpolate(y.value, [28, 56], [0, 1], Extrapolation.CLAMP),
   }));
@@ -53,7 +62,7 @@ export function GlassPage({
   const blur = (
     <BlurView
       blurTarget={target}
-      blurMethod="dimezisBlurView"
+      blurMethod="dimezisBlurViewSdk31Plus"
       tint={p.dark ? 'dark' : 'light'}
       intensity={96}
       style={[StyleSheet.absoluteFill, { backgroundColor: p.strongFill }]}
@@ -105,7 +114,7 @@ export function GlassPage({
       </BlurTargetView>
       <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top + bar }}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, folded]}>
-          {blur}
+          {(modal || folding) && blur}
         </Animated.View>
         {!tab && (
           <View
@@ -195,7 +204,7 @@ export function GlassTabBar({
       {target && (
         <BlurView
           blurTarget={target}
-          blurMethod="dimezisBlurView"
+          blurMethod="dimezisBlurViewSdk31Plus"
           tint={p.dark ? 'dark' : 'light'}
           intensity={96}
           style={StyleSheet.absoluteFill}

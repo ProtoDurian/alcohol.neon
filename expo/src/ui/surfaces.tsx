@@ -1,6 +1,16 @@
 import { Canvas, Fill, Group, RadialGradient, vec } from '@shopify/react-native-skia';
 import { BlurView } from 'expo-blur';
-import { useEffect, useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import {
+  type ComponentRef,
+  createContext,
+  type RefObject,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable as NativePressable } from 'react-native-gesture-handler';
 import Animated, {
@@ -28,6 +38,22 @@ export function isCupertino() {
   return Platform.OS === 'ios';
 }
 const easing = Easing.bezier(...glassMotion.curve);
+export const GlassTarget = createContext<RefObject<ComponentRef<typeof View> | null> | undefined>(undefined);
+export const SetTabTarget = createContext<
+  ((target: RefObject<ComponentRef<typeof View> | null> | undefined) => void) | null
+>(null);
+
+export function useTabTarget(ready = true) {
+  const setTarget = useContext(SetTabTarget);
+  const target = useRef<ComponentRef<typeof View>>(null);
+  const focused = useIsFocused();
+  useLayoutEffect(() => {
+    if (!focused || !setTarget || !ready) return;
+    setTarget(target);
+    return () => setTarget(undefined);
+  }, [focused, setTarget, ready]);
+  return target;
+}
 
 function Glow({ at, size, color }: { at: [number, number]; size: [number, number]; color: string }) {
   const { width, height } = useWindowDimensions();
@@ -98,6 +124,7 @@ export function AmbientBackdrop({ children, accent, glows }: AmbientBackdropProp
 }
 export function Glass({ children, radius = 22, padding = 0, blur, strong, soft, style }: GlassProps) {
   const p = usePaper();
+  const target = useContext(GlassTarget);
   return (
     <View
       style={[
@@ -116,7 +143,15 @@ export function Glass({ children, radius = 22, padding = 0, blur, strong, soft, 
           padding,
         }}
       >
-        {blur && <BlurView tint={p.dark ? 'dark' : 'light'} intensity={96} style={StyleSheet.absoluteFill} />}
+        {blur && (
+          <BlurView
+            blurTarget={target}
+            blurMethod={target ? 'dimezisBlurViewSdk31Plus' : 'none'}
+            tint={p.dark ? 'dark' : 'light'}
+            intensity={96}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
         {soft && (
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
             <Defs>

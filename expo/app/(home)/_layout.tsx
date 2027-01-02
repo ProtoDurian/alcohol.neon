@@ -1,20 +1,20 @@
-import { BlurTargetView } from 'expo-blur';
 import { Tabs } from 'expo-router/js-tabs';
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, type RefObject, useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { usePaper } from '../../src/theme';
 import { GlassTabBar } from '../../src/ui';
 import { DebtBadge } from '../../src/ui/debtBadge';
+import { SetTabTarget } from '../../src/ui/surfaces';
 import { tabIcons } from '../../src/ui/tabs';
 
 export default function HomeTabs() {
   const p = usePaper();
   const [owed, setOwed] = useState(false);
-  const target = useRef<ComponentRef<typeof View>>(null);
+  const [target, setTarget] = useState<RefObject<ComponentRef<typeof View> | null>>();
   return (
     <DebtBadge.Provider value={setOwed}>
-      <BlurTargetView ref={target} style={{ flex: 1 }}>
+      <SetTabTarget.Provider value={setTarget}>
         <Tabs
           backBehavior="firstRoute"
           screenOptions={{ headerShown: false, lazy: true, tabBarStyle: { position: 'absolute' } }}
@@ -55,7 +55,7 @@ export default function HomeTabs() {
           <Tabs.Screen name="friends" />
           <Tabs.Screen name="me" />
         </Tabs>
-      </BlurTargetView>
+      </SetTabTarget.Provider>
     </DebtBadge.Provider>
   );
 }

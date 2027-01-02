@@ -1,4 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { BlurTargetView } from 'expo-blur';
 import {
   ImpactFeedbackStyle,
   impactAsync,
@@ -28,13 +29,13 @@ import {
   habitArt,
   Paper,
   PaperButton,
-  PaperCard,
   useNavigation,
   useReducedMotion,
   useSheets,
   Wisp,
 } from '../../ui';
 import { useDebtBadge } from '../../ui/debtBadge';
+import { GlassTarget, useTabTarget } from '../../ui/surfaces';
 import { useNfcDeepLinkService } from '../nfc/nfcDeepLinks';
 import { scanTag } from '../nfc/nfcService';
 import { BillingNotices } from '../subscription/billingNotices';
@@ -174,6 +175,7 @@ function Dashboard() {
   const zone = session.config?.timezone;
   const lastZone = useRef(zone);
   const ready = c.phase === 'ready';
+  const backdrop = useTabTarget(ready);
   const loadExtras = useCallback(async () => {
     const uid = session.userId;
     if (uid)
@@ -567,98 +569,102 @@ function Dashboard() {
     );
   }
   return (
-    <View style={{ flex: 1 }}>
-      <Paper />
-      <FlashList
-        ref={list}
-        data={rows}
-        getItemType={row => row.kind}
-        keyExtractor={row => (row.kind === 'habit' ? key(row.item) : row.kind)}
-        renderItem={({ item }) => render(item)}
-        ListHeaderComponent={header}
-        ListFooterComponent={
-          <>
-            {!plan.next && plan.scheduled > 0 && session.userId && (
-              <PlanHint user={session.userId} daysUsed={visits.daysUsed} />
-            )}
-            <SafetyNets c={c} summary={summary} />
-          </>
-        }
-        contentContainerStyle={{
-          paddingTop: top + (empty ? 56 : 0),
-          paddingBottom: bottom + 84 + (empty || c.stale ? 0 : 62) + (offer ? undoHeight + 12 : 0),
-        }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={async () => {
-              setRefreshing(true);
-              try {
-                await reload();
-              } finally {
-                setRefreshing(false);
+    <GlassTarget.Provider value={backdrop}>
+      <View style={{ flex: 1 }}>
+        <BlurTargetView ref={backdrop} style={{ flex: 1 }}>
+          <Paper />
+          <FlashList
+            ref={list}
+            data={rows}
+            getItemType={row => row.kind}
+            keyExtractor={row => (row.kind === 'habit' ? key(row.item) : row.kind)}
+            renderItem={({ item }) => render(item)}
+            ListHeaderComponent={header}
+            ListFooterComponent={
+              <>
+                {!plan.next && plan.scheduled > 0 && session.userId && (
+                  <PlanHint user={session.userId} daysUsed={visits.daysUsed} />
+                )}
+                <SafetyNets c={c} summary={summary} />
+              </>
+            }
+            contentContainerStyle={{
+              paddingTop: top + (empty ? 56 : 0),
+              paddingBottom: bottom + 84 + (empty || c.stale ? 0 : 62) + (offer ? undoHeight + 12 : 0),
+            }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={async () => {
+                  setRefreshing(true);
+                  try {
+                    await reload();
+                  } finally {
+                    setRefreshing(false);
+                  }
+                }}
+              />
+            }
+            onScrollBeginDrag={() => setRevealed(undefined)}
+            onScroll={e => {
+              const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+              const y = contentOffset.y;
+              setScrolled(y > 0);
+              if (y <= 2 || y + layoutMeasurement.height >= contentSize.height - 2 || y < anchor.current - 12) {
+                setPill(true);
+                anchor.current = y;
+              } else if (y > anchor.current + 20) {
+                setPill(false);
+                anchor.current = y;
               }
             }}
           />
-        }
-        onScrollBeginDrag={() => setRevealed(undefined)}
-        onScroll={e => {
-          const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
-          const y = contentOffset.y;
-          setScrolled(y > 0);
-          if (y <= 2 || y + layoutMeasurement.height >= contentSize.height - 2 || y < anchor.current - 12) {
-            setPill(true);
-            anchor.current = y;
-          } else if (y > anchor.current + 20) {
-            setPill(false);
-            anchor.current = y;
-          }
-        }}
-      />
-      {(empty || scrolled) && (
-        <Glass blur strong radius={0} style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
-          <View style={{ height: top }} />
-          {empty && topBar}
-        </Glass>
-      )}
-      <View
-        pointerEvents="box-none"
-        style={{ position: 'absolute', bottom: bottom + 68, left: 16, right: 16, alignItems: 'center', gap: 12 }}
-      >
-        {offer && offered && (
-          <View onLayout={e => setUndoHeight(e.nativeEvent.layout.height)}>
-            <PaperCard padding={12}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <Text style={{ color: p.ink }}>
-                  {offer.by === null
-                    ? `${offered.name ?? 'Habit'} done`
-                    : offer.by
-                      ? `${offer.by} ticked ${offered.name ?? 'Habit'}`
-                      : `${offered.name ?? 'Habit'} was already done`}
-                </Text>
-                {offer.by === null && <GlassTextButton label="Undo" onPressed={() => c.act(offered, 'undo')} />}
-              </View>
-            </PaperCard>
-          </View>
+        </BlurTargetView>
+        {(empty || scrolled) && (
+          <Glass blur strong radius={0} style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
+            <View style={{ height: top }} />
+            {empty && topBar}
+          </Glass>
         )}
-        {!empty && !c.stale && (
-          <Animated.View
-            style={pillStyle}
-            importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
-            accessibilityElementsHidden={!shown}
-            pointerEvents={shown ? 'auto' : 'none'}
-          >
-            <PaperButton
-              label="Add a habit"
-              semanticLabel={addLabel}
-              onPressed={add}
-              expand={false}
-              icon={<Text style={{ fontSize: 24, color: p.onAccent }}>+</Text>}
-            />
-          </Animated.View>
-        )}
+        <View
+          pointerEvents="box-none"
+          style={{ position: 'absolute', bottom: bottom + 68, left: 16, right: 16, alignItems: 'center', gap: 12 }}
+        >
+          {offer && offered && (
+            <View onLayout={e => setUndoHeight(e.nativeEvent.layout.height)}>
+              <Glass blur strong padding={12}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Text style={{ color: p.ink }}>
+                    {offer.by === null
+                      ? `${offered.name ?? 'Habit'} done`
+                      : offer.by
+                        ? `${offer.by} ticked ${offered.name ?? 'Habit'}`
+                        : `${offered.name ?? 'Habit'} was already done`}
+                  </Text>
+                  {offer.by === null && <GlassTextButton label="Undo" onPressed={() => c.act(offered, 'undo')} />}
+                </View>
+              </Glass>
+            </View>
+          )}
+          {!empty && !c.stale && (
+            <Animated.View
+              style={pillStyle}
+              importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
+              accessibilityElementsHidden={!shown}
+              pointerEvents={shown ? 'auto' : 'none'}
+            >
+              <PaperButton
+                label="Add a habit"
+                semanticLabel={addLabel}
+                onPressed={add}
+                expand={false}
+                icon={<Text style={{ fontSize: 24, color: p.onAccent }}>+</Text>}
+              />
+            </Animated.View>
+          )}
+        </View>
+        {flight && <Flight {...flight} />}
       </View>
-      {flight && <Flight {...flight} />}
-    </View>
+    </GlassTarget.Provider>
   );
 }
