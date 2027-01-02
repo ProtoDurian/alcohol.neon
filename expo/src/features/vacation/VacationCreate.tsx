@@ -125,8 +125,8 @@ export function VacationCreate() {
     nav = useNavigation();
   const { stakes } = useFeatures();
   const params = useScreenParams<{ controller?: VacationController }>();
-  const [fallback] = useState(() => new VacationController(session));
-  const c: VacationController = params.controller ?? fallback;
+  const [controller] = useState(() => params.controller ?? new VacationController(session));
+  const c: VacationController = controller;
   const [start, setStart] = useState<Date>(),
     [end, setEnd] = useState<Date>();
   const [timezone, setTimezone] = useState<string>(),
