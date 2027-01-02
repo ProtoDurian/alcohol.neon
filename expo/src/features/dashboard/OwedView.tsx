@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
 import type { Problem } from '../../core/problem';
 import { useSession } from '../../session/hooks';
-import { usePaper } from '../../theme';
+import { appColors, textTheme, usePaper } from '../../theme';
 import {
   AppLoader,
   ErrorCard,
@@ -90,18 +90,20 @@ export function OwedView() {
       ) : (
         <>
           {error && <ErrorCard {...failure} problem={error} />}
-          <Glass padding={18} style={{ gap: 8 }}>
-            <Text style={{ color: p.muted }}>Total</Text>
-            <Text style={{ color: p.ink, fontSize: 34, fontWeight: '700' }}>
-              {formatMoney(owed.total, owed.currency, true)}
-            </Text>
-            <Text style={{ color: p.muted }}>
-              {count === 0
-                ? 'Nothing owed. Nice work.'
-                : count === 1
-                  ? 'From 1 missed day. It goes to the charity you picked for that habit.'
-                  : `From ${count} missed days. It goes to the charity you picked for each habit.`}
-            </Text>
+          <Glass padding={20} style={{ marginTop: 8 }}>
+            <View style={{ gap: 4 }}>
+              <Text style={[textTheme.labelLarge, { color: p.muted, fontWeight: '600' }]}>Total</Text>
+              <Text style={[textTheme.displaySmall, { color: count ? appColors.fail : p.ink, fontWeight: '700' }]}>
+                {formatMoney(owed.total, owed.currency, true)}
+              </Text>
+              <Text style={[textTheme.bodyMedium, { color: p.muted }]}>
+                {count === 0
+                  ? 'Nothing owed. Nice work.'
+                  : count === 1
+                    ? 'From 1 missed day. It goes to the charity you picked for that habit.'
+                    : `From ${count} missed days. It goes to the charity you picked for each habit.`}
+              </Text>
+            </View>
           </Glass>
           {failed > 0 && (
             <Glass padding={18} style={{ gap: 10, marginTop: 12 }}>

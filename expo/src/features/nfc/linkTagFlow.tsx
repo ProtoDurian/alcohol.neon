@@ -1,11 +1,13 @@
 import type { Problem } from '../../core/problem';
 import { useSession } from '../../session/hooks';
-import { ErrorCard, GlassButton, GlassMessage, useSheets } from '../../ui';
+import { usePaper } from '../../theme';
+import { ErrorCard, GlassButton, GlassMessage, LoadingRing, useSheets } from '../../ui';
 import { cancelScan, scanTag } from './nfcService';
 
 export function useLinkTag() {
   const session = useSession();
   const sheets = useSheets();
+  const p = usePaper();
   return async function runLinkTagFlow({
     habitId,
     habitName,
@@ -23,7 +25,12 @@ export function useLinkTag() {
         <GlassMessage
           title={`Link a tag to "${habitName}"`}
           body="Hold your phone near the NFC tag…"
-          actions={<GlassButton label="Cancel" secondary onPressed={cancelScan} />}
+          actions={
+            <>
+              <LoadingRing size={22} stroke={2.5} color={p.accent} />
+              <GlassButton label="Cancel" secondary onPressed={cancelScan} />
+            </>
+          }
         />,
         { dismissible: false },
       );

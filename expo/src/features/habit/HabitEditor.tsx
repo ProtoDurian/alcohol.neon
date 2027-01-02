@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import type { FriendWatcherRes } from '../../api/zinc';
 import type { Problem } from '../../core/problem';
 import { useFeatures, useSession } from '../../session/hooks';
+import { usePaper } from '../../theme';
 import {
   AppLoader,
   ErrorCard,
@@ -22,6 +23,7 @@ import {
 } from '../../ui';
 import { useLinkTag } from '../nfc/linkTagFlow';
 import { ConsentService, useConsentService } from '../payment/consentService';
+import { Icon } from '../profile/icons';
 import { ProofTile } from '../strava/ProofTile';
 import { Days, NameField, usePickers } from './fields';
 import { clock, HabitDraft, leadFromClocks, parseTime, reminderSummary } from './habitDraft';
@@ -30,6 +32,7 @@ import { fieldLine, requestFor, updateHabit } from './saveHabit';
 import { TimePanel } from './TimePanel';
 
 export default function HabitEditor() {
+  const p = usePaper();
   const { habitId, initialEnabled = true } = useScreenParams<{ habitId: string; initialEnabled?: boolean }>();
   const card = useConsentService();
   const session = useSession();
@@ -273,11 +276,13 @@ export default function HabitEditor() {
             }
           >
             <GlassRow
+              leading={<Icon name="clockRound" size={24} color={p.ink} />}
               title="Habit time"
               subtitle={draft.habitTime === null ? 'Anytime' : clock(draft.habitTime)}
               onTap={() => timePanel(false)}
             />
             <GlassRow
+              leading={<Icon name="bellRound" size={24} color={p.ink} />}
               title="Reminder time"
               subtitle={reminderSummary(draft.habitTime, draft.reminder, draft.reminderOffset)}
               onTap={() => timePanel(true)}
@@ -287,12 +292,17 @@ export default function HabitEditor() {
             {money && stakes && (
               <>
                 <GlassRow
+                  leading={<Icon name="owed" size={24} color={p.accent} />}
                   title="Money"
                   value={stakeLabel}
                   onTap={editMoney}
                   trailing={<GlassTextButton label="Remove money stake" onPressed={() => setStake('0')} />}
                 />
-                <GlassRow title={draft.charityName ?? 'Choose a charity'} onTap={charity} />
+                <GlassRow
+                  leading={<Icon name="heart" size={24} color={p.ink} />}
+                  title={draft.charityName ?? 'Choose a charity'}
+                  onTap={charity}
+                />
               </>
             )}
             {friendsError && (
@@ -300,6 +310,7 @@ export default function HabitEditor() {
             )}
             {!!friends.length && (
               <GlassRow
+                leading={<Icon name="campaign" size={24} color={p.accent} />}
                 title="Tell my friends"
                 value={friends.length === 1 ? (friends[0].username ?? '') : `${friends.length} friends`}
                 onTap={friendsSaving ? undefined : editFriends}
@@ -307,13 +318,19 @@ export default function HabitEditor() {
               />
             )}
             {((stakes && !money) || canAddFriends) && (
-              <GlassRow title={stakes ? 'Add a stake' : 'Add friends'} onTap={addStake} />
+              <GlassRow
+                leading={<Icon name="addRound" size={24} color={p.accent} />}
+                accent
+                title={stakes ? 'Add a stake' : 'Add friends'}
+                onTap={addStake}
+              />
             )}
           </GlassSection>
           <GlassHeading text="Proof" />
           <ProofTile habitId={habitId} />
           <Glass>
             <GlassRow
+              leading={<Icon name="nfc" size={24} color={p.ink} />}
               title="Link NFC tag"
               subtitle="Tap a sticker to complete this habit"
               onTap={() => link({ habitId, habitName: name || 'this habit' })}
@@ -326,7 +343,12 @@ export default function HabitEditor() {
               subtitle={stakes ? 'No checks or charges while paused' : 'No checks while paused'}
               trailing={<GlassSwitch value={!enabled} onChanged={paused => setEnabled(!paused)} />}
             />
-            <GlassRow title="Delete habit" destructive onTap={remove} />
+            <GlassRow
+              leading={<Icon name="trash" size={24} color={p.error} />}
+              title="Delete habit"
+              destructive
+              onTap={remove}
+            />
           </GlassSection>
         </>
       )}

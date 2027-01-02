@@ -40,8 +40,7 @@ test('page loaders sit below their own header at the same height as Flutter', ()
     expect(loader?.index).toBeGreaterThan(source.indexOf('<GlassPage'));
   }
   const tag = files.find(f => f.path.endsWith('/TapCompleteView.tsx'))?.text ?? '';
-  expect(tag).toContain('width={30} height={30}');
-  expect(tag).toContain('strokeWidth={3}');
+  expect(tag).toContain('<LoadingRing size={30} stroke={3}');
   expect(tag).not.toContain('<AppLoader');
 });
 

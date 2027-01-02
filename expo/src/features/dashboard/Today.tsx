@@ -190,12 +190,15 @@ function Empty({ add, follow, label }: { add: () => void; follow: boolean; label
             color: p.muted,
             fontSize: 15,
             lineHeight: 21.4,
-            letterSpacing: -0.1,
+            letterSpacing: -0.23,
+            width: '100%',
             textAlign: 'center',
             marginTop: -5,
           }}
         >
-          Choose what to do and on which days.{follow ? ' Your timezone already follows your phone.' : ''}
+          {follow
+            ? 'Choose what to do and on which days. Your timezone already follows your phone.'
+            : 'Choose what to do and on which days.'}
         </Text>
         <Pressable
           onPress={add}
@@ -263,6 +266,7 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
   const [scrolled, setScrolled] = useState(false);
   const [undoHeight, setUndoHeight] = useState(0);
   const [headerVisible, setHeaderVisible] = useState(true);
+  const scrollState = useRef({ scrolled: false, headerVisible: true, pill: true });
   const headerHeight = useRef(0);
   const doneButton = useRef<ComponentRef<typeof View>>(null);
   const donePress = usePressScale(0.98);
@@ -855,13 +859,23 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
             onScroll={e => {
               const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
               const y = contentOffset.y;
-              setHeaderVisible(y < headerHeight.current);
-              setScrolled(y > 0);
+              const state = scrollState.current;
+              const visible = y < headerHeight.current;
+              if (visible !== state.headerVisible) {
+                state.headerVisible = visible;
+                setHeaderVisible(visible);
+              }
+              if (state.scrolled !== y > 0) {
+                state.scrolled = y > 0;
+                setScrolled(state.scrolled);
+              }
               if (y <= 2 || y + layoutMeasurement.height >= contentSize.height - 2 || y < anchor.current - 12) {
-                setPill(true);
+                if (!state.pill) setPill(true);
+                state.pill = true;
                 anchor.current = y;
               } else if (y > anchor.current + 20) {
-                setPill(false);
+                if (state.pill) setPill(false);
+                state.pill = false;
                 anchor.current = y;
               }
             }}

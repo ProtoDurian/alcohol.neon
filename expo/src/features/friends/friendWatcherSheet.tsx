@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, Pressable as Touch, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Text, Pressable as Touch, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
   interpolateColor,
@@ -12,7 +12,15 @@ import Svg, { Path } from 'react-native-svg';
 import type { Result } from '../../core/problem';
 import type { Friend } from '../../data/contracts';
 import { glassMotion, textTheme, usePaper } from '../../theme';
-import { ErrorCard, Glass, GlassButton, GlassSearchField, GlassTextButton, useReducedMotion } from '../../ui';
+import {
+  ErrorCard,
+  Glass,
+  GlassButton,
+  GlassSearchField,
+  GlassTextButton,
+  LoadingRing,
+  useReducedMotion,
+} from '../../ui';
 import { pickedFriends, pickerView, selectRows, stillFriends, togglePick } from './friendPickerRules';
 import { FriendAvatar } from './friendsView';
 
@@ -110,7 +118,7 @@ export function FriendPicker({
   const small = { fontSize: 13, lineHeight: 18, color: p.muted };
 
   function body() {
-    if (!friends) return <ActivityIndicator color={p.muted} style={{ padding: 24 }} />;
+    if (!friends) return <LoadingRing size={18} stroke={2} color={p.muted} style={{ padding: 24 }} />;
     if (!friends.ok) {
       return (
         <ErrorCard

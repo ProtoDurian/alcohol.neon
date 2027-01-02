@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, Modal, Text, View } from 'react-native';
+import { Modal, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { textTheme, usePaper } from '../../theme';
-import { Glass, GlassButton, GlassTextButton, type Sheets, useSheets } from '../../ui';
+import { Glass, GlassButton, GlassTextButton, LoadingRing, type Sheets, useSheets } from '../../ui';
 
 function ConsentExplainer() {
   const p = usePaper();
@@ -44,7 +44,7 @@ export function ConsentConfirming() {
         style={[{ flex: 1, justifyContent: 'center', paddingHorizontal: 40, backgroundColor: '#0000008a' }, style]}
       >
         <Glass blur strong padding={24}>
-          <ActivityIndicator size="large" color={p.accent} />
+          <LoadingRing stroke={3} color={p.accent} />
           <Text style={[textTheme.titleMedium, { color: p.ink, textAlign: 'center', marginTop: 18 }]}>
             Confirming your card…
           </Text>

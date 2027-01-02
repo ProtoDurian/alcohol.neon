@@ -1,11 +1,10 @@
 import { requireNativeModule } from 'expo';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, View } from 'react-native';
+import { Image, View } from 'react-native';
 import type { ConfigurationPrincipalRes, PaymentConsentRes } from '../../api/zinc';
 import type { Problem } from '../../core/problem';
 import { useFeatures, useSession } from '../../session/hooks';
 import { deviceTimezone, timezoneSettledMessage } from '../../session/timezone';
-import { usePaper } from '../../theme';
 import {
   ErrorCard,
   ErrorPage,
@@ -17,6 +16,7 @@ import {
   GlassSection,
   GlassSwitch,
   GlassTextButton,
+  LoadingRing,
   useNavigation,
   useSheets,
 } from '../../ui';
@@ -43,7 +43,6 @@ export function SettingsView() {
   const { stakes } = useFeatures();
   const nav = useNavigation();
   const sheets = useSheets();
-  const p = usePaper();
   const [config, setConfig] = useState<ConfigurationPrincipalRes | null>(null);
   const [cardRecord, setConsent] = useState<{ generation: number; value: PaymentConsentRes } | null>(null);
   const generation = session.generation;
@@ -227,7 +226,7 @@ export function SettingsView() {
     if (consentBusy || consentLoading)
       return (
         <GlassRow
-          leading={<ActivityIndicator size="small" color={p.accent} />}
+          leading={<LoadingRing size={18} stroke={2} />}
           title={consentBusy ? 'Updating your card…' : 'Checking card status…'}
         />
       );

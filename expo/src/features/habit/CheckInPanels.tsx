@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSession } from '../../session/hooks';
 import { usePaper } from '../../theme';
-import { GlassButton, GlassFooter, GlassRow, GlassTextButton, useNavigation } from '../../ui';
+import { GlassButton, GlassFooter, GlassRow, GlassTextButton, LoadingRing, useNavigation } from '../../ui';
 import { cancelScan } from '../nfc/nfcService';
 import { type NfcState, TagScanner } from '../nfc/tagScanner';
 import { ActivityList } from '../strava/ActivityChooser';
@@ -50,7 +50,7 @@ export function StickerPanel({ draft, state, change }: { draft: HabitDraft; stat
       {busy ? (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 }}>
-            <ActivityIndicator size={22} color={p.accent} />
+            <LoadingRing size={22} stroke={3} color={p.accent} track={p.edge} />
             <Text style={{ flexShrink: 1, color: p.ink, fontWeight: '600' }}>Hold your phone near the sticker.</Text>
           </View>
           <GlassTextButton label="Cancel scan" onPressed={cancelScan} />
