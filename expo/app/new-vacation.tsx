@@ -1,4 +1,1 @@
-// S1
-export default function VacationCreateView() {
-  return null;
-}
+export { VacationCreate as default } from '../src/features/vacation/VacationCreate';

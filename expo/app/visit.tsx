@@ -1,4 +1,1 @@
-// S1
-export default function VisitSheet() {
-  return null;
-}
+export { VisitSheet as default } from '../src/features/visit/VisitSheet';

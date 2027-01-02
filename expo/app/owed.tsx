@@ -1,4 +1,1 @@
-// S1
-export default function OwedView() {
-  return null;
-}
+export { OwedView as default } from '../src/features/dashboard/OwedView';

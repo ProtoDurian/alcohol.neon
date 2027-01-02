@@ -1,10 +1,1 @@
-import { GlassPage } from '../../src/ui';
-
-// S1
-export default function DashboardView() {
-  return (
-    <GlassPage title="Today" tab>
-      {null}
-    </GlassPage>
-  );
-}
+export { Today as default } from '../../src/features/dashboard/Today';
