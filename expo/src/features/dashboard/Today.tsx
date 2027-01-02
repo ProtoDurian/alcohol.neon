@@ -30,6 +30,7 @@ import { PushService } from '../../services/pushService';
 import { useSession } from '../../session/hooks';
 import { glassMotion, usePaper } from '../../theme';
 import {
+  AmbientBackdrop,
   ErrorCard,
   ErrorPage,
   Glass,
@@ -601,7 +602,15 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
     void impactAsync(ImpactFeedbackStyle.Medium);
     await c.act(h, 'tick');
   }
-  if (c.error) return <ErrorPage problem={c.error} screen="today" doing="open Today" onRetry={() => c.load()} />;
+  if (c.error)
+    return (
+      <AmbientBackdrop>
+        {/* In the middle of what the status bar and the tab bar leave free. */}
+        <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + 56 }}>
+          <ErrorPage problem={c.error} screen="today" doing="open Today" onRetry={() => c.load()} />
+        </View>
+      </AmbientBackdrop>
+    );
   if (!ready) return <GlassLoadingScreen />;
   const add = () => {
     void impactAsync(ImpactFeedbackStyle.Light);

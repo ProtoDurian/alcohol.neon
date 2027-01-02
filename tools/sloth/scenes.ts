@@ -296,6 +296,13 @@ export const scenes: Scene[] = [
   scene('load-edit-habit', 'edit-habit', loading, waits('Habit/user-1/h1')),
   scene('load-settings', 'settings', loading, waits('Configuration/me')),
   scene('load-tap', 'tap-complete', loading, waits('NfcTag/user-1/abc123')),
+  // No answer is a 404: the page that says so.
+  ...(
+    [
+      ['today', 'Habit/user-1/overview'],
+      ['owed', 'Penalty/user-1/owed'],
+    ] as const
+  ).map(([page, path]) => scene(`error-${page}`, page, [17, 300, 1000], { data: { [path]: undefined } })),
   ...clips.map(clip =>
     scene(
       `clip-${clip}`,

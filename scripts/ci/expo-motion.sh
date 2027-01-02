@@ -226,7 +226,30 @@ fail() {
   status=1
 }
 picture() { adb exec-out screencap -p >"$out/$1.png"; }
-link() { adb shell am start -W -a android.intent.action.VIEW -d "$pkg:///$1" "$pkg" >/dev/null; }
+# am ends with 0 even when nothing starts, so its words decide.
+link() {
+  local said
+  said=$(adb shell am start -W -a android.intent.action.VIEW -d "$pkg:///$1" "$pkg" 2>&1) || true
+  if [[ $said == *Error:* || $said != *"Status: ok"* ]]; then
+    echo "$said"
+    fail "the link to $1 did not open"
+  fi
+}
+# As a home screen does it: ask for the component, then start that. Without
+# one, am finds only filters that also have the category DEFAULT.
+launch() {
+  local component said
+  component=$(adb shell cmd package resolve-activity --brief \
+    -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" |
+    tr -d '\r' | grep -F "$pkg/" | tail -n 1) || true
+  if [[ -z $component ]]; then
+    fail "$player: no launcher activity"
+    return
+  fi
+  said=$(adb shell am start -W -n "$component" 2>&1) || true
+  echo "$said" | tee "$out/$player-launch.txt"
+  if [[ $said == *Error:* || $said != *"Status: ok"* ]]; then fail "$player: launcher failed"; fi
+}
 android_exit() {
   echo "Recent exits for $pkg"
   adb shell dumpsys activity exit-info "$pkg" | sed -n '1,36p' || true
@@ -263,8 +286,7 @@ for player in native skia; do
   adb uninstall "$pkg" >/dev/null 2>&1 || true
   adb install -g "$apps/$player.apk" >/dev/null
   adb logcat -c
-  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" |
-    tee "$out/$player-launch.txt" || fail "$player: launcher failed"
+  launch
   sleep 20
   picture "$player-start"
   alive "$player start"

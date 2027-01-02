@@ -79,7 +79,9 @@ export function OwedView() {
     <GlassPage title="Owed" onRefresh={load} onBack={() => nav.pop(changed.current)}>
       {!owed ? (
         error ? (
-          <ErrorPage {...failure} problem={error} />
+          <View style={{ marginTop: 40 }}>
+            <ErrorPage {...failure} problem={error} />
+          </View>
         ) : (
           <View style={{ height: 240 }}>
             <AppLoader />
