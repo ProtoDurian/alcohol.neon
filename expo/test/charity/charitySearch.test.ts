@@ -8,6 +8,8 @@ import {
   charityCountryNames,
   countryName,
 } from '../../src/features/charity/charitySearch';
+import { HabitDraft } from '../../src/features/habit/habitDraft';
+import { requestFor } from '../../src/features/habit/saveHabit';
 
 function repo(reply: (u: URL) => Promise<CharityPrincipalRes[]>) {
   return repositories(
@@ -86,4 +88,22 @@ test('names countries and unknown codes', () => {
   expect(CharityCause.from({ key: 'water', name: 'Society > Clean Water' })).toEqual(
     new CharityCause('water', 'Clean Water', 'Society'),
   );
+});
+
+test('the picked charity id goes into the create and edit requests, even with a different saved charity', async () => {
+  const search = new CharitySearch({
+    savedId: 'old',
+    charities: repo(async () => [
+      { id: 'old', name: 'One' },
+      { id: 'picked', name: 'Two' },
+    ]),
+  });
+  await search.search();
+  const draft = new HabitDraft();
+  draft.stakeCents = 250;
+  draft.charityId = search.results?.[1]?.id ?? null;
+  expect(requestFor(draft, 'UTC').charityId).toBe('picked');
+  expect(requestFor(draft, 'UTC', '3.00').charityId).toBe('picked');
+  expect(requestFor(draft, 'UTC', '0').charityId).toBeNull();
+  search.dispose();
 });

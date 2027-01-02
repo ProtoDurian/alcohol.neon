@@ -16,6 +16,7 @@ import {
   PaperButton,
   useNavigation,
   useScreenParams,
+  useSheets,
 } from '../../ui';
 import { showUpgradeSheet } from '../subscription/upgradeSheet';
 import { dateOnly, plusDays } from '../visit/visitStreak';
@@ -122,7 +123,8 @@ function Calendar({
 export function VacationCreate() {
   const session = useSession(),
     p = usePaper(),
-    nav = useNavigation();
+    nav = useNavigation(),
+    sheets = useSheets();
   const { stakes } = useFeatures();
   const params = useScreenParams<{ controller?: VacationController }>();
   const [controller] = useState(() => params.controller ?? new VacationController(session));
@@ -167,11 +169,15 @@ export function VacationCreate() {
     setBusy(false);
     if (res.ok) nav.pop(true);
     else if (res.problem.code === 'tier_insufficient' && res.problem.data?.limitKey !== 'ent.vacation.days.max')
-      void showUpgradeSheet(nav, {
-        limit: 'vacations',
-        title: 'No vacations left this year',
-        message: 'You have used all the vacations your plan gives this year.',
-      });
+      void showUpgradeSheet(
+        nav,
+        {
+          limit: 'vacations',
+          title: 'No vacations left this year',
+          message: 'You have used all the vacations your plan gives this year.',
+        },
+        sheets,
+      );
     else if (Object.keys(res.problem.errors ?? {}).length)
       setDatesError('These dates won’t work. They may overlap another vacation.');
     else setError(res.problem);

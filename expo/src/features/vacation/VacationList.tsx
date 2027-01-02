@@ -71,14 +71,18 @@ export function VacationList() {
   const showLimit = () => {
     const key = tierLabel(c.plan?.key ?? '');
     const plan = key ? `Your ${key} plan` : 'Your plan';
-    void showUpgradeSheet(nav, {
-      limit: 'vacations',
-      title: allowed === 0 ? 'Vacations need a paid plan' : 'No vacations left this year',
-      message:
-        allowed === 0
-          ? 'A vacation pauses every habit while you are away.'
-          : `${plan} gives ${allowed} vacation${allowed === 1 ? '' : 's'} a year, and you have used ${c.usedThisYear}. You can add more from 1 January.`,
-    });
+    void showUpgradeSheet(
+      nav,
+      {
+        limit: 'vacations',
+        title: allowed === 0 ? 'Vacations need a paid plan' : 'No vacations left this year',
+        message:
+          allowed === 0
+            ? 'A vacation pauses every habit while you are away.'
+            : `${plan} gives ${allowed} vacation${allowed === 1 ? '' : 's'} a year, and you have used ${c.usedThisYear}. You can add more from 1 January.`,
+      },
+      sheets,
+    );
   };
   const schedule = () => (c.atLimit ? showLimit() : nav.push('new-vacation', { controller: c }));
   const active = c.items.filter(i => i.status === 'active'),
