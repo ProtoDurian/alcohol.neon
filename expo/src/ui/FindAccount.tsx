@@ -32,14 +32,35 @@ export function FindAccount({ apple = false }: { apple?: boolean }) {
       ) : step === 'apple' ? (
         <>
           <Text style={[textTheme.bodyLarge, { color: p.muted }]}>Apple may have hidden your real email.</Text>
-          <Text style={[textTheme.bodyLarge, { color: p.ink }]}>
-            1. On your iPhone, open Settings.{'\n'}2. Tap your name. Then tap Sign in with Apple.{'\n'}3. Tap LazyTax.
-            Copy the email.
-          </Text>
+          {[
+            ['On your iPhone, open ', 'Settings', '.'],
+            ['Tap your name. Then tap ', 'Sign in with Apple', '.'],
+            ['Tap ', 'LazyTax', '. Copy the email.'],
+          ].map(([before, key, after], index) => (
+            <View key={key} style={{ flexDirection: 'row', gap: 12 }}>
+              <View
+                style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 13,
+                  backgroundColor: p.dark ? '#21507899' : '#b3e3ff66',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ color: p.ink, fontWeight: '600', fontSize: 15 }}>{index + 1}</Text>
+              </View>
+              <Text style={[textTheme.bodyLarge, { flex: 1, lineHeight: 22, paddingTop: 2, color: p.ink }]}>
+                {before}
+                <Text style={{ fontWeight: '600' }}>{key}</Text>
+                {after}
+              </Text>
+            </View>
+          ))}
           <Text style={[textTheme.bodyLarge, { color: p.muted }]}>
             No iPhone? Look on{' '}
             <Text
-              style={{ color: p.link, textDecorationLine: 'underline' }}
+              style={{ color: p.accent, fontWeight: '600' }}
               onPress={() => void Linking.openURL('https://account.apple.com')}
             >
               account.apple.com

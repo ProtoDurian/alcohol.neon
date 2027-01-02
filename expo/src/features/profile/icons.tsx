@@ -5,6 +5,10 @@ import { PaperTile } from '../../ui';
 
 // Google's Material icons (Apache 2.0), the ones the Flutter screens use.
 const paths = {
+  payments: 'M2 4h18v12H2V4zm2 2v8h14V6H4zm18 2v12H6v-2h14V8h2zM11 7a3 3 0 1 0 0 6 3 3 0 1 0 0-6z',
+  shield:
+    'M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5L12 1zm0 2.2 7 3.1V11c0 4.5-3 8.7-7 9.9-4-1.2-7-5.4-7-9.9V6.3z',
+  deleteOutline: 'M6 7h12v12c0 1.1-.9 2-2 2H8a2 2 0 0 1-2-2V7zm2 2v10h8V9H8zM5 4h4l1-1h4l1 1h4v2H5z',
   closeRound:
     'M5 5a1 1 0 0 1 1.4 0l5.6 5.6L17.6 5A1 1 0 0 1 19 6.4L13.4 12l5.6 5.6a1 1 0 0 1-1.4 1.4L12 13.4 6.4 19A1 1 0 0 1 5 17.6l5.6-5.6L5 6.4A1 1 0 0 1 5 5',
   mailOutline:

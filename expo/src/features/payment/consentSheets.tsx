@@ -3,24 +3,50 @@ import { Modal, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { textTheme, usePaper } from '../../theme';
 import { Glass, GlassButton, GlassTextButton, LoadingRing, type Sheets, useSheets } from '../../ui';
+import { Icon } from '../profile/icons';
 
 function ConsentExplainer() {
   const p = usePaper();
   const sheets = useSheets();
   return (
     <View style={{ paddingHorizontal: 24, paddingBottom: 12, gap: 8 }}>
-      <Text style={[textTheme.titleLarge, { color: p.ink }]}>Add a card to stake</Text>
+      <View
+        style={{
+          width: 48,
+          height: 48,
+          borderRadius: 24,
+          backgroundColor: p.track,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Icon name="card" size={24} />
+      </View>
+      <Text style={[textTheme.titleLarge, { color: p.ink, fontWeight: '700', marginTop: 4 }]}>Add a card to stake</Text>
       <Text style={[textTheme.bodyMedium, { color: p.muted }]}>
         A money stake needs a card on file. You add it with our payment partner Airwallex.
       </Text>
-      {[
-        ['Charged only when you miss', 'Your stake goes to your charity for each missed day. Nothing is charged now.'],
-        ['Kept by Airwallex', 'Airwallex holds your card details securely. LazyTax never sees them.'],
-        ['Remove it any time', 'In Settings. Staked habits stop charging until you add a card again.'],
-      ].map(([title, body]) => (
-        <View key={title} style={{ marginTop: 8 }}>
-          <Text style={[textTheme.bodyLarge, { fontWeight: '600', color: p.ink }]}>{title}</Text>
-          <Text style={[textTheme.bodyMedium, { color: p.muted }]}>{body}</Text>
+      {(
+        [
+          [
+            'payments',
+            'Charged only when you miss',
+            'Your stake goes to your charity for each missed day. Nothing is charged now.',
+          ],
+          ['shield', 'Kept by Airwallex', 'Airwallex holds your card details securely. LazyTax never sees them.'],
+          [
+            'deleteOutline',
+            'Remove it any time',
+            'In Settings. Staked habits stop charging until you add a card again.',
+          ],
+        ] as const
+      ).map(([icon, title, body]) => (
+        <View key={title} style={{ marginTop: 6, flexDirection: 'row', gap: 14 }}>
+          <Icon name={icon} size={22} color={icon === 'payments' ? p.accent : p.muted} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[textTheme.bodyLarge, { fontWeight: '600', color: p.ink }]}>{title}</Text>
+            <Text style={[textTheme.bodyMedium, { color: p.muted }]}>{body}</Text>
+          </View>
         </View>
       ))}
       <View style={{ marginTop: 16 }}>
