@@ -294,14 +294,28 @@ export function TodayTop({
           <View pointerEvents="none" style={{ position: 'absolute', top: -6 }}>
             <WispBranch wispLeft={wispLeft} wispWidth={284} />
           </View>
-          <View pointerEvents="none" style={{ position: 'absolute', top: -6, left: wispLeft }}>
-            <Wisp
-              width={284}
-              still={still}
-              paused={paused}
-              clip={clip ?? (win ? 'hangNap' : 'swing')}
-              hide={!clip || clip === 'climb' || clip === 'swing' || clip === 'hangNap' ? hide : undefined}
-            />
+          {/* Today's top is painted over the list, as in Flutter. The measuring page's poses are higher: cut them there. */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: -106,
+              left: 0,
+              right: 0,
+              height: 282,
+              paddingTop: 100,
+              overflow: clip ? 'hidden' : 'visible',
+            }}
+          >
+            <View style={{ marginLeft: wispLeft }}>
+              <Wisp
+                width={284}
+                still={still}
+                paused={paused}
+                clip={clip ?? (win ? 'hangNap' : 'swing')}
+                hide={!clip || clip === 'climb' || clip === 'swing' || clip === 'hangNap' ? hide : undefined}
+              />
+            </View>
           </View>
           <Svg width={124} height={112} style={{ position: 'absolute', right: 14, top: 27 }}>
             <Path

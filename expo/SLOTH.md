@@ -3,7 +3,7 @@
 Each scene was drawn twice, by Flutter and by Expo, at the same moments, with the same made-up data.
 Goal: the sloth within 2 points, the same clip, the same moment within one frame, nothing missing.
 
-**Now: 52 of 54 scenes are right, in light and in dark.** The other two are demo pages of the dev menu, left alone.
+**Now: 82 of 84 scenes are right, in light and in dark.** The other two are demo pages of the dev menu, left alone.
 **Not seen yet: a real iPhone**, and the native players in these pictures.
 
 Places are `x, y, width × height` in points, on a phone of 412 × 915 with 40 above and 24 below.
@@ -31,6 +31,19 @@ Places are `x, y, width × height` in points, on a phone of 412 × 915 with 40 a
 | 13  | Strava connects; a sticker is scanned | A turning ring, 20 and 22 wide                                                                                                                                                                                                             | A sloth of 20 and 30                                                                                                                  | The ring, by the code; the renderer does not draw these two                                                                                       |
 | 14  | Today, its sections                   | `dashboard_view.dart`: each section comes in one step after the one before                                                                                                                                                                 | Cards and hints shared a step                                                                                                         | Flutter's steps                                                                                                                                   |
 | 15  | A change of pose                      | `AnimatedSwitcher`: both poses on one middle                                                                                                                                                                                               | The old pose kept its corner                                                                                                          | One middle                                                                                                                                        |
+| 16  | Today and Money owed cannot load      | `widgets/error_card.dart`: the sky, the sloth on the floor of its box, then the card                                                                                                                                                       | Today: no sky, 20 lower. Money owed: 40 higher                                                                                        | Right                                                                                                                                             |
+| 17  | Visit sheet from Me, new phone        | `visit/visit_sheet.dart`: "Getting your streak…" until the answer                                                                                                                                                                          | "0 days" and a butterfly before the answer                                                                                            | Right                                                                                                                                             |
+| 18  | Sign-in, the bubble                   | A new word fades in                                                                                                                                                                                                                        | It flashed for one frame                                                                                                              | Right                                                                                                                                             |
+| 19  | Today opens                           | `today_top.dart`: sky, sign and its butterfly are there from the start                                                                                                                                                                     | They came in later; the swipe line flashed for people who had sent it away                                                            | Right                                                                                                                                             |
+| 20  | The visit sheet closes                | `VisitLanding` flies on behind a sheet                                                                                                                                                                                                     | It waited behind the sheet, and landed after                                                                                          | Right                                                                                                                                             |
+| 21  | Habit and sport pictures              | Round corners, 12                                                                                                                                                                                                                          | Square corners on Android: a canvas does not round its own                                                                            | Round, drawn so                                                                                                                                   |
+| 22  | Small sheets                          | `widgets/glass_modal.dart`: a handle of 48 high, pale; the error sheet has a dark one                                                                                                                                                      | Handle 28 high, always dark                                                                                                           | Right                                                                                                                                             |
+| 23  | Lying sloth, still                    | It lies on the floor of its box                                                                                                                                                                                                            | In the middle: 6 too high                                                                                                             | Right                                                                                                                                             |
+| 24  | Upgrade sheet, keep-habits sheet      | `subscription/upgrade_sheet.dart`, `keep_habits_view.dart`: 8 between texts, 16 above the button                                                                                                                                           | Other line heights; "OK" for a moment before the plans came; black text in dark                                                       | Right                                                                                                                                             |
+| 25  | Keep-habits page                      | `keep_habits_view.dart`: rows of 58, flame or pause sign, tick boxes; a pausing habit is grey                                                                                                                                              | Plain rows with ☑ and ☐                                                                                                               | Right                                                                                                                                             |
+| 26  | Delete account with a plan            | `delete_warning.dart`: the sloth sits on the card                                                                                                                                                                                          | The sloth too high, an arrow for the link sign                                                                                        | Right                                                                                                                                             |
+| 27  | Plan note on Today                    | `plan_hint.dart`: 16 in from both sides, written by hand, 176 high                                                                                                                                                                         | As wide as the page, 184 high                                                                                                         | Right                                                                                                                                             |
+| 28  | Inbox loads, reduced motion           | The loader is there at once                                                                                                                                                                                                                | It faded in                                                                                                                           | Right                                                                                                                                             |
 
 Flutter's files are in `lib/features/` unless the path says more.
 
@@ -45,7 +58,20 @@ Mended from the code; nobody has looked at it on an iPhone yet.
 - Reduce Motion: the sign-in slides go on, as in Flutter. Android's "Remove animations" stops them.
 - "Your day" keeps its head of 84, as in Flutter. "Today" shrinks to fit.
 - New habit and keep-habits are page sheets. A swipe down asks first when there are answers.
-- Under a cover the visit sheet, the landing and the day sheet stop their clocks, and go on from the same place.
+- Under a full page the visit sheet, the landing and the day sheet stop their clocks, and go on from the same place. Behind a sheet the landing flies on.
+
+## Layers only a phone proves
+
+A browser stacks and cuts layers in its own way. The Android trial takes a picture of each:
+
+| Layer                                   | As in Flutter                                                                  | Picture                              |
+| --------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------ |
+| The sitting sloth of the measuring page | Cut at the list. Today itself only has the hanging one, which fits             | `native-measure-01` to `-06`         |
+| Today's top and the list                | The top is over the list, so the landing butterfly flies over the first habits | not in the trial: it needs a new day |
+| Day sheet open                          | Today shows above the round top; the butterfly flies there                     | `native-measure-16` to `-22`         |
+| Visit sheet open                        | Today shows round its corners                                                  | `native-visit-sheet`                 |
+
+In trial 4 the day sheet had a cream block on top. That was the trial's own sheet, not the app's. It now opens the app's sheet.
 
 ## Still different, not the sloth
 
@@ -53,6 +79,8 @@ Mended from the code; nobody has looked at it on an iPhone yet.
 - New vacation: label colour, icon row, circle round today, globe.
 - Day sheet while it loads: the dashed boxes are fainter.
 - Turning rings are the phone's own.
+- The very first picture of Today has no branch, sloth or sign yet. Both apps read the visit from the phone, which takes a moment; Flutter's test waits for it before its first picture, a phone does not.
+- The upgrade sheet shows its button turning until the plans are known. In Flutter's test they are known at once.
 
 ## The renderer
 
@@ -75,4 +103,5 @@ It cannot show:
 
 - the native players (Kotlin on Android, Metal on iPhone): it draws with the Skia player; their points are tested in `expo/modules/puppet/test`;
 - the phone's own sheet: how it slides in, its corners, and that it cuts what flies above its edge;
+- true colours of what Skia draws: Chrome makes the sloth and the habit pictures a little brighter;
 - real blur, the real keyboard, haptics and speed.

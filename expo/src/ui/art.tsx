@@ -1,4 +1,4 @@
-import { Canvas, Group, ImageSVG, useSVG } from '@shopify/react-native-skia';
+import { Canvas, Group, ImageSVG, rect, rrect, useSVG } from '@shopify/react-native-skia';
 import { Asset } from 'expo-asset';
 import { Image, View } from 'react-native';
 import type { HabitArtProps } from './types';
@@ -26,13 +26,10 @@ export function HabitArt({ asset, size = 52, radius = 12 }: HabitArtProps) {
 function SvgArt({ asset, size, radius }: { asset: number; size: number; radius: number }) {
   const svg = useSVG(Asset.fromModule(asset).uri || asset);
   return (
-    <Canvas
-      style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden' }}
-      importantForAccessibility="no-hide-descendants"
-    >
-      {/* Skia draws these at the 60 points the file says, whatever size is asked: scale them, or they are cut off. */}
-      <Group transform={[{ scale: size / 60 }]}>
-        <ImageSVG svg={svg} x={0} y={0} width={60} height={60} />
+    <Canvas style={{ width: size, height: size }} importantForAccessibility="no-hide-descendants">
+      {/* Android does not round the corners of a canvas, so the drawing does. */}
+      <Group clip={rrect(rect(0, 0, size, size), radius, radius)}>
+        <ImageSVG svg={svg} x={0} y={0} width={size} height={size} />
       </Group>
     </Canvas>
   );

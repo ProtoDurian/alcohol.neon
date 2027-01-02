@@ -30,12 +30,13 @@ prepare() {
   # Keep the signed-out start screen. Only the fixture and the Day sheet it
   # opens need to be reachable without a session.
   local routes=expo/app/_layout.tsx
-  change "$routes" "  'day'," ''
+  # The app's own sheets, with the app's own options: else the pictures show a sheet nobody gets.
+  change "$routes" '{sheetPages.map(' "{sheetPages.filter(name => !paperSheets.includes(name)).map("
   change "$routes" '<Stack.Screen name="measure" />' ''
   # The router falls back to the first available screen. Keep gate ahead
   # of the fixture so a launcher start exercises the signed-out app.
   change "$routes" '<Stack.Screen name="dev-config" />' '<Stack.Screen name="measure" />
-        <Stack.Screen name="day" options={{ presentation: "formSheet", sheetAllowedDetents: [0.85], sheetGrabberVisible: false }} />
+        {paperSheets.map(name => <Stack.Screen key={name} name={name} options={sheetOptions(name)} />)}
         <Stack.Screen name="dev-config" />'
   change expo/src/Measure.tsx 'void meter.ready();' 'void meter.ready();
     setTimeout(() => void start(), 1500);'
@@ -221,6 +222,13 @@ if [[ $1 == build ]]; then
   change scripts/ci/expo.sh arm64-v8a x86_64
   change expo/modules/measure/android/src/main/java/trial/measure/MeasureModule.kt \
     'instance().finish()' 'instance().finish().also { android.util.Log.i("ExpoMotion", it) }'
+  # After the numbers, the visit sheet opens by itself and stays for its picture.
+  # shellcheck disable=SC2016 # JavaScript, not for this shell
+  change expo/src/Measure.tsx 'setReport(`Expo ' 'setTimeout(() => void nav.open("visit", { visits: {
+            subscribe: () => () => {}, snapshot: () => 0, refresh: async () => {},
+            loading: false, streak: greeting.streak, best: greeting.count, greeting,
+          } }), 3000);
+          setReport(`Expo '
   ./scripts/ci/expo.sh android
   cp expo/android/app/build/outputs/apk/release/app-release.apk "$apps/native.apk"
   change expo/src/ui/Wisp.tsx 'Platform.Version >= 29' 'Platform.Version >= 99'
@@ -325,6 +333,7 @@ for player in native skia; do
         sleep 1.5
       done
       sleep 25
+      picture "$player-visit-sheet"
     else
       sleep 68
     fi
