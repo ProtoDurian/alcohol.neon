@@ -157,7 +157,7 @@ function FullList({ me, friends, close }: { me: CircleMember; friends: CircleMem
     );
   }
   return (
-    <PaperCard style={note} padding={0}>
+    <PaperCard color={p.glass} style={note} padding={0}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <GlassTextButton label="Back" onPressed={close} />
         <View style={{ ...handle, backgroundColor: p.muted, position: 'absolute', left: '50%', marginLeft: -16 }} />
@@ -216,14 +216,19 @@ function Details({
   const title = week ? weekTitle(week.days) : 'Your week';
   const perfect = title === 'Perfect week!';
   const rest = perfect ? 4400 : 3700;
-  const balance = summary.balance;
+  const balance = summary.balance && summary.balance.cap > 0 ? summary.balance : null;
   const [row, setRow] = useState({ x: 0, y: 0, width: 0 });
   const [point, setPoint] = useState<{ x: number; y: number }>();
   const clock = useSharedValue(still ? 3700 : 0);
   const [busy, setBusy] = useState(false);
-  const ready = !!point && row.width > 0;
+  const ready = !!week && !!point && row.width > 0;
   useEffect(() => {
-    if (!ready || still) return;
+    if (!ready || still) {
+      clock.value = rest;
+      setBusy(false);
+      return;
+    }
+    clock.value = 0;
     const end = rest + 7300;
     clock.value = withSequence(
       withTiming(end, { duration: end, easing: Easing.linear }),
@@ -265,7 +270,7 @@ function Details({
             <View style={{ ...handle, backgroundColor: muted }} />
             <View style={{ marginHorizontal: 6 }}>
               <Text style={{ ...hand, color: p.ink, fontSize: 33, height: 84, paddingTop: 32 }}>Your day</Text>
-              <PaperCard padding={0} style={{ height: 96, borderRadius: 22, overflow: 'hidden' }}>
+              <PaperCard color={p.glass} padding={0} style={{ height: 96, borderRadius: 22, overflow: 'hidden' }}>
                 <Fill percent={me.percent} side />
                 <View style={{ paddingHorizontal: 18, paddingTop: 15, gap: 3 }}>
                   <Text style={{ ...hand, fontSize: 36, color: p.ink }} numberOfLines={1} adjustsFontSizeToFit>
@@ -345,7 +350,7 @@ function Details({
             )}
             {(!summary.circleLoaded || friends) && (
               <View onLayout={e => setCircleTop(e.nativeEvent.layout.y)}>
-                <PaperCard padding={0} style={note}>
+                <PaperCard color={p.glass} padding={0} style={note}>
                   <View
                     style={{
                       flexDirection: 'row',

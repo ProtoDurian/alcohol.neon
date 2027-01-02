@@ -101,6 +101,7 @@ export function VisitSheet() {
     <>
       <Paper />
       <ScrollView
+        style={{ flexGrow: 0 }}
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingTop: 14,
