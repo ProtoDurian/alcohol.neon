@@ -1,12 +1,13 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ErrorWords } from '../core/errorWords';
+import { type ErrorScenario, ErrorWords } from '../core/errorWords';
+import { Problem } from '../core/problem';
 import { textTheme, usePaper } from '../theme';
 import { wispPicture } from './art';
 import { confirm } from './confirm';
 import { GlassTextButton } from './controls';
-import { ErrorCard, errorWords } from './error';
+import { ErrorCard, errorWords, noteProblem } from './error';
 import type { Sheets, Tap } from './types';
 
 type Layer = {
@@ -120,22 +121,30 @@ export function SheetHost({ children }: { children: ReactNode }) {
       showGlassSheet: (child, options) => open(child, options),
       showGlassConfirm: confirm,
       showGlassToast: (text, duration) => display({ text }, duration),
-      showToast: (text, options) => display({ text, action: options?.action, actionLabel: options?.actionLabel }),
+      showToast: (text, options) =>
+        display({
+          text,
+          face: wispPicture(ErrorWords.face((options?.scenario ?? 'alreadyDone') as ErrorScenario)),
+          action: options?.action,
+          actionLabel: options?.actionLabel,
+        }),
       showErrorSheet: async options => {
         if (!errorWords(options).silent)
           await open(
-            <SafeAreaView edges={['left', 'right']} style={{ padding: 16 }}>
+            <SafeAreaView edges={['left', 'right']} style={{ paddingHorizontal: 18, paddingBottom: 12 }}>
               <ErrorCard {...options} beforeAction={() => close()} onDismiss={() => {}} />
             </SafeAreaView>,
           );
       },
       showErrorToast: options => {
         const words = errorWords(options);
+        if (options.problem instanceof Problem) noteProblem(options.problem, options.screen, 'toast');
+        const why = ['offline', 'down', 'unknown'].includes(words.scenario);
         if (!words.silent)
           display({
             face: wispPicture(ErrorWords.face(words.scenario)),
-            text: words.headline,
-            action: options.onRetry,
+            text: why && options.doing ? `${words.headline}. ${words.line}` : words.headline,
+            action: words.action === 'retry' ? options.onRetry : undefined,
             actionLabel: options.actionLabel,
           });
       },
@@ -160,7 +169,13 @@ export function SheetHost({ children }: { children: ReactNode }) {
         flexDirection: 'row',
       }}
     >
-      {toast.face && <Image source={toast.face} style={{ width: 32, height: 32 }} resizeMode="contain" />}
+      {toast.face && (
+        <Image
+          source={toast.face}
+          style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: p.dark ? '#203451' : '#d4efff' }}
+          resizeMode="cover"
+        />
+      )}
       <Text style={[textTheme.bodyMedium, { color: p.ink, textAlign: 'center', fontWeight: '500', flexShrink: 1 }]}>
         {toast.text}
       </Text>

@@ -1,4 +1,1 @@
-// S5
-export default function WispGalleryView() {
-  return null;
-}
+export { WispGalleryView as default } from '../src/features/dev/wispGalleryView';

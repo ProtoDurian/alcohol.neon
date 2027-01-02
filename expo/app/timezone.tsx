@@ -1,4 +1,1 @@
-// S5
-export default function TimezonePicker() {
-  return null;
-}
+export { TimezonePicker as default } from '../src/features/settings/timezonePicker';

@@ -1,4 +1,1 @@
-// S5
-export default function InboxView() {
-  return null;
-}
+export { InboxView as default } from '../src/features/inbox/inboxView';

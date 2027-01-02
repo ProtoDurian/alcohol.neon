@@ -54,7 +54,6 @@ export function FriendsView({ inviteCode, tab = false }: { inviteCode?: string; 
       thing: 'invite link',
       onRetry,
       actionLabel: gone ? 'OK' : undefined,
-      actions: { goBack: () => {} },
     });
   }
 

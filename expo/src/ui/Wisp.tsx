@@ -1,9 +1,11 @@
 import { Canvas, Group, ImageShader, useImage, Vertices } from '@shopify/react-native-skia';
 import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
-import { useAnimatedReaction, useFrameCallback, useSharedValue } from 'react-native-reanimated';
+import { Easing, useAnimatedReaction, useFrameCallback, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { advance, buffers, type FileData, load, sample, update } from '../puppet';
+
+import { wakePose } from './hillMotion';
 
 const poses = {
   sitting: {
@@ -31,6 +33,7 @@ type Props = { [K in Pose]: { pose: K; clip: (typeof poses)[K]['clips'][number] 
   semanticLabel?: string;
   hide?: readonly string[];
   onLoop?: () => void;
+  hill?: { awake: boolean; error: boolean };
 };
 const branch = ['branch0', 'branch1', 'branch2'];
 const butterfly = ['wingFar', 'bug', 'wingNear'];
@@ -82,6 +85,10 @@ export function Puppet(props: Props) {
 
 function Player(props: Props) {
   const { pose, clip, width, still, decorative, separateBranch, hide, onLoop } = props;
+  const awake = props.hill?.awake;
+  const error = !!props.hill?.error;
+  const care = useSharedValue(0);
+  const woke = useSharedValue(0);
   const { file, image: asset } = poses[pose];
   const image = useImage(asset);
   const rig = useMemo(
@@ -93,9 +100,27 @@ function Player(props: Props) {
     advance(rig, out, clip, 0, still);
     return out;
   });
+  useEffect(() => {
+    if (awake === undefined) return;
+    if (awake) woke.value = mesh.value.time;
+    care.value = still
+      ? Number(awake)
+      : withTiming(Number(awake), {
+          duration: awake ? 420 : 600,
+          easing: Easing.bezier(1 / 3, 0, 2 / 3, 1),
+        });
+  }, [awake, care, mesh, still, woke]);
   const frame = useFrameCallback(({ timeSincePreviousFrame }) => {
     mesh.modify(out => {
       'worklet';
+      if (awake !== undefined) {
+        out.time += (timeSincePreviousFrame ?? 0) / 1000;
+        out.clip = '';
+        sample(rig, out, 'rest', out.time * 0.8);
+        wakePose(out.pose, care.value, out.time, out.time - woke.value, error, false);
+        update(rig, out);
+        return out;
+      }
       const duration = rig.clips[clip].duration;
       const before = out.clip === clip ? Math.floor(out.time / duration) : 0;
       advance(rig, out, clip, (timeSincePreviousFrame ?? 0) / 1000, false);
@@ -107,13 +132,20 @@ function Player(props: Props) {
     if (still) {
       mesh.modify(out => {
         'worklet';
-        advance(rig, out, clip, 0, true);
+        if (awake !== undefined) {
+          sample(rig, out, 'rest', 3);
+          wakePose(out.pose, Number(awake), 0, 0, error, true);
+          update(rig, out);
+        } else if (clip === 'cheer') {
+          sample(rig, out, clip, 1.1);
+          update(rig, out);
+        } else advance(rig, out, clip, 0, true);
         return out;
       });
     }
     frame.setActive(!still);
     return () => frame.setActive(false);
-  }, [clip, frame, mesh, rig, still]);
+  }, [awake, clip, error, frame, mesh, rig, still]);
   const vertices = useSharedValue<ReturnType<typeof buffers>['vertices']>([]);
   const textures = useSharedValue<ReturnType<typeof buffers>['textures']>([]);
   const colors = useSharedValue<string[]>([]);

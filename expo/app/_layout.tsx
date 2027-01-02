@@ -1,12 +1,21 @@
+import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { useAuth } from '../src/auth/SignIn';
+import { ErrorLog } from '../src/core/errorLog';
 import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
+import { startDeviceServices } from '../src/services/deviceServices';
 import { SessionProvider, useSession } from '../src/session/hooks';
 import { loadAppearance, usePaper } from '../src/theme';
 import { SheetHost, useScreenLifetime, useSheets } from '../src/ui';
 import { Login, useLogin } from '../src/ui/login';
+
+ErrorLog.init(
+  Constants.expoConfig?.version ?? '',
+  Platform.OS === 'android' ? `Android ${Platform.Version}` : `iOS ${Platform.Version}`,
+);
 
 const sheets = [
   'day',
@@ -46,8 +55,6 @@ const pages = [
   'settings',
   'timezone',
   'inbox',
-  'flight-demo',
-  'wisp-gallery',
 ];
 
 function Routes() {
@@ -55,8 +62,9 @@ function Routes() {
   const session = useSession();
   const p = usePaper();
   const { showGlassToast } = useSheets();
-  const ready = login.state.status === 'signedIn' && session.phase === 'ready';
+  const ready = login.state.status === 'signedIn' && !login.cheering && session.phase === 'ready';
   useScreenLifetime();
+  useEffect(() => startDeviceServices(session), [session]);
   useEffect(() => {
     if (!ready) return;
     const notice = login.auth.takeLinkNotice();
@@ -88,6 +96,8 @@ function Routes() {
           <Stack.Screen name="gate" options={{ animation: 'none' }} />
         </Stack.Protected>
         <Stack.Screen name="dev-config" />
+        <Stack.Screen name="flight-demo" />
+        <Stack.Screen name="wisp-gallery" />
       </Stack>
     </>
   );
@@ -101,7 +111,7 @@ export default function Layout() {
   return (
     <Login.Provider value={login}>
       <SessionProvider login={login}>
-        <SheetHost key={login.state.status === 'signedIn' ? 'signedIn' : 'signedOut'}>
+        <SheetHost key={login.state.status === 'signedIn' && !login.cheering ? 'signedIn' : 'signedOut'}>
           <Routes />
         </SheetHost>
       </SessionProvider>

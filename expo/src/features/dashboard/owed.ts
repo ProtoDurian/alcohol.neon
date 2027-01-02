@@ -1,6 +1,6 @@
 import type { OwedRes } from '../../api/zinc';
 
-function parseMoney(s?: string | null) {
+export function parseMoney(s?: string | null) {
   return s && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s.trim()) ? Number(s) : 0;
 }
 export function owedFromRes(res: OwedRes) {
