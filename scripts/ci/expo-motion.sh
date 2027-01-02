@@ -53,6 +53,19 @@ report() {
 
 simulator() {
   prepare
+  # A link from outside asks "Open in app?" and nobody is there to answer, so
+  # the app goes to both screens by itself. The gallery shows one clip of each
+  # picture file on the way.
+  change expo/app/_layout.tsx "import { Stack } from 'expo-router';" "import { router, Stack } from 'expo-router';"
+  change expo/app/_layout.tsx '    void loadAppearance();' '    void loadAppearance();
+    setTimeout(() => router.push("/wisp-gallery"), 15000);
+    setTimeout(() => router.push("/measure"), 27000);'
+  change expo/src/features/dev/wispGalleryView.tsx "import { useState } from 'react';" "import { useEffect, useState } from 'react';"
+  change expo/src/features/dev/wispGalleryView.tsx "useState<WispClip>('wave');" "useState<WispClip>('wave');
+  useEffect(() => {
+    setTimeout(() => setClip('crawl'), 4000);
+    setTimeout(() => setClip('swing'), 8000);
+  }, []);"
   # A working Skia fallback alone would leave the Metal path untested.
   change expo/modules/puppet/ios/MetalPlayer.swift 'command.commit()' 'if !reportedDraw {
             reportedDraw = true
@@ -65,11 +78,14 @@ simulator() {
         command.commit()'
   change expo/modules/puppet/ios/MetalPlayer.swift 'private var next = 0' 'private var reportedDraw = false
     private var next = 0'
+  change expo/modules/measure/ios/Meter.swift 'origin = CACurrentMediaTime()' 'origin = CACurrentMediaTime()
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? "started".write(to: folder.appendingPathComponent("started.txt"), atomically: true, encoding: .utf8)'
   change expo/modules/measure/ios/Meter.swift 'return lines.joined(separator: "\n")' 'let result = lines.joined(separator: "\n")
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         try? result.write(to: documents.appendingPathComponent("motion.txt"), atomically: true, encoding: .utf8)
         return result'
-  local app container pid
+  local app container pid begin i
   udid=$(xcrun simctl list devices available -j | jq -er '
     [.devices | to_entries[] | select(.key | contains("iOS")) | .value[]
       | select(.name | startswith("iPhone")) | .udid] | first')
@@ -84,6 +100,7 @@ simulator() {
   app=("$apps"/DerivedData/Build/Products/Release-iphonesimulator/*.app)
   [[ ${#app[@]} == 1 && -d ${app[0]} ]]
   xcrun simctl install "$udid" "${app[0]}"
+  begin=$SECONDS
   xcrun simctl launch --stdout="$PWD/$out/stdout.txt" --stderr="$PWD/$out/stderr.txt" "$udid" "$pkg" | tee "$out/launch.txt"
   pid=$(awk '/: [0-9]+$/ { print $NF }' "$out/launch.txt")
   [[ $pid =~ ^[0-9]+$ ]]
@@ -97,17 +114,36 @@ simulator() {
     }
   }
 
-  sleep 12
+  # Seconds after begin. A picture takes a while itself, so each waits for its
+  # own moment instead of sleeping between two.
+  at() { while ((SECONDS - begin < $1)); do sleep 0.2; done; }
+  at 12
   capture start
-  xcrun simctl openurl "$udid" "$pkg:///wisp-gallery"
-  sleep 4
-  capture gallery
+  at 19
+  capture gallery-sitting
+  at 23
+  capture gallery-crawling
+  at 27
+  capture gallery-hanging
   cp "$container/Documents/player.txt" "$out/player.txt"
   grep -qx Metal "$out/player.txt"
-  xcrun simctl openurl "$udid" "$pkg:///measure"
-  sleep 5
-  capture measure
-  for ((i = 0; i < 80; i++)); do
+
+  for ((i = 0; i < 300; i++)); do
+    if [[ -s $container/Documents/started.txt ]]; then break; fi
+    sleep 0.2
+  done
+  [[ -s $container/Documents/started.txt ]] || {
+    capture not-started
+    echo "::error::The measurement did not start" >&2
+    exit 1
+  }
+  begin=$SECONDS
+  # The twelve clips take two seconds each; then scroll, pencil and sheet.
+  for i in 01 03 05 07 09 11 13 15 17 19 21 23 26 29 32 35 38 41 44 47 50 53 56 59; do
+    at "$((10#$i))"
+    capture "measure-$i"
+  done
+  for ((i = 0; i < 40; i++)); do
     if [[ -s $container/Documents/motion.txt ]]; then break; fi
     sleep 1
   done
