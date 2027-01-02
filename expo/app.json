@@ -25,11 +25,6 @@
     },
     "android": {
       "package": "cloud.durian.pichu.alcohol.neon.app",
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/launcher/pichu/foreground.png",
-        "monochromeImage": "./assets/launcher/pichu/monochrome.png",
-        "backgroundColor": "#FFF2DA"
-      },
       "intentFilters": [
         {
           "action": "VIEW",
@@ -43,7 +38,12 @@
             }
           ]
         }
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/launcher/pichu/foreground.png",
+        "monochromeImage": "./assets/launcher/pichu/monochrome.png",
+        "backgroundColor": "#FFF2DA"
+      }
     },
     "plugins": [
       "expo-router",
