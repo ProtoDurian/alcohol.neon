@@ -1,6 +1,16 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  FadeIn,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFeatures } from '../../session/hooks';
 import { hand, usePaper } from '../../theme';
 import {
@@ -8,134 +18,165 @@ import {
   Paper,
   PaperButton,
   PaperCard,
-  ProgressRing,
   SheetFlight,
   useNavigation,
   useReducedMotion,
   useScreenParams,
   Wisp,
 } from '../../ui';
-import {
-  type CircleMember,
-  circleFriendLabel,
-  circleOrder,
-  myMember,
-  ringValue,
-  weekLine,
-  weekTitle,
-} from './circleWeek';
+import { CardDay, Fill, HandTick } from '../../ui/DaySheet';
+import { type CircleMember, circleFriendLabel, circleOrder, myMember, weekLine, weekTitle } from './circleWeek';
 import type { DashboardController } from './dashboardController';
 import type { Summary } from './summary';
 
-function Friend({ f }: { f: CircleMember }) {
+const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const hide = ['wingFar', 'bug', 'wingNear'];
+const handle = { width: 32, height: 4, borderRadius: 2, opacity: 0.5, alignSelf: 'center' } as const;
+const note = {
+  borderRadius: 5,
+  borderBottomRightRadius: 26,
+  marginTop: 15,
+  paddingVertical: 12,
+  paddingHorizontal: 14,
+};
+const ghost = { height: 96, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed' } as const;
+
+function Friends({ friends, open }: { friends: CircleMember[]; open: () => void }) {
   const p = usePaper();
-  return (
-    <View
-      accessible
-      accessibilityLabel={circleFriendLabel(f)}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }}
-    >
-      <ProgressRing value={ringValue(f.percent)} size={40} stroke={3}>
-        <Text style={{ color: p.ink, fontSize: 18 }}>{f.name[0]}</Text>
-      </ProgressRing>
-      <Text style={{ flex: 1, color: p.ink, fontSize: 17 }}>{f.name}</Text>
-      <Text style={{ color: p.link, fontWeight: '600' }}>
-        {f.rest ? 'Rest day' : f.percent >= 100 ? 'Done' : f.percent <= 0 ? 'Not yet' : `${f.percent}%`}
-      </Text>
-    </View>
-  );
-}
-function Week({ summary }: { summary: Summary }) {
-  const p = usePaper(),
-    still = useReducedMotion(),
-    { width } = useWindowDimensions();
-  const clock = useSharedValue(still ? 3700 : 0);
-  const w = summary.week;
-  const [point, setPoint] = useState<{ x: number; y: number }>();
-  const [landed, setLanded] = useState(false);
-  const balance = summary.balance;
-  const full = !!balance && balance.balance >= balance.cap;
-  useEffect(() => {
-    if (!point || still) return;
-    clock.value = withTiming(3700, { duration: 3700, easing: Easing.linear });
-    const timer = setTimeout(() => setLanded(true), 3700);
-    return () => clearTimeout(timer);
-  }, [clock, point, still]);
-  const dip = useAnimatedStyle(() => {
-    const t = Math.max(0, Math.min(1, (clock.value - 2940) / 560));
-    return { transform: [{ translateY: 8 * Math.sin(Math.PI * t) }, { rotate: '-3deg' }] };
-  });
-  if (!w) return summary.circleLoaded ? null : <Text style={{ color: p.muted }}>Getting your week...</Text>;
-  return (
-    <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ ...hand, color: p.ink, fontSize: 27 }}>{weekTitle(w.days)}</Text>
-        {balance && balance.cap > 0 && (
-          <Text style={{ color: p.link }}>
-            {balance.balance} of {balance.cap} freezes
-          </Text>
-        )}
-      </View>
-      <View
-        style={{ flexDirection: 'row', gap: 5 }}
-        onLayout={e => {
-          const { width, y } = e.nativeEvent.layout;
-          setPoint({ x: ((w.today + 0.5) * width) / 7, y: y + 14 });
+  const { stakes } = useFeatures();
+  const muted = p.dark ? '#ddd3c8' : '#6f5747';
+  const count = friends.length;
+  const cards = friends.slice(0, count > 6 ? 5 : count).map(f => {
+    const quiet = f.rest || f.percent <= 0;
+    return (
+      <PaperCard
+        key={f.name}
+        padding={0}
+        style={{
+          height: 96,
+          borderRadius: 18,
+          overflow: 'hidden',
+          backgroundColor: p.background,
+          ...(count > 3 ? { width: 93 } : { flex: 1 }),
         }}
       >
-        {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((name, i) => {
-          const d = w.days[i],
-            today = w.today === i;
-          const label =
-            d === 'perfect'
-              ? 'perfect'
-              : d === 'notPerfect'
-                ? 'not perfect'
-                : d === 'rest'
-                  ? 'nothing scheduled'
-                  : today
-                    ? 'still open'
-                    : 'not yet';
-          return (
-            <Animated.View
-              key={name}
-              accessible
-              accessibilityLabel={`${name}${today ? ', today' : ''}: ${label}`}
-              style={[
-                {
-                  flex: 1,
-                  height: 66,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: 9,
-                  borderWidth: today ? 2.5 : 0,
-                  borderColor: p.link,
-                  backgroundColor: d === 'perfect' ? p.pop : p.glass,
-                },
-                today && dip,
-              ]}
+        <Fill percent={f.rest ? 0 : f.percent} side={count === 1} />
+        <View
+          accessible
+          accessibilityLabel={circleFriendLabel(f)}
+          style={{ flex: 1, paddingHorizontal: 11, paddingTop: 10, paddingBottom: 9, justifyContent: 'space-between' }}
+        >
+          <Text numberOfLines={1} style={{ fontSize: 16, color: p.ink, fontWeight: '600' }}>
+            {f.name}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={{ ...hand, color: quiet ? muted : p.ink, fontSize: quiet ? 21 : 26 }}
             >
-              <Text style={{ color: p.ink }}>{name[0]}</Text>
-              <Text style={{ ...hand, color: p.link, fontSize: 27 }}>
-                {d === 'perfect' ? '✓' : d === 'notPerfect' ? '–' : d === 'rest' ? '·' : ''}
-              </Text>
-            </Animated.View>
-          );
-        })}
-      </View>
-      <Text style={{ color: p.ink, fontSize: 16 }}>{weekLine(w, full)}</Text>
-      {point && <SheetFlight clock={clock} width={width - 32} x={point.x} y={point.y} />}
-      <View pointerEvents="none" style={{ position: 'absolute', right: 0, top: -86 }}>
-        <Wisp
-          width={108}
-          clip={landed && weekTitle(w.days) === 'Perfect week!' ? 'cheer' : 'daydream'}
-          still={still}
-          hide={['wingFar', 'bug', 'wingNear']}
-        />
-      </View>
-    </View>
+              {f.rest ? 'Rest day' : f.percent >= 100 ? 'Done' : quiet ? 'Not yet' : `${f.percent}%`}
+            </Text>
+            {!quiet && f.percent >= 100 && <HandTick size={25} />}
+          </View>
+        </View>
+      </PaperCard>
+    );
+  });
+  return (
+    <>
+      {count <= 3 ? (
+        <View style={{ flexDirection: 'row', gap: 10, marginVertical: 10 }}>{cards}</View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginHorizontal: -14 }}
+          contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 9, paddingBottom: 14, gap: 9 }}
+        >
+          {cards}
+          {count > 6 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${count - 5} more friends`}
+              onPress={open}
+              style={{ ...ghost, width: 93, alignItems: 'center', justifyContent: 'center', borderColor: p.dash }}
+            >
+              <Text style={{ ...hand, color: p.ink, fontSize: 30 }}>+{count - 5}</Text>
+              <Text style={{ color: p.ink, fontWeight: '600' }}>more</Text>
+            </Pressable>
+          )}
+        </ScrollView>
+      )}
+      <Text style={{ color: muted, fontSize: 14, lineHeight: 19 }}>
+        {stakes
+          ? 'Friends see how many you finished. Never your habits or stakes.'
+          : 'Friends see how many you finished. Never your habits.'}
+      </Text>
+    </>
   );
 }
+
+function FullList({ me, friends, close }: { me: CircleMember; friends: CircleMember[]; close: () => void }) {
+  const p = usePaper();
+  function row(f: CircleMember) {
+    const done = !f.rest && f.percent >= 100;
+    const label = f.me
+      ? f.rest
+        ? 'rest day'
+        : `${f.done} of ${f.counted}`
+      : f.rest || done
+        ? ''
+        : f.percent <= 0
+          ? 'not yet'
+          : `${f.percent}%`;
+    return (
+      <View
+        key={f.name}
+        accessible
+        accessibilityLabel={circleFriendLabel(f)}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          height: 42,
+          gap: 10,
+          paddingHorizontal: 10,
+          backgroundColor: f.me ? p.pop : undefined,
+          borderRadius: f.me ? 10 : 0,
+          borderBottomWidth: f.me ? 0 : 1,
+          borderColor: p.dash,
+          borderStyle: 'dashed',
+        }}
+      >
+        <Text numberOfLines={1} style={{ ...hand, color: p.ink, fontSize: 25, flex: 1 }}>
+          {f.name}
+        </Text>
+        <Text style={{ ...hand, color: f.me ? p.ink : p.muted, fontSize: 22 }}>{label}</Text>
+        {done && <HandTick size={24} />}
+      </View>
+    );
+  }
+  return (
+    <PaperCard style={note} padding={0}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <GlassTextButton label="Back" onPressed={close} />
+        <View style={{ ...handle, backgroundColor: p.muted, position: 'absolute', left: '50%', marginLeft: -16 }} />
+      </View>
+      <Text style={{ ...hand, color: p.ink, fontSize: 33, marginVertical: 6 }}>Your circle today</Text>
+      {row(me)}
+      {['Still going', 'All done', 'Rest day'].map((group, i) => {
+        const list = friends.filter(f => (f.rest ? 2 : f.percent >= 100 ? 1 : 0) === i);
+        return list.length ? (
+          <View key={group}>
+            <Text style={{ ...hand, color: p.link, fontSize: 20, marginTop: 15, paddingHorizontal: 10 }}>{group}</Text>
+            {list.map(row)}
+          </View>
+        ) : null;
+      })}
+    </PaperCard>
+  );
+}
+
 function Details({
   controller,
   summary,
@@ -147,112 +188,211 @@ function Details({
 }) {
   useSyncExternalStore(controller.subscribe, controller.snapshot);
   useSyncExternalStore(summary.subscribe, summary.snapshot);
-  const nav = useNavigation(),
-    p = usePaper(),
-    { stakes } = useFeatures();
+  const nav = useNavigation();
+  const p = usePaper();
+  const still = useReducedMotion();
+  const bottom = useSafeAreaInsets().bottom;
+  const muted = p.dark ? '#ddd3c8' : '#6f5747';
   const [all, setAll] = useState(false);
-  const me = myMember(controller.plan),
-    friends = summary.friends && circleOrder(summary.friends);
-  const [circleTop, setCircleTop] = useState(0);
-  const [scroll, setScroll] = useState<import('react').ComponentRef<typeof ScrollView> | null>(null);
+  const me = myMember(controller.plan);
+  const order = useRef<string[]>([]);
+  const friends = summary.friends && circleOrder(summary.friends);
   useEffect(() => {
-    if (section === 'circle' && circleTop) scroll?.scrollTo({ y: circleTop, animated: false });
-  }, [circleTop, scroll, section]);
+    if (friends && !order.current.length) order.current = friends.map(f => f.name);
+  }, [friends]);
+  if (friends && order.current.length) {
+    const position = (name: string) => {
+      const i = order.current.indexOf(name);
+      return i < 0 ? order.current.length : i;
+    };
+    friends.sort((a, b) => position(a.name) - position(b.name));
+  }
+  const [circleTop, setCircleTop] = useState(0);
+  const scroll = useRef<import('react').ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (section === 'circle' && circleTop) scroll.current?.scrollTo({ y: circleTop, animated: !still });
+  }, [circleTop, section, still]);
+  const week = summary.week;
+  const title = week ? weekTitle(week.days) : 'Your week';
+  const perfect = title === 'Perfect week!';
+  const rest = perfect ? 4400 : 3700;
+  const balance = summary.balance;
+  const [row, setRow] = useState({ x: 0, y: 0, width: 0 });
+  const [point, setPoint] = useState<{ x: number; y: number }>();
+  const clock = useSharedValue(still ? 3700 : 0);
+  const [busy, setBusy] = useState(false);
+  const ready = !!point && row.width > 0;
+  useEffect(() => {
+    if (!ready || still) return;
+    const end = rest + 7300;
+    clock.value = withSequence(
+      withTiming(end, { duration: end, easing: Easing.linear }),
+      withRepeat(
+        withSequence(withTiming(rest, { duration: 0 }), withTiming(end, { duration: 7300, easing: Easing.linear })),
+        -1,
+      ),
+    );
+    const buzz = setTimeout(() => void impactAsync(ImpactFeedbackStyle.Light), 3000);
+    let timer: ReturnType<typeof setTimeout>;
+    function pause(duration: number) {
+      setBusy(true);
+      timer = setTimeout(() => {
+        setBusy(false);
+        timer = setTimeout(() => pause(1300), 6000);
+      }, duration);
+    }
+    pause(rest);
+    return () => {
+      cancelAnimation(clock);
+      clearTimeout(buzz);
+      clearTimeout(timer);
+    };
+  }, [ready, still, clock, rest]);
+
   return (
     <>
       <Paper />
-      <ScrollView ref={setScroll} contentContainerStyle={{ padding: 16, gap: 24, paddingBottom: 40 }}>
-        {!all && (
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 14, paddingBottom: Math.max(30, bottom + 8) }}
+      >
+        {all && friends ? (
+          <Animated.View entering={still ? undefined : FadeIn.duration(180)}>
+            <FullList me={me} friends={friends} close={() => setAll(false)} />
+          </Animated.View>
+        ) : (
           <>
-            <Text style={{ ...hand, color: p.ink, fontSize: 32 }}>Your day</Text>
-            <PaperCard padding={0} style={{ overflow: 'hidden' }}>
-              <View
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  bottom: 0,
-                  left: 0,
-                  width: `${me.percent}%`,
-                  backgroundColor: p.pop,
-                }}
-              />
-              <View style={{ padding: 16 }}>
-                <Text style={{ ...hand, fontSize: 36, color: p.ink }} numberOfLines={1} adjustsFontSizeToFit>
-                  {me.rest ? 'Rest day' : me.percent === 100 ? 'All done!' : `${me.done} of ${me.counted} done`}
-                </Text>
-                <Text style={{ color: p.ink }}>
-                  {me.rest
-                    ? 'Nothing due today.'
-                    : me.percent === 100
-                      ? 'Rest up. See you tomorrow.'
-                      : `${(me.counted ?? 0) - (me.done ?? 0)} to go today`}
+            <View style={{ ...handle, backgroundColor: muted }} />
+            <View style={{ marginHorizontal: 6 }}>
+              <Text style={{ ...hand, color: p.ink, fontSize: 33, height: 84, paddingTop: 32 }}>Your day</Text>
+              <PaperCard padding={0} style={{ height: 96, borderRadius: 22, overflow: 'hidden' }}>
+                <Fill percent={me.percent} side />
+                <View style={{ paddingHorizontal: 18, paddingTop: 15, gap: 3 }}>
+                  <Text style={{ ...hand, fontSize: 36, color: p.ink }} numberOfLines={1} adjustsFontSizeToFit>
+                    {me.rest ? 'Rest day' : me.percent === 100 ? 'All done!' : `${me.done} of ${me.counted} done`}
+                  </Text>
+                  <Text numberOfLines={1} style={{ color: p.ink, fontSize: 16 }}>
+                    {me.rest
+                      ? 'Nothing due today.'
+                      : me.percent === 100
+                        ? 'Rest up. See you tomorrow.'
+                        : `${(me.counted ?? 0) - (me.done ?? 0)} to go today`}
+                  </Text>
+                </View>
+              </PaperCard>
+              <View pointerEvents="none" style={{ position: 'absolute', right: 6, top: 106 - (184 * 540) / 860 }}>
+                <Wisp
+                  width={184}
+                  clip={!week && !summary.circleLoaded ? 'crawlNap' : 'lookAround'}
+                  still={busy}
+                  hide={hide}
+                />
+              </View>
+            </View>
+            {(!summary.circleLoaded || week) && (
+              <View style={{ marginHorizontal: 6, marginTop: 17 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={{ ...hand, color: p.ink, fontSize: 27, flexShrink: 1 }}
+                  >
+                    {title}
+                  </Text>
+                  {balance && (
+                    <Text
+                      style={{
+                        color: p.ink,
+                        fontWeight: '600',
+                        fontSize: 14,
+                        paddingHorizontal: 9,
+                        paddingVertical: 4,
+                        backgroundColor: p.pop,
+                        borderRadius: 9,
+                      }}
+                    >
+                      <Text style={{ color: p.link }}>❄ </Text>
+                      {balance.balance} of {balance.cap} freezes
+                    </Text>
+                  )}
+                </View>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-end',
+                    height: 64,
+                    marginVertical: 9,
+                  }}
+                  onLayout={e => setRow(e.nativeEvent.layout)}
+                >
+                  {days.map((name, i) => (
+                    <CardDay
+                      key={name}
+                      name={name}
+                      state={week?.days[i]}
+                      today={week?.today === i}
+                      clock={clock}
+                      hop={perfect && week ? (i > week.today ? i - 1 : i) : undefined}
+                      place={(x, y) => setPoint({ x, y })}
+                    />
+                  ))}
+                </View>
+                <Text style={{ color: muted, fontSize: 16 }}>
+                  {week ? weekLine(week, !!balance && balance.balance >= balance.cap) : 'Getting your week...'}
                 </Text>
               </View>
-            </PaperCard>
-            <Week summary={summary} />
-          </>
-        )}
-        {(!summary.circleLoaded || friends) && (
-          <View onLayout={e => setCircleTop(e.nativeEvent.layout.y)} style={{ gap: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={{ ...hand, color: p.ink, fontSize: 27 }}>Your circle today</Text>
-              {all ? (
-                <GlassTextButton label="Back" onPressed={() => setAll(false)} />
-              ) : (
-                friends &&
-                friends.length > 3 && (
-                  <GlassTextButton label={`See all ${friends.length}`} onPressed={() => setAll(true)} />
-                )
-              )}
-            </View>
-            {!friends ? (
-              <Text style={{ color: p.muted }}>Getting your friends...</Text>
-            ) : !friends.length ? (
-              <>
-                <Text style={{ color: p.ink }}>Habits stick better with a friend.</Text>
-                <PaperButton
-                  label="Invite a friend"
-                  onPressed={() => {
-                    nav.pop();
-                    nav.selectTab('friends');
-                  }}
-                />
-              </>
-            ) : (
-              <PaperCard padding={16}>
-                {all ? (
-                  <>
-                    <Friend f={me} />
-                    {['Still going', 'All done', 'Rest day'].map((group, i) => {
-                      const list = friends.filter(f => (f.rest ? 2 : f.percent >= 100 ? 1 : 0) === i);
-                      return list.length ? (
-                        <View key={group}>
-                          <Text style={{ color: p.link, fontWeight: '600' }}>{group}</Text>
-                          {list.map(f => (
-                            <Friend key={f.name} f={f} />
-                          ))}
-                        </View>
-                      ) : null;
-                    })}
-                  </>
-                ) : (
-                  <>
-                    {friends.slice(0, 5).map(f => (
-                      <Friend key={f.name} f={f} />
-                    ))}
-                    {friends.length > 5 && (
-                      <GlassTextButton label={`+${friends.length - 5} more`} onPressed={() => setAll(true)} />
-                    )}
-                  </>
-                )}
-              </PaperCard>
             )}
-            <Text style={{ color: p.muted }}>
-              {stakes
-                ? 'Friends see how many you finished. Never your habits or stakes.'
-                : 'Friends see how many you finished. Never your habits.'}
-            </Text>
-          </View>
+            {(!summary.circleLoaded || friends) && (
+              <View onLayout={e => setCircleTop(e.nativeEvent.layout.y)}>
+                <PaperCard padding={0} style={note}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      minHeight: 36,
+                    }}
+                  >
+                    <Text style={{ ...hand, color: p.ink, fontSize: 27 }}>Your circle today</Text>
+                    {friends && friends.length > 3 && (
+                      <GlassTextButton label={`See all ${friends.length}`} onPressed={() => setAll(true)} />
+                    )}
+                  </View>
+                  {!friends ? (
+                    <>
+                      <View style={{ flexDirection: 'row', gap: 10, marginVertical: 10 }}>
+                        {[0, 1, 2].map(i => (
+                          <View key={i} style={{ ...ghost, flex: 1, borderColor: p.dash }} />
+                        ))}
+                      </View>
+                      <Text style={{ color: muted, fontSize: 16 }}>Getting your friends...</Text>
+                    </>
+                  ) : !friends.length ? (
+                    <>
+                      <Text style={{ color: muted, fontSize: 16, marginTop: 4, marginBottom: 14 }}>
+                        Habits stick better with a friend.
+                      </Text>
+                      <PaperButton
+                        label="Invite a friend"
+                        onPressed={() => {
+                          nav.pop();
+                          nav.selectTab('friends');
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <Friends friends={friends} open={() => setAll(true)} />
+                  )}
+                </PaperCard>
+              </View>
+            )}
+            {week && point && (
+              <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0 }}>
+                <SheetFlight clock={clock} width={row.width + 32} x={row.x + point.x} y={row.y + point.y} rest={rest} />
+              </View>
+            )}
+          </>
         )}
       </ScrollView>
     </>

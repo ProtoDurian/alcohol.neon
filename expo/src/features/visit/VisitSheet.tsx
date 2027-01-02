@@ -67,8 +67,8 @@ export function VisitSheet() {
   const state = visitSheetState(streak, visits.best, !!visits.greeting?.offline);
   const [settled, setSettled] = useState(false);
   const bottom = useSafeAreaInsets().bottom;
-  const stage = useRef<View>(null);
-  const bug = useRef<View>(null);
+  const stage = useRef<import('react').ComponentRef<typeof View>>(null);
+  const bug = useRef<import('react').ComponentRef<typeof View>>(null);
   const [from, setFrom] = useState<{ x: number; y: number }>();
   const [flying, setFlying] = useState(false);
   const n = streak?.current ?? 0;

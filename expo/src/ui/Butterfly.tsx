@@ -124,11 +124,13 @@ export function SheetFlight({
   width,
   x,
   y,
+  rest = 3700,
 }: {
   clock: SharedValue<number>;
   width: number;
   x: number;
   y: number;
+  rest?: number;
 }) {
   const frames = useMemo(() => flight(width, x, y), [width, x, y]);
   const style = useAnimatedStyle(() => {
@@ -138,7 +140,8 @@ export function SheetFlight({
       a = frames[i],
       b = frames[i + 1],
       t = q - i;
-    const v = Math.max(0, Math.min(1, (ms - 9700) / 1300));
+    const flutter = ms - rest - 6000;
+    const v = flutter < 0 ? 0 : Math.min(1, flutter / 1300);
     const s = Math.sin(2 * pi * v);
     return {
       transform: [
