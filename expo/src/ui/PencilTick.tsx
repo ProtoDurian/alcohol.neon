@@ -2,7 +2,7 @@ import { Canvas, Circle, Group, LinearGradient, Path, Shadow, vec } from '@shopi
 import { useEffect } from 'react';
 import { Pressable } from 'react-native';
 import { Easing, interpolate, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
-import { circles, wash } from './pencilPaths';
+import { circles, wash } from '../pencilPaths';
 
 const mark = 'M4 13.5 C6 14.7 7.5 16.5 8.6 18.8 C11 12.5 14.5 8 20.5 4.5';
 type Props = { name: string; done: boolean; still: boolean; dark: boolean; onPress: () => void };
