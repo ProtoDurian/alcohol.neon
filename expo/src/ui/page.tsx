@@ -1,4 +1,5 @@
 import { BlurTargetView, BlurView } from 'expo-blur';
+import { useRouter } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import { Pressable as NativePressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -35,6 +36,7 @@ export function GlassPage({
   const { top, bottom } = useSafeAreaInsets();
   const ios = isCupertino();
   const nav = useNavigation();
+  const router = useRouter();
   const target = useRef<ComponentRef<typeof View>>(null);
   const [refreshing, setRefreshing] = useState(false);
   const y = useSharedValue(0);
@@ -89,7 +91,7 @@ export function GlassPage({
             >
               <Text
                 accessibilityRole="header"
-                onLongPress={onTitleLongPress}
+                onLongPress={onTitleLongPress ?? (tab && title === 'Today' ? () => router.push('/measure') : undefined)}
                 numberOfLines={1}
                 style={{ fontSize: ios ? 34 : 32, letterSpacing: -0.5, color: p.ink, fontWeight: ios ? '700' : '400' }}
               >
@@ -172,7 +174,12 @@ export function GlassPage({
     </AmbientBackdrop>
   );
 }
-export function GlassTabBar({ tabs, index, onTap }: GlassTabBarProps) {
+export function GlassTabBar({
+  tabs,
+  index,
+  onTap,
+  target,
+}: GlassTabBarProps & { target?: React.RefObject<ComponentRef<typeof View> | null> }) {
   const p = usePaper();
   const { bottom } = useSafeAreaInsets();
   return (
@@ -185,6 +192,15 @@ export function GlassTabBar({ tabs, index, onTap }: GlassTabBarProps) {
         backgroundColor: p.strongFill,
       }}
     >
+      {target && (
+        <BlurView
+          blurTarget={target}
+          blurMethod="dimezisBlurView"
+          tint={p.dark ? 'dark' : 'light'}
+          intensity={96}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
       {tabs.map((tab, i) => (
         <NativePressable
           key={tab.label}

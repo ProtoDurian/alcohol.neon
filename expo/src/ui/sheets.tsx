@@ -1,8 +1,9 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usePaper } from '../theme';
+import { textTheme, usePaper } from '../theme';
 import { confirm } from './confirm';
+import { GlassTextButton } from './controls';
 import { ErrorCard, errorWords } from './error';
 import type { Sheets, Tap } from './types';
 

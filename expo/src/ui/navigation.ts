@@ -1,8 +1,8 @@
-import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, useLocalSearchParams, useRootNavigationState, useRouter } from 'expo-router';
 import { useEffect, useMemo } from 'react';
 import type { Navigation, Params, Screen } from './types';
 
-type Entry = { params: Params; settle?: (value: unknown) => void };
+type Entry = { seen?: boolean; params: Params; settle?: (value: unknown) => void };
 const entries = new Map<string, Entry>();
 let next = 0;
 export function useNavigation(): Navigation {
@@ -10,9 +10,14 @@ export function useNavigation(): Navigation {
   const { entry } = useLocalSearchParams<{ entry?: string }>();
   return useMemo(() => {
     function push(screen: Screen, params: Params = {}, settle?: Entry['settle']) {
+      if (screen === 'today' || screen === 'friends' || screen === 'me') {
+        router.navigate((screen === 'today' ? '/' : `/${screen}`) as Href);
+        settle?.(undefined);
+        return;
+      }
       const id = String(++next);
       entries.set(id, { params, settle });
-      router.push({ pathname: screen === 'today' ? '/' : `/${screen}`, params: { entry: id } } as Href);
+      router.push({ pathname: `/${screen}`, params: { entry: id } } as Href);
     }
     return {
       push,
@@ -36,13 +41,15 @@ export function useScreenParams<T extends Params = Params>(): T {
   return (entry ? (entries.get(entry)?.params ?? {}) : {}) as T;
 }
 export function useScreenLifetime() {
-  const { entry } = useLocalSearchParams<{ entry?: string }>();
-  useEffect(
-    () => () => {
-      if (!entry) return;
-      entries.get(entry)?.settle?.(undefined);
-      entries.delete(entry);
-    },
-    [entry],
-  );
+  const { routes } = useRootNavigationState();
+  useEffect(() => {
+    const active = new Set(routes.map(route => (route.params as { entry?: string })?.entry));
+    for (const [id, entry] of entries) {
+      if (!entry.seen && active.has(id)) entry.seen = true;
+      if (entry.seen && !active.has(id)) {
+        entries.delete(id);
+        entry.settle?.(undefined);
+      }
+    }
+  }, [routes]);
 }
