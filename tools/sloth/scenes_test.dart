@@ -226,6 +226,19 @@ class _Scene {
 
   Future<void> play(String folder) async {
     final page = scene['page'] as String;
+    // No plugin answers in a test, and then the page takes UTC at once. This
+    // scene waits for the phone to tell its timezone, once the app has started.
+    if ((scene['waits'] as List).contains('the timezone of the phone')) {
+      const channel = MethodChannel('flutter_timezone');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) => holding
+            ? Completer<Object?>().future
+            : throw MissingPluginException(),
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    }
     final view = tester.view;
     view.devicePixelRatio = ratio;
     view.physicalSize = phone * ratio;

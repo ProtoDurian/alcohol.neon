@@ -29,6 +29,7 @@ import { ProfileView } from '../../expo/src/features/profile/profileView';
 import { SubscriptionController } from '../../expo/src/features/subscription/subscriptionController';
 import { VisitSheet } from '../../expo/src/features/visit/VisitSheet';
 import { SessionProvider, useSession } from '../../expo/src/session/hooks';
+import { setTimezoneReader } from '../../expo/src/session/timezone';
 import { usePaper } from '../../expo/src/theme';
 import { SheetHost, useNavigation } from '../../expo/src/ui';
 import { DebtBadge } from '../../expo/src/ui/debtBadge';
@@ -47,6 +48,11 @@ StakesFeature.answer(true);
 let answers: Record<string, unknown> = {};
 let waits: string[] = [];
 let holding = false;
+setTimezoneReader(() =>
+  holding && waits.includes('the timezone of the phone')
+    ? (new Promise(() => {}) as never)
+    : Intl.DateTimeFormat().resolvedOptions().timeZone,
+);
 w.answer = (url: string, init: RequestInit) => {
   const at = String(url);
   if (!at.startsWith(AppConfig.current.zincBaseUrl)) return undefined;

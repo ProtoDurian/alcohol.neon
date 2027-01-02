@@ -288,7 +288,7 @@ export const scenes: Scene[] = [
     'load-new-vacation',
     'new-vacation',
     loading,
-    waits('Vacation/user-1', 'Subscription/user-1', 'Subscription/plans'),
+    waits('the timezone of the phone', 'Vacation/user-1', 'Subscription/user-1', 'Subscription/plans'),
   ),
   scene('load-charity', 'charity', loading, waits('Charity/ch1')),
   scene('load-strava', 'strava', loading, waits('Strava/user-1')),

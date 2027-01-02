@@ -6,6 +6,7 @@ import { useFeatures, useSession } from '../../session/hooks';
 import { deviceTimezone } from '../../session/timezone';
 import { usePaper } from '../../theme';
 import {
+  AppLoader,
   ErrorCard,
   Glass,
   GlassFooter,
@@ -179,13 +180,20 @@ export function VacationCreate() {
       setDatesError('These dates won’t work. They may overlap another vacation.');
     else setError(res.problem);
   }
+  // As in Flutter: no page and no button until the phone has told its timezone.
+  if (!timezone)
+    return (
+      <GlassPage title="Schedule vacation">
+        <View style={{ height: 320 }}>
+          <AppLoader />
+        </View>
+      </GlassPage>
+    );
   const pause = stakes ? 'Nothing is missed or charged.' : NoStakeWords.vacationPause;
   return (
     <GlassPage
       title="Schedule vacation"
-      dock={
-        <PaperButton label="Schedule vacation" busy={busy} onPressed={start && end && timezone ? submit : undefined} />
-      }
+      dock={<PaperButton label="Schedule vacation" busy={busy} onPressed={start && end ? submit : undefined} />}
     >
       {error && (
         <ErrorCard
@@ -222,16 +230,12 @@ export function VacationCreate() {
       />
       <GlassSection title="Timezone">
         <GlassRow
-          title={timezoneLabel(timezone ?? 'UTC')}
+          title={timezoneLabel(timezone)}
           subtitle="Dates start and end at midnight here"
-          onTap={
-            timezone
-              ? async () => {
-                  const picked = await nav.open<string>('timezone', { timezones, selected: timezone });
-                  if (picked) setTimezone(picked);
-                }
-              : undefined
-          }
+          onTap={async () => {
+            const picked = await nav.open<string>('timezone', { timezones, selected: timezone });
+            if (picked) setTimezone(picked);
+          }}
         />
       </GlassSection>
     </GlassPage>
