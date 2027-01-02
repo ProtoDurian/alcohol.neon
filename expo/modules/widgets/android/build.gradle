@@ -1,0 +1,8 @@
+plugins {
+    id 'com.android.library'
+    id 'expo-module-gradle-plugin'
+}
+group = "cloud.atomi.alcohol_neon"
+version = "1.0.0"
+// The Flutter app's class names, so a widget already on the home screen stays after the update.
+android { namespace 'cloud.atomi.alcohol_neon' }

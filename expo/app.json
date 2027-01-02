@@ -40,7 +40,9 @@
         }
       ],
       "expo-apple-authentication",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-notifications",
+      "./modules/widgets/app.plugin.js"
     ]
   }
 }
