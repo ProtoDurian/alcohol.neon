@@ -18,6 +18,11 @@ on:
         type: choice
         default: flutter
         options: [flutter, expo]
+      platform:
+        description: Platforms to publish (Expo only)
+        type: choice
+        default: both
+        options: [both, android, ios]
       flavor:
         description: Flavor to publish (manual runs only)
         type: choice
@@ -88,7 +93,7 @@ jobs:
 
   expo-android:
     name: Expo to Play internal
-    if: github.event_name == 'workflow_dispatch' && inputs.app == 'expo'
+    if: github.event_name == 'workflow_dispatch' && inputs.app == 'expo' && (inputs.platform == 'both' || inputs.platform == 'android')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -131,7 +136,7 @@ jobs:
 
   expo-ios:
     name: Expo to TestFlight internal
-    if: github.event_name == 'workflow_dispatch' && inputs.app == 'expo'
+    if: github.event_name == 'workflow_dispatch' && inputs.app == 'expo' && (inputs.platform == 'both' || inputs.platform == 'ios')
     runs-on: macos-latest
     timeout-minutes: 90
     env:
