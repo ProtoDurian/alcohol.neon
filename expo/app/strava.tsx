@@ -1,4 +1,1 @@
-// S2
-export default function StravaView() {
-  return null;
-}
+export { default } from '../src/features/strava/StravaView';
