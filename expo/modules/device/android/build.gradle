@@ -1,0 +1,11 @@
+plugins {
+    id 'com.android.library'
+    id 'expo-module-gradle-plugin'
+}
+group = "trial.device"
+version = "1.0.0"
+android { namespace 'trial.device' }
+dependencies {
+    // The version expo-notifications uses.
+    implementation 'com.google.firebase:firebase-messaging:25.0.1'
+}

@@ -1,0 +1,181 @@
+import { Canvas, Group, ImageShader, useImage, Vertices } from '@shopify/react-native-skia';
+import { useEffect, useMemo } from 'react';
+import { View } from 'react-native';
+import { Easing, useAnimatedReaction, useFrameCallback, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { advance, buffers, type FileData, load, sample, update } from '../puppet';
+
+import { wakePose } from './hillMotion';
+
+const poses = {
+  sitting: {
+    file: require('../../assets/wisp-sitting.puppet.json') as FileData,
+    image: require('../../assets/wisp-sitting.webp'),
+    clips: ['dream', 'flight', 'wave', 'sway', 'cheer', 'sleepy'],
+  },
+  crawling: {
+    file: require('../../assets/wisp-crawling.puppet.json') as FileData,
+    image: require('../../assets/wisp-crawling.webp'),
+    clips: ['crawl', 'rest', 'nap'],
+  },
+  hanging: {
+    file: require('../../assets/wisp-hanging.puppet.json') as FileData,
+    image: require('../../assets/wisp-hanging.webp'),
+    clips: ['climb', 'swing', 'nap'],
+  },
+} as const;
+type Pose = keyof typeof poses;
+type Props = { [K in Pose]: { pose: K; clip: (typeof poses)[K]['clips'][number] } }[Pose] & {
+  width: number;
+  still: boolean;
+  decorative?: boolean;
+  separateBranch?: boolean;
+  semanticLabel?: string;
+  hide?: readonly string[];
+  onLoop?: () => void;
+  hill?: { awake: boolean; error: boolean };
+};
+const branch = ['branch0', 'branch1', 'branch2'];
+const butterfly = ['wingFar', 'bug', 'wingNear'];
+const hanging = poses.hanging.file;
+const tile = 748;
+const branchRig = load(
+  hanging,
+  hanging.parts.filter(p => !branch.includes(p.name)).map(p => p.name),
+);
+const twig = buffers(branchRig);
+sample(branchRig, twig, 'swing', 0);
+update(branchRig, twig);
+
+export function Branch({ width, left, stageWidth }: { width: number; left: number; stageWidth: number }) {
+  const image = useImage(poses.hanging.image);
+  const stage = hanging.stage,
+    scale = stageWidth / stage.w,
+    step = tile * scale,
+    height = stage.h * scale;
+  const first = Math.floor(-left / step);
+  const tiles = Math.ceil((width - left) / step) - first;
+  return (
+    <Canvas style={{ width, height }} importantForAccessibility="no-hide-descendants">
+      {Array.from({ length: tiles }, (_, i) => {
+        const x = left + (first + i) * step;
+        return (
+          <Group key={x} clip={{ x, y: 0, width: step, height }}>
+            <Group transform={[{ translateX: x }, { scale }, { translateX: -stage.x }, { translateY: -stage.y }]}>
+              <Vertices
+                vertices={twig.vertices}
+                textures={twig.textures}
+                colors={twig.colors}
+                indices={twig.indices}
+                blendMode="modulate"
+              >
+                <ImageShader image={image} sampling={{ B: 0, C: 0.5 }} fit="none" tx="clamp" ty="clamp" />
+              </Vertices>
+            </Group>
+          </Group>
+        );
+      })}
+    </Canvas>
+  );
+}
+
+export function Puppet(props: Props) {
+  return <Player key={props.pose} {...props} />;
+}
+
+function Player(props: Props) {
+  const { pose, clip, width, still, decorative, separateBranch, hide, onLoop } = props;
+  const awake = props.hill?.awake;
+  const error = !!props.hill?.error;
+  const care = useSharedValue(0);
+  const woke = useSharedValue(0);
+  const { file, image: asset } = poses[pose];
+  const image = useImage(asset);
+  const rig = useMemo(
+    () => load(file, separateBranch ? [...branch, ...butterfly] : [...(hide ?? [])]),
+    [file, separateBranch, hide],
+  );
+  const mesh = useSharedValue(() => {
+    const out = buffers(rig);
+    advance(rig, out, clip, 0, still);
+    return out;
+  });
+  useEffect(() => {
+    if (awake === undefined) return;
+    if (awake) woke.value = mesh.value.time;
+    care.value = still
+      ? Number(awake)
+      : withTiming(Number(awake), {
+          duration: awake ? 420 : 600,
+          easing: Easing.bezier(1 / 3, 0, 2 / 3, 1),
+        });
+  }, [awake, care, mesh, still, woke]);
+  const frame = useFrameCallback(({ timeSincePreviousFrame }) => {
+    mesh.modify(out => {
+      'worklet';
+      if (awake !== undefined) {
+        out.time += (timeSincePreviousFrame ?? 0) / 1000;
+        out.clip = '';
+        sample(rig, out, 'rest', out.time * 0.8);
+        wakePose(out.pose, care.value, out.time, out.time - woke.value, error, false);
+        update(rig, out);
+        return out;
+      }
+      const duration = rig.clips[clip].duration;
+      const before = out.clip === clip ? Math.floor(out.time / duration) : 0;
+      advance(rig, out, clip, (timeSincePreviousFrame ?? 0) / 1000, false);
+      if (onLoop && Math.floor(out.time / duration) > before) scheduleOnRN(onLoop);
+      return out;
+    });
+  }, false);
+  useEffect(() => {
+    if (still) {
+      mesh.modify(out => {
+        'worklet';
+        if (awake !== undefined) {
+          sample(rig, out, 'rest', 3);
+          wakePose(out.pose, Number(awake), 0, 0, error, true);
+          update(rig, out);
+        } else if (clip === 'cheer') {
+          sample(rig, out, clip, 1.1);
+          update(rig, out);
+        } else advance(rig, out, clip, 0, true);
+        return out;
+      });
+    }
+    frame.setActive(!still);
+    return () => frame.setActive(false);
+  }, [awake, clip, error, frame, mesh, rig, still]);
+  const vertices = useSharedValue<ReturnType<typeof buffers>['vertices']>([]);
+  const textures = useSharedValue<ReturnType<typeof buffers>['textures']>([]);
+  const colors = useSharedValue<string[]>([]);
+  const indices = useSharedValue<number[]>([]);
+  // Force notifications for arrays that keep their identity across frames.
+  useAnimatedReaction(
+    () => mesh.value,
+    out => {
+      vertices.modify(() => out.vertices);
+      textures.modify(() => out.textures);
+      colors.modify(() => out.colors);
+      indices.modify(() => out.indices);
+    },
+  );
+  const stage = rig.stage,
+    scale = width / stage.w;
+  return (
+    <View
+      accessible={!decorative}
+      accessibilityRole="image"
+      accessibilityLabel={decorative ? undefined : (props.semanticLabel ?? 'Wisp the sloth')}
+      importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}
+    >
+      <Canvas style={{ width, height: stage.h * scale }}>
+        <Group transform={[{ scale }, { translateX: -stage.x }, { translateY: -stage.y }]}>
+          <Vertices vertices={vertices} textures={textures} colors={colors} indices={indices} blendMode="modulate">
+            <ImageShader image={image} sampling={{ B: 0, C: 0.5 }} fit="none" tx="clamp" ty="clamp" />
+          </Vertices>
+        </Group>
+      </Canvas>
+    </View>
+  );
+}

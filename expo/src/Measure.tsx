@@ -1,8 +1,8 @@
 import { requireNativeModule } from 'expo';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, type ScrollView, Share, Switch, Text, View } from 'react-native';
-import { Paper, usePaper } from './paper';
-import { Wisp } from './Wisp';
+import { Paper, usePaper } from './ui/paper';
+import { Puppet } from './ui/Wisp';
 
 const meter = requireNativeModule<{
   ready(): Promise<void>;
@@ -156,7 +156,7 @@ export function Gallery({ step, still }: { step: number; still: boolean }) {
   return (
     <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
       <Paper />
-      <Wisp {...clips[step]} width={284} still={still} />
+      <Puppet {...clips[step]} width={284} still={still} />
     </View>
   );
 }

@@ -1,11 +1,124 @@
+import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { Platform } from 'react-native';
+import { useAuth } from '../src/auth/SignIn';
+import { ErrorLog } from '../src/core/errorLog';
+import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
+import { startDeviceServices } from '../src/services/deviceServices';
+import { SessionProvider, useSession } from '../src/session/hooks';
+import { loadAppearance, usePaper } from '../src/theme';
+import { SheetHost, useScreenLifetime, useSheets } from '../src/ui';
+import { Login, useLogin } from '../src/ui/login';
 
-export default function Layout() {
+ErrorLog.init(
+  Constants.expoConfig?.version ?? '',
+  Platform.OS === 'android' ? `Android ${Platform.Version}` : `iOS ${Platform.Version}`,
+);
+
+const sheets = [
+  'day',
+  'visit',
+  'tag-check-in',
+  'stake',
+  'activity-chooser',
+  'friend-watchers',
+  'invite',
+  'invite-code',
+  'upgrade',
+];
+const modals = ['new-habit', 'keep-habits'];
+const pages = [
+  'owed',
+  'vacations',
+  'new-vacation',
+  'edit-habit',
+  'habit-picture',
+  'tap-complete',
+  'tag-inspector',
+  'strava',
+  'strava-consent',
+  'charity',
+  'charity-picker',
+  'charity-finder',
+  'subscription',
+  'change-plan',
+  'plan-picker',
+  'web-plans',
+  'delete-warning',
+  'billing-success',
+  'checking-purchase',
+  'status-check',
+  'other-account',
+  'restore',
+  'settings',
+  'timezone',
+  'inbox',
+];
+
+function Routes() {
+  const login = useLogin();
+  const session = useSession();
+  const p = usePaper();
+  const { showGlassToast } = useSheets();
+  const ready = login.state.status === 'signedIn' && !login.cheering && session.phase === 'ready';
+  useScreenLifetime();
+  useEffect(() => startDeviceServices(session), [session]);
+  useEffect(() => {
+    if (!ready) return;
+    const notice = login.auth.takeLinkNotice();
+    if (notice) showGlassToast(notice);
+  }, [login.auth, ready, showGlassToast]);
   return (
     <>
-      <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false }} />
+      <StatusBar style={p.dark ? 'light' : 'dark'} />
+      <NfcTapListener ready={ready && session.todayShown} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.background } }}>
+        <Stack.Protected guard={ready}>
+          <Stack.Screen name="(home)" />
+          <Stack.Screen name="measure" />
+          {pages.map(name => (
+            <Stack.Screen key={name} name={name} />
+          ))}
+          {modals.map(name => (
+            <Stack.Screen key={name} name={name} options={{ presentation: 'fullScreenModal' }} />
+          ))}
+          {sheets.map(name => (
+            <Stack.Screen
+              key={name}
+              name={name}
+              options={{
+                presentation: 'formSheet',
+                sheetAllowedDetents: name === 'day' ? [0.85] : name === 'visit' ? 'fitToContents' : [0.5, 1],
+                sheetGrabberVisible: name !== 'day' && name !== 'visit',
+              }}
+            />
+          ))}
+        </Stack.Protected>
+        <Stack.Protected guard={!ready}>
+          <Stack.Screen name="gate" options={{ animation: 'none' }} />
+        </Stack.Protected>
+        <Stack.Screen name="dev-config" />
+        <Stack.Screen name="flight-demo" />
+        <Stack.Screen name="wisp-gallery" />
+      </Stack>
     </>
+  );
+}
+
+export default function Layout() {
+  const login = useAuth();
+  useEffect(() => {
+    void loadAppearance();
+  }, []);
+  return (
+    <Login.Provider value={login}>
+      <SessionProvider login={login}>
+        <SheetHost key={login.state.status === 'signedIn' && !login.cheering ? 'signedIn' : 'signedOut'}>
+          <Routes />
+        </SheetHost>
+      </SessionProvider>
+    </Login.Provider>
   );
 }

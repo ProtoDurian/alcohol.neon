@@ -1,5 +1,7 @@
 package trial.auth
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -9,6 +11,9 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.functions.Coroutine
+import android.util.AtomicFile
+import java.io.File
+import java.io.FileNotFoundException
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +22,48 @@ import kotlinx.coroutines.withContext
 class AuthModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("PichuAuth")
+        Property("timezone") { java.util.TimeZone.getDefault().id }
+        Property("packageName") { checkNotNull(appContext.reactContext).packageName }
+        Function("hasMailApp") {
+            val mail = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL)
+            appContext.reactContext?.packageManager?.queryIntentActivities(mail, 0)?.isNotEmpty() == true
+        }
+        Function("openMailApp") {
+            val context = appContext.reactContext
+            if (context == null) false else try {
+                val mail = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_EMAIL)
+                context.startActivity(mail.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+        }
+        Function("readPrivate") { key: String ->
+            try {
+                privateFile(key).readFully().decodeToString()
+            } catch (_: FileNotFoundException) {
+                null
+            }
+        }
+        AsyncFunction("writePrivate") Coroutine { key: String, value: String? ->
+            withContext(Dispatchers.IO) {
+                val file = privateFile(key)
+                if (value == null) {
+                    file.delete()
+                } else {
+                    val stream = file.startWrite()
+                    try {
+                        stream.write(value.encodeToByteArray())
+                        file.finishWrite(stream)
+                    } catch (error: Exception) {
+                        file.failWrite(stream)
+                        throw error
+                    }
+                }
+            }
+        }
         AsyncFunction("google") Coroutine { client: String ->
             val activity = checkNotNull(appContext.currentActivity)
             val option = GetSignInWithGoogleOption.Builder(client).build()
@@ -40,6 +87,11 @@ class AuthModule : Module() {
                 }
             }
         }
+    }
+
+    private fun privateFile(key: String): AtomicFile {
+        require(key.matches(Regex("[a-z_]+")))
+        return AtomicFile(File(checkNotNull(appContext.reactContext).filesDir, "$key.json"))
     }
 
     // Keep redirects and cookies inside this one interaction. A browser or

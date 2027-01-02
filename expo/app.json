@@ -4,7 +4,7 @@
     "slug": "neon-trial",
     "version": "1.85.1",
     "orientation": "portrait",
-    "icon": "./assets/logo.png",
+    "icon": "./assets/launcher/pichu/ios.png",
     "userInterfaceStyle": "automatic",
     "scheme": "cloud.durian.pichu.alcohol.neon.app",
     "ios": {
@@ -24,18 +24,41 @@
       }
     },
     "android": {
-      "package": "cloud.durian.pichu.alcohol.neon.app"
+      "package": "cloud.durian.pichu.alcohol.neon.app",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": ["DEFAULT", "BROWSABLE"],
+          "data": [
+            {
+              "scheme": "https",
+              "host": "t.lazytax.club",
+              "pathPrefix": "/t/"
+            }
+          ]
+        }
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/launcher/pichu/foreground.png",
+        "monochromeImage": "./assets/launcher/pichu/monochrome.png",
+        "backgroundColor": "#FFF2DA"
+      }
     },
     "plugins": [
       "expo-router",
       [
         "expo-font",
         {
-          "fonts": ["./assets/Gaegu-Bold.ttf"]
+          "fonts": ["./assets/Gaegu-Bold.ttf", "./assets/GoogleSans-Medium.ttf"]
         }
       ],
       "expo-apple-authentication",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-notifications",
+      "./modules/widgets/app.plugin.js",
+      "react-native-nfc-manager",
+      "./plugins/withNfcIntent.js"
     ]
   }
 }

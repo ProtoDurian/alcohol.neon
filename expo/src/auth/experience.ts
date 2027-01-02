@@ -1,3 +1,4 @@
+import { AppConfig } from '../config/appConfig';
 import {
   ApiError,
   Cancelled,
@@ -10,8 +11,12 @@ import {
   Rejected,
   redirect,
 } from './logto';
+import type { NativeSignInStore } from './nativeStore';
+import { usernameProblem } from './usernameRules';
 
 export type Prompt = {
+  draft?: string;
+  account?: string;
   kind: 'email' | 'username' | 'code' | 'retry';
   email?: string;
   linking?: boolean;
@@ -19,7 +24,7 @@ export type Prompt = {
   resendAt?: number;
   unsent?: boolean;
 };
-export type Ask = (prompt: Prompt) => Promise<string>;
+export type Ask = ((prompt: Prompt) => Promise<string>) & { onCodeVerified?: () => void };
 const path = '/api/experience';
 const errors: Record<string, string> = {
   'verification_code.code_mismatch': 'Wrong code.',
@@ -48,9 +53,11 @@ function unverifiedEmail(token: string) {
 }
 
 export class Experience {
+  private linkNotice: string | null = null;
   constructor(
     private logto: Logto,
     private ask: Ask,
+    private store?: NativeSignInStore,
   ) {}
   private post(route: string, data?: object) {
     return this.logto.api(path + route, 'POST', data);
@@ -70,7 +77,7 @@ export class Experience {
       }
     }
   }
-  private async register(verificationId: string, email = false) {
+  private async register(verificationId: string, email = false, account?: string) {
     await this.logto.api(`${path}/interaction-event`, 'PUT', { interactionEvent: 'Register' });
     try {
       if (email) await this.identifyEmail(verificationId);
@@ -81,14 +88,21 @@ export class Experience {
     }
     let message: string | undefined;
     while (true) {
-      const value = await this.ask({ kind: 'username', message });
-      if (!/^[a-zA-Z_][a-zA-Z0-9_]{2,19}$/.test(value)) {
-        message = 'Use 3–20 letters, numbers or underscores. Start with a letter or underscore.';
+      const value = await this.ask({
+        kind: 'username',
+        message,
+        account,
+        draft: account ? await this.store?.draft(account) : undefined,
+      });
+      const problem = usernameProblem(value);
+      if (!value || problem) {
+        message = problem ?? 'Use at least 3 characters.';
         continue;
       }
       try {
         await this.post('/profile', { type: 'username', value });
         await this.identify();
+        if (account) void this.store?.saveDraft(account, '');
         return;
       } catch (error) {
         if (error instanceof Offline) message = offlineText;
@@ -105,11 +119,14 @@ export class Experience {
     let resendAt = 0;
     let verificationId: string | undefined;
     while (true) {
-      email ??= (await this.ask({ kind: 'email', message })).trim();
+      email ??= (
+        await this.ask({ kind: 'email', message, draft: (await this.store?.emailDraft()) ?? undefined })
+      ).trim();
       const identifier = { type: 'email', value: email };
       try {
         const sent = await this.post(route, { identifier, interactionEvent: 'SignIn' });
         verificationId = sent.verificationId;
+        if (!link) void this.store?.saveEmailDraft(email);
         resendAt = Date.now() + (sends++ === 0 ? 30000 : 60000);
         message = undefined;
       } catch (error) {
@@ -133,6 +150,7 @@ export class Experience {
         });
         if (code === 'change' && !link) {
           email = undefined;
+          void this.store?.saveEmailDraft(null);
           message = undefined;
           verificationId = undefined;
           sends = 0;
@@ -147,6 +165,8 @@ export class Experience {
         try {
           const result = await this.post(`${route}/verify`, { identifier, verificationId, code });
           verified = result.verificationId;
+          this.ask.onCodeVerified?.();
+          if (!link) void this.store?.saveEmailDraft(null);
         } catch (error) {
           if (error instanceof Offline) message = offlineText;
           else if (error instanceof ApiError && errors[error.code]) {
@@ -163,7 +183,7 @@ export class Experience {
           return true;
         } catch (error) {
           if (!is(error, 'user.user_not_exist')) throw error;
-          if (!link) await this.register(verified, true);
+          if (!link) await this.register(verified, true, `email:${email}`);
           return false;
         }
       }
@@ -171,7 +191,7 @@ export class Experience {
   }
   private async social(method: 'apple' | 'google') {
     const device = this.logto.device;
-    const connector = method === 'apple' ? '6udz1o0x0z27' : 'qwl6accyqx01xinm4iloe';
+    const connector = AppConfig.current.socialConnectorIds[method];
     const route = `/verification/social/${connector}`;
     let token: string;
     let appleCode: { code: string; expires: number } | undefined;
@@ -208,10 +228,12 @@ export class Experience {
       if (error.data?.relatedUser != null) {
         await this.logto.api(`${path}/interaction-event`, 'PUT', { interactionEvent: 'SignIn' });
         await this.identify(id, true);
+        this.linkNotice = `Signed in to your existing account with ${method === 'apple' ? 'Apple' : 'Google'}.`;
       } else if (email && (await this.email(email))) {
         await this.post('/profile', { type: 'social', verificationId: id });
+        this.linkNotice = `${method === 'apple' ? 'Apple' : 'Google'} is linked to your account.`;
       } else {
-        await this.register(id);
+        await this.register(id, false, `${method}:${claims(token.split('.')[1]).sub}`);
       }
     }
     return appleCode;
@@ -225,7 +247,7 @@ export class Experience {
     const { redirectTo } = await this.post('/submit');
     let next = new URL(redirectTo, logto);
     for (let i = 0; i < 12; i++) {
-      if (next.href.startsWith(`${redirect}?`)) return { callback: next.href, appleCode };
+      if (next.href.startsWith(`${redirect}?`)) return { callback: next.href, appleCode, linkNotice: this.linkNotice };
       const result = await this.logto.send(next.href);
       if (result.status >= 300 && result.status < 400 && result.location) next = new URL(result.location, next);
       else if (next.pathname.endsWith('/consent')) {
