@@ -29,6 +29,7 @@ public final class AuthModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("PichuAuth")
+    Property("timezone") { TimeZone.current.identifier }
     Property("packageName") { Bundle.main.bundleIdentifier ?? "" }
     Function("readPrivate") { (key: String) -> String? in
       try? String(contentsOf: self.privateFile(key), encoding: .utf8)

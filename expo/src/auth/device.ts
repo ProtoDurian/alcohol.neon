@@ -29,12 +29,14 @@ export const device: Device = {
   google: googleClient ? () => native.google(googleClient) : undefined,
   apple:
     Platform.OS === 'ios'
-      ? async (nonce, state) => {
+      ? async (nonce, state, scopes = true) => {
           try {
             const result = await Apple.signInAsync({
               nonce,
               state,
-              requestedScopes: [Apple.AppleAuthenticationScope.FULL_NAME, Apple.AppleAuthenticationScope.EMAIL],
+              requestedScopes: scopes
+                ? [Apple.AppleAuthenticationScope.FULL_NAME, Apple.AppleAuthenticationScope.EMAIL]
+                : [],
             });
             if (!result.identityToken || !result.authorizationCode) throw new Error('Incomplete Apple response');
             return {

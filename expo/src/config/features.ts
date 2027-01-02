@@ -58,4 +58,11 @@ export const NoStakeWords = {
   accountability: 'Accountability',
   tagline: 'Share it.',
   vacationPause: 'Nothing is missed.',
+  vacationEmpty: 'Pause every habit for a date range. Nothing is missed while you’re away.',
+  skips:
+    'You choose these. Swipe a habit right, or tap its name, when you know you won’t do it today. It won’t break your streak. Limited to a monthly allowance.',
+  vacationInfo:
+    'Pause all habits for a date range, for longer breaks. No misses while a vacation is active. Tap Vacation to plan one.',
+  freezes:
+    'Automatic. If you miss a scheduled day, a freeze is spent for you. Your streak stays safe. You earn them over time, and the cap grows as your streak grows.',
 };

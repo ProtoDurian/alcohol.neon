@@ -21,6 +21,7 @@ export type Device = {
   apple?: (
     nonce: string,
     state: string,
+    scopes?: boolean,
   ) => Promise<{ token: string; code: string; state: string | null; firstName?: string; lastName?: string } | null>;
 };
 export class Cancelled extends Error {}

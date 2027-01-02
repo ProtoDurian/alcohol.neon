@@ -773,3 +773,27 @@ test('a concurrent user creation at zinc counts as provisioned', async () => {
   expect(states.at(-1)).toEqual({ status: 'signedIn', name: 'Ada' });
   expect(JSON.parse((await store.read()) ?? '{}').provisioned).toBe(true);
 });
+test('concurrent refused requests share one refresh and respect the cooldown', async () => {
+  const { auth, grants } = fixture();
+  await auth.restore();
+  await auth.signIn('google', ask);
+  expect(auth.claims()?.sub).toBe('user');
+  expect(await Promise.all([auth.zincAccessToken('access'), auth.zincAccessToken('access')])).toEqual([
+    'access',
+    'access',
+  ]);
+  expect(await auth.zincAccessToken('access')).toBe('access');
+  expect(grants).toHaveLength(2);
+  await auth.signOut();
+  expect(auth.claims()).toBeNull();
+  expect(await auth.zincAccessToken()).toBeNull();
+});
+test('a refused grant during a zinc call ends the local session', async () => {
+  const { auth, setup, store } = fixture();
+  await auth.restore();
+  await auth.signIn('google', ask);
+  setup.expired = true;
+  expect(await auth.zincAccessToken('access')).toBeNull();
+  expect(auth.status).toBe('signedOut');
+  expect(await store.read()).toBeNull();
+});

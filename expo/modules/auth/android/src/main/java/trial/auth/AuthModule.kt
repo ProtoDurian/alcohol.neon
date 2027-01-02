@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 class AuthModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("PichuAuth")
+        Property("timezone") { java.util.TimeZone.getDefault().id }
         Property("packageName") { checkNotNull(appContext.reactContext).packageName }
         Function("readPrivate") { key: String ->
             try {

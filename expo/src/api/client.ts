@@ -12,6 +12,8 @@ type Options = {
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
 export class ApiClient {
   static readonly timeout = 20000;
+  static randomBytes: (length: number) => Uint8Array = (length: number) =>
+    crypto.getRandomValues(new Uint8Array(length));
   constructor(
     readonly baseUrl: string,
     private tokenProvider: Token,
@@ -25,7 +27,7 @@ export class ApiClient {
       .join('/');
   }
   static newTraceparent() {
-    const hex = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+    const hex = Array.from(ApiClient.randomBytes(24), b => b.toString(16).padStart(2, '0')).join('');
     return `00-${hex.slice(0, 32)}-${hex.slice(32)}-01`;
   }
   private async request(url: string, init: RequestInit) {

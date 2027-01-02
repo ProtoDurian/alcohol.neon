@@ -19,6 +19,8 @@ Paths below start in `expo/src/`. Use `import type` for types.
 - `Problem` has `type:string`, `title:string`, `status:number`, `code:string`, `codeLabel:string|null`, `noAnswer:boolean`, `reference:string|null`, `detail`, `instance`, `traceId`, `request` (each string or null), `at:Date|null`, `retryAfter:number|null`, `data:Record<string,unknown>|null`, `errors:Record<string,string[]>|null`.
 - `ErrorWords.of` returns `{scenario, headline, line, reason, action, second, silent, level}`. Use `headline` and `line` for display, `ErrorWords.label(action)` for buttons. `second` can be null. Hide the card when `silent` is true.
 - `session.auth` is `Auth` from `auth/session`. `auth.signOut(): Promise<void>`, `auth.claims(): {sub:string, name?:string, email?:string} | null`, `auth.confirmApple(): Promise<string|null>`.
+- `auth.signedOutNotice = 'Account deleted.'` before sign-out shows this once. `auth.nativeStore.signedInWithApple(userId)` returns `Promise<boolean>`.
+- `auth/usernameRules` exports `usernameProblem(name:string): string|null` and `isValidUsername(name:string): boolean`.
 - `session.api: ApiClient` from `api/client`. `get(path, decode, {query, requiresAuth}?)`, `post/put/patch(path, body, decode)`, `delete(path, {body, extraHeaders}?)`.
 - `session.bootstrap(): Promise<void>` retries startup.
 - `session.refreshConfig(): Promise<Result<ConfigurationPrincipalRes>>`.
