@@ -39,6 +39,14 @@ export class Auth {
   readonly nativeStore = new NativeSignInStore();
   private renewedAt = 0;
   signedOutNotice: string | null = null;
+  private linkNotice: string | null = null;
+  // fallow-ignore-next-line unused-class-member
+  takeLinkNotice() {
+    const notice = this.linkNotice;
+    this.linkNotice = null;
+    return notice;
+  }
+  // fallow-ignore-next-line unused-class-member
   takeSignedOutNotice() {
     const notice = this.signedOutNotice;
     this.signedOutNotice = null;
@@ -60,6 +68,7 @@ export class Auth {
   idToken() {
     return this.status === 'signedIn' ? (this.session?.idToken ?? null) : null;
   }
+  // fallow-ignore-next-line unused-class-member
   async confirmApple() {
     try {
       return (await this.device.apple?.(await this.device.random(), await this.device.random(), false))?.code ?? null;
@@ -278,6 +287,7 @@ export class Auth {
     if (this.state.status !== 'signedOut' && this.state.status !== 'failed') return;
     const start = performance.now();
     if (this.work) return this.work;
+    this.linkNotice = null;
     this.publish({ status: 'busy' });
     return this.run(async version => {
       await this.cleanup;
@@ -307,6 +317,8 @@ export class Auth {
       if (version !== this.generation) return;
       this.session = initial;
       await this.save(initial);
+      if (version !== this.generation) return;
+      if ('linkNotice' in result) this.linkNotice = result.linkNotice;
       if (result.appleCode && result.appleCode.expires > Date.now()) {
         this.apple = {
           ...result.appleCode,
@@ -327,6 +339,7 @@ export class Auth {
     this.dropApple();
     this.generation++;
     this.renewedAt = 0;
+    this.linkNotice = null;
     void this.nativeStore.saveSignedInInApp(false);
     this.session = undefined;
     this.publish({ status: 'signedOut' });

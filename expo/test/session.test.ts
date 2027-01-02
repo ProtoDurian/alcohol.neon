@@ -182,3 +182,33 @@ test('sign-out waits for outstanding device writes before clearing and drops sta
   await logout;
   expect(order).toEqual(['save', 'clear']);
 });
+test('timezone sync shares requests, preserves charity and reports settled days once', async () => {
+  const { auth, session, paths } = fixture((path, init) => {
+    if (path.endsWith('/Configuration/c1')) {
+      expect(JSON.parse(String(init.body))).toEqual({ timezone: config.timezone, defaultCharityId: 'ch1' });
+      return Response.json({ ...config, settledChecks: [{ habitId: 'h1', date: '06-01-2026', status: 'frozen' }] });
+    }
+  });
+  await auth.restore();
+  await session.bootstrap();
+  session.config = { ...config, timezone: 'Europe/London' };
+  await session.setFollowPhoneTimezone(false);
+  expect(await session.syncDeviceTimezone()).toBeFalse();
+  await session.setFollowPhoneTimezone(true);
+  session.config = { ...config, timezone: 'Europe/London' };
+  await Promise.all([session.syncDeviceTimezone(), session.syncDeviceTimezone()]);
+  expect(paths.filter(p => p.endsWith('/Configuration/c1'))).toHaveLength(2);
+  expect(session.takeTimezoneNotice()).toContain('Tuesday had already ended there');
+  expect(session.takeTimezoneNotice()).toBeNull();
+});
+test('failed timezone update keeps the previous config and ready state', async () => {
+  const { auth, session } = fixture(path =>
+    path.endsWith('/Configuration/c1') ? new Response(null, { status: 503 }) : undefined,
+  );
+  await auth.restore();
+  await session.bootstrap();
+  session.config = { ...config, timezone: 'Europe/London' };
+  expect(await session.syncDeviceTimezone()).toBeFalse();
+  expect(session.config.timezone).toBe('Europe/London');
+  expect(session.phase).toBe('ready');
+});

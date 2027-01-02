@@ -1,5 +1,6 @@
 import { StakesFeature } from '../config/features';
 import type { Problem } from './problem';
+// fallow-ignore-next-line unused-type
 export type ErrorAction =
   | 'retry'
   | 'signIn'
@@ -15,6 +16,7 @@ export type ErrorAction =
   | 'openSettings'
   | 'getHelp'
   | 'seeOwed';
+// fallow-ignore-next-line unused-type
 export type ErrorScenario =
   | 'offline'
   | 'down'

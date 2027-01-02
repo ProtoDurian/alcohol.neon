@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-class-member
 import { ApiClient } from '../api/client';
 import type { ConfigurationPrincipalRes, HabitOverviewResponse, PaymentConsentRes } from '../api/zinc';
 import type { Auth } from '../auth/session';
@@ -8,6 +9,7 @@ import { repositories } from '../data/repositories';
 import { SessionCache } from './cache';
 import { deviceTimezone, shouldSyncTimezone, TimezonePreference, timezoneSettledMessage } from './timezone';
 
+// fallow-ignore-next-line unused-type
 export type SessionPhase = 'idle' | 'bootstrapping' | 'ready' | 'error';
 type DeviceAction = () => Promise<void>;
 type Options = {

@@ -53,6 +53,7 @@ function unverifiedEmail(token: string) {
 }
 
 export class Experience {
+  private linkNotice: string | null = null;
   constructor(
     private logto: Logto,
     private ask: Ask,
@@ -226,8 +227,10 @@ export class Experience {
       if (error.data?.relatedUser != null) {
         await this.logto.api(`${path}/interaction-event`, 'PUT', { interactionEvent: 'SignIn' });
         await this.identify(id, true);
+        this.linkNotice = `Signed in to your existing account with ${method === 'apple' ? 'Apple' : 'Google'}.`;
       } else if (email && (await this.email(email))) {
         await this.post('/profile', { type: 'social', verificationId: id });
+        this.linkNotice = `${method === 'apple' ? 'Apple' : 'Google'} is linked to your account.`;
       } else {
         await this.register(id, false, `${method}:${claims(token.split('.')[1]).sub}`);
       }
@@ -243,7 +246,7 @@ export class Experience {
     const { redirectTo } = await this.post('/submit');
     let next = new URL(redirectTo, logto);
     for (let i = 0; i < 12; i++) {
-      if (next.href.startsWith(`${redirect}?`)) return { callback: next.href, appleCode };
+      if (next.href.startsWith(`${redirect}?`)) return { callback: next.href, appleCode, linkNotice: this.linkNotice };
       const result = await this.logto.send(next.href);
       if (result.status >= 300 && result.status < 400 && result.location) next = new URL(result.location, next);
       else if (next.pathname.endsWith('/consent')) {

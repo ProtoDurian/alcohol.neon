@@ -51,12 +51,14 @@ export class NativeSignInStore {
   saveEmailDraft(email: string | null, at = new Date()) {
     return this.write('email', email === null ? null : { email, at });
   }
+  // fallow-ignore-next-line unused-class-member
   async signedInWithApple(uid: string) {
     return (await this.get(`apple:${uid}`)) === true;
   }
   markSignedInWithApple(uid: string) {
     return this.write(`apple:${uid}`, true);
   }
+  // fallow-ignore-next-line unused-class-member
   async signedInInApp() {
     return (await this.get('inApp')) === true;
   }

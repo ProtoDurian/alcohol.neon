@@ -225,6 +225,8 @@ test('Apple sends the one-use code to zinc and links a related account', async (
   await auth.signIn('apple', ask);
   expect(requests).toContain('/api/v1.0/User/Me/Apple');
   expect(calls.some(call => call.linkSocialIdentity)).toBe(true);
+  expect(auth.takeLinkNotice()).toBe('Signed in to your existing account with Apple.');
+  expect(auth.takeLinkNotice()).toBeNull();
   expect(await store.read()).not.toContain('apple-code');
 });
 test('email registration asks for a valid username', async () => {
@@ -796,4 +798,23 @@ test('a refused grant during a zinc call ends the local session', async () => {
   expect(await auth.zincAccessToken('access')).toBeNull();
   expect(auth.status).toBe('signedOut');
   expect(await store.read()).toBeNull();
+});
+test('Apple confirmation asks for no profile and returns the one-use code', async () => {
+  const { auth, device } = fixture();
+  device.apple = async (_, state, scopes) => {
+    expect(scopes).toBeFalse();
+    return { state, token: 'test', code: 'confirmation' };
+  };
+  expect(await auth.confirmApple()).toBe('confirmation');
+  device.apple = async () => null;
+  expect(await auth.confirmApple()).toBeNull();
+});
+test('the sign-out screen receives its notice only once', async () => {
+  const { auth } = fixture();
+  await auth.restore();
+  await auth.signIn('google', ask);
+  auth.signedOutNotice = 'Account deleted.';
+  await auth.signOut();
+  expect(auth.takeSignedOutNotice()).toBe('Account deleted.');
+  expect(auth.takeSignedOutNotice()).toBeNull();
 });

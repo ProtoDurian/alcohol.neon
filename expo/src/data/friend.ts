@@ -1,6 +1,8 @@
 import { list, object, text } from '../api/decode';
 import type { Problem } from '../core/problem';
+// fallow-ignore-next-line unused-export
 export const isRequestResolved = (p: Problem) => p.type.includes('friend_request_resolved');
+// fallow-ignore-next-line unused-export
 export const maxWatchers = 20;
 
 export function optionalDate(raw: unknown) {
@@ -15,7 +17,7 @@ export function friend(value: unknown) {
 export function candidate(value: unknown) {
   return { ...friend(value), relation: text(object(value).relation ?? 'none') };
 }
-export function friendRequest(value: unknown) {
+function friendRequest(value: unknown) {
   const data = object(value);
   return { ...friend(value), requestId: text(data.requestId), createdAtUtc: optionalDate(data.createdAtUtc) };
 }

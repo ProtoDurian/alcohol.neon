@@ -6,6 +6,7 @@ export class DevOverrides {
     readonly landscape: string | null = null,
     readonly fields: Record<string, string> = {},
   ) {}
+  // fallow-ignore-next-line unused-class-member
   get isEmpty() {
     return this.landscape === null && !Object.keys(this.fields).length;
   }

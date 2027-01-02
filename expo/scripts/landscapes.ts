@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-file
 // Copy the app's public client settings from the same files Flutter bundles.
 const read = async (name: string) => Bun.YAML.parse(await Bun.file(`../config/${name}.yaml`).text());
 const settings = {

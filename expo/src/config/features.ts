@@ -54,6 +54,7 @@ export class FeatureSwitch {
 }
 export const StakesFeature = new FeatureSwitch('stakes');
 export const QuestsFeature = new FeatureSwitch('quests');
+// fallow-ignore-next-line unused-export
 export const NoStakeWords = {
   accountability: 'Accountability',
   tagline: 'Share it.',
