@@ -56,7 +56,7 @@ import { BillingNotices } from '../subscription/billingNotices';
 import { PlanHint } from '../subscription/planHint';
 import { tierLabel } from '../subscription/tier';
 import { showUpgradeSheet } from '../subscription/upgradeSheet';
-import { VisitController } from '../visit/visitController';
+import { type VisitController, visitsOf } from '../visit/visitController';
 import { Flight } from './Celebration';
 import { DashboardController } from './dashboardController';
 import { HabitRow } from './HabitRow';
@@ -219,7 +219,7 @@ function LiveToday() {
   return <LiveDashboard key={session.generation} session={session} />;
 }
 function LiveDashboard({ session }: { session: ReturnType<typeof useSession> }) {
-  const [visits] = useState(() => new VisitController(session));
+  const [visits] = useState(() => visitsOf(session));
   useSyncExternalStore(visits.subscribe, visits.snapshot);
   const links = useNfcDeepLinkService();
   return <Dashboard live={{ session, visits, links }} />;

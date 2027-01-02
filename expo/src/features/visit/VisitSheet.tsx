@@ -15,7 +15,7 @@ import { usePaper } from '../../theme';
 import { Grain, useReducedMotion, useScreenParams, Wisp } from '../../ui';
 import { Hand, SheetSky, useSheetBottom, useSheetInk } from '../../ui/DaySheet';
 import { useMotionEnabled } from '../../ui/motion';
-import { VisitController } from './visitController';
+import { type VisitController, visitsOf } from './visitController';
 import { fit, flightStart, numberScale, page, room, stage } from './visitPage';
 import { visitNumber, visitNumberSize, visitSheetState } from './visitStreak';
 
@@ -116,7 +116,7 @@ export function VisitSheet() {
     ink = useSheetInk(),
     still = useReducedMotion(),
     active = useMotionEnabled();
-  const [controller] = useState(() => params.visits ?? new VisitController(session));
+  const [controller] = useState(() => params.visits ?? visitsOf(session));
   const visits: VisitController = controller;
   useSyncExternalStore(visits.subscribe, visits.snapshot);
   useEffect(() => {

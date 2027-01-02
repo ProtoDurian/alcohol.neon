@@ -263,6 +263,12 @@ export const scenes: Scene[] = [
     },
   }),
   scene('visit-load', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }], ...waits('Visit/user-1') }),
+  // A new phone has nothing of its own to show yet.
+  scene('visit-new-phone', 'me', [0, ...sheet], {
+    do: [tap(300, 'Visit streak')],
+    visits: 'none',
+    ...waits('Visit/user-1', 'Visit/user-1/streak'),
+  }),
   scene('visit-first', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }], data: visited(1, 1), visits: 'none' }),
   scene('visit-back', 'today', sheet, {
     do: [{ at: 300, act: 'open-visit' }],
