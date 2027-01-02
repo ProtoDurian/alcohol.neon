@@ -53,14 +53,32 @@ report() {
   fi
 }
 
+# Called by the simulator's EXIT trap.
+# shellcheck disable=SC2329
 ios_exit() {
-  echo "Last stderr from $pkg (pid $pid)"
-  tail -n 80 "$out/stderr.txt" || true
+  set +e
+  echo "Failure on $run, pid ${pid:-unknown}"
+  if [[ -n $documents && -s $documents/start.txt ]]; then
+    cp "$documents/start.txt" "$out/$run-start.txt"
+  fi
+  local file
+  for file in "$out/$run-start.txt" "$out/$run-stdout.txt" "$out/$run-stderr.txt"; do
+    echo "=== ${file##*/} ==="
+    if [[ -f $file ]]; then cat "$file"; else echo "No file"; fi
+  done
+  local predicate="eventMessage CONTAINS '$pkg'"
+  if [[ $pid =~ ^[0-9]+$ ]]; then
+    predicate="processIdentifier == $pid OR $predicate"
+  fi
+  echo "=== Simulator system log ==="
+  xcrun simctl spawn "$udid" log show --last 5m --style compact --info --predicate "$predicate" >"$out/$run-system.log" 2>&1
+  cat "$out/$run-system.log"
+  [[ $pid =~ ^[0-9]+$ ]] || return 0
   # CrashReporter can finish writing a little after launchctl loses the pid.
-  local file reports="$HOME/Library/Logs/DiagnosticReports"
+  local reports="$HOME/Library/Logs/DiagnosticReports"
   for _ in {1..5}; do
     for file in "$reports"/*.ips; do
-      [[ -f $file && $file -nt $out/launch.txt ]] || continue
+      [[ -f $file && $file -nt $out/$run-launch.txt ]] || continue
       if grep -Eq '"pid"[[:space:]]*:[[:space:]]*'"$pid"'([,[:space:]]|$)' "$file"; then
         cp "$file" "$out/crash.ips" || true
         echo "Crash report: ${file##*/}"
@@ -74,41 +92,113 @@ ios_exit() {
   echo "No matching .ips report for pid $pid"
 }
 
-simulator() {
-  prepare
-  # A link from outside asks "Open in app?" and nobody is there to answer, so
-  # the app goes to both screens by itself. The gallery shows one clip of each
-  # picture file on the way.
-  change expo/app/_layout.tsx "import { Stack } from 'expo-router';" "import { router, Stack } from 'expo-router';"
-  change expo/app/_layout.tsx '    void loadAppearance();' '    void loadAppearance();
-    setTimeout(() => router.push("/wisp-gallery"), 15000);
-    setTimeout(() => router.push("/measure"), 27000);'
-  # Record the signed-out route and its first layout, without printing any
-  # account data. A running process alone cannot tell us what it displayed.
-  change expo/app/_layout.tsx '    void loadAppearance();' '    console.info("neon-start root", Date.now());
+trace_start() {
+  # Keep the trace independent of console stripping and the simulator's
+  # stdout redirection. Only fixed labels and clocks enter these files.
+  cat >expo/start-trace.js <<'TRACE'
+const start = Date.now();
+const ios = require('react-native').Platform.OS === 'ios';
+const { File, Paths } = require('expo-file-system');
+const document = name => new File(Paths.document, name + '.txt');
+const trace = ios ? document('start') : null;
+if (trace) trace.create({ overwrite: true });
+function mark(name) {
+  const now = Date.now();
+  const line = 'neon-start ' + name + ' ' + now + ' +' + (now - start) + 'ms';
+  if (trace) trace.writeSync(line + '\n', { append: true });
+  else require('expo').requireNativeModule('Measure').trace(line);
+}
+function signal(name) {
+  mark(name);
+  if (ios) document(name).writeSync(String(Date.now()));
+}
+mark('entry');
+module.exports = { mark, signal };
+TRACE
+  change expo/index.ts "import './src/startup';" "require('./start-trace');
+require('./src/startup');
+require('./start-trace').mark('splash');"
+  change expo/index.ts "import './src/services/pushTask';" "require('./src/services/pushTask');
+require('./start-trace').mark('push');"
+  change expo/index.ts "import 'expo-router/entry';" "require('expo-router/entry');
+require('./start-trace').mark('router');"
+  change expo/app/_layout.tsx '    void loadAppearance();' '    require("../start-trace").mark("root");
     void loadAppearance();'
+  change expo/src/startup.ts '  requestAnimationFrame(() => SplashScreen.hide());' '  requestAnimationFrame(() => {
+    SplashScreen.hide();
+    require("../start-trace").signal("first-screen");
+  });'
   change expo/app/gate.tsx '  const { state, auth, cheering } = useLogin();' '  const { state, auth, cheering } = useLogin();
-  console.info("neon-start gate", Date.now(), state.status);'
+  require("../start-trace").mark("gate-" + state.status);'
+  change expo/src/auth/session.ts '      const raw = await this.store.read();' '      require("../../start-trace").mark("store-start");
+      const raw = await this.store.read();
+      require("../../start-trace").mark("store-end");'
   change expo/src/ui/SignInView.tsx '    <ScrollView
       contentContainerStyle={{' '    <ScrollView
       onLayout={event => {
         const { width, height } = event.nativeEvent.layout;
-        console.info("neon-start landing", Date.now(), width, height);
+        if (width && height) requestAnimationFrame(() => require("../../start-trace").signal("landing"));
       }}
       contentContainerStyle={{'
-  change expo/src/features/dev/wispGalleryView.tsx "import { useState } from 'react';" "import { useEffect, useState } from 'react';"
+}
+
+simulator() {
+  prepare
+  trace_start
+  # The runner acknowledges each picture before the app changes screens.
+  # A slow simulated device can take any number of frames to open a route.
+  change expo/app/_layout.tsx "import { Stack } from 'expo-router';" "import { router, Stack } from 'expo-router';"
+  change expo/app/_layout.tsx '    void loadAppearance();' '    void loadAppearance();
+    const { File, Paths } = require("expo-file-system");
+    const open = new File(Paths.document, "open-gallery");
+    const timer = setInterval(() => {
+      if (!open.exists) return;
+      clearInterval(timer);
+      router.push("/wisp-gallery");
+    }, 200);
+    return () => clearInterval(timer);'
+  change expo/src/features/dev/wispGalleryView.tsx "import { useState } from 'react';" "import { useEffect, useState } from 'react';
+import { type NativeStackNavigationProp, router, useNavigation } from 'expo-router';"
   change expo/src/features/dev/wispGalleryView.tsx "useState<WispClip>('wave');" "useState<WispClip>('wave');
+  const [laidOut, setLaidOut] = useState(false);
+  const [presented, setPresented] = useState(false);
+  const navigation = useNavigation<NativeStackNavigationProp<Record<string, undefined>>>();
   useEffect(() => {
-    setTimeout(() => setClip('crawl'), 4000);
-    setTimeout(() => setClip('swing'), 8000);
-  }, []);"
+    return navigation.addListener('transitionEnd', event => {
+      if (!event.data.closing) setPresented(true);
+    });
+  }, [navigation]);
+  useEffect(() => {
+    if (!laidOut || !presented) return;
+    const { File, Paths } = require('expo-file-system');
+    const captured = new File(Paths.document, 'captured-' + clip);
+    const frame = requestAnimationFrame(() => require('../../../start-trace').signal('gallery-' + clip));
+    const timer = setInterval(() => {
+      if (!captured.exists) return;
+      clearInterval(timer);
+      if (clip === 'wave') setClip('crawl');
+      else if (clip === 'crawl') setClip('swing');
+      else router.push('/measure');
+    }, 200);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearInterval(timer);
+    };
+  }, [laidOut, presented, clip]);"
+  change expo/src/features/dev/wispGalleryView.tsx '<View style={{ height: 300,' '<View onLayout={event => {
+        if (event.nativeEvent.layout.width && event.nativeEvent.layout.height) setLaidOut(true);
+      }} style={{ height: 300,'
   # A working Skia fallback alone would leave the Metal path untested.
+  change expo/modules/puppet/ios/PuppetModule.swift 'metalPlayer.draw(on: metalLayer)' 'metalPlayer.draw(on: metalLayer, pose: rigPose)'
+  change expo/modules/puppet/ios/MetalPlayer.swift 'func draw(on layer: CAMetalLayer)' 'func draw(on layer: CAMetalLayer, pose: String)'
   change expo/modules/puppet/ios/MetalPlayer.swift 'command.commit()' 'if !reportedDraw {
             reportedDraw = true
             command.addCompletedHandler { completed in
                 guard completed.status == .completed else { return }
                 let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                try? "Metal".write(to: documents.appendingPathComponent("player.txt"), atomically: true, encoding: .utf8)
+                for name in ["player", "player-" + pose] {
+                    try? "Metal".write(to: documents.appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
+                }
             }
         }
         command.commit()'
@@ -121,7 +211,7 @@ simulator() {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         try? result.write(to: documents.appendingPathComponent("motion.txt"), atomically: true, encoding: .utf8)
         return result'
-  local app container pid begin i
+  local app container begin i
   udid=$(xcrun simctl list devices available -j | jq -er '
     [.devices | to_entries[] | select(.key | contains("iOS")) | .value[]
       | select(.name | startswith("iPhone")) | .udid] | first')
@@ -150,61 +240,93 @@ simulator() {
     fi
   done
   xcrun simctl install "$udid" "${app[0]}"
-  begin=$SECONDS
-  xcrun simctl launch --stdout="$PWD/$out/stdout.txt" --stderr="$PWD/$out/stderr.txt" "$udid" "$pkg" | tee "$out/launch.txt" || {
-    tail -n 80 "$out/stderr.txt" || true
-    exit 1
-  }
-  pid=$(awk '/: [0-9]+$/ { print $NF }' "$out/launch.txt")
-  [[ $pid =~ ^[0-9]+$ ]]
+  local now launch_ms
+  # EXIT may run after the function's local variables have gone out of scope.
+  run=cold
+  documents=''
+  pid=
+  trap 'status=$?; if ((status)); then ios_exit; fi; xcrun simctl shutdown "$udid" || true; exit "$status"' EXIT
   container=$(xcrun simctl get_app_container "$udid" "$pkg" data)
+  documents="$container/Documents"
 
-  capture() {
-    xcrun simctl io "$udid" screenshot "$out/$1.png" || {
-      ios_exit
-      exit 1
-    }
+  alive_ios() {
     xcrun simctl spawn "$udid" launchctl list | awk -v pid="$pid" '$1 == pid { running = 1 } END { exit !running }' || {
       echo "::error::App exited during $1" >&2
-      ios_exit
       exit 1
     }
   }
 
-  # Seconds after begin. A picture takes a while itself, so each waits for its
-  # own moment instead of sleeping between two.
-  at() { while ((SECONDS - begin < $1)); do sleep 0.2; done; }
-  at 12
-  capture start
-  grep -hF 'neon-start ' "$out/stdout.txt" "$out/stderr.txt" || true
-  at 19
-  capture gallery-sitting
-  at 23
-  capture gallery-crawling
-  at 27
-  capture gallery-hanging
-  cp "$container/Documents/player.txt" "$out/player.txt"
-  grep -qx Metal "$out/player.txt"
-
-  for ((i = 0; i < 300; i++)); do
-    if [[ -s $container/Documents/started.txt ]]; then break; fi
-    sleep 0.2
-  done
-  [[ -s $container/Documents/started.txt ]] || {
-    capture not-started
-    echo "::error::The measurement did not start" >&2
-    exit 1
+  capture() {
+    xcrun simctl io "$udid" screenshot "$out/$1.png"
+    alive_ios "$1"
   }
+
+  wait_for() {
+    local deadline=$((SECONDS + 120)) next_check=$SECONDS
+    while [[ ! -s $documents/$1.txt ]]; do
+      if ((SECONDS >= deadline)); then
+        echo "::error::Timed out waiting for $1 on $run" >&2
+        capture "timeout-$1" || true
+        exit 1
+      fi
+      if ((SECONDS >= next_check)); then
+        alive_ios "$1"
+        next_check=$((SECONDS + 2))
+      fi
+      sleep 0.2
+    done
+  }
+
+  for run in cold warm; do
+    if [[ $run == warm ]]; then
+      xcrun simctl terminate "$udid" "$pkg"
+      rm -f "$documents/first-screen.txt" "$documents/landing.txt" "$documents/start.txt"
+    fi
+    pid=
+    launch_ms=$(perl -MTime::HiRes=time -e 'print int(time * 1000)')
+    xcrun simctl launch --stdout="$PWD/$out/$run-stdout.txt" --stderr="$PWD/$out/$run-stderr.txt" "$udid" "$pkg" | tee "$out/$run-launch.txt"
+    pid=$(awk '/: [0-9]+$/ { print $NF }' "$out/$run-launch.txt")
+    [[ $pid =~ ^[0-9]+$ ]]
+    wait_for first-screen
+    wait_for landing
+    now=$(cat "$documents/landing.txt")
+    [[ $now =~ ^[0-9]+$ ]]
+    echo "$run launch to signed-out layout: $((now - launch_ms)) ms"
+    awk -v start="$launch_ms" '$2 == "first-screen" {print "First screen layout: " ($3 - start) " ms"; exit}' "$documents/start.txt"
+    cp "$documents/start.txt" "$out/$run-start.txt"
+    cat "$out/$run-start.txt"
+    capture "$run-start"
+  done
+
+  touch "$documents/open-gallery"
+  wait_for gallery-wave
+  wait_for player
+  wait_for player-sitting
+  cp "$documents/player.txt" "$out/player.txt"
+  grep -qx Metal "$out/player.txt"
+  capture gallery-sitting
+  touch "$documents/captured-wave"
+  wait_for gallery-crawl
+  wait_for player-crawling
+  capture gallery-crawling
+  touch "$documents/captured-crawl"
+  wait_for gallery-swing
+  wait_for player-hanging
+  capture gallery-hanging
+  touch "$documents/captured-swing"
+
+  wait_for started
+  cp "$documents/start.txt" "$out/$run-start.txt"
+  # Only the measurement itself uses fixed time offsets, relative to its
+  # native start signal rather than the much earlier process launch.
+  at() { while ((SECONDS - begin < $1)); do sleep 0.2; done; }
   begin=$SECONDS
   # The twelve clips take two seconds each; then scroll, pencil and sheet.
   for i in 01 03 05 07 09 11 13 15 17 19 21 23 26 29 32 35 38 41 44 47 50 53 56 59; do
     at "$((10#$i))"
     capture "measure-$i"
   done
-  for ((i = 0; i < 40; i++)); do
-    if [[ -s $container/Documents/motion.txt ]]; then break; fi
-    sleep 1
-  done
+  wait_for motion
   capture result
   cp "$container/Documents/motion.txt" "$out/motion.txt"
   grep -q 'iOS CADisplayLink' "$out/motion.txt"
@@ -218,6 +340,10 @@ fi
 
 if [[ $1 == build ]]; then
   prepare
+  trace_start
+  change expo/modules/measure/android/src/main/java/trial/measure/MeasureModule.kt \
+    'Name("Measure")' 'Name("Measure")
+        Function("trace") { text: String -> android.util.Log.i("ExpoStart", text) }'
   change scripts/ci/expo.sh arm64-v8a x86_64
   change expo/modules/measure/android/src/main/java/trial/measure/MeasureModule.kt \
     'instance().finish()' 'instance().finish().also { android.util.Log.i("ExpoMotion", it) }'
@@ -261,7 +387,7 @@ launch() {
     return
   fi
   said=$(adb shell am start -W -n "$component" 2>&1) || true
-  echo "$said" | tee "$out/$player-launch.txt"
+  echo "$said" | tee "$out/$player-$run-launch.txt"
   if [[ $said == *Error:* || $said != *"Status: ok"* ]]; then fail "$player: launcher failed"; fi
 }
 android_exit() {
@@ -299,11 +425,30 @@ alive() {
 for player in native skia; do
   adb uninstall "$pkg" >/dev/null 2>&1 || true
   adb install -g "$apps/$player.apk" >/dev/null
-  adb logcat -c
-  launch
-  sleep 20
-  picture "$player-start"
-  alive "$player start"
+  for run in cold warm; do
+    if [[ $run == warm ]]; then adb shell am force-stop "$pkg"; fi
+    adb logcat -c
+    start_ms=$(adb shell date +%s%3N | tr -d '\r')
+    launch
+    deadline=$((SECONDS + 120))
+    trace="$out/$player-$run-start.txt"
+    while :; do
+      adb logcat -d -v raw -s ExpoStart:I >"$trace"
+      if grep -q '^neon-start landing ' "$trace"; then break; fi
+      if ((SECONDS >= deadline)); then
+        cat "$trace"
+        fail "$player $run: no signed-out screen"
+        android_exit
+        exit 1
+      fi
+      sleep 0.5
+    done
+    cat "$trace"
+    landing_ms=$(awk '/^neon-start landing / {print $3; exit}' "$trace")
+    echo "$player $run launch to signed-out layout: $((landing_ms - start_ms)) ms"
+    picture "$player-$run-start"
+    alive "$player $run start"
+  done
 
   link wisp-gallery
   for i in 01 02 03 04 05 06 07 08 09 10; do
