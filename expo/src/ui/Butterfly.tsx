@@ -1,56 +1,59 @@
 import { useEffect, useMemo } from 'react';
-import { View } from 'react-native';
+import { Image, type ImageStyle, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   interpolate,
   type SharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { type branchLanding, landingAt, landingTime, touchdown } from './landing';
+import { useMotionEnabled } from './motion';
 
 const image = require('../../assets/visit_butterfly.webp');
 const pi = Math.PI;
-function smooth(t: number, start: number, end: number) {
-  'worklet';
-  const u = Math.min(1, Math.max(0, (t - start) / (end - start)));
-  return u * u * (3 - 2 * u);
-}
-export function Landing({ width, still, card }: { width: number; still: boolean; card?: { x: number; y: number } }) {
-  const clock = useSharedValue(still ? 1 : 0);
+export type LandingPhase = 'flying' | 'touched' | 'landed';
+/** The daily landing, drawn while it flies. Under something else it waits, and goes on from the same place. */
+export function Landing({
+  box,
+  from,
+  to,
+  size,
+  mirrored = false,
+  onPhase,
+}: ReturnType<typeof branchLanding> & { size: number; mirrored?: boolean; onPhase: (phase: LandingPhase) => void }) {
+  const clock = useSharedValue(0),
+    active = useMotionEnabled();
   useEffect(() => {
-    clock.value = still ? 1 : withTiming(1, { duration: 2500, easing: Easing.linear });
-  }, [clock, still]);
+    if (!active) return;
+    clock.value = withTiming(
+      1,
+      { duration: landingTime * (1 - clock.value), easing: Easing.linear },
+      done => done && scheduleOnRN(onPhase, 'landed'),
+    );
+    return () => cancelAnimation(clock);
+  }, [clock, active, onPhase]);
+  useAnimatedReaction(
+    () => clock.value >= touchdown,
+    (now, before) => {
+      if (now && before === false) scheduleOnRN(onPhase, 'touched');
+    },
+  );
+  const height = (size * 31) / 36;
   const style = useAnimatedStyle(() => {
-    const t = clock.value;
-    const endX = card?.x ?? width - 14 - 124 - 9 + 17,
-      endY = card?.y ?? 60 - 19 + 14.64 - 2;
-    const cx = width / 2,
-      cy = card ? 49 : 85,
-      rx = width / 2 - 4,
-      ry = card ? 71 : 113;
-    const startX = card ? width - 40 : -27 + (width - 390) / 2 + 284 * 0.447,
-      startY = card ? 49 : -6 + ((284 * 484) / 776) * 0.517;
-    const x = (startX - cx) / rx,
-      y = (startY - cy) / ry,
-      ex = (endX - cx) / rx,
-      ey = (endY - cy) / ry;
-    const a = Math.atan2(y, x),
-      b = Math.atan2(ey, ex);
-    const sweep = 2 * pi + ((a - b + 2 * pi) % (2 * pi));
-    const theta = a - sweep * (0.5 - Math.cos(pi * t) / 2);
-    const r = Math.hypot(x, y),
-      radius = r + (1 - r) * smooth(t, 0, 0.22) + (Math.hypot(ex, ey) - 1) * smooth(t, 0.72, 0.96);
-    const landed = t >= 0.96;
-    const size = landed ? 1 : 0.64 + 0.36 * smooth(t, 0, 0.3) + 0.15 * Math.sin(pi * t);
-    const flap = landed ? 1 : 1 - 0.42 * Math.abs(Math.sin(pi * 8 * t));
+    const at = landingAt(clock.value, from, to, box);
     return {
       transform: [
-        { translateX: (landed ? endX : cx + rx * radius * Math.cos(theta)) - (card ? 18 : 17) },
-        { translateY: (landed ? endY : cy + ry * radius * Math.sin(theta)) - (card ? 15.5 : 14.64) },
-        { rotate: `${landed ? 0 : (card ? 1 : -1) * 0.14 * Math.sin(theta)}rad` },
-        { scaleX: (card ? 1 : -1) * size * flap },
-        { scaleY: size },
+        { translateX: at.x - size / 2 },
+        // Flutter draws it 2 under its path until it rests.
+        { translateY: at.y - height / 2 + 2 },
+        { rotate: `${mirrored ? -at.tilt : at.tilt}rad` },
+        { scaleX: (mirrored ? -1 : 1) * at.scale * at.flap },
+        { scaleY: at.scale },
       ],
     };
   });
@@ -60,8 +63,36 @@ export function Landing({ width, still, card }: { width: number; still: boolean;
       style={{ position: 'absolute', top: 0, left: 0 }}
       importantForAccessibility="no-hide-descendants"
     >
-      <Animated.Image source={image} style={[{ width: card ? 36 : 34, height: card ? 31 : (34 * 31) / 36 }, style]} />
+      <Animated.Image source={image} style={[{ width: size, height }, style]} />
     </View>
+  );
+}
+/** The butterfly at rest by the count, a little high; hidden while it flies. */
+export function LandingMark({
+  size,
+  mirrored,
+  hidden,
+  style,
+}: {
+  size: number;
+  mirrored?: boolean;
+  hidden: boolean;
+  style?: ImageStyle;
+}) {
+  return (
+    <Image
+      source={image}
+      accessible={false}
+      style={[
+        {
+          width: size,
+          height: (size * 31) / 36,
+          opacity: hidden ? 0 : 1,
+          transform: [{ translateY: -2 }, { scaleX: mirrored ? -1 : 1 }],
+        },
+        style,
+      ]}
+    />
   );
 }
 

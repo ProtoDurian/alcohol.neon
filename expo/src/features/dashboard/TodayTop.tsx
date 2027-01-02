@@ -1,15 +1,16 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
-import { type ComponentRef, useEffect, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { Pressable as GesturePressable } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { glassMotion, hand, usePaper } from '../../theme';
+import { glassMotion, usePaper } from '../../theme';
 import {
   BadgeDot,
   GlassIconButton,
-  Grain,
   Landing,
+  LandingMark,
+  type LandingPhase,
   ProgressRing,
   useNavigation,
   useWispReady,
@@ -17,7 +18,10 @@ import {
   WispBranch,
   type WispClip,
 } from '../../ui';
+import { Hand, Sheet } from '../../ui/DaySheet';
+import { branchLanding } from '../../ui/landing';
 import { usePressScale } from '../../ui/surfaces';
+import { Icon } from '../profile/icons';
 import type { VisitGreeting } from '../visit/visitController';
 import { visitNumber, visitNumberSize } from '../visit/visitStreak';
 import { Confetti } from './Celebration';
@@ -93,96 +97,89 @@ type Props = {
   measure: () => void;
   takeoff: (target: ComponentRef<typeof View> | null) => void;
 };
+/** The day's landing: it plays once a day, on the first open which counts the visit. */
 function useLanding(g: VisitGreeting | null, still: boolean) {
-  const [count, setCount] = useState(g?.from ?? 0);
   const date = g?.streak.today.getTime();
-  const [flying, setFlying] = useState(false);
+  const first = () => ({ date, fresh: !!g && !g.counted && date !== lastLanding });
+  const [day, setDay] = useState(first);
+  const [phase, setPhase] = useState<LandingPhase>('flying');
+  // A new day is known before it is drawn, so the old count never shows at rest.
+  if (day.date !== date) {
+    setDay(first);
+    setPhase('flying');
+  }
+  const { fresh } = day;
+  const flying = fresh && !still && phase !== 'landed';
   useEffect(() => {
-    if (!g) return;
-    if (g.counted || date === lastLanding) {
-      setCount(g.count);
-      setFlying(false);
-      return;
-    }
-    lastLanding = date;
-    setCount(still ? g.count : g.from);
-    if (still) {
-      void impactAsync(ImpactFeedbackStyle.Light);
-      return;
-    }
-    setFlying(true);
-    const countTimer = setTimeout(() => setCount(g.count), 2400);
-    const timer = setTimeout(() => {
-      setFlying(false);
-      void impactAsync(ImpactFeedbackStyle.Light);
-    }, 2500);
-    return () => {
-      clearTimeout(countTimer);
-      clearTimeout(timer);
-    };
-  }, [g, still, date]);
-  return { count, flying, date };
+    if (!fresh) return;
+    lastLanding = day.date;
+    if (still) void impactAsync(ImpactFeedbackStyle.Light);
+  }, [fresh, day.date, still]);
+  const onPhase = useCallback((next: LandingPhase) => {
+    setPhase(next);
+    if (next === 'landed') void impactAsync(ImpactFeedbackStyle.Light);
+  }, []);
+  return { count: g ? (flying && phase === 'flying' ? g.from : g.count) : 0, flying, date, onPhase };
 }
 
+const days = (n: number) => `${visitNumber(n)} ${n === 1 ? 'day' : 'days'}`;
 export function VisitCard({ g, visit, still }: { g: VisitGreeting; visit: () => void; still: boolean }) {
   const press = usePressScale(0.98);
   const p = usePaper();
-  const { count, flying, date } = useLanding(g, still);
-  const [width, setWidth] = useState(0);
+  const { count, flying, date, onPhase } = useLanding(g, still);
+  const [card, setCard] = useState({ width: 0, height: 0 });
   const [mark, setMark] = useState({ x: 0, y: 0 });
   const [rowTop, setRowTop] = useState(0);
   const subtitle = g.subtitle(new Date().getHours());
+  const number = {
+    size: visitNumberSize(g.count, 'card'),
+    gap: -9.5,
+    adjustsFontSizeToFit: true,
+  };
+  const line = { lineHeight: 36.5, letterSpacing: -0.5 };
   return (
     <PressTarget
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
       accessibilityRole="button"
       accessibilityHint="Opens your visit streak"
-      accessibilityLabel={`${g.legend}, ${visitNumber(g.count)} ${g.count === 1 ? 'day' : 'days'}. ${subtitle}`}
+      accessibilityLabel={`${g.legend}, ${days(g.count)}. ${subtitle}`}
       onPress={visit}
       style={[{ marginTop: 10, minHeight: 98, paddingLeft: 4, paddingTop: 6, paddingRight: 130, gap: 4 }, press.motion]}
-      onLayout={e => setWidth(e.nativeEvent.layout.width)}
+      onLayout={e => setCard(e.nativeEvent.layout)}
     >
-      <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: p.link }}>
+      <Text numberOfLines={1} style={{ fontSize: 15, lineHeight: 21.4, fontWeight: '600', color: p.link }}>
         {g.legend}
       </Text>
       <View
         style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
         onLayout={e => setRowTop(e.nativeEvent.layout.y)}
       >
-        <View style={{ flexShrink: 1 }}>
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            style={{ ...hand, fontSize: visitNumberSize(g.count, 'card'), opacity: 0 }}
-          >
-            {visitNumber(g.count)} {g.count === 1 ? 'day' : 'days'}
-          </Text>
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            style={{
-              ...hand,
-              fontSize: visitNumberSize(g.count, 'card'),
-              color: p.ink,
-              position: 'absolute',
-              left: 0,
-              top: 0,
-            }}
-          >
-            {visitNumber(count)} {count === 1 ? 'day' : 'days'}
-          </Text>
+        {/* As wide as the new count, so the butterfly never moves when it steps. */}
+        <View style={{ flexShrink: 1, transform: [{ translateY: -2 }] }}>
+          <Hand {...number} style={[line, { opacity: 0 }]}>
+            {days(g.count)}
+          </Hand>
+          <Hand {...number} style={[line, { position: 'absolute', left: 0, top: 0 }]}>
+            {days(count)}
+          </Hand>
         </View>
-        <View
-          style={{ width: 36, height: 31 }}
-          onLayout={e => setMark({ x: e.nativeEvent.layout.x + 22, y: e.nativeEvent.layout.y + 13.5 })}
-        />
+        <View onLayout={e => setMark(e.nativeEvent.layout)}>
+          <LandingMark size={36} hidden={flying} />
+        </View>
       </View>
       <Text numberOfLines={1} style={{ color: p.ink, fontSize: 14, lineHeight: 18 }}>
         {subtitle}
       </Text>
-      {width > 0 && mark.x > 0 && (
-        <Landing key={date} width={width} still={still || !flying} card={{ x: mark.x, y: rowTop + mark.y }} />
+      {flying && card.width > 0 && mark.x > 0 && (
+        <Landing
+          key={date}
+          size={36}
+          box={{ x: 0, y: 0, width: card.width, height: card.height }}
+          from={{ x: card.width - 40, y: card.height / 2 }}
+          to={{ x: mark.x + 18, y: rowTop + mark.y + 13.5 }}
+          onPhase={onPhase}
+        />
       )}
     </PressTarget>
   );
@@ -219,7 +216,7 @@ export function TodayTop({
   useEffect(() => {
     if (revealed) opacity.value = g || still ? 1 : withTiming(1, { duration: glassMotion.fast, easing: Easing.linear });
   }, [opacity, revealed, still, g]);
-  const { count, flying, date } = useLanding(empty ? null : g, still);
+  const { count, flying, date, onPhase } = useLanding(empty ? null : g, still);
   useEffect(() => {
     const timer = setTimeout(() => setWaited(true), 1500);
     return () => clearTimeout(timer);
@@ -230,14 +227,8 @@ export function TodayTop({
   const wispLeft = -27 + (width - 390) / 2;
   const label =
     total === 0 ? 'Nothing due today' : win ? 'All done today' : `${left} habit${left === 1 ? '' : 's'} left today`;
-  const sign = {
-    backgroundColor: win ? (p.dark ? '#294664' : '#d1edfb') : p.glass,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-    boxShadow: '0px 3px 7px #14304a40',
-  } as const;
+  const sign = win ? (p.dark ? '#294664' : '#d1edfb') : p.glass;
+  const paper = { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 } as const;
   return (
     <>
       <View
@@ -253,6 +244,10 @@ export function TodayTop({
       >
         <Text
           accessibilityRole="header"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          // Flutter's FittedBox: very large text stops at the height of the row.
+          maxFontSizeMultiplier={empty ? 48 / 26.7 : 44 / 39.1}
           style={{
             fontSize: empty ? 21 : 32,
             letterSpacing: empty ? -0.7 : 0,
@@ -274,17 +269,7 @@ export function TodayTop({
           onTap={() => nav.push('inbox')}
           icon={
             <View>
-              <Svg
-                width={24}
-                height={24}
-                stroke={p.ink}
-                fill="none"
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              >
-                <Path d="M5 17H19L17 14V9A5 5 0 0 0 7 9V14L5 17M10 20Q12 22 14 20" />
-              </Svg>
+              <Icon name="bellRound" />
               {unread > 0 && (
                 <View style={{ position: 'absolute', right: 0, top: 0 }}>
                   <BadgeDot label="Unread" />
@@ -300,7 +285,7 @@ export function TodayTop({
             onPress={add}
             style={{ height: 48, width: 48, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Text style={{ fontSize: 26, color: p.accent }}>+</Text>
+            <Icon name="addRound" size={25} color={p.accent} />
           </Pressable>
         )}
       </View>
@@ -335,24 +320,14 @@ export function TodayTop({
                 onPress={visit}
                 accessibilityLabel={`Visit streak, day ${visitNumber(g.count)}`}
                 accessibilityHint="Opens your visit streak"
-                style={[
-                  sign,
-                  visitPress.motion,
-                  {
-                    position: 'absolute',
-                    top: 60,
-                    right: 14,
-                    width: 124,
-                    height: 58,
-                  },
-                ]}
+                style={[visitPress.motion, { position: 'absolute', top: 60, right: 14, width: 124, height: 58 }]}
               >
-                <Grain opacity={0.4} style={{ borderRadius: 13 }} />
-                <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...hand, fontSize: 34, color: p.ink }}>
-                  Day {visitNumber(count)}
-                </Text>
+                <Sheet radius={{ borderRadius: 13 }} color={sign} shadow="card" style={paper}>
+                  <Hand size={34} adjustsFontSizeToFit>{`Day ${visitNumber(count)}`}</Hand>
+                </Sheet>
+                <LandingMark size={34} mirrored hidden={flying} style={{ position: 'absolute', left: -9, top: -19 }} />
               </PressTarget>
-              <Landing key={date} width={width} still={still || !flying} />
+              {flying && <Landing key={date} {...branchLanding(width)} size={34} mirrored onPhase={onPhase} />}
             </>
           )}
           <PressTarget
@@ -363,24 +338,17 @@ export function TodayTop({
             accessibilityLabel={label}
             accessibilityHint="Opens your day"
             style={[
-              sign,
               dayPress.motion,
-              {
-                position: 'absolute',
-                right: 22,
-                top: 130,
-                width: 106,
-                height: 34,
-                opacity: dim ? 0.55 : 1,
-              },
+              { position: 'absolute', right: 22, top: 130, width: 106, height: 34, opacity: dim ? 0.55 : 1 },
             ]}
           >
-            <Grain opacity={0.4} style={{ borderRadius: 13 }} />
-            <View ref={takeoff} collapsable={false}>
-              <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...hand, fontSize: 22, color: p.ink }}>
-                {leftToGo(left, total, !!g && g.count === 1 && g.streak.best <= 1)}
-              </Text>
-            </View>
+            <Sheet radius={{ borderRadius: 13 }} color={sign} shadow="card" style={paper}>
+              <View ref={takeoff} collapsable={false}>
+                <Hand size={22} adjustsFontSizeToFit>
+                  {leftToGo(left, total, !!g && g.count === 1 && g.streak.best <= 1)}
+                </Hand>
+              </View>
+            </Sheet>
           </PressTarget>
           {party && !still && <Confetti />}
         </Animated.View>

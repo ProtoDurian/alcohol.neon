@@ -424,6 +424,10 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
       for (const t of pending) clearTimeout(t);
     };
   }, [c, visits, reload, session]);
+  // At once, before the habits come: the branch waits for this answer.
+  useEffect(() => {
+    void visits?.open();
+  }, [visits]);
   useEffect(() => {
     if (!session) return;
     if (lastZone.current && zone && lastZone.current !== zone) void c.load(true);
@@ -447,7 +451,6 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
           session.markTodayShown();
           if (c.fromCache) void c.load(true);
           void loadExtras();
-          void visits.open();
         }
         c.startDeviceSync();
       });
