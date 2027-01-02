@@ -1,6 +1,7 @@
 import { Canvas, Group, ImageShader, useImage, Vertices } from '@shopify/react-native-skia';
+import { requireNativeView } from 'expo';
 import { useEffect, useMemo } from 'react';
-import { View } from 'react-native';
+import { Platform, View, type ViewProps } from 'react-native';
 import { Easing, useAnimatedReaction, useFrameCallback, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { advance, buffers, type FileData, load, sample, update } from '../puppet';
@@ -79,22 +80,63 @@ export function Branch({ width, left, stageWidth }: { width: number; left: numbe
   );
 }
 
+// Hardware Canvas only supports drawVertices from Android 10 onwards.
+const NativePlayer =
+  Platform.OS === 'android' && Platform.Version >= 29
+    ? requireNativeView<
+        ViewProps & {
+          pose: Pose;
+          clip: Props['clip'];
+          hide: readonly string[];
+          still: boolean;
+          awake?: boolean;
+          error: boolean;
+          notifyLoop: boolean;
+          onLoop?: () => void;
+        }
+      >('Puppet')
+    : null;
+
 export function Puppet(props: Props) {
-  return <Player key={props.pose} {...props} />;
+  const { pose, clip, width, still, decorative, separateBranch, hide, onLoop } = props;
+  const stage = poses[pose].file.stage;
+  const hidden = useMemo(() => (separateBranch ? [...branch, ...butterfly] : (hide ?? [])), [separateBranch, hide]);
+  return (
+    <View
+      accessible={!decorative}
+      accessibilityRole="image"
+      accessibilityLabel={decorative ? undefined : (props.semanticLabel ?? 'Wisp the sloth')}
+      importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}
+    >
+      {NativePlayer ? (
+        <NativePlayer
+          key={pose}
+          style={{ width, height: (stage.h * width) / stage.w }}
+          pose={pose}
+          clip={clip}
+          hide={hidden}
+          still={still}
+          awake={props.hill?.awake}
+          error={!!props.hill?.error}
+          notifyLoop={!!onLoop}
+          onLoop={onLoop}
+        />
+      ) : (
+        <Player key={pose} {...props} hide={hidden} />
+      )}
+    </View>
+  );
 }
 
 function Player(props: Props) {
-  const { pose, clip, width, still, decorative, separateBranch, hide, onLoop } = props;
+  const { pose, clip, width, still, hide, onLoop } = props;
   const awake = props.hill?.awake;
   const error = !!props.hill?.error;
   const care = useSharedValue(0);
   const woke = useSharedValue(0);
   const { file, image: asset } = poses[pose];
   const image = useImage(asset);
-  const rig = useMemo(
-    () => load(file, separateBranch ? [...branch, ...butterfly] : [...(hide ?? [])]),
-    [file, separateBranch, hide],
-  );
+  const rig = useMemo(() => load(file, [...(hide ?? [])]), [file, hide]);
   const mesh = useSharedValue(() => {
     const out = buffers(rig);
     advance(rig, out, clip, 0, still);
@@ -163,19 +205,12 @@ function Player(props: Props) {
   const stage = rig.stage,
     scale = width / stage.w;
   return (
-    <View
-      accessible={!decorative}
-      accessibilityRole="image"
-      accessibilityLabel={decorative ? undefined : (props.semanticLabel ?? 'Wisp the sloth')}
-      importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}
-    >
-      <Canvas style={{ width, height: stage.h * scale }}>
-        <Group transform={[{ scale }, { translateX: -stage.x }, { translateY: -stage.y }]}>
-          <Vertices vertices={vertices} textures={textures} colors={colors} indices={indices} blendMode="modulate">
-            <ImageShader image={image} sampling={{ B: 0, C: 0.5 }} fit="none" tx="clamp" ty="clamp" />
-          </Vertices>
-        </Group>
-      </Canvas>
-    </View>
+    <Canvas style={{ width, height: stage.h * scale }}>
+      <Group transform={[{ scale }, { translateX: -stage.x }, { translateY: -stage.y }]}>
+        <Vertices vertices={vertices} textures={textures} colors={colors} indices={indices} blendMode="modulate">
+          <ImageShader image={image} sampling={{ B: 0, C: 0.5 }} fit="none" tx="clamp" ty="clamp" />
+        </Vertices>
+      </Group>
+    </Canvas>
   );
 }

@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.library'
+    id 'expo-module-gradle-plugin'
+}
+group = "trial.puppet"
+version = "1.0.0"
+
+abstract class PuppetAssets extends DefaultTask {
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getArtwork()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void copyAssets() {
+        artwork.each { file ->
+            file.toPath().toFile().withInputStream { input ->
+                outputDirectory.file(file.name).get().asFile.withOutputStream { it << input }
+            }
+        }
+    }
+}
+
+android {
+    namespace 'trial.puppet'
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def copy = tasks.register("copy${variant.name.capitalize()}PuppetAssets", PuppetAssets) {
+            artwork.from(rootProject.fileTree('../assets') {
+                include 'wisp-*.puppet.json', 'wisp-*.webp'
+            })
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(copy) { it.outputDirectory }
+    }
+}
