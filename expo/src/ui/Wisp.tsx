@@ -30,17 +30,17 @@ import { useMotionEnabled } from './motion';
 
 const poses = {
   sitting: {
-    file: require('../../assets/wisp-sitting.puppet.json') as FileData,
+    file: () => require('../../assets/wisp-sitting.puppet.json') as FileData,
     image: require('../../assets/wisp-sitting.webp'),
     clips: ['dream', 'flight', 'wave', 'sway', 'cheer', 'sleepy'],
   },
   crawling: {
-    file: require('../../assets/wisp-crawling.puppet.json') as FileData,
+    file: () => require('../../assets/wisp-crawling.puppet.json') as FileData,
     image: require('../../assets/wisp-crawling.webp'),
     clips: ['crawl', 'rest', 'nap'],
   },
   hanging: {
-    file: require('../../assets/wisp-hanging.puppet.json') as FileData,
+    file: () => require('../../assets/wisp-hanging.puppet.json') as FileData,
     image: require('../../assets/wisp-hanging.webp'),
     clips: ['climb', 'swing', 'nap'],
   },
@@ -97,15 +97,21 @@ type Props = { [K in Pose]: { pose: K; clip: (typeof poses)[K]['clips'][number] 
 const over = Skia.Paint();
 const branch = ['branch0', 'branch1', 'branch2'];
 const butterfly = ['wingFar', 'bug', 'wingNear'];
-const hanging = poses.hanging.file;
 const tile = 748;
-const branchRig = load(
-  hanging,
-  hanging.parts.filter(p => !branch.includes(p.name)).map(p => p.name),
-);
-const twig = buffers(branchRig);
-sample(branchRig, twig, 'swing', 0);
-update(branchRig, twig);
+let cachedTwig: ReturnType<typeof buffers> | undefined;
+function branchMesh() {
+  if (cachedTwig) return cachedTwig;
+  const hanging = poses.hanging.file();
+  const rig = load(
+    hanging,
+    hanging.parts.filter(p => !branch.includes(p.name)).map(p => p.name),
+  );
+  const twig = buffers(rig);
+  sample(rig, twig, 'swing', 0);
+  update(rig, twig);
+  cachedTwig = twig;
+  return twig;
+}
 
 export const Branch = memo(function Branch({
   width,
@@ -117,7 +123,8 @@ export const Branch = memo(function Branch({
   stageWidth: number;
 }) {
   const image = useArtwork('hanging');
-  const stage = hanging.stage,
+  const twig = branchMesh();
+  const stage = poses.hanging.file().stage,
     scale = stageWidth / stage.w,
     step = tile * scale,
     height = stage.h * scale;
@@ -243,7 +250,7 @@ function PoseLayer({
 
 function Drawing(props: Props & { paused: boolean }) {
   const { pose, clip, width, still, separateBranch, hide, onLoop, paused } = props;
-  const stage = poses[pose].file.stage;
+  const stage = poses[pose].file().stage;
   const hidden = useMemo(() => (separateBranch ? [...branch, ...butterfly] : (hide ?? [])), [separateBranch, hide]);
   return NativePlayer ? (
     <NativePlayer
@@ -272,7 +279,7 @@ function Player(props: Props & { paused: boolean }) {
   const error = !!props.hill?.error;
   const care = useSharedValue(Number(!!awake));
   const woke = useSharedValue(0);
-  const { file } = poses[pose];
+  const file = poses[pose].file();
   const image = useArtwork(pose);
   const rig = useMemo(() => load(file, [...(hide ?? [])]), [file, hide]);
   const [initial] = useState(() => {
