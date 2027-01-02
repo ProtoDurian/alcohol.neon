@@ -97,3 +97,22 @@ test('freeze rules follow the policy and known balance', () => {
   expect(freezeSummary(null, { loading: false }).value).toBe('·');
   expect(freezeSummary(null, { loading: true }).value).toBe('…');
 });
+
+test('a late payment notice cannot leak across signed-in users', async () => {
+  const saved = new Map<string, string>();
+  const storage = {
+    read: async (key: string) => saved.get(key) ?? null,
+    write: async (key: string, value: string | null) => {
+      if (value) saved.set(key, value);
+    },
+  };
+  const first = new BillingNoticeMemory({ storage, user: 'first' });
+  await first.closePaymentCard();
+  const second = new BillingNoticeMemory({ storage, user: 'second' });
+  expect(await second.paymentCardClosedToday()).toBeFalse();
+  const pending = first.upgradeNote('first', new Date());
+  first.forget(true);
+  expect(await pending).toBeFalse();
+  expect(await first.paymentCardClosedToday()).toBeFalse();
+  expect(await second.upgradeNote('second', new Date())).toBeTrue();
+});

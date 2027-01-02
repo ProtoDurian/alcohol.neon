@@ -18,32 +18,38 @@ function day(date: Date) {
   ].join('-');
 }
 export class BillingNoticeMemory {
-  static readonly instance = new BillingNoticeMemory();
+  private readonly key: string;
   private data: Memory = {};
   private loaded?: Promise<void>;
+  private retired = false;
   private readonly storage: Storage;
-  constructor(options: { storage?: Storage } = {}) {
+  constructor(options: { storage?: Storage; user?: string } = {}) {
+    this.key = options.user ? `billing_notices_${options.user}` : 'billing_notices';
     this.storage = options.storage ?? files;
   }
   private load() {
-    this.loaded ??= this.storage
-      .read('billing_notices')
+    if (this.retired) return;
+    if (this.loaded) return this.loaded;
+    const loading = this.storage
+      .read(this.key)
       .then(raw => {
-        if (raw) this.data = JSON.parse(raw);
+        if (raw && this.loaded === loading) this.data = JSON.parse(raw);
       })
       .catch(() => {
-        this.data = {};
+        if (this.loaded === loading) this.data = {};
       });
+    this.loaded = loading;
     return this.loaded;
   }
   private async save() {
     try {
-      await this.storage.write('billing_notices', JSON.stringify(this.data));
+      await this.storage.write(this.key, JSON.stringify(this.data));
     } catch {
       /* A notice may show twice. */
     }
   }
-  forget() {
+  forget(retire = false) {
+    this.retired = retire;
     this.data = {};
     this.loaded = undefined;
   }
@@ -53,11 +59,13 @@ export class BillingNoticeMemory {
   }
   async closePaymentCard() {
     await this.load();
+    if (this.retired) return;
     this.data.payment = day(new Date());
     await this.save();
   }
   async firstKeepNotice(key: string) {
     await this.load();
+    if (this.retired) return false;
     if (this.data.keep === key) return false;
     this.data.keep = key;
     await this.save();
@@ -70,6 +78,7 @@ export class BillingNoticeMemory {
   }
   async upgradeNote(user: string, today: Date) {
     await this.load();
+    if (this.retired) return false;
     const h = this.hint(user),
       date = day(today);
     const shown = Date.parse(h.upgradeOn ?? '');
@@ -85,6 +94,7 @@ export class BillingNoticeMemory {
   }
   async upgradeNotNow(user: string, today: Date) {
     await this.load();
+    if (this.retired) return;
     const h = this.hint(user);
     h.notNow = (h.notNow ?? 0) + 1;
     h.closedOn = day(today);
@@ -92,6 +102,7 @@ export class BillingNoticeMemory {
   }
   async thanksNote(user: string, tier: string, today: Date) {
     await this.load();
+    if (this.retired) return false;
     const h = this.hint(user),
       date = day(today);
     if (h.thanksOk === tier) return false;
@@ -103,13 +114,11 @@ export class BillingNoticeMemory {
   }
   async thanksOk(user: string, tier: string) {
     await this.load();
+    if (this.retired) return;
     this.hint(user).thanksOk = tier;
     await this.save();
   }
 }
-let last: SubscriptionController | null = null;
-let checked = false;
-let showing = false;
 export function BillingNotices({ controller }: { controller?: SubscriptionController | null }) {
   const { useEffect, useState } = require('react') as typeof import('react');
   const { useNavigation, useSheets, PaperButton } = require('../../ui') as typeof import('../../ui');
@@ -122,26 +131,28 @@ export function BillingNotices({ controller }: { controller?: SubscriptionContro
   const c = useSubscriptionController(controller),
     nav = useNavigation(),
     sheets = useSheets();
-  const [show, setShow] = useState(showing);
+  const [, redraw] = useState(0);
   useEffect(() => {
-    if (!c || (!controller && checked)) return;
-    checked = true;
+    if (!c || (!controller && c.today.checked)) return;
+    c.today.checked = true;
     let active = true;
     async function check(plan: SubscriptionController) {
       await plan.loadStatus();
-      last = plan;
+      if (!plan.current) return;
       const s = plan.status,
-        memory: BillingNoticeMemory = BillingNoticeMemory.instance;
+        memory: BillingNoticeMemory = plan.memory;
       if (!s) return;
       if (s.state === 'grace' && !(await memory.paymentCardClosedToday())) {
-        showing = true;
-        if (active) setShow(true);
+        if (!plan.current) return;
+        plan.today.showing = true;
+        if (active) redraw(n => n + 1);
       }
       const end = s.accessEndsAt ?? s.renewsAt;
       if (
         plan.habitsOver > 0 &&
         (await memory.firstKeepNotice(`${plan.comingTier}@${end?.toISOString() ?? 'null'}`)) &&
-        active
+        active &&
+        plan.current
       )
         await showKeepHabitsNotice(nav, sheets, plan);
     }
@@ -150,8 +161,9 @@ export function BillingNotices({ controller }: { controller?: SubscriptionContro
       active = false;
     };
   }, [c, controller, nav, sheets]);
-  const s = last?.status;
-  if (!show || !s) return null;
+  const s = c?.status;
+  if (!c?.today.showing || !s) return null;
+  const memory: BillingNoticeMemory = c.memory;
   const until = s.graceEndsAt ?? s.accessEndsAt;
   return (
     <StatusCard
@@ -159,9 +171,9 @@ export function BillingNotices({ controller }: { controller?: SubscriptionContro
       title="Payment failed"
       body={`You have ${tierLabel(s.planTier ?? s.tier)}${until ? ` until ${dayMonth(until)}` : ''}.`}
       onClose={() => {
-        void BillingNoticeMemory.instance.closePaymentCard();
-        showing = false;
-        setShow(false);
+        void memory.closePaymentCard();
+        c.today.showing = false;
+        redraw(n => n + 1);
       }}
       action={<PaperButton label="Fix payment" onPressed={() => nav.push('subscription')} />}
     />

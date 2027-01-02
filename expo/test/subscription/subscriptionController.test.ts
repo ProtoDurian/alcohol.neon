@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { ApiClient } from '../../src/api/client';
+import { AppConfig } from '../../src/config/appConfig';
 import { Problem } from '../../src/core/problem';
 import { repositories } from '../../src/data/repositories';
 import { SubscriptionController } from '../../src/features/subscription/subscriptionController';
@@ -191,8 +192,9 @@ class Store implements StoreBilling {
     );
     return new StoreResult(this.outcome);
   }
+  restoreResult = new StoreResult('purchased');
   async restore() {
-    return new StoreResult('purchased');
+    return this.restoreResult;
   }
   async manageUrl() {
     return 'https://apps.apple.com/account/subscriptions';
@@ -315,6 +317,89 @@ describe('buy', () => {
     expect(await c.changePlan('pro')).toBe('confirmed');
     expect(store.calls).toContain('buy:pro_monthly from ultimate_monthly deferred');
   });
+  test('double tap is single-flight and a relaunch syncs the first purchase before buying again', async () => {
+    const c = await buyer();
+    store.outcome = 'purchased';
+    const first = c.buy('pro');
+    expect(await c.buy('pro')).toBe('checking');
+    expect(await first).toBe('checking');
+    c.dispose();
+    store.syncResult = new StoreResult('purchased', new Set(['pro']));
+    zinc.storeHas = 'pro';
+    const relaunched = await buyer();
+    expect(await relaunched.buy('pro')).toBe('confirmed');
+    expect(store.calls.filter(call => call.startsWith('buy:'))).toEqual(['buy:pro_monthly']);
+  });
+  test('price lookup failure stops checkout and allows retry', async () => {
+    const c = await buyer();
+    store.pricesError = new Error('offline');
+    expect(await c.buy('pro', { shownPrice: store.price })).toBe('failed');
+    expect(c.busy).toBeFalse();
+    expect(c.pricesError).toContain('offline');
+    expect(store.calls.some(call => call.startsWith('buy:'))).toBeFalse();
+  });
+  test('upgrade uses prorated replacement and waits for the requested tier', async () => {
+    zinc.storeHas = 'pro';
+    const c = await buyer(false);
+    store.outcome = 'purchased';
+    expect(await c.changePlan('ultimate')).toBe('checking');
+    expect(store.calls).toContain('buy:ultimate_monthly from pro_monthly');
+    expect(await c.checkStatus('ultimate')).toBeFalse();
+    zinc.storeHas = 'ultimate';
+    expect(await c.checkStatus('ultimate')).toBeTrue();
+  });
+  test('restore distinguishes missing, already active, newly recovered and other-account purchases', async () => {
+    const c = await buyer();
+    expect(await c.restore()).toBe('nothingFound');
+    zinc.storeHas = 'pro';
+    expect(await c.restore()).toBe('confirmed');
+    expect(c.restoredWasActive).toBeFalse();
+    expect(await c.restore()).toBe('confirmed');
+    expect(c.restoredWasActive).toBeTrue();
+    store.restoreResult = new StoreResult('otherAccount');
+    expect(await c.restore()).toBe('otherAccount');
+    for (const outcome of ['unsure', 'failed', 'unavailable'] as const) {
+      store.restoreResult = new StoreResult(outcome);
+      expect(await c.restore()).toBe('checkFailed');
+    }
+  });
+  test('sign-out clears Today and stops a stale checkout before purchase', async () => {
+    const listeners = new Set<() => void>();
+    const session = {
+      generation: 1,
+      userId: 'user-1',
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    };
+    const c = new SubscriptionController({
+      repository: repo(zinc.handle),
+      storefront: { resolve: async () => ({ platform: 'android', countryCode: 'SG' }) },
+      store,
+      session,
+      userId: session.userId,
+    });
+    await c.load();
+    c.today.showing = c.today.checked = c.today.hintChecked = true;
+    c.today.hint = 'upgrade';
+    store.sync = async () => {
+      session.userId = 'user-2';
+      session.generation++;
+      for (const listener of listeners) listener();
+      return new StoreResult('purchased');
+    };
+    expect(await c.buy('pro')).toBe('unavailable');
+    expect(c.status).toBeNull();
+    expect(c.plans).toEqual([]);
+    expect(c.today).toEqual({ checked: false, showing: false, hintChecked: false, hint: null });
+    expect(listeners.size).toBe(0);
+    expect(await c.buy('pro')).toBe('unavailable');
+    expect(await c.restore()).toBe('unavailable');
+    expect(store.calls.some(call => call.startsWith('buy:'))).toBeFalse();
+  });
   test('store success alone cannot confirm a plan', async () => {
     const c = await buyer();
     store.outcome = 'purchased';
@@ -379,4 +464,63 @@ test('country lookup caches late answers and retries errors', async () => {
   await Bun.sleep(25);
   expect((await store.resolve()).countryCode).toBe('US');
   expect(calls).toBe(2);
+});
+
+test('web cancel applies the returned plan and reports a failed cancellation', async () => {
+  let failed = false;
+  const c = controller(url => {
+    if (!url.pathname.endsWith('/cancel')) return route(url, 'manage');
+    return failed
+      ? new Response('unavailable', { status: 503 })
+      : {
+          tier: 'pro',
+          source: 'web',
+          state: 'active',
+          hasAccess: true,
+          autoRenew: false,
+          cancelAtPeriodEnd: true,
+        };
+  });
+  await c.load();
+  expect(await c.cancelWeb()).toBeNull();
+  expect(c.status?.autoRenew).toBeFalse();
+  failed = true;
+  expect(await c.cancelWeb()).toBeInstanceOf(Problem);
+  expect(c.busy).toBeFalse();
+});
+
+test('test-store gate refuses each mismatch and switches the native account before reuse', async () => {
+  const app = 'cloud.durian.pichu.alcohol.neon.app';
+  const calls: string[] = [];
+  let user = '';
+  const sdk = {
+    isConfigured: async () => !!user,
+    configure: ({ appUserID }: { appUserID?: string | null }) => {
+      user = appUserID ?? '';
+      calls.push('configure');
+    },
+    getAppUserID: async () => user,
+    logIn: async (id: string) => {
+      user = id;
+      calls.push('switch');
+    },
+  };
+  function billing(applicationId: string, landscape: 'pichu' | 'raichu', key: string) {
+    return new RevenueCatBilling({
+      config: { ...AppConfig.current, landscape, revenueCatGoogleKey: key },
+      native: async () => ({ applicationId, ios: false, sdk }),
+    });
+  }
+  expect(await billing('other', 'pichu', 'test_fixture').signIn('a')).toBeFalse();
+  expect(await billing(app, 'raichu', 'test_fixture').signIn('a')).toBeFalse();
+  expect(await billing(app, 'pichu', 'wrong').signIn('a')).toBeFalse();
+  expect(calls).toEqual([]);
+  const store = billing(app, 'pichu', 'test_fixture');
+  expect(await store.signIn('a')).toBeTrue();
+  expect(await store.signIn('a')).toBeTrue();
+  expect(await store.signIn('b')).toBeTrue();
+  expect(user).toBe('b');
+  expect(calls).toEqual(['configure', 'switch']);
+  expect(await store.signIn('a', () => false)).toBeFalse();
+  expect(user).toBe('b');
 });

@@ -23,8 +23,6 @@ import { openPlanPicker, openWebPlans } from './planPickerView';
 import { type SubscriptionController, useSubscriptionController } from './subscriptionController';
 import { tierLabel } from './tier';
 
-export { subscriptionControllerFor } from './subscriptionController';
-
 type Props = { c: SubscriptionController; s: BillingStatus; notice: PlanNotice };
 function Notice({ c, s, notice }: Props) {
   const nav = useNavigation();

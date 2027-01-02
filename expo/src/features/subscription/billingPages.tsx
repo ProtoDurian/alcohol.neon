@@ -29,6 +29,7 @@ export function longDate(d: Date) {
 export type PickerBanner = 'none' | 'cancelled' | 'priceChanged' | 'noAnswer';
 type Props = { controller: SubscriptionController };
 type StatusProps = Props & {
+  tier?: string;
   wisp: WispPose;
   title: string;
   body: string;
@@ -42,6 +43,7 @@ export async function showBillingEnd(
   end: BillingEnd,
   { tier, retry }: { tier: string; retry: () => Promise<BillingEnd> },
 ): Promise<PickerBanner | null> {
+  if (!c.current) return 'none';
   const controller = c;
   let ok = false;
   switch (end) {
@@ -49,7 +51,7 @@ export async function showBillingEnd(
       ok = true;
       break;
     case 'checking':
-      ok = (await nav.open<boolean>('checking-purchase', { controller })) === true;
+      ok = (await nav.open<boolean>('checking-purchase', { controller, tier })) === true;
       break;
     case 'cancelled':
     case 'priceChanged':
@@ -58,6 +60,7 @@ export async function showBillingEnd(
       ok =
         (await nav.open<boolean>('status-check', {
           controller,
+          tier,
           wisp: 'nap',
           title: c.ios ? 'Waiting for approval' : 'Payment pending',
           body: c.ios
@@ -70,6 +73,7 @@ export async function showBillingEnd(
       ok =
         (await nav.open<boolean>('status-check', {
           controller,
+          tier,
           wisp: 'sit',
           title: 'Finish in your browser',
           body: 'Come back here when you are done. We will check for you.',
@@ -82,6 +86,7 @@ export async function showBillingEnd(
       ok =
         (await nav.open<boolean>('status-check', {
           controller,
+          tier,
           wisp: 'search',
           title: 'Don’t pay again',
           body: 'We’re still checking your payment. You may have paid already.',
@@ -101,7 +106,7 @@ export async function showBillingEnd(
         return showBillingEnd(nav, c, await retry(), { tier, retry });
       return 'none';
   }
-  if (!ok) return 'none';
+  if (!ok || !c.current) return 'none';
   await nav.open('billing-success', { controller, tier });
   return null;
 }
@@ -130,7 +135,7 @@ export function SuccessPage({ controller: c, tier, restored = false }: Props & {
     />
   );
 }
-export function CheckingPurchasePage({ controller }: Props) {
+export function CheckingPurchasePage({ controller, tier }: Props & { tier: string }) {
   const nav = useNavigation();
   useEffect(() => {
     let active = true,
@@ -138,7 +143,7 @@ export function CheckingPurchasePage({ controller }: Props) {
     const timer = setInterval(async () => {
       if (busy) return;
       busy = true;
-      const ok = await controller.checkStatus();
+      const ok = await controller.checkStatus(tier);
       busy = false;
       if (ok && active) {
         clearInterval(timer);
@@ -149,7 +154,7 @@ export function CheckingPurchasePage({ controller }: Props) {
       active = false;
       clearInterval(timer);
     };
-  }, [controller, nav]);
+  }, [controller, nav, tier]);
   return (
     <BillingMessagePage
       wisp="search"
@@ -163,6 +168,7 @@ export function CheckingPurchasePage({ controller }: Props) {
 }
 export function StatusCheckPage({
   controller,
+  tier,
   wisp,
   title,
   body,
@@ -179,7 +185,7 @@ export function StatusCheckPage({
     if (busy.current) return;
     busy.current = true;
     setChecking(true);
-    const ok = await controller.checkStatus();
+    const ok = await controller.checkStatus(tier);
     busy.current = false;
     if (!active.current) return;
     if (ok) nav.pop(true);
@@ -187,7 +193,7 @@ export function StatusCheckPage({
       setChecking(false);
       setNotYet(true);
     }
-  }, [controller, nav]);
+  }, [controller, nav, tier]);
   useEffect(() => {
     active.current = true;
     const sub = AppState.addEventListener('change', state => {

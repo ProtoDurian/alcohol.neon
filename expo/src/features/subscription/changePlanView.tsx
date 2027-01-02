@@ -49,6 +49,7 @@ export function ChangePlanView({
     lose = !up && freezes != null && freezes > cap;
   const bonus = up && isStarterWeekly(to.freezePolicy) ? cap - from.freezeBase : 0;
   async function change() {
+    if (c.busy) return;
     const tier = to.key ?? '';
     const retry = () => c.changePlan(tier, { shownPrice: c.priceOf(to) });
     const banner = await showBillingEnd(nav, c, await retry(), { tier, retry });

@@ -4,7 +4,12 @@ import { AppConfig } from '../config/appConfig';
 export type StoreOutcome = 'purchased' | 'cancelled' | 'pending' | 'failed' | 'unsure' | 'otherAccount' | 'unavailable';
 export type StorePrice = { productId: string; text: string; amount: number; currency: string };
 export type StoreProduct = { productId: string; basePlanId?: string | null };
-type PurchaseOptions = { basePlanId?: string | null; replacing?: string | null; deferred?: boolean };
+type PurchaseOptions = {
+  basePlanId?: string | null;
+  replacing?: string | null;
+  deferred?: boolean;
+  current?: () => boolean;
+};
 export class StoreResult {
   constructor(
     readonly outcome: StoreOutcome,
@@ -14,7 +19,7 @@ export class StoreResult {
 export interface StoreBilling {
   readonly company: string;
   readonly lastError: string | null;
-  signIn(userId: string): Promise<boolean>;
+  signIn(userId: string, current?: () => boolean): Promise<boolean>;
   prices(products: StoreProduct[]): Promise<Map<string, StorePrice>>;
   sync(): Promise<StoreResult>;
   buy(productId: string, options?: PurchaseOptions): Promise<StoreResult>;
@@ -34,30 +39,60 @@ function active(info: CustomerInfo) {
   return new StoreResult('purchased', new Set(Object.keys(info.entitlements.active)));
 }
 export class RevenueCatBilling implements StoreBilling {
-  private static signedIn: string | null = null;
+  private userId: string | null = null;
   private static signingIn = Promise.resolve();
+  private static configured = false;
   private ios = false;
   lastError: string | null = null;
-  constructor(private readonly options: { config?: typeof AppConfig.current } = {}) {}
+  constructor(
+    private readonly options: {
+      config?: typeof AppConfig.current;
+      native?: () => Promise<{
+        applicationId: string | null;
+        ios: boolean;
+        sdk: Pick<typeof import('react-native-purchases').default, 'isConfigured' | 'configure' | 'getAppUserID'> & {
+          logIn(userId: string): Promise<unknown>;
+        };
+      }>;
+    } = {},
+  ) {}
   get company() {
     return this.ios ? 'Apple' : 'Google Play';
   }
-  async signIn(userId: string) {
-    const attempt = RevenueCatBilling.signingIn.then(() => this.configure(userId));
+  async signIn(userId: string, current = () => true) {
+    const attempt = RevenueCatBilling.signingIn.then(() => this.configure(userId, current));
     RevenueCatBilling.signingIn = attempt.then(() => undefined);
     return attempt;
   }
-  private async configure(userId: string) {
+  static signOut(userId: string) {
+    // Serialize with configuration so a late login cannot put the old account back.
+    const logout = RevenueCatBilling.signingIn.then(async () => {
+      if (!RevenueCatBilling.configured) return;
+      const { default: Purchases } = await import('react-native-purchases');
+      if ((await Purchases.getAppUserID()) === userId) await Purchases.logOut();
+    });
+    RevenueCatBilling.signingIn = logout.catch(() => {
+      // The next operation checks native identity again before it can proceed.
+    });
+    return RevenueCatBilling.signingIn;
+  }
+  forget() {
+    this.userId = null;
+    this.lastError = null;
+  }
+  private async configure(userId: string, current: () => boolean) {
+    if (!current()) return false;
+    this.forget();
     try {
-      const { Platform } = await import('react-native');
-      this.ios = Platform.OS === 'ios';
+      const native = await this.options.native?.();
+      this.ios = native?.ios ?? (await import('react-native')).Platform.OS === 'ios';
       const config = this.options.config ?? AppConfig.current;
       const apiKey = this.ios ? config.revenueCatAppleKey : config.revenueCatGoogleKey;
       if (!apiKey) {
         this.lastError = 'This build has no RevenueCat key.';
         return false;
       }
-      const { applicationId } = await import('expo-application');
+      const applicationId = native ? native.applicationId : (await import('expo-application')).applicationId;
       if (
         applicationId !== 'cloud.durian.pichu.alcohol.neon.app' ||
         config.landscape !== 'pichu' ||
@@ -66,20 +101,26 @@ export class RevenueCatBilling implements StoreBilling {
         this.lastError = 'This build requires the RevenueCat Test Store.';
         return false;
       }
-      const { default: Purchases } = await import('react-native-purchases');
-      if (!(await Purchases.isConfigured())) {
+      const Purchases = native?.sdk ?? (await import('react-native-purchases')).default;
+      const configured = await Purchases.isConfigured();
+      if (!current()) return false;
+      if (!configured) {
         Purchases.configure({
           apiKey,
           appUserID: userId,
           dangerousSettings: { forceAllowTestStoreInReleaseBuilds: true },
         });
-      } else if (RevenueCatBilling.signedIn !== userId) {
+      } else if ((await Purchases.getAppUserID()) !== userId) {
+        if (!current()) return false;
         await Purchases.logIn(userId);
       }
-      RevenueCatBilling.signedIn = userId;
+      if (!native) RevenueCatBilling.configured = true;
+      if (!current()) return false;
+      this.userId = userId;
       this.lastError = null;
       return true;
     } catch (error) {
+      if (!current()) return false;
       this.lastError = `RevenueCat sign-in: ${describeStoreError(error)}`;
       return false;
     }
@@ -103,6 +144,7 @@ export class RevenueCatBilling implements StoreBilling {
   async sync() {
     return this.guard(async () => {
       const { default: Purchases } = await import('react-native-purchases');
+      if (!this.userId || (await Purchases.getAppUserID()) !== this.userId) return new StoreResult('otherAccount');
       return active((await Purchases.syncPurchasesForResult()).customerInfo);
     });
   }
@@ -119,12 +161,15 @@ export class RevenueCatBilling implements StoreBilling {
               oldProductIdentifier: options.replacing,
               replacementMode: options.deferred ? mode.DEFERRED : mode.CHARGE_PRORATED_PRICE,
             };
+      if (!this.userId || (await Purchases.getAppUserID()) !== this.userId) return new StoreResult('otherAccount');
+      if (options.current && !options.current()) return new StoreResult('unavailable');
       return active((await Purchases.purchaseStoreProduct(product, change)).customerInfo);
     });
   }
   async restore() {
     return this.guard(async () => {
       const { default: Purchases } = await import('react-native-purchases');
+      if (!this.userId || (await Purchases.getAppUserID()) !== this.userId) return new StoreResult('otherAccount');
       return active(await Purchases.restorePurchases());
     });
   }
