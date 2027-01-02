@@ -2,7 +2,7 @@
 import { type ComponentType, type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createRoot } from 'react-dom/client';
 import Inbox from '../../expo/app/inbox';
 import Charity from '../../expo/app/charity';
@@ -119,22 +119,11 @@ const pages: Record<string, ComponentType> = {
 };
 const tabs = ['today', 'friends', 'me'];
 
-// Android's bottom sheet: a dimmed page, and the sheet at its own height or its detent.
-function Sheet({ name, children }: { name: string; children: ReactNode }) {
-  const { bottom } = useSafeAreaInsets();
+// Android's bottom sheet: a dimmed page, and the sheet at its content's height. It adds no room of its own.
+function Sheet({ children }: { children: ReactNode }) {
   return (
     <View style={{ position: 'absolute', inset: 0, justifyContent: 'flex-end', backgroundColor: '#0000008a' }}>
-      <View
-        style={{
-          height: name === 'day' ? '85%' : undefined,
-          paddingBottom: name === 'day' ? 0 : bottom,
-          borderTopLeftRadius: 28,
-          borderTopRightRadius: 28,
-          overflow: name === 'day' ? 'hidden' : undefined,
-        }}
-      >
-        {children}
-      </View>
+      <View>{children}</View>
     </View>
   );
 }
@@ -200,7 +189,7 @@ function Open({ scene }: { scene: Scene }) {
     layers.push({
       name: route.name,
       route,
-      view: sheets[route.name] ? <Sheet name={route.name}>{screen}</Sheet> : screen,
+      view: sheets[route.name] ? <Sheet>{screen}</Sheet> : screen,
     });
   }
   if (!home && !opened) return null;
