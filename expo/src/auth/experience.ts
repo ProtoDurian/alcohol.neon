@@ -1,3 +1,4 @@
+import { AppConfig } from '../config/appConfig';
 import {
   ApiError,
   Cancelled,
@@ -171,7 +172,7 @@ export class Experience {
   }
   private async social(method: 'apple' | 'google') {
     const device = this.logto.device;
-    const connector = method === 'apple' ? '6udz1o0x0z27' : 'qwl6accyqx01xinm4iloe';
+    const connector = AppConfig.current.socialConnectorIds[method];
     const route = `/verification/social/${connector}`;
     let token: string;
     let appleCode: { code: string; expires: number } | undefined;

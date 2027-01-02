@@ -18,8 +18,29 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 }
 
 public final class AuthModule: Module {
+  private func privateFile(_ key: String) throws -> URL {
+    guard key.range(of: "^[a-z_]+$", options: .regularExpression) != nil else {
+      throw CocoaError(.fileReadInvalidFileName)
+    }
+    let folder = try FileManager.default.url(for: .applicationSupportDirectory,
+                                            in: .userDomainMask, appropriateFor: nil, create: true)
+    return folder.appendingPathComponent(key + ".json")
+  }
+
   public func definition() -> ModuleDefinition {
     Name("PichuAuth")
+    Property("packageName") { Bundle.main.bundleIdentifier ?? "" }
+    Function("readPrivate") { (key: String) -> String? in
+      try? String(contentsOf: self.privateFile(key), encoding: .utf8)
+    }
+    AsyncFunction("writePrivate") { (key: String, value: String?) in
+      let file = try self.privateFile(key)
+      if let value {
+        try value.write(to: file, atomically: true, encoding: .utf8)
+      } else if FileManager.default.fileExists(atPath: file.path) {
+        try FileManager.default.removeItem(at: file)
+      }
+    }
     AsyncFunction("google") { (server: String, promise: Promise) in
       guard let client = Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String,
             let controller = self.appContext?.utilities?.currentViewController() else {

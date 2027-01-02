@@ -1,3 +1,4 @@
+import { AppConfig } from '../config/appConfig';
 import { type Ask, Experience } from './experience';
 import {
   ApiError,
@@ -60,7 +61,7 @@ export class Auth {
       client_id: client,
       grant_type: 'refresh_token',
       refresh_token: previous.refresh,
-      resource,
+      ...(resource ? { resource } : {}),
     });
     const result = await api.api(config.token_endpoint, 'POST', form).catch(error => {
       if (error instanceof ApiError && [400, 401].includes(error.status)) throw new DeadGrant();
@@ -202,7 +203,7 @@ export class Auth {
       await this.cleanup;
       if (version !== this.generation) return;
       const api = new Logto(this.device);
-      const web = method !== 'email' && !this.device[method];
+      const web = !AppConfig.current.socialSignIn || (method !== 'email' && !this.device[method]);
       const { url, state, verifier, nonce, config } = await api.authorize(method, web);
       const result = web
         ? { callback: await this.device.browser(url), appleCode: undefined }

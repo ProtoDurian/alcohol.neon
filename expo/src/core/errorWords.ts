@@ -1,3 +1,4 @@
+import { StakesFeature } from '../config/features';
 import type { Problem } from './problem';
 export type ErrorAction =
   | 'retry'
@@ -173,7 +174,7 @@ function limitThing(key: unknown) {
       return 'of these';
   }
 }
-function entry(p: Problem, { thing, name, planName, stakes = false }: Context): Entry {
+function entry(p: Problem, { thing, name, planName, stakes = StakesFeature.value }: Context): Entry {
   const data = p.data ?? {};
   const reason = data.reason;
   const it = thing ?? 'item';

@@ -11,7 +11,7 @@ const lines = [
 function field(f: Field): [string, string] {
   if (f.allOf?.length === 1) return field(f.allOf[0]);
   if (f.$ref) {
-    const name = f.$ref.split('/').pop()!;
+    const name = f.$ref.slice(f.$ref.lastIndexOf('/') + 1);
     return [name, `value => decode${name}(value)`];
   }
   if (f.items) {

@@ -1,13 +1,15 @@
 import { p384 } from '@noble/curves/nist.js';
 import { toByteArray } from 'base64-js';
 
-export const redirect = 'cloud.durian.pichu.alcohol.neon.app://callback';
-export const logto = 'https://api.lithium.alcohol.pichu.cluster.atomi.cloud';
-export const zinc = 'https://api.zinc.alcohol.pichu.cluster.atomi.cloud/api/v1.0/User';
-export const resource = 'https://api.zinc.alcohol.pichu';
-export const client = 'k19tbzmnsndxnt1v6rfkm';
-export const googleClient = '288030998390-ti43jsc1agj9126k6r1si2t5l9av7m4h.apps.googleusercontent.com';
+import { AppConfig } from '../config/appConfig';
 
+const settings = AppConfig.current;
+export const redirect = settings.redirectUri;
+export const logto = settings.logtoEndpoint.replace(/\/$/, '');
+export const zinc = `${settings.zincBaseUrl.replace(/\/$/, '')}/api/v1.0/User`;
+export const resource = settings.zincResource;
+export const client = settings.logtoAppId;
+export const googleClient = settings.googleServerClientId;
 export type Method = 'apple' | 'google' | 'email';
 export type Response = { status: number; body: string; location: string; cookies: string[] };
 export type Device = {
@@ -62,7 +64,7 @@ export function callbackCode(callback: string, state: string) {
   return code;
 }
 
-// Discovery and redirect hops are confined to Pichu. Each attempt has its own cookies.
+// Discovery and redirect hops are confined to the configured origin. Each attempt has its own cookies.
 export class Logto {
   private cookies = new Map<string, string>();
   constructor(readonly device: Device) {}
@@ -115,8 +117,8 @@ export class Logto {
       redirect_uri: redirect,
       response_type: 'code',
       prompt: 'consent',
-      scope: 'openid profile offline_access email admin active',
-      resource,
+      scope: settings.scopes.join(' '),
+      ...(resource ? { resource } : {}),
       state,
       nonce,
       code_challenge_method: 'S256',

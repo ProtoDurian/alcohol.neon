@@ -2,6 +2,7 @@ import * as Apple from 'expo-apple-authentication';
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppConfig } from '../config/appConfig';
 import { Paper, usePaper } from '../paper';
 import { device, store } from './device';
 import type { Prompt } from './experience';
@@ -160,7 +161,7 @@ export function SignIn({ login }: { login: ReturnType<typeof useAuth> }) {
                     Sign-in failed. Try again.
                   </Text>
                 )}
-                {device.apple && (
+                {AppConfig.current.socialSignIn && device.apple && (
                   <Apple.AppleAuthenticationButton
                     buttonType={Apple.AppleAuthenticationButtonType.CONTINUE}
                     buttonStyle={
@@ -171,8 +172,13 @@ export function SignIn({ login }: { login: ReturnType<typeof useAuth> }) {
                     onPress={() => void auth.signIn('apple', ask)}
                   />
                 )}
-                <Action label="Continue with Google" press={() => void auth.signIn('google', ask)} />
-                <Action label="Continue with email" press={() => void auth.signIn('email', ask)} />
+                {AppConfig.current.socialSignIn && (
+                  <Action label="Continue with Google" press={() => void auth.signIn('google', ask)} />
+                )}
+                <Action
+                  label={AppConfig.current.socialSignIn ? 'Continue with email' : 'Sign in'}
+                  press={() => void auth.signIn('email', ask)}
+                />
               </>
             )}
           </>
