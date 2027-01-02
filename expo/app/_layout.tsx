@@ -47,8 +47,6 @@ const pages = [
   'settings',
   'timezone',
   'inbox',
-  'flight-demo',
-  'wisp-gallery',
 ];
 
 function Routes() {
@@ -90,6 +88,8 @@ function Routes() {
           <Stack.Screen name="gate" options={{ animation: 'none' }} />
         </Stack.Protected>
         <Stack.Screen name="dev-config" />
+        <Stack.Screen name="flight-demo" />
+        <Stack.Screen name="wisp-gallery" />
       </Stack>
     </>
   );

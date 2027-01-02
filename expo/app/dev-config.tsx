@@ -1,4 +1,1 @@
-// S5
-export default function DevConfigView() {
-  return null;
-}
+export { DevConfigView as default } from '../src/features/dev/devConfigView';

@@ -1,4 +1,5 @@
-// S5
-export default function ProfileView() {
-  return null;
+import { ProfileView } from '../../src/features/profile/profileView';
+
+export default function Me() {
+  return <ProfileView tab />;
 }
