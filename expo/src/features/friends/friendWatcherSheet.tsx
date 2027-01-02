@@ -1,17 +1,218 @@
-// STUB S3
-
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, ScrollView, Text, Pressable as Touch, useWindowDimensions, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import type { Result } from '../../core/problem';
 import type { Friend } from '../../data/contracts';
+import { textTheme, usePaper } from '../../theme';
+import { ErrorCard, Glass, GlassButton, GlassSearchField, GlassTextButton } from '../../ui';
+import { pickedFriends, pickerView, selectRows, stillFriends, togglePick } from './friendPickerRules';
+import { FriendAvatar } from './friendsView';
+
+export { friendsSummary } from './friendPickerRules';
 
 type Options = { load: () => Promise<Result<Friend[]>>; initial: Set<string> };
-export async function pickFriendWatchers(_options: Options): Promise<Friend[] | null> {
-  return null;
+type Asked = Options & { settle: (picked: Friend[] | null) => void };
+let asked: Asked | undefined;
+
+/** The picker in the `friend-watchers` sheet. Null when cancelled or dismissed. */
+export function pickFriendWatchers(options: Options) {
+  asked?.settle(null);
+  return new Promise<Friend[] | null>(resolve => {
+    const request: Asked = {
+      ...options,
+      settle: picked => {
+        if (asked === request) asked = undefined;
+        resolve(picked);
+      },
+    };
+    asked = request;
+    router.push('/friend-watchers');
+  });
 }
-export function FriendPicker(
-  _props: Options & { onDone: (picked: Friend[]) => void; onCancel: () => void; onInvite?: () => void },
-) {
-  return null;
-}
-export function friendsSummary(_usernames: string[]) {
-  return 'None';
+
+export const askedWatchers = () => asked;
+
+export function FriendPicker({
+  load,
+  initial,
+  onDone,
+  onCancel,
+  onInvite,
+}: Options & { onDone: (picked: Friend[]) => void; onCancel: () => void; onInvite?: () => void }) {
+  const p = usePaper();
+  const { height } = useWindowDimensions();
+  const [picked, setPicked] = useState(() => [...initial]);
+  const [friends, setFriends] = useState<Result<Friend[]> | null>(null);
+  const [query, setQuery] = useState('');
+  const [onlyPicked, setOnlyPicked] = useState(false);
+  const mounted = useRef(true);
+  async function fetch() {
+    setFriends(null);
+    const res = await load();
+    if (!mounted.current) return;
+    setFriends(res);
+    if (res.ok) setPicked(ids => stillFriends(ids, res.value));
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loads once; callers pass a new load on each draw.
+  useEffect(() => {
+    mounted.current = true;
+    void fetch();
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const all = friends?.ok ? friends.value : [];
+  const view = pickerView(all, picked, query, onlyPicked);
+  const small = { fontSize: 13, lineHeight: 18, color: p.muted };
+
+  function body() {
+    if (!friends) return <ActivityIndicator color={p.muted} style={{ padding: 24 }} />;
+    if (!friends.ok) {
+      return (
+        <ErrorCard
+          problem={friends.problem}
+          screen="friend_watcher_sheet"
+          doing="load your friends"
+          onRetry={() => void fetch()}
+        />
+      );
+    }
+    if (!all.length) {
+      return (
+        <Glass radius={17}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', padding: 14, paddingLeft: 16 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontSize: 16, fontWeight: '600', color: p.ink }}>Add friends first</Text>
+              <Text style={small}>Only friends can be told.</Text>
+            </View>
+            {onInvite && <GlassTextButton label="Invite" onPressed={onInvite} />}
+          </View>
+        </Glass>
+      );
+    }
+    if (!view.rows.length) {
+      return <Text style={[small, { textAlign: 'center', paddingVertical: 16 }]}>No matches.</Text>;
+    }
+    return (
+      <Glass radius={17}>
+        <ScrollView style={{ maxHeight: height * 0.4 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          {view.rows.map((f, i) => {
+            const on = picked.includes(f.userId);
+            const off = !on && view.full;
+            return (
+              <View key={f.userId}>
+                {i > 0 && <View style={{ height: 1, marginLeft: 62, backgroundColor: p.separator }} />}
+                <Touch
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={f.username}
+                  accessibilityState={{ checked: on, disabled: off }}
+                  disabled={off}
+                  onPress={() => setPicked(ids => togglePick(ids, f.userId))}
+                  style={{
+                    minHeight: 58,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    opacity: off ? 0.45 : 1,
+                  }}
+                >
+                  <FriendAvatar username={f.username} />
+                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 16, fontWeight: '500', color: p.ink }}>
+                    {f.username}
+                  </Text>
+                  <View
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: 12,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: on ? p.accent : undefined,
+                      borderWidth: on ? 0 : 2,
+                      borderColor: p.muted,
+                    }}
+                  >
+                    {on && (
+                      <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={p.onAccent} strokeWidth={3}>
+                        <Path d="M4 12l5 5L20 6" />
+                      </Svg>
+                    )}
+                  </View>
+                </Touch>
+              </View>
+            );
+          })}
+        </ScrollView>
+      </Glass>
+    );
+  }
+
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text accessibilityRole="header" style={[textTheme.titleLarge, { flex: 1, color: p.ink, fontWeight: '700' }]}>
+          Friends
+        </Text>
+        <GlassTextButton label="Cancel" onPressed={onCancel} />
+      </View>
+      <Text style={small}>Picked friends get a message if you miss this habit.</Text>
+      {all.length > 0 && (
+        <>
+          <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, fontWeight: '600', color: p.accent }}>
+            {view.count}
+          </Text>
+          <GlassSearchField hint="Search friends" value={query} onChanged={setQuery} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+            <GlassTextButton
+              label={onlyPicked ? 'All friends' : 'Selected'}
+              onPressed={() => {
+                setOnlyPicked(!onlyPicked);
+                setQuery('');
+              }}
+            />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+              {view.selectAll && (
+                <GlassTextButton
+                  label={view.selectAll}
+                  onPressed={() => setPicked(ids => selectRows(ids, view.rows))}
+                />
+              )}
+              {view.clearAll && (
+                <GlassTextButton
+                  label="Clear all"
+                  onPressed={() => {
+                    setPicked([]);
+                    setOnlyPicked(false);
+                  }}
+                />
+              )}
+            </View>
+          </View>
+          {view.note && (
+            <Text accessibilityLiveRegion="polite" style={small}>
+              {view.note}
+            </Text>
+          )}
+        </>
+      )}
+      {body()}
+      <View style={{ paddingTop: 6 }}>
+        <GlassButton
+          label="Done"
+          onPressed={
+            friends?.ok && (picked.length > 0 || initial.size > 0)
+              ? () => onDone(pickedFriends(picked, all))
+              : undefined
+          }
+        />
+      </View>
+      {initial.size > 0 && (
+        <GlassTextButton label="Remove friends from habit" destructive onPressed={() => onDone([])} />
+      )}
+    </View>
+  );
 }
