@@ -198,18 +198,27 @@ export function HabitRow({ item, busy, undo, still, revealed, reveal, act, move,
             top: 0,
             bottom: 0,
             justifyContent: 'center',
-            left: revealed > 0 ? 4 : undefined,
-            right: revealed < 0 ? 4 : undefined,
+            left: revealed > 0 ? 3 : undefined,
+            right: revealed < 0 ? 3 : undefined,
           }}
         >
-          <PaperButton
-            label={revealed > 0 ? 'Skip' : 'Edit'}
-            small
-            onPressed={() => {
+          <Pressable
+            accessibilityRole="button"
+            style={{
+              width: 72,
+              height: fontScale >= 1.3 ? 68 : 60,
+              borderRadius: 36,
+              backgroundColor: p.dark ? '#2a3c4a' : '#cbd2db',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            onPress={() => {
               reveal(0);
               act(revealed > 0 ? 'skip' : 'edit');
             }}
-          />
+          >
+            <Text style={{ fontSize: 14, color: p.ink, fontWeight: '600' }}>{revealed > 0 ? 'Skip' : 'Edit'}</Text>
+          </Pressable>
         </View>
       )}
       <Animated.View {...pan.panHandlers} style={[{ backgroundColor: p.glass }, shift]}>
@@ -232,24 +241,33 @@ export function HabitRow({ item, busy, undo, still, revealed, reveal, act, move,
             else move?.(a === 'up' ? -1 : 1);
           }}
           style={{
-            minHeight: below ? 88 : 76,
+            minHeight: fontScale >= 1.3 ? 88 : 76,
             paddingLeft: 12,
             paddingRight: 10,
-            paddingVertical: 10,
+            paddingVertical: 12,
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 10,
+            gap: 12,
             borderBottomWidth: last ? 0 : 1,
             borderBottomColor: p.separator,
           }}
         >
           {art != null && <HabitArt asset={art} />}
           <View style={{ flex: 1, gap: 3 }}>
-            <Text numberOfLines={2} style={{ fontSize: 17, fontWeight: '600', color: open ? p.ink : p.muted }}>
+            <Text
+              numberOfLines={2}
+              style={{
+                fontSize: 16,
+                lineHeight: 21,
+                letterSpacing: -0.25,
+                fontWeight: '600',
+                color: open ? p.ink : p.muted,
+              }}
+            >
               {name}
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-              <Text style={{ color: p.muted, fontSize: 13, flexShrink: 1 }} numberOfLines={1}>
+              <Text style={{ color: p.muted, fontSize: 13, lineHeight: 18, flexShrink: 1 }} numberOfLines={1}>
                 {[
                   state === 'skipped' || state === 'frozen' ? labels[state] : null,
                   time,
@@ -269,7 +287,7 @@ export function HabitRow({ item, busy, undo, still, revealed, reveal, act, move,
             </View>
             {below && days > 0 && <Streak days={days} />}
           </View>
-          <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 6 }, fade]}>
+          <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 4 }, fade]}>
             {!below && days > 0 && <Streak days={days} />}
             {busy ? (
               <ActivityIndicator color={p.link} accessibilityLabel={`Saving ${name}`} />

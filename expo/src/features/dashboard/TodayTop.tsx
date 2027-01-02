@@ -1,9 +1,9 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { type ComponentRef, useEffect, useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { hand, usePaper } from '../../theme';
-import { BadgeDot, GlassIconButton, Landing, PaperCard, ProgressRing, useNavigation, Wisp, WispBranch } from '../../ui';
+import { BadgeDot, GlassIconButton, Landing, ProgressRing, useNavigation, Wisp, WispBranch } from '../../ui';
 import type { VisitGreeting } from '../visit/visitController';
 import { visitNumber, visitNumberSize } from '../visit/visitStreak';
 import { Confetti } from './Celebration';
@@ -22,14 +22,41 @@ function Friends({ friends, open }: { friends: CircleMember[]; open: () => void 
       accessibilityRole="button"
       onPress={open}
       accessibilityLabel={`Your circle: ${order.length} friend${order.length === 1 ? '' : 's'}. ${shown.map(circleFriendLabel).join(', ')}${more ? `, and ${more} more` : ''}`}
-      style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}
+      style={{ flexDirection: 'row', gap: 3, padding: 4, alignItems: 'center' }}
     >
       {shown.map(f => (
-        <ProgressRing key={f.name} size={34} stroke={3} value={ringValue(f.percent)}>
-          <Text style={{ color: p.ink, fontWeight: '600' }}>{f.name[0]?.toUpperCase() ?? '?'}</Text>
-        </ProgressRing>
+        <View
+          key={f.name}
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 13,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: f.rest ? 'transparent' : f.percent >= 100 ? p.pop : p.glass,
+          }}
+        >
+          {f.rest ? (
+            <Svg width={26} height={26}>
+              <Circle
+                cx={13}
+                cy={13}
+                r={12}
+                strokeWidth={1.5}
+                fill="none"
+                stroke={p.dash}
+                strokeDasharray={[4, 3.54]}
+              />
+            </Svg>
+          ) : (
+            <ProgressRing size={26} stroke={2.5} value={ringValue(f.percent)} track={`${p.accent}59`} />
+          )}
+          <Text style={{ position: 'absolute', color: f.rest ? p.muted : p.ink, fontSize: 11, fontWeight: '700' }}>
+            {f.name[0]?.toUpperCase() ?? '?'}
+          </Text>
+        </View>
       ))}
-      {more > 0 && <Text style={{ color: p.link }}>+{more}</Text>}
+      {more > 0 && <Text style={{ color: p.muted, fontSize: 12, fontWeight: '700' }}>+{more}</Text>}
     </Pressable>
   );
 }
@@ -44,36 +71,15 @@ type Props = {
   visit: () => void;
   day: (section: string) => void;
   add: () => void;
+  addLabel: string;
   unread: number;
   measure: () => void;
   takeoff: (target: ComponentRef<typeof View> | null) => void;
 };
-export function TodayTop({
-  plan,
-  greeting: g,
-  friends,
-  dim,
-  still,
-  empty,
-  party,
-  visit,
-  day,
-  add,
-  unread,
-  measure,
-  takeoff,
-}: Props) {
-  const { width } = useWindowDimensions(),
-    p = usePaper(),
-    nav = useNavigation();
-  const [waited, setWaited] = useState(false);
+function useLanding(g: VisitGreeting | null, still: boolean) {
   const [count, setCount] = useState(g?.from ?? 0);
   const date = g?.streak.today.getTime();
   const [flying, setFlying] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setWaited(true), 1500);
-    return () => clearTimeout(timer);
-  }, []);
   useEffect(() => {
     if (!g) return;
     if (g.counted || date === lastLanding) {
@@ -95,6 +101,95 @@ export function TodayTop({
     }, 2500);
     return () => clearTimeout(timer);
   }, [g, still, date]);
+  return { count, flying, date };
+}
+
+export function VisitCard({ g, visit, still }: { g: VisitGreeting; visit: () => void; still: boolean }) {
+  const p = usePaper();
+  const { count, flying, date } = useLanding(g, still);
+  const [width, setWidth] = useState(0);
+  const [mark, setMark] = useState({ x: 0, y: 0 });
+  const [rowTop, setRowTop] = useState(0);
+  const subtitle = g.subtitle(new Date().getHours());
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Opens your visit streak"
+      accessibilityLabel={`${g.legend}, ${visitNumber(g.count)} ${g.count === 1 ? 'day' : 'days'}. ${subtitle}`}
+      onPress={visit}
+      style={{ marginTop: 10, minHeight: 98, paddingLeft: 4, paddingTop: 6, paddingRight: 130, gap: 4 }}
+      onLayout={e => setWidth(e.nativeEvent.layout.width)}
+    >
+      <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: p.link }}>
+        {g.legend}
+      </Text>
+      <View
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+        onLayout={e => setRowTop(e.nativeEvent.layout.y)}
+      >
+        <View style={{ flexShrink: 1 }}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={{ ...hand, fontSize: visitNumberSize(g.count, 'card'), opacity: 0 }}
+          >
+            {visitNumber(g.count)} {g.count === 1 ? 'day' : 'days'}
+          </Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={{
+              ...hand,
+              fontSize: visitNumberSize(g.count, 'card'),
+              color: p.ink,
+              position: 'absolute',
+              left: 0,
+              top: 0,
+            }}
+          >
+            {visitNumber(count)} {count === 1 ? 'day' : 'days'}
+          </Text>
+        </View>
+        <View
+          style={{ width: 36, height: 31 }}
+          onLayout={e => setMark({ x: e.nativeEvent.layout.x + 22, y: e.nativeEvent.layout.y + 13.5 })}
+        />
+      </View>
+      <Text numberOfLines={1} style={{ color: p.ink, fontSize: 14, lineHeight: 18 }}>
+        {subtitle}
+      </Text>
+      {width > 0 && mark.x > 0 && (
+        <Landing key={date} width={width} still={still || !flying} card={{ x: mark.x, y: rowTop + mark.y }} />
+      )}
+    </Pressable>
+  );
+}
+
+export function TodayTop({
+  plan,
+  greeting: g,
+  friends,
+  dim,
+  still,
+  empty,
+  party,
+  visit,
+  day,
+  add,
+  addLabel,
+  unread,
+  measure,
+  takeoff,
+}: Props) {
+  const { width } = useWindowDimensions(),
+    p = usePaper(),
+    nav = useNavigation();
+  const [waited, setWaited] = useState(false);
+  const { count, flying, date } = useLanding(empty ? null : g, still);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), 1500);
+    return () => clearTimeout(timer);
+  }, []);
   const left = plan.todo.length,
     total = plan.scheduled,
     win = total > 0 && left === 0;
@@ -102,31 +197,40 @@ export function TodayTop({
   const label =
     total === 0 ? 'Nothing due today' : win ? 'All done today' : `${left} habit${left === 1 ? '' : 's'} left today`;
   const sign = {
-    backgroundColor: win ? p.pop : p.glass,
+    backgroundColor: win ? (p.dark ? '#294664' : '#d1edfb') : p.glass,
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 4,
+    paddingHorizontal: 8,
+    boxShadow: '0px 3px 7px #14304a40',
   } as const;
   return (
     <>
       <View
-        style={{ height: 44, marginTop: 6, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+        style={{
+          height: empty ? 52 : 44,
+          marginTop: empty ? 0 : 6,
+          paddingLeft: empty ? 16 : 20,
+          paddingRight: empty ? 10 : 16,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: empty ? 5 : 8,
+        }}
       >
         <Text
           accessibilityRole="header"
-          style={{ fontSize: 32, fontWeight: '700', color: p.ink, flex: 1 }}
+          style={{
+            fontSize: empty ? 21 : 32,
+            letterSpacing: empty ? -0.7 : 0,
+            fontWeight: '700',
+            color: p.ink,
+            flex: 1,
+          }}
           onLongPress={measure}
         >
           Today
         </Text>
-        {empty ? (
-          <GlassIconButton
-            label="Add a habit"
-            onTap={add}
-            icon={<Text style={{ fontSize: 25, color: p.link }}>+</Text>}
-          />
-        ) : friends?.length ? (
+        {!empty && friends?.length ? (
           <View pointerEvents={dim ? 'none' : 'auto'} style={{ opacity: dim ? 0.55 : 1 }}>
             <Friends friends={friends} open={() => day('circle')} />
           </View>
@@ -155,25 +259,18 @@ export function TodayTop({
             </View>
           }
         />
-      </View>
-      {empty ? (
-        g && (
-          <Pressable onPress={visit} style={{ padding: 16 }}>
-            <PaperCard padding={16}>
-              <View style={{ height: 124, justifyContent: 'center' }}>
-                <Text style={{ fontSize: 15, fontWeight: '600', color: p.link }}>{g.legend}</Text>
-                <Text style={{ ...hand, fontSize: visitNumberSize(g.count, 'card'), color: p.ink }}>
-                  {visitNumber(g.count)} {g.count === 1 ? 'day' : 'days'}
-                </Text>
-                <Text style={{ color: p.ink, maxWidth: '60%' }}>{g.subtitle(new Date().getHours())}</Text>
-                <View style={{ position: 'absolute', right: 0, bottom: 0 }}>
-                  <Wisp clip="daydream" width={122} still={still} />
-                </View>
-              </View>
-            </PaperCard>
+        {empty && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={addLabel}
+            onPress={add}
+            style={{ height: 48, width: 48, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Text style={{ fontSize: 26, color: p.accent }}>+</Text>
           </Pressable>
-        )
-      ) : (
+        )}
+      </View>
+      {!empty && (
         <View style={{ height: 176, opacity: g || waited ? 1 : 0 }}>
           <View pointerEvents="none" style={{ position: 'absolute', top: -6 }}>
             <WispBranch wispLeft={wispLeft} wispWidth={284} />
@@ -185,6 +282,7 @@ export function TodayTop({
             <Path
               stroke={p.dash}
               strokeWidth={2}
+              strokeLinecap="round"
               d={g ? 'M22 0L20 36M102 0L104 36M34 90V112M90 90V112' : 'M34 0V112M90 0V112'}
             />
           </Svg>
@@ -206,12 +304,13 @@ export function TodayTop({
                   },
                 ]}
               >
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  style={{ ...hand, fontSize: 34, color: p.ink, paddingHorizontal: 6 }}
-                >
-                  Day {visitNumber(count || g.from)}
+                <Image
+                  source={require('../../../assets/grain.png')}
+                  resizeMode="repeat"
+                  style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.4, borderRadius: 13 }}
+                />
+                <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...hand, fontSize: 34, color: p.ink }}>
+                  Day {visitNumber(count)}
                 </Text>
               </Pressable>
               <Landing key={date} width={width} still={still || !flying} />
@@ -235,12 +334,13 @@ export function TodayTop({
               },
             ]}
           >
+            <Image
+              source={require('../../../assets/grain.png')}
+              resizeMode="repeat"
+              style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.4, borderRadius: 13 }}
+            />
             <View ref={takeoff} collapsable={false}>
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                style={{ ...hand, fontSize: 22, color: p.ink, paddingHorizontal: 4 }}
-              >
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...hand, fontSize: 22, color: p.ink }}>
                 {leftToGo(left, total, !!g && g.count === 1 && g.streak.best <= 1)}
               </Text>
             </View>
