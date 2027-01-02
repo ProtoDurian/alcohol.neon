@@ -69,7 +69,8 @@
       "expo-notifications",
       "./modules/widgets/app.plugin.js",
       "react-native-nfc-manager",
-      "./plugins/withNfcIntent.js"
+      "./plugins/withNfcIntent.js",
+      "./plugins/withPaymentRuntime.js"
     ]
   }
 }
