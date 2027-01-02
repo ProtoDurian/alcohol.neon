@@ -1,9 +1,26 @@
 import { useIsFocused } from 'expo-router';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { AccessibilityInfo, AppState } from 'react-native';
+import { AccessibilityInfo, AppState, Keyboard, Platform } from 'react-native';
 import { useReducedMotion as initialMotion } from 'react-native-reanimated';
 
 export const MotionEnabled = createContext(true);
+
+export function useKeyboardHeight() {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', event =>
+      setHeight(event.endCoordinates.height),
+    );
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () =>
+      setHeight(0),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height;
+}
 
 export function useForeground() {
   const [active, setActive] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');

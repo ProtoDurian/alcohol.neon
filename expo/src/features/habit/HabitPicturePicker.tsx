@@ -4,7 +4,7 @@ import { AccessibilityInfo, Keyboard, Text, useWindowDimensions, View } from 're
 import { Pressable as NativePressable } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 import { usePaper } from '../../theme';
-import { HabitArt, habitArt, Reveal, usePressScale } from '../../ui';
+import { HabitArt, habitArt, Reveal, ChooserLink as TextLink, usePressScale } from '../../ui';
 import { Icon } from '../profile/icons';
 import { habitPictureKeys, pictureByKey, shownPicture } from './habitPicture';
 
@@ -32,19 +32,6 @@ function Badge({ name, size, icon, at }: { name: 'editRound' | 'checkRound'; siz
     >
       <Icon name={name} size={icon} color={p.onAccent} />
     </View>
-  );
-}
-
-function TextLink({ label, onTap }: { label: string; onTap: () => void }) {
-  const p = usePaper();
-  return (
-    <NativePressable
-      accessibilityRole="button"
-      onPress={onTap}
-      style={{ minWidth: 48, minHeight: 48, justifyContent: 'center' }}
-    >
-      <Text style={{ fontSize: 14, fontWeight: '700', color: p.accent, textDecorationLine: 'underline' }}>{label}</Text>
-    </NativePressable>
   );
 }
 
@@ -177,11 +164,11 @@ export function HabitPicturePicker({
             </Text>
           )}
           {caption && (
-            <Text style={[line, { color: p.muted }]} accessibilityLiveRegion="polite">
+            <Text style={[line, { color: p.flowMuted }]} accessibilityLiveRegion="polite">
               {caption}
             </Text>
           )}
-          {summary && <Text style={[line, { color: p.muted }]}>{summary}</Text>}
+          {summary && <Text style={[line, { color: p.flowMuted }]}>{summary}</Text>}
         </View>
       )}
       {open && (

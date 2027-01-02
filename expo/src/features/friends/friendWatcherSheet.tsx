@@ -13,12 +13,14 @@ import type { Result } from '../../core/problem';
 import type { Friend } from '../../data/contracts';
 import { glassMotion, textTheme, usePaper } from '../../theme';
 import {
+  ChooserLink,
   ErrorCard,
   Glass,
   GlassButton,
   GlassSearchField,
   GlassTextButton,
   LoadingRing,
+  Pressable,
   useReducedMotion,
 } from '../../ui';
 import { pickedFriends, pickerView, selectRows, stillFriends, togglePick } from './friendPickerRules';
@@ -89,7 +91,8 @@ export function FriendPicker({
   onDone,
   onCancel,
   onInvite,
-}: Options & { onDone: (picked: Friend[]) => void; onCancel: () => void; onInvite?: () => void }) {
+  sheet = false,
+}: Options & { onDone: (picked: Friend[]) => void; onCancel: () => void; onInvite?: () => void; sheet?: boolean }) {
   const p = usePaper();
   const { height } = useWindowDimensions();
   const [picked, setPicked] = useState(() => [...initial]);
@@ -115,7 +118,9 @@ export function FriendPicker({
 
   const all = friends?.ok ? friends.value : [];
   const view = pickerView(all, picked, query, onlyPicked);
-  const small = { fontSize: 13, lineHeight: 18, color: p.muted };
+  const small = { fontSize: 13, lineHeight: 18, color: p.flowMuted };
+  const emptySheet = sheet && friends?.ok && !all.length;
+  const panelLink = { color: p.link, fontSize: 15, fontWeight: '700' as const };
 
   function body() {
     if (!friends) return <LoadingRing size={18} stroke={2} color={p.muted} style={{ padding: 24 }} />;
@@ -131,15 +136,30 @@ export function FriendPicker({
     }
     if (!all.length) {
       return (
-        <Glass radius={17}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', padding: 14, paddingLeft: 16 }}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontSize: 16, fontWeight: '600', color: p.ink }}>Add friends first</Text>
-              <Text style={small}>Only friends can be told.</Text>
-            </View>
-            {onInvite && <GlassTextButton label="Invite" onPressed={onInvite} />}
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            padding: 14,
+            paddingLeft: 16,
+            backgroundColor: p.fill,
+            borderRadius: 17,
+            flex: emptySheet ? 1 : undefined,
+          }}
+        >
+          <View style={{ flex: 1, gap: 2, alignSelf: 'flex-start' }}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: p.ink }}>Add friends first</Text>
+            <Text style={small}>Only friends can be told.</Text>
           </View>
-        </Glass>
+          {onInvite && (
+            <Pressable
+              onTap={onInvite}
+              style={{ minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center' }}
+            >
+              <Text style={panelLink}>Invite</Text>
+            </Pressable>
+          )}
+        </View>
       );
     }
     if (!view.rows.length) {
@@ -185,14 +205,25 @@ export function FriendPicker({
   }
 
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 6, height: emptySheet ? height * 0.85 - 18 : undefined }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text accessibilityRole="header" style={[textTheme.titleLarge, { flex: 1, color: p.ink, fontWeight: '700' }]}>
+        <Text
+          accessibilityRole="header"
+          style={[
+            textTheme.titleLarge,
+            { flex: 1, color: p.ink, fontSize: 20, letterSpacing: -0.4, fontWeight: '700' },
+          ]}
+        >
           Friends
         </Text>
-        <GlassTextButton label="Cancel" onPressed={onCancel} />
+        <Pressable
+          onTap={onCancel}
+          style={{ minHeight: 48, minWidth: 48, paddingHorizontal: 4, justifyContent: 'center' }}
+        >
+          <Text style={panelLink}>Cancel</Text>
+        </Pressable>
       </View>
-      <Text style={small}>Picked friends get a message if you miss this habit.</Text>
+      <Text style={[small, { marginTop: -6 }]}>Picked friends get a message if you miss this habit.</Text>
       {all.length > 0 && (
         <>
           <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, fontWeight: '600', color: p.accent }}>
@@ -200,24 +231,21 @@ export function FriendPicker({
           </Text>
           <GlassSearchField hint="Search friends" value={query} onChanged={setQuery} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-            <GlassTextButton
+            <ChooserLink
               label={onlyPicked ? 'All friends' : 'Selected'}
-              onPressed={() => {
+              onTap={() => {
                 setOnlyPicked(!onlyPicked);
                 setQuery('');
               }}
             />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
               {view.selectAll && (
-                <GlassTextButton
-                  label={view.selectAll}
-                  onPressed={() => setPicked(ids => selectRows(ids, view.rows))}
-                />
+                <ChooserLink label={view.selectAll} onTap={() => setPicked(ids => selectRows(ids, view.rows))} />
               )}
               {view.clearAll && (
-                <GlassTextButton
+                <ChooserLink
                   label="Clear all"
-                  onPressed={() => {
+                  onTap={() => {
                     setPicked([]);
                     setOnlyPicked(false);
                   }}

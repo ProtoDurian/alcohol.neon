@@ -113,6 +113,7 @@ function tokens(p: typeof paperLight) {
   return {
     ...p,
     muted,
+    flowMuted: p.dark ? '#d2d7df' : '#454954',
     fill: alpha(p.glass, 0.81),
     strongFill: alpha(p.glass, 0.88),
     sheet: alpha(p.glass, 0.97),

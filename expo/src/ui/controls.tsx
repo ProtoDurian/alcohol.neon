@@ -171,6 +171,14 @@ export function GlassButton({ label, onPressed, busy, compact, secondary }: Glas
     />
   );
 }
+export function ChooserLink({ label, onTap }: { label: string; onTap: () => void }) {
+  const p = usePaper();
+  return (
+    <Pressable onTap={onTap} style={{ minHeight: 48, minWidth: 48, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 14, fontWeight: '700', color: p.accent, textDecorationLine: 'underline' }}>{label}</Text>
+    </Pressable>
+  );
+}
 export function GlassTextButton({ label, onPressed, muted, destructive, scale = 0.94 }: GlassTextButtonProps) {
   const p = usePaper();
   return (
