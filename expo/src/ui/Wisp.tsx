@@ -260,6 +260,7 @@ function Player(props: Props & { paused: boolean }) {
   const loop = useRef(onLoop);
   const notify = useCallback(() => loop.current?.(), []);
   const notifyLoop = !!onLoop;
+  const playback = useSharedValue({ clip, awake, error, notifyLoop });
   useEffect(() => {
     loop.current = onLoop;
   }, [onLoop]);
@@ -276,6 +277,7 @@ function Player(props: Props & { paused: boolean }) {
   const tick = useCallback(
     ({ timestamp }: FrameInfo) => {
       'worklet';
+      const { clip, awake, error, notifyLoop } = playback.value;
       const delta = frameSeconds(last.value, timestamp);
       last.value = timestamp;
       mesh.modify(out => {
@@ -297,14 +299,18 @@ function Player(props: Props & { paused: boolean }) {
         return out;
       });
     },
-    [awake, care, clip, error, last, mesh, notify, notifyLoop, rig, woke],
+    [care, last, mesh, notify, playback, rig, woke],
   );
   const frame = useFrameCallback(tick, false);
   useEffect(() => {
-    if (still) {
+    playback.value = { clip, awake, error, notifyLoop };
+    if (still || awake === undefined) {
       mesh.modify(out => {
         'worklet';
-        if (awake !== undefined) {
+        if (!still) {
+          // Start the new clip at the last frame, before the next tick.
+          if (out.clip !== clip) advance(rig, out, clip, 0, false);
+        } else if (awake !== undefined) {
           sample(rig, out, 'rest', 3);
           wakePose(out.pose, Number(awake), 0, 0, error, true);
           update(rig, out);
@@ -317,7 +323,7 @@ function Player(props: Props & { paused: boolean }) {
     }
     if (still || props.paused) last.value = null;
     frame.setActive(!still && !props.paused);
-  }, [awake, clip, error, frame, last, mesh, rig, still, props.paused]);
+  }, [awake, clip, error, frame, last, mesh, notifyLoop, playback, rig, still, props.paused]);
   const vertices = useSharedValue(initial.vertices);
   const textures = useSharedValue(initial.textures);
   const colors = useSharedValue(initial.colors);
