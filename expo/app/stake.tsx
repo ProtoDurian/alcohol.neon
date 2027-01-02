@@ -1,4 +1,1 @@
-// S2
-export default function StakeSheet() {
-  return null;
-}
+export { default } from '../src/features/habit/StakeSheet';
