@@ -353,6 +353,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-expo": {
+      "locked": {
+        "lastModified": 1798707818,
+        "narHash": "sha256-TbqgSnCgbXo0j6r/7eFWSHj5cYQFL4CGfG7kNivfRgU=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "11059ad89cac3bcc4be50a035eeceb52e0545eec",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "11059ad89cac3bcc4be50a035eeceb52e0545eec",
+        "type": "github"
+      }
+    },
     "nixpkgs-flutter": {
       "locked": {
         "lastModified": 1794042290,
@@ -574,6 +590,7 @@
         "atomipkgs": "atomipkgs",
         "flake-utils": "flake-utils_3",
         "nixpkgs-2605": "nixpkgs-2605_2",
+        "nixpkgs-expo": "nixpkgs-expo",
         "nixpkgs-flutter": "nixpkgs-flutter",
         "nixpkgs-unstable": "nixpkgs-unstable_2",
         "pre-commit-hooks": "pre-commit-hooks_2",

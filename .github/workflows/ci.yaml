@@ -20,3 +20,44 @@ jobs:
     name: Test
     uses: ./.github/workflows/⚡reusable-test.yaml
     secrets: inherit
+  expo-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        run: |
+          base=$(git merge-base origin/main HEAD)
+          if git diff --quiet "$base" HEAD -- expo/ nix/ flake.nix flake.lock scripts/ci/expo.sh .github/workflows/ci.yaml '.github/workflows/⚡reusable-expo-*.yaml'; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+  expo-checks:
+    name: Expo Checks
+    needs: expo-changes
+    if: ${{ needs.expo-changes.outputs.changed == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/⚡reusable-expo-checks.yaml
+  expo-android:
+    name: Expo Android
+    needs: expo-changes
+    if: ${{ needs.expo-changes.outputs.changed == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/⚡reusable-expo-android.yaml
+  expo-ios:
+    name: Expo iOS
+    needs: expo-changes
+    if: ${{ needs.expo-changes.outputs.changed == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/⚡reusable-expo-ios.yaml

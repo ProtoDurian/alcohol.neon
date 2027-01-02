@@ -1,0 +1,32 @@
+name: ⚡ Reusable Expo Android
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: AtomiCloud/actions.setup-nix@v3
+        with:
+          namespacelabs: 'false'
+          attic: 'false'
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: expo-bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('expo/bun.lock') }}
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: expo-gradle-${{ hashFiles('expo/bun.lock', 'flake.lock') }}
+          restore-keys: expo-gradle-
+      - name: Expo Android with Bun
+        run: nix develop .#expo-android -c ./scripts/ci/expo.sh android
+      - uses: actions/upload-artifact@v7
+        with:
+          name: expo-arm64-v8a-release
+          path: expo/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

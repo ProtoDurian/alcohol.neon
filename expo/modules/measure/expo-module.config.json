@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["MeasureModule"] },
+  "android": { "modules": ["trial.measure.MeasureModule"] }
+}

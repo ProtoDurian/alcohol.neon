@@ -1,0 +1,22 @@
+package trial.measure
+
+fun main() {
+    val origin = System.nanoTime()
+    val run = Frames(origin)
+    for (s in listOf(0L, 24L, 32L, 40L)) {
+        for (i in 0..9) run.record(origin + s * 1_000_000_000 + i * 16_000_000, 16_000_000, 60.0)
+    }
+    val start = System.nanoTime()
+    Thread.sleep(200)
+    val pause = System.nanoTime() - start
+    check(pause >= 200_000_000)
+    run.record(origin + 26_000_000_000, pause, 60.0)
+    val report = run.report(null, true)
+    println(report)
+    val sections = report.split(" · 10 frames", " · 11 frames")
+    check(sections[2].contains("worst %.2f ms".format(pause / 1e6)))
+    check(sections[2].contains("Late 9.1%"))
+    check(sections[1].contains("worst 16.00 ms"))
+    check(sections[3].contains("worst 16.00 ms"))
+    check(sections[4].contains("worst 16.00 ms"))
+}

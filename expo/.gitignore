@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+/android/
+/ios/
+dist/
+*.apk
+*.keystore
+*.log
+.env*
+proof.jar
+modules/measure/android/build/

@@ -8,6 +8,8 @@
     # registry
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-2605.url = "github:NixOS/nixpkgs/nixos-26.05";
+    # Bun and Android SDK for Expo, pinned independently of Flutter.
+    nixpkgs-expo.url = "github:NixOS/nixpkgs/11059ad89cac3bcc4be50a035eeceb52e0545eec";
     # Flutter only: pinned separately so moving Flutter does not move the rest of unstable.
     nixpkgs-flutter.url = "github:NixOS/nixpkgs/f4a03c008967";
     atomipkgs.url = "github:AtomiCloud/nix-registry/v6";
@@ -26,6 +28,7 @@
       nixpkgs-2605,
       nixpkgs-unstable,
       nixpkgs-flutter,
+      nixpkgs-expo,
 
     }@inputs:
     (flake-utils.lib.eachDefaultSystem (
@@ -37,6 +40,13 @@
         # Android SDK needs unfree + license acceptance, so import a
         # separately-configured nixpkgs for it.
         pkgs-android = import nixpkgs-unstable {
+          inherit system;
+          config = {
+            allowUnfree = true;
+            android_sdk.accept_license = true;
+          };
+        };
+        pkgs-expo = import nixpkgs-expo {
           inherit system;
           config = {
             allowUnfree = true;
@@ -63,6 +73,7 @@
             pkgs-unstable
             pkgs-flutter
             pkgs-android
+            pkgs-expo
             atomi
             ;
         };

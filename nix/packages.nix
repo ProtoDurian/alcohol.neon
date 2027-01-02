@@ -5,6 +5,7 @@
   pkgs-unstable,
   pkgs-flutter,
   pkgs-android,
+  pkgs-expo,
 }:
 let
   # codemagic-cli-tools' `xcode-project use-profiles` shells out to ruby and needs the
@@ -100,6 +101,33 @@ let
       }
     );
 
+    nix-expo = {
+      inherit (pkgs-expo) bun;
+      bun-node = pkgs-expo.runCommand "bun-node" { } ''
+        mkdir -p "$out/bin"
+        install -m 755 ${../expo/scripts/wrapper.sh} "$out/bin/node"
+        ln -s ${pkgs-expo.bun}/bin/bun "$out/bin/bun-real"
+      '';
+      expo-androidsdk =
+        (pkgs-expo.androidenv.composeAndroidPackages {
+          platformVersions = [
+            "36"
+            "37"
+          ];
+          buildToolsVersions = [
+            "36.0.0"
+            "37.0.0"
+          ];
+          includeNDK = true;
+          ndkVersions = [ "27.1.12297006" ];
+          cmakeVersions = [ "3.22.1" ];
+          includeEmulator = false;
+          includeSystemImages = false;
+        }).androidsdk;
+      inherit (pkgs-expo) cmake ninja kotlin;
+      expo-jdk = pkgs-expo.jdk17;
+    };
+
     nix-android = {
       androidsdk = androidComposition.androidsdk;
       # Local Android 16 emulator for development (`pls emulator`). Kept out of
@@ -130,4 +158,4 @@ let
   };
 in
 with all;
-atomipkgs // nix-2605 // nix-unstable // nix-android // { inherit ruby-xcodeproj; }
+atomipkgs // nix-2605 // nix-unstable // nix-expo // nix-android // { inherit ruby-xcodeproj; }

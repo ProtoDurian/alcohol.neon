@@ -48,6 +48,19 @@ with packages;
     bundletool
   ];
 
+  expo = [
+    bun-node
+    bun
+  ];
+  expo-android = [
+    expo-androidsdk
+    expo-jdk
+    cmake
+    ninja
+    kotlin
+  ];
+  expo-ios = pkgs.lib.optionals pkgs.stdenv.isDarwin [ cocoapods ];
+
   releaser = [
     sg
   ];

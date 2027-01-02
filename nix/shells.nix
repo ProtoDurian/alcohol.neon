@@ -6,6 +6,24 @@
 }:
 with env;
 {
+  expo = pkgs.mkShellNoCC {
+    buildInputs = expo;
+    inherit shellHook;
+  };
+
+  expo-android = pkgs.mkShellNoCC {
+    buildInputs = expo ++ expo-android;
+    inherit shellHook;
+    ANDROID_HOME = "${packages.expo-androidsdk}/libexec/android-sdk";
+    ANDROID_SDK_ROOT = "${packages.expo-androidsdk}/libexec/android-sdk";
+    JAVA_HOME = "${packages.expo-jdk.home}";
+  };
+
+  expo-ios = pkgs.mkShellNoCC {
+    buildInputs = expo ++ expo-ios;
+    inherit shellHook;
+  };
+
   cd = pkgs.mkShell {
     buildInputs = main ++ system;
     inherit shellHook;

@@ -1,0 +1,27 @@
+name: ⚡ Reusable Expo iOS
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: AtomiCloud/actions.setup-nix@v3
+        with:
+          namespacelabs: 'false'
+          attic: 'false'
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: expo-bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('expo/bun.lock') }}
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods/repos
+          key: expo-pods-${{ runner.arch }}-${{ hashFiles('expo/bun.lock', 'flake.lock') }}
+          restore-keys: expo-pods-${{ runner.arch }}-
+      - name: Expo iOS with Bun
+        run: nix develop .#expo-ios -c ./scripts/ci/expo.sh ios

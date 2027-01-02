@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Neon Trial",
+    "slug": "neon-trial",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/logo.png",
+    "userInterfaceStyle": "automatic",
+    "scheme": "neontrial",
+    "ios": {
+      "bundleIdentifier": "cloud.durian.neontrial"
+    },
+    "android": {
+      "package": "cloud.durian.neontrial"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-font",
+        {
+          "fonts": ["./assets/Gaegu-Bold.ttf"]
+        }
+      ]
+    ]
+  }
+}
