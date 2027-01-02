@@ -1,4 +1,4 @@
-import type { FriendRes } from '../../api/zinc';
+import type { FriendWatcherRes } from '../../api/zinc';
 
 export const weekDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const weekdays = weekDays.slice(0, 5);
@@ -93,7 +93,7 @@ export class HabitDraft {
   stakeCents = 0;
   charityId: string | null = null;
   charityName: string | null = null;
-  friends: FriendRes[] = [];
+  friends: FriendWatcherRes[] = [];
   get staked() {
     return this.stakeCents > 0;
   }
