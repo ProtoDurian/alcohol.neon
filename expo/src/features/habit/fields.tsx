@@ -80,11 +80,7 @@ function Day({ day, on, onTap }: { day: string; on: boolean; onTap: () => void }
     backgroundColor: interpolateColor(fill.value, [0, 1], [p.glass, p.accent]),
   }));
   return (
-    <Pressable
-      label={day}
-      onTap={onTap}
-      style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 10 }}
-    >
+    <Pressable label={day} onTap={onTap} style={{ flex: 1, minHeight: 48 }}>
       <Animated.View
         style={[{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 10 }, tint]}
       >
