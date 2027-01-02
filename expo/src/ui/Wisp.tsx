@@ -122,7 +122,8 @@ export const Branch = memo(function Branch({
 
 // Hardware Canvas only supports drawVertices from Android 10 onwards.
 const NativePlayer =
-  Platform.OS === 'android' && Platform.Version >= 29
+  (Platform.OS === 'android' && Platform.Version >= 29) ||
+  (Platform.OS === 'ios' && require('expo').requireOptionalNativeModule('Puppet')?.metal === true)
     ? requireNativeView<
         ViewProps & {
           pose: Pose;

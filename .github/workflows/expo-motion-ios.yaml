@@ -1,0 +1,42 @@
+name: Expo Motion iOS
+
+on:
+  push:
+    branches: [feat/expo-sloth]
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    if: contains(github.event.head_commit.message, '[simulator]')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: AtomiCloud/actions.setup-nix@v3
+        with:
+          namespacelabs: 'false'
+          attic: 'false'
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.bun/install/cache
+          key: expo-bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('expo/bun.lock') }}
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods/repos
+          key: expo-pods-${{ runner.arch }}-${{ hashFiles('expo/bun.lock', 'flake.lock') }}
+          restore-keys: expo-pods-${{ runner.arch }}-
+      - name: Build and run on an iPhone simulator
+        run: nix develop .#expo-ios -c ./scripts/ci/expo-motion.sh ios
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: expo-motion-ios
+          path: build/motion/out
+          if-no-files-found: error
+          retention-days: 7

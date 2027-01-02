@@ -1,0 +1,75 @@
+name: Expo Motion
+
+# Starts the Expo app on an Android emulator, takes pictures of its animated
+# screens and counts late frames, with the native Wisp player and with Skia.
+# No secrets and no sign-in. Only for a commit that asks for it.
+on:
+  push:
+    branches: [feat/expo-sloth]
+
+permissions:
+  contents: read
+
+env:
+  API_LEVEL: 34
+  ARCH: x86_64
+  TARGET: google_apis
+  PROFILE: pixel_6
+
+jobs:
+  motion:
+    if: contains(github.event.head_commit.message, '[emulator]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: AtomiCloud/actions.setup-nix@v3
+        with:
+          namespacelabs: 'false'
+          attic: 'false'
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.bun/install/cache
+          key: expo-bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('expo/bun.lock') }}
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: expo-gradle-${{ hashFiles('expo/bun.lock', 'flake.lock') }}
+          restore-keys: expo-gradle-
+
+      # The emulator needs /dev/kvm.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build both apps
+        run: nix develop .#expo-android -c ./scripts/ci/expo-motion.sh build
+
+      - name: Run on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          arch: ${{ env.ARCH }}
+          target: ${{ env.TARGET }}
+          profile: ${{ env.PROFILE }}
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          disable-animations: false
+          script: bash scripts/ci/expo-motion.sh run
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: expo-motion
+          path: build/motion/out
+          if-no-files-found: error
+          retention-days: 7

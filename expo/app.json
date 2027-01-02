@@ -11,6 +11,7 @@
       "bundleIdentifier": "cloud.durian.pichu.alcohol.neon.app",
       "usesAppleSignIn": true,
       "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true,
         "ITSAppUsesNonExemptEncryption": false,
         "GIDClientID": "288030998390-6eroeddg2kn3e3norovuot1i58c42esn.apps.googleusercontent.com",
         "CFBundleURLTypes": [
