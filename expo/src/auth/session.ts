@@ -104,14 +104,19 @@ export class Auth {
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 404) throw error;
       const { access, idToken } = session;
-      profile = { principal: await request('', 'POST', { idToken, accessToken: access }) };
+      try {
+        profile = { principal: await request('', 'POST', { idToken, accessToken: access }) };
+      } catch (creation) {
+        // A concurrent request already created this user.
+        if (!(creation instanceof ApiError) || creation.status !== 409) throw creation;
+        profile = {};
+      }
     }
     const apple = this.apple;
     if (apple && apple.expires > Date.now()) {
-      await request('/Me/Apple', 'PUT', { authorizationCode: apple.code }).catch(error => {
-        if (error instanceof ApiError && error.status === 401) throw error;
-      });
-      if (this.apple === apple) this.dropApple();
+      // Consume the one-use code once. The upload must not delay Today or its timing.
+      this.dropApple();
+      void request('/Me/Apple', 'PUT', { authorizationCode: apple.code }).catch(() => {});
     }
     const id = claims(session.idToken.split('.')[1]);
     return id.name || profile.principal?.username || id.username || '';
@@ -156,6 +161,7 @@ export class Auth {
           await this.store.clear().catch(() => {});
           if (version === this.generation) this.publish({ status: restore ? 'signedOut' : 'failed' });
         } else {
+          if (this.state.status === 'signedIn') return;
           const status = restore || this.session ? 'retry' : 'failed';
           this.publish(error instanceof Offline ? { status, offline: true } : { status });
         }

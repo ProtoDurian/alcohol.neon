@@ -12,7 +12,7 @@ import {
 } from './logto';
 
 export type Prompt = {
-  kind: 'email' | 'username' | 'code';
+  kind: 'email' | 'username' | 'code' | 'retry';
   email?: string;
   linking?: boolean;
   message?: string;
@@ -58,10 +58,23 @@ export class Experience {
   private identify(verificationId?: string, linkSocialIdentity?: boolean) {
     return this.post('/identification', { verificationId, linkSocialIdentity });
   }
-  private async register(verificationId: string) {
+  private async identifyEmail(verificationId: string) {
+    // Logto has consumed the code. Retry only identification with its verified ID.
+    while (true) {
+      try {
+        await this.identify(verificationId);
+        return;
+      } catch (error) {
+        if (!(error instanceof Offline)) throw error;
+        await this.ask({ kind: 'retry', message: offlineText });
+      }
+    }
+  }
+  private async register(verificationId: string, email = false) {
     await this.logto.api(`${path}/interaction-event`, 'PUT', { interactionEvent: 'Register' });
     try {
-      await this.identify(verificationId);
+      if (email) await this.identifyEmail(verificationId);
+      else await this.identify(verificationId);
       return;
     } catch (error) {
       if (!is(error, 'user.missing_profile') || !error.data?.missingProfile?.includes('username')) throw error;
@@ -146,11 +159,11 @@ export class Experience {
           continue;
         }
         try {
-          await this.identify(verified);
+          await this.identifyEmail(verified);
           return true;
         } catch (error) {
           if (!is(error, 'user.user_not_exist')) throw error;
-          if (!link) await this.register(verified);
+          if (!link) await this.register(verified, true);
           return false;
         }
       }

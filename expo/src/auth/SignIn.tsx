@@ -64,6 +64,17 @@ function Field({ question }: { question: Question }) {
     const timer = setTimeout(() => setNow(Date.now()), 1000);
     return () => clearTimeout(timer);
   }, [wait]);
+  if (question.kind === 'retry') {
+    return (
+      <>
+        <Text accessibilityRole="alert" style={{ color: p.text }}>
+          {question.message}
+        </Text>
+        <Action label="Check code again" press={() => question.answer('retry')} />
+        <Action label="Cancel" press={question.cancel} />
+      </>
+    );
+  }
   const code = question.kind === 'code';
   const email = question.kind === 'email';
   const valid = code ? !question.unsent && /^[0-9]{6}$/.test(value) : value.trim().length > 0;

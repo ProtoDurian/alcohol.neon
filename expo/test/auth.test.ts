@@ -486,8 +486,12 @@ test('7 a tap during sign-out waits then starts a new sign-in', async () => {
 test('8 sign-out revokes the newest grant after a pending rotation', async () => {
   const { auth, refresh, resume, revoked, store } = await inFlight();
   const cleanup = auth.signOut();
+  // Let storage deletion and discovery run while the grant is still blocked.
+  await Bun.sleep(0);
+  const earlyRevocations = revoked.length;
   resume.resolve();
   await Promise.all([cleanup, refresh]);
+  expect(earlyRevocations).toBe(0);
   expect(revoked).toEqual(['rotated']);
   expect(await store.read()).toBeNull();
 });
@@ -678,4 +682,94 @@ test('rate limit and lock messages stay on the code screen', async () => {
     return prompt.kind === 'email' ? 'test@example.invalid' : '123456';
   });
   expect(messages).toEqual(['Too many attempts. Try again in an hour.']);
+});
+
+test('foreground refresh keeps Today offline and signs out on a refused grant', async () => {
+  const { auth, states, store, setup } = fixture();
+  await auth.restore();
+  await auth.signIn('google', ask);
+  const current = JSON.parse((await store.read()) ?? '{}');
+  await store.save(JSON.stringify({ ...current, expires: 0 }));
+  setup.offline = true;
+  await auth.restore();
+  expect(states.at(-1)).toEqual({ status: 'signedIn', name: 'Ada' });
+  expect(await store.read()).toBeTruthy();
+  setup.offline = false;
+  setup.expired = true;
+  await auth.restore();
+  expect(states.at(-1)?.status).toBe('signedOut');
+});
+
+test.each([false, true])('retry identification after an accepted email code (registering %p)', async registering => {
+  const { auth, device, states, requests, setup } = fixture();
+  setup.newUser = registering;
+  const request = device.request;
+  let lost = false;
+  const ids: string[] = [];
+  device.request = async (...args) => {
+    if (args[0].endsWith('/identification')) {
+      const { verificationId } = JSON.parse(args[3] ?? '{}');
+      if (verificationId) {
+        ids.push(verificationId);
+        if (!lost && (!registering || ids.length === 2)) {
+          lost = true;
+          throw new Error('offline');
+        }
+      }
+    }
+    return request(...args);
+  };
+  const messages: string[] = [];
+  await auth.restore();
+  await auth.signIn('email', async prompt => {
+    if (prompt.message) {
+      expect(prompt.kind).toBe('retry');
+      messages.push(prompt.message);
+    }
+    if (prompt.kind === 'email') return 'user@example.invalid';
+    if (prompt.kind === 'username') return 'Ada_2';
+    return '123456';
+  });
+  expect(messages).toEqual([expect.stringMatching(/offline/i)]);
+  expect(ids).toEqual(registering ? ['verified', 'verified', 'verified'] : ['verified', 'verified']);
+  expect(requests.filter(path => path.endsWith('/verification-code/verify'))).toHaveLength(1);
+  expect(states.at(-1)?.status).toBe('signedIn');
+});
+
+test('Apple sign-in and timing complete while the zinc upload is pending', async () => {
+  const { auth, states, device, timings } = fixture();
+  const request = device.request;
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  device.request = async (...args) => {
+    if (args[0].endsWith('/Me/Apple')) {
+      started.resolve();
+      await release.promise;
+    }
+    return request(...args);
+  };
+  await auth.restore();
+  const login = auth.signIn('apple', ask);
+  await started.promise;
+  await Bun.sleep(0);
+  const beforeUpload = states.at(-1)?.status;
+  const measured = timings.length;
+  release.resolve();
+  await login;
+  expect(beforeUpload).toBe('signedIn');
+  expect(measured).toBe(1);
+});
+
+test('a concurrent user creation at zinc counts as provisioned', async () => {
+  const { auth, states, device, store } = fixture();
+  const request = device.request;
+  device.request = async (...args) => {
+    if (args[0].endsWith('/Me/All')) return response({}, 404);
+    if (args[0].endsWith('/User')) return response({}, 409);
+    return request(...args);
+  };
+  await auth.restore();
+  await auth.signIn('google', ask);
+  expect(states.at(-1)).toEqual({ status: 'signedIn', name: 'Ada' });
+  expect(JSON.parse((await store.read()) ?? '{}').provisioned).toBe(true);
 });
