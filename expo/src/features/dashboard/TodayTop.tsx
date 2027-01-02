@@ -12,6 +12,7 @@ import {
   Landing,
   ProgressRing,
   useNavigation,
+  useWispReady,
   Wisp,
   WispBranch,
   type WispClip,
@@ -211,12 +212,13 @@ export function TodayTop({
   const [waited, setWaited] = useState(false);
   const visitPress = usePressScale(0.96, '1.5deg');
   const dayPress = usePressScale(0.96, '-1.5deg');
-  const revealed = !!g || waited;
-  const opacity = useSharedValue(0);
+  const ready = useWispReady();
+  const revealed = ready && (!!g || waited);
+  const opacity = useSharedValue(Number(!!g));
   const reveal = useAnimatedStyle(() => ({ opacity: opacity.value }));
   useEffect(() => {
-    if (revealed) opacity.value = withTiming(1, { duration: still ? 0 : glassMotion.fast, easing: Easing.linear });
-  }, [opacity, revealed, still]);
+    if (revealed) opacity.value = g || still ? 1 : withTiming(1, { duration: glassMotion.fast, easing: Easing.linear });
+  }, [opacity, revealed, still, g]);
   const { count, flying, date } = useLanding(empty ? null : g, still);
   useEffect(() => {
     const timer = setTimeout(() => setWaited(true), 1500);
@@ -311,7 +313,7 @@ export function TodayTop({
             <Wisp
               width={284}
               still={still}
-              paused={paused || !revealed}
+              paused={paused}
               clip={clip ?? (win ? 'hangNap' : 'swing')}
               hide={!clip || clip === 'climb' || clip === 'swing' || clip === 'hangNap' ? hide : undefined}
             />

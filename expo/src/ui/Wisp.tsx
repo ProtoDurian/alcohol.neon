@@ -3,19 +3,19 @@ import {
   Group,
   ImageShader,
   LinearGradient,
+  loadData,
   Rect,
+  type SkImage,
   Skia,
-  useImage,
   Vertices,
   vec,
 } from '@shopify/react-native-skia';
 import { requireNativeView } from 'expo';
-import { memo, type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View, type ViewProps } from 'react-native';
 import Animated, {
   Easing,
-  FadeIn,
-  FadeOut,
+  type FrameInfo,
   useAnimatedReaction,
   useAnimatedStyle,
   useFrameCallback,
@@ -23,7 +23,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { advance, buffers, type FileData, load, sample, update } from '../puppet';
+import { advance, buffers, type FileData, frameSeconds, load, sample, update } from '../puppet';
 
 import { wakePose } from './hillMotion';
 import { useMotionEnabled } from './motion';
@@ -46,6 +46,39 @@ const poses = {
   },
 } as const;
 type Pose = keyof typeof poses;
+// A branch and its player share one decoded picture. A remount can draw it
+// immediately, and a failed read can be retried on the next mount.
+const artwork = new Map<Pose, SkImage>();
+const loading = new Map<Pose, Promise<SkImage | null>>();
+function useArtwork(pose: Pose) {
+  const [image, setImage] = useState(() => artwork.get(pose) ?? null);
+  useEffect(() => {
+    if (image) return;
+    let pending = loading.get(pose);
+    if (!pending) {
+      pending = loadData(poses[pose].image, data => Skia.Image.MakeImageFromEncoded(data))
+        .then(decoded => {
+          if (decoded) artwork.set(pose, decoded);
+          return decoded;
+        })
+        .catch(() => null)
+        .finally(() => loading.delete(pose));
+      loading.set(pose, pending);
+    }
+    let mounted = true;
+    void pending.then(decoded => {
+      if (mounted) setImage(decoded);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [pose, image]);
+  return image;
+}
+
+export function useWispReady() {
+  return !!useArtwork('hanging');
+}
 type Props = { [K in Pose]: { pose: K; clip: (typeof poses)[K]['clips'][number] } }[Pose] & {
   width: number;
   still: boolean;
@@ -83,7 +116,7 @@ export const Branch = memo(function Branch({
   left: number;
   stageWidth: number;
 }) {
-  const image = useImage(poses.hanging.image);
+  const image = useArtwork('hanging');
   const stage = hanging.stage,
     scale = stageWidth / stage.w,
     step = tile * scale,
@@ -143,14 +176,27 @@ const NativePlayer =
 export function Puppet(props: Props) {
   const enabled = useMotionEnabled();
   const paused = !enabled || !!props.paused;
-  const { pose, clip, width, still, decorative, separateBranch, hide, onLoop } = props;
-  const stage = poses[pose].file.stage;
-  const previous = useRef(pose);
-  const switching = pose !== previous.current;
-  useEffect(() => {
-    previous.current = pose;
-  }, [pose]);
-  const hidden = useMemo(() => (separateBranch ? [...branch, ...butterfly] : (hide ?? [])), [separateBranch, hide]);
+  const { pose, still, decorative } = props;
+  const previous = useRef(props);
+  const [leaving, setLeaving] = useState<Props>();
+  const fade = useSharedValue(1);
+  const enter = useAnimatedStyle(() => ({ opacity: fade.value }));
+  const exit = useAnimatedStyle(() => ({ opacity: 1 - fade.value }));
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = props;
+    if (old.pose === pose) return;
+    if (still) {
+      setLeaving(undefined);
+      fade.value = 1;
+      return;
+    }
+    setLeaving(old);
+    fade.value = 0;
+    fade.value = withTiming(1, { duration: 300, easing: Easing.linear }, finished => {
+      if (finished) scheduleOnRN(setLeaving, undefined);
+    });
+  }, [props, pose, still, fade]);
   return (
     <View
       accessible={!decorative}
@@ -158,32 +204,40 @@ export function Puppet(props: Props) {
       accessibilityLabel={decorative ? undefined : (props.semanticLabel ?? 'Wisp the sloth')}
       importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}
     >
-      <Animated.View
-        key={pose}
-        entering={!still && switching ? FadeIn.duration(300).easing(Easing.linear) : undefined}
-        exiting={still ? undefined : FadeOut.duration(300).easing(Easing.linear)}
-      >
-        {NativePlayer ? (
-          <NativePlayer
-            style={{ width, height: (stage.h * width) / stage.w }}
-            pose={pose}
-            clip={clip}
-            hide={hidden}
-            still={still}
-            awake={props.hill?.awake}
-            error={!!props.hill?.error}
-            notifyLoop={!!onLoop}
-            paused={paused}
-            headRight={props.headRight ?? 0}
-            onLoop={onLoop}
-          >
-            {props.bubble}
-          </NativePlayer>
-        ) : (
-          <Player {...props} hide={hidden} paused={paused} />
-        )}
+      {leaving && leaving.pose !== pose && (
+        <Animated.View key={leaving.pose} style={[{ position: 'absolute', top: 0, left: 0 }, exit]}>
+          <Drawing {...leaving} paused={paused} onLoop={undefined} />
+        </Animated.View>
+      )}
+      <Animated.View key={pose} style={enter}>
+        <Drawing {...props} paused={paused} />
       </Animated.View>
     </View>
+  );
+}
+
+function Drawing(props: Props & { paused: boolean }) {
+  const { pose, clip, width, still, separateBranch, hide, onLoop, paused } = props;
+  const stage = poses[pose].file.stage;
+  const hidden = useMemo(() => (separateBranch ? [...branch, ...butterfly] : (hide ?? [])), [separateBranch, hide]);
+  return NativePlayer ? (
+    <NativePlayer
+      style={{ width, height: (stage.h * width) / stage.w }}
+      pose={pose}
+      clip={clip}
+      hide={hidden}
+      still={still}
+      awake={props.hill?.awake}
+      error={!!props.hill?.error}
+      notifyLoop={!!onLoop}
+      paused={paused}
+      headRight={props.headRight ?? 0}
+      onLoop={onLoop}
+    >
+      {props.bubble}
+    </NativePlayer>
+  ) : (
+    <Player {...props} hide={hidden} paused={paused} />
   );
 }
 
@@ -193,14 +247,22 @@ function Player(props: Props & { paused: boolean }) {
   const error = !!props.hill?.error;
   const care = useSharedValue(Number(!!awake));
   const woke = useSharedValue(0);
-  const { file, image: asset } = poses[pose];
-  const image = useImage(asset);
+  const { file } = poses[pose];
+  const image = useArtwork(pose);
   const rig = useMemo(() => load(file, [...(hide ?? [])]), [file, hide]);
-  const mesh = useSharedValue(() => {
+  const [initial] = useState(() => {
     const out = buffers(rig);
     advance(rig, out, clip, 0, still);
     return out;
   });
+  const mesh = useSharedValue(initial);
+  const last = useSharedValue<number | null>(() => performance.now());
+  const loop = useRef(onLoop);
+  const notify = useCallback(() => loop.current?.(), []);
+  const notifyLoop = !!onLoop;
+  useEffect(() => {
+    loop.current = onLoop;
+  }, [onLoop]);
   useEffect(() => {
     if (awake === undefined) return;
     if (awake) woke.value = mesh.value.time;
@@ -211,26 +273,33 @@ function Player(props: Props & { paused: boolean }) {
           easing: Easing.bezier(1 / 3, 0, 2 / 3, 1),
         });
   }, [awake, care, mesh, still, woke]);
-  const frame = useFrameCallback(({ timeSincePreviousFrame }) => {
-    mesh.modify(out => {
+  const tick = useCallback(
+    ({ timestamp }: FrameInfo) => {
       'worklet';
-      if (awake !== undefined) {
-        out.time += (timeSincePreviousFrame ?? 0) / 1000;
-        out.clip = '';
-        sample(rig, out, 'rest', out.time * 0.8);
-        wakePose(out.pose, care.value, out.time, out.time - woke.value, error, false);
-        update(rig, out);
+      const delta = frameSeconds(last.value, timestamp);
+      last.value = timestamp;
+      mesh.modify(out => {
+        'worklet';
+        if (awake !== undefined) {
+          out.time += delta;
+          out.clip = '';
+          sample(rig, out, 'rest', out.time * 0.8);
+          wakePose(out.pose, care.value, out.time, out.time - woke.value, error, false);
+          update(rig, out);
+          return out;
+        }
+        const duration = rig.clips[clip].duration;
+        const before = Math.floor(
+          (out.clip === clip ? out.time : out.clip && rig.resume ? (out.stopped[clip] ?? 0) : 0) / duration,
+        );
+        advance(rig, out, clip, delta, false);
+        if (notifyLoop && Math.floor(out.time / duration) > before) scheduleOnRN(notify);
         return out;
-      }
-      const duration = rig.clips[clip].duration;
-      const before = Math.floor(
-        (out.clip === clip ? out.time : out.clip && rig.resume ? (out.stopped[clip] ?? 0) : 0) / duration,
-      );
-      advance(rig, out, clip, (timeSincePreviousFrame ?? 0) / 1000, false);
-      if (onLoop && Math.floor(out.time / duration) > before) scheduleOnRN(onLoop);
-      return out;
-    });
-  }, false);
+      });
+    },
+    [awake, care, clip, error, last, mesh, notify, notifyLoop, rig, woke],
+  );
+  const frame = useFrameCallback(tick, false);
   useEffect(() => {
     if (still) {
       mesh.modify(out => {
@@ -246,13 +315,13 @@ function Player(props: Props & { paused: boolean }) {
         return out;
       });
     }
+    if (still || props.paused) last.value = null;
     frame.setActive(!still && !props.paused);
-    return () => frame.setActive(false);
-  }, [awake, clip, error, frame, mesh, rig, still, props.paused]);
-  const vertices = useSharedValue<ReturnType<typeof buffers>['vertices']>([]);
-  const textures = useSharedValue<ReturnType<typeof buffers>['textures']>([]);
-  const colors = useSharedValue<string[]>([]);
-  const indices = useSharedValue<number[]>([]);
+  }, [awake, clip, error, frame, last, mesh, rig, still, props.paused]);
+  const vertices = useSharedValue(initial.vertices);
+  const textures = useSharedValue(initial.textures);
+  const colors = useSharedValue(initial.colors);
+  const indices = useSharedValue(initial.indices);
   // Force notifications for arrays that keep their identity across frames.
   useAnimatedReaction(
     () => mesh.value,

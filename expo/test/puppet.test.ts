@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test';
-import { advance, buffers, type FileData, load, sample, update } from '../src/puppet';
+import { advance, buffers, type FileData, frameSeconds, load, sample, update } from '../src/puppet';
+
+test('a redraw keeps the last frame time, while resuming from pause starts fresh', () => {
+  expect(frameSeconds(1000, 1016)).toBe(0.016);
+  expect(frameSeconds(1016, 1033)).toBe(0.017);
+  expect(frameSeconds(null, 2000)).toBe(0);
+  expect(frameSeconds(2000, 1999)).toBe(0);
+});
 
 const poses = {
   sitting: { aspect: 1, clips: ['dream', 'flight', 'wave', 'sway', 'cheer', 'sleepy'] },

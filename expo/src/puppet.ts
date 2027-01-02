@@ -304,6 +304,12 @@ export function update(rig: Rig, out: Buffers) {
   out.count = count;
 }
 
+// A new frame callback has no previous frame even when the puppet is already moving.
+export function frameSeconds(previous: number | null, now: number) {
+  'worklet';
+  return previous === null ? 0 : Math.max(0, now - previous) / 1000;
+}
+
 export function advance(rig: Rig, out: Buffers, clip: string, delta: number, still: boolean) {
   'worklet';
   if (still) {

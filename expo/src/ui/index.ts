@@ -13,3 +13,4 @@ export { Grain, Paper } from './paper';
 export * from './sheets';
 export * from './surfaces';
 export type * from './types';
+export { useWispReady } from './Wisp';
