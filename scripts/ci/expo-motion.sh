@@ -96,9 +96,21 @@ simulator() {
   # Reuse the repository's Bun shim, prebuild, pods and Release build.
   change scripts/ci/expo.sh 'generic/platform=iOS' "platform=iOS Simulator,id=$udid"
   change scripts/ci/expo.sh 'CODE_SIGNING_ALLOWED=NO build' "-derivedDataPath \"$PWD/$apps/DerivedData\" CODE_SIGNING_ALLOWED=NO build"
-  ./scripts/ci/expo.sh ios
+  local log="$PWD/$out/xcodebuild.log" status=0
+  EXPO_XCODE_LOG="$log" ./scripts/ci/expo.sh ios || status=$?
+  if [[ -f $log ]] && (($(wc -c <"$log") > 4194304)); then
+    gzip "$log" || echo "Could not compress $log" >&2
+  fi
+  if ((status != 0)); then exit "$status"; fi
   app=("$apps"/DerivedData/Build/Products/Release-iphonesimulator/*.app)
   [[ ${#app[@]} == 1 && -d ${app[0]} ]]
+  for asset in expo/modules/puppet/ios/Assets/wisp-*; do
+    local resource="${app[0]}/${asset##*/}"
+    if [[ ! -f $resource || -L $resource ]] || ! cmp "$asset" "$resource"; then
+      echo "::error::Missing or incorrect app resource $resource" >&2
+      exit 1
+    fi
+  done
   xcrun simctl install "$udid" "${app[0]}"
   begin=$SECONDS
   xcrun simctl launch --stdout="$PWD/$out/stdout.txt" --stderr="$PWD/$out/stderr.txt" "$udid" "$pkg" | tee "$out/launch.txt"

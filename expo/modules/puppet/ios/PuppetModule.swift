@@ -147,17 +147,17 @@ public final class PuppetView: ExpoView {
         var parent: UIView? = self
         while let view = parent {
             observations.append(view.layer.observe(\.isHidden) { [weak self] _, _ in
-                self?.schedule()
+                self?.scheduleFromObservation()
             })
             // Reanimated can reveal a mounted view by changing only its alpha.
             observations.append(view.layer.observe(\.opacity, options: [.old, .new]) { [weak self] _, change in
                 if change.oldValue == 0 || change.newValue == 0 {
-                    self?.schedule()
+                    self?.scheduleFromObservation()
                 }
             })
             if let scroll = view as? UIScrollView {
                 observations.append(scroll.observe(\.contentOffset) { [weak self] _, _ in
-                    self?.schedule()
+                    self?.scheduleFromObservation()
                 })
             }
             parent = view.superview
@@ -165,6 +165,12 @@ public final class PuppetView: ExpoView {
         dirty = true
         setNeedsLayout()
         schedule()
+    }
+
+    // KVO uses a sendable callback. Read the current view state on the main
+    // queue even if the observed layer changed on another thread.
+    private nonisolated func scheduleFromObservation() {
+        DispatchQueue.main.async { [weak self] in self?.schedule() }
     }
 
     public override func layoutSubviews() {

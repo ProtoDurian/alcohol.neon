@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+run_xcode() {
+  local mode=$1 log=$2 status=0
+  shift 2
+  xcodebuild "$@" >"$log" 2>&1 || status=$?
+  if ((status != 0)); then
+    if [[ $mode == signed ]]; then
+      # Signing logs can contain settings and environment variables.
+      grep -aE 'error:|The following build commands failed' "$log" >&2 || true
+    else
+      grep -aE -A 5 'error:|The following build commands failed' "$log" >&2 || true
+      tail -n 60 "$log" >&2 || true
+    fi
+    return "$status"
+  fi
+}
+
 case "$1" in
 bundle | prepare-ios | archive)
   ./scripts/ci/expo-publish.sh guard
@@ -96,15 +112,20 @@ ios | prepare-ios | archive)
     exit 0
   fi
   if [[ $1 == archive ]]; then
-    xcodebuild "${xcode_args[@]}" -archivePath "$PWD/build/Pichu.xcarchive" archive
-    xcodebuild -exportArchive -archivePath "$PWD/build/Pichu.xcarchive" \
+    run_xcode signed "$(mktemp)" "${xcode_args[@]}" -archivePath "$PWD/build/Pichu.xcarchive" archive
+    run_xcode signed "$(mktemp)" -exportArchive -archivePath "$PWD/build/Pichu.xcarchive" \
       -exportPath "$PWD/build/ipa" -exportOptionsPlist "$HOME/export_options.plist"
     exit 0
   fi
-  build_log=$(mktemp)
-  xcodebuild "${xcode_args[@]}" CODE_SIGNING_ALLOWED=NO build | tee "$build_log"
-  echo "📝 Swift compilation of modules/measure/ios/MeasureModule.swift"
-  grep -E 'SwiftCompile .*MeasureModule\.swift.*target .Measure.' "$build_log"
+  build_log=${EXPO_XCODE_LOG:-$(mktemp)}
+  run_xcode unsigned "$build_log" "${xcode_args[@]}" CODE_SIGNING_ALLOWED=NO build
+  for module in Measure Puppet; do
+    echo "📝 Checking Swift compilation of ${module}Module.swift"
+    grep -aEq "SwiftCompile .*${module}Module\.swift.*target .${module}." "$build_log" || {
+      echo "Missing Swift compilation of ${module}Module.swift" >&2
+      exit 1
+    }
+  done
   ;;
 *)
   echo "❌ Expected checks, android, ios, bundle, prepare-ios or archive" >&2
