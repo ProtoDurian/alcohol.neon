@@ -1,0 +1,293 @@
+// Every sloth scene: the page, its made-up data, what happens and when to look.
+// Both renderers play this one list. `bun scenes.ts` writes it as out/scenes.json.
+import { join } from 'node:path';
+
+type Json = unknown;
+export type Act = { at: number; act: string; to?: string };
+export type Scene = {
+  name: string;
+  page: string;
+  times: number[];
+  do: Act[];
+  data: Record<string, Json>;
+  /** The phone's own visits: none yet, yesterday's, or today's already counted. */
+  visits: 'none' | 'yesterday' | 'today';
+  tier: string;
+  reduce: boolean;
+};
+// The clock of both sides starts here: a Wednesday, 10:00 in Singapore.
+export const start = '2026-12-23T02:00:00Z';
+const day = (back: number) => {
+  const d = new Date(Date.parse(start) - back * 86400000);
+  return `${String(d.getUTCDate()).padStart(2, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${d.getUTCFullYear()}`;
+};
+const habit = (id: number, name: string, done = false) => ({
+  id: `h${id}`,
+  name,
+  enabled: true,
+  timezone: 'Asia/Singapore',
+  notificationTime: '22:00:00',
+  days: Array(7).fill(true),
+  sortOrder: id,
+  stake: { amount: 0, currency: 'USD' },
+  version: { id: `v${id}`, version: 1, isActive: true },
+  timeLeftToEodMinutes: 840,
+  status: {
+    currentStreak: 4,
+    maxStreak: 9,
+    isCompleteToday: done,
+    today: day(0),
+    todayStatus: done ? 'succeeded' : 'not_applicable',
+    week: {},
+  },
+});
+const overview = (habits: Json[]) => ({ usedSkip: 0, totalSkip: 3, totalDebt: '0.00', habits });
+const names = ['Read a chapter', 'Drink water', 'Go for a walk', 'Stretch'];
+const habits = (done: number, count = 4) => overview(names.slice(0, count).map((n, i) => habit(i + 1, n, i < done)));
+const visit = (current: number, best: number, previousVisit: string | null = null) => ({
+  current,
+  best,
+  today: day(0),
+  lastVisit: day(0),
+  previousVisit,
+  last7Days: [6, 5, 4, 3, 2, 1, 0].map(n => ({ date: day(n), ticked: n < current, vacation: false })),
+});
+const visited = (current: number, best: number, previous: string | null = null) => ({
+  'Visit/user-1': visit(current, best, previous),
+  'Visit/user-1/streak': visit(current, best, previous),
+});
+const week = (states: string[]) => ({
+  userId: 'user-1',
+  weekStart: day(3),
+  today: day(0),
+  week: '2026-52',
+  eligible: true,
+  earnsThisWeek: true,
+  balance: 2,
+  cap: 5,
+  days: states.map((state, i) => ({ date: day(3 - i), state })),
+});
+const done = { id: 'e1', habitVersionId: 'v1', paymentProcessed: false };
+const plan = (tier: string) => ({
+  'Subscription/user-1':
+    tier === 'free'
+      ? { tier: 'free', status: 'active', cancelAtPeriodEnd: false }
+      : {
+          tier,
+          planTier: tier,
+          status: 'active',
+          cancelAtPeriodEnd: false,
+          source: 'web',
+          state: 'active',
+          hasAccess: true,
+          autoRenew: true,
+          renewsAt: '2027-01-22T00:00:00Z',
+        },
+  'Subscription/user-1/cta': { tier, variant: 'neutral' },
+});
+const base: Record<string, Json> = {
+  'User/Me/All': { principal: { id: 'user-1', username: 'alex', emailVerified: true, active: true } },
+  'Configuration/me': {
+    principal: { id: 'cfg1', timezone: 'Asia/Singapore', defaultCharityId: 'ch1' },
+    charity: { id: 'ch1', name: 'Red Cross' },
+  },
+  Feature: { stakes: true, quests: false },
+  'Payment/user-1/consent': { hasPaymentConsent: false },
+  'Habit/user-1/overview': habits(1),
+  'Habit/user-1/h1/executions': done,
+  'Habit/user-1/h2/executions': done,
+  'Protection/user-1': { balance: 2, cap: 5 },
+  'Protection/user-1/perfect-week': week([
+    'perfect',
+    'not_perfect',
+    'perfect',
+    'pending',
+    'pending',
+    'pending',
+    'pending',
+  ]),
+  ...visited(40, 52),
+  'Friend/user-1/today': [
+    { userId: 'f1', username: 'sam', isSelf: false, date: day(0), doneCount: 3, scheduledCount: 4 },
+    { userId: 'f2', username: 'robin', isSelf: false, date: day(0), doneCount: 1, scheduledCount: 2 },
+  ],
+  'Friend/user-1': [],
+  'Friend/user-1/requests': { incoming: [], outgoing: [] },
+  'Vacation/user-1': [],
+  'Inbox/user-1': [],
+  'Inbox/user-1/unread-count': { count: 0 },
+  'Penalty/user-1/owed': { total: '0.00', currency: 'USD', items: [] },
+  'Subscription/plans': [
+    {
+      key: 'free',
+      priceCents: 0,
+      habitsMax: 5,
+      habitsUnlimited: false,
+      skipsMonthly: 3,
+      vacationWindowsYearly: 0,
+      freezeBase: 0,
+    },
+    {
+      key: 'pro',
+      priceCents: 499,
+      habitsMax: 15,
+      habitsUnlimited: false,
+      skipsMonthly: 5,
+      vacationWindowsYearly: 2,
+      freezeBase: 3,
+      features: ['proof.strava'],
+      storeProductId: 'pro_monthly',
+    },
+    {
+      key: 'ultimate',
+      priceCents: 799,
+      habitsUnlimited: true,
+      skipsMonthly: 10,
+      vacationWindowsYearly: 5,
+      freezeBase: 5,
+      features: ['proof.strava'],
+      storeProductId: 'ultimate_monthly',
+    },
+  ],
+  'Subscription/user-1/downgrade-preview': { tier: 'free', habitsMax: 5, habits: [] },
+  'Proof/plugins': [],
+};
+type Given = Partial<Omit<Scene, 'name' | 'page' | 'times' | 'data'>> & { data?: Record<string, Json> };
+const scene = (name: string, page: string, times: number[], { data, ...more }: Given = {}): Scene => ({
+  name,
+  page,
+  times,
+  do: [],
+  visits: 'today',
+  tier: 'free',
+  reduce: false,
+  ...more,
+  data: { ...base, ...plan(more.tier ?? 'free'), ...data },
+});
+const tap = (at: number, to: string): Act => ({ at, act: 'tap', to });
+// The page never gets its answer, so its loader stays.
+const waits = (...paths: string[]) => ({ data: Object.fromEntries(paths.map(p => [p, 'pending'])) });
+const loading = [0, 300, 400, 600, 1000, 1900, 3000, 3600];
+const sheet = [600, 800, 1000, 1500, 2500, 4000, 6000];
+const clips = [
+  'daydream',
+  'butterflyFlight',
+  'wave',
+  'sway',
+  'cheer',
+  'sleepy',
+  'crawl',
+  'lookAround',
+  'crawlNap',
+  'climb',
+  'swing',
+  'hangNap',
+];
+
+export const scenes: Scene[] = [
+  scene('sign-in', 'sign-in', [0, 500, 1500, 3000, 5000]),
+  scene('hill-email', 'email', [0, 250, 700, 1500, 1600, 1800, 2200, 3000, 4000, 5000, 5200, 5600, 6500, 8000], {
+    do: [
+      { at: 1500, act: 'blur' },
+      { at: 5000, act: 'bad-email' },
+    ],
+  }),
+  scene(
+    'hill-code',
+    'email',
+    [1000, 1060, 1140, 1220, 1300, 1700, 3000, 3100, 3500, 4500, 5000, 5300, 6000, 6100, 6300, 6600, 7000, 7600, 8500],
+    {
+      do: [
+        { at: 1000, act: 'send-code' },
+        { at: 3000, act: 'wrong-code' },
+        { at: 5000, act: 'right-code' },
+        { at: 6000, act: 'signed-in' },
+      ],
+    },
+  ),
+  scene('hill-keyboard', 'email', [0, 300, 400, 600, 1000, 2000], { do: [{ at: 300, act: 'keyboard' }] }),
+  scene('username', 'username', [0, 300, 1000, 2000, 3000, 4000, 6000, 8000]),
+  scene('today-empty', 'today', [0, 200, 1000, 2000, 3000, 4000, 5000, 7000, 9000, 11000], {
+    data: { 'Habit/user-1/overview': overview([]) },
+  }),
+  scene('today-branch', 'today', [0, 100, 300, 1000, 2500, 4000, 6000, 8000]),
+  scene('today-no-sign', 'today', [0, 1400, 1500, 1600, 1750, 3000], {
+    visits: 'none',
+    ...waits('Visit/user-1', 'Visit/user-1/streak'),
+  }),
+  scene('today-landing', 'today', [0, 200, 500, 900, 1300, 1700, 2100, 2400, 2500, 2600, 3200], {
+    visits: 'yesterday',
+  }),
+  scene('today-nap', 'today', [0, 300, 1000, 2500, 4000, 6000], { data: { 'Habit/user-1/overview': habits(4) } }),
+  scene('today-done', 'today', [1000, 1050, 1150, 1300, 1500, 1800, 2200, 2400, 3000, 4500], {
+    data: { 'Habit/user-1/overview': habits(0, 1), then: { 'Habit/user-1/overview': habits(1, 1) } },
+    do: [{ at: 1000, act: 'tick' }],
+  }),
+  scene('today-week', 'today', [1000, 1050, 1150, 1300, 1500, 1700, 1900, 2100, 2300, 2400, 3000, 4500], {
+    data: {
+      'Habit/user-1/overview': habits(0, 1),
+      then: { 'Habit/user-1/overview': habits(1, 1) },
+      'Protection/user-1/perfect-week': week(['perfect', 'perfect', 'perfect', 'pending', 'rest', 'rest', 'rest']),
+    },
+    do: [{ at: 1000, act: 'tick' }],
+  }),
+  scene('day', 'today', [...sheet, 7000, 7500, 8000, 9000], { do: [{ at: 300, act: 'open-day' }] }),
+  scene('day-busy', 'today', sheet, {
+    do: [{ at: 300, act: 'open-day' }],
+    ...waits('Protection/user-1/perfect-week', 'Friend/user-1/today'),
+  }),
+  scene('visit-load', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }], ...waits('Visit/user-1') }),
+  scene('visit-first', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }], data: visited(1, 1), visits: 'none' }),
+  scene('visit-back', 'today', sheet, {
+    do: [{ at: 300, act: 'open-visit' }],
+    data: visited(1, 12, day(6)),
+    visits: 'none',
+  }),
+  scene('visit-best', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }], data: visited(52, 52), visits: 'none' }),
+  scene('visit-mid', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }] }),
+  scene('demo-flight', 'demo-flight', [0, 100, 200, 400, 600, 800, 1000, 1200, 1300, 1400, 2000]),
+  scene('demo-landing', 'demo-landing', [0, 200, 500, 900, 1300, 1700, 2100, 2400, 2500, 2600, 3200]),
+  ...['free', 'pro', 'ultimate'].map(tier =>
+    scene(`plan-${tier}`, 'subscription', [0, 500, 1500, 3000, 5000], { tier }),
+  ),
+  scene('plan-picker', 'plan-picker', [0, 500, 1500, 3000, 5000]),
+  ...['pro', 'ultimate'].map(tier => scene(`plan-change-${tier}`, 'change-plan', [0, 500, 1500, 3000, 5000], { tier })),
+  scene('load-launch', 'launch', [0, 300, 600, 1500, 3000], waits('Configuration/me', 'User/Me/All')),
+  scene('load-today', 'today', loading, waits('Habit/user-1/overview')),
+  scene('load-friends', 'friends', loading, waits('Friend/user-1/today', 'Friend/user-1', 'Friend/user-1/requests')),
+  scene('load-me', 'me', loading, waits('Configuration/me')),
+  scene('load-inbox', 'inbox', loading, waits('Inbox/user-1')),
+  scene('load-vacations', 'vacations', loading, waits('Vacation/user-1')),
+  scene(
+    'load-new-vacation',
+    'new-vacation',
+    loading,
+    waits('Vacation/user-1', 'Subscription/user-1', 'Subscription/plans'),
+  ),
+  scene('load-charity', 'charity', loading, waits('Charity/ch1')),
+  scene('load-strava', 'strava', loading, waits('Strava/user-1')),
+  scene('load-owed', 'owed', loading, waits('Penalty/user-1/owed')),
+  scene('load-edit-habit', 'edit-habit', loading, waits('Habit/user-1/h1')),
+  scene('load-settings', 'settings', loading, waits('Configuration/me')),
+  scene('load-tap', 'tap-complete', loading, waits('NfcTag/user-1/abc123')),
+  ...clips.map(clip =>
+    scene(
+      `clip-${clip}`,
+      'gallery',
+      clip === 'wave' ? [0, 500, 1200, 2000, 3000, 4500, 6000] : [500, 560, 650, 800, 1000, 1500, 2500, 4000, 6000],
+      { do: clip === 'wave' ? [] : [tap(500, clip)] },
+    ),
+  ),
+  scene(
+    'clip-changes',
+    'gallery',
+    [
+      1000, 1100, 1200, 1350, 3000, 3100, 3200, 3350, 5000, 5100, 5200, 5350, 6500, 6600, 6700, 6900, 8000, 8100, 8300,
+      9000,
+    ],
+    {
+      do: [tap(1000, 'cheer'), tap(3000, 'crawl'), tap(5000, 'climb'), tap(6500, 'swing'), tap(8000, 'climb')],
+    },
+  ),
+];
+if (import.meta.main) await Bun.write(join(import.meta.dir, 'out/scenes.json'), JSON.stringify(scenes, null, 1));

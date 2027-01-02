@@ -1,0 +1,11 @@
+{
+  "name": "sloth-renderer",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "puppeteer-core": "^26.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-native-web": "0.22.0"
+  }
+}
