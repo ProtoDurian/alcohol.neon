@@ -3,7 +3,7 @@ import { AppState, Linking, Text, View } from 'react-native';
 import type { StravaConnectionRes, StravaConnectUrlRes } from '../../api/zinc';
 import { Problem } from '../../core/problem';
 import { useSession } from '../../session/hooks';
-import { usePaper } from '../../theme';
+import { textTheme, usePaper } from '../../theme';
 import {
   AppLoader,
   ErrorCard,
@@ -19,8 +19,9 @@ import {
   useNavigation,
   useSheets,
 } from '../../ui';
+import { Icon } from '../profile/icons';
 import { tierMeets } from '../subscription/tier';
-import { ConnectWithStrava } from './StravaConsent';
+import { ConnectWithStrava, StravaGlyph } from './StravaConsent';
 import { messages, onStravaResult } from './stravaLink';
 
 async function authorize(urls: StravaConnectUrlRes) {
@@ -142,28 +143,34 @@ export default function StravaView() {
               onDismiss={() => setError(undefined)}
             />
           )}
-          <Glass padding={18}>
-            <Text style={{ fontWeight: '600', color: connected ? p.accent : p.muted }}>
+          <Glass padding={18} style={{ marginTop: 8 }}>
+            <StravaGlyph />
+            <Text style={[textTheme.labelLarge, { fontWeight: '600', color: connected ? p.accent : p.muted }]}>
               {connected ? 'Connected' : 'Not connected'}
               {connected && status.connectedAtUtc
                 ? ` · Since ${status.connectedAtUtc.toLocaleDateString(undefined, { dateStyle: 'medium' })}`
                 : ''}
             </Text>
-            <Text style={{ fontSize: 24, fontWeight: '700', color: p.ink, marginTop: 4 }}>
+            <Text style={[textTheme.headlineSmall, { fontWeight: '700', color: p.ink, marginTop: 4 }]}>
               {connected ? 'Habits check themselves off' : 'Complete habits with Strava'}
             </Text>
-            <Text style={{ color: p.muted, marginVertical: 10 }}>
+            <Text style={[textTheme.bodyMedium, { color: p.muted, marginTop: 6 }]}>
               {connected
                 ? 'Choose which habits use Strava in each habit’s settings. You can still check in by hand.'
                 : 'Bind a habit to Strava and it checks itself off when you record a matching activity. You can still check in by hand.'}
             </Text>
-            {!connected && allowed && <ConnectWithStrava connect={busy ? undefined : connect} />}
+            {!connected && allowed && (
+              <View style={{ marginTop: 16 }}>
+                <ConnectWithStrava connect={busy ? undefined : connect} />
+              </View>
+            )}
             {waiting && <GlassFooter text="Finish in Strava, then come back here." />}
             {busy && <LoadingRing size={20} stroke={2} style={{ marginTop: 12 }} />}
           </Glass>
           {!connected && !allowed && (
             <GlassSection title="Plan">
               <GlassRow
+                leading={<Icon name="lock" size={24} color={p.ink} />}
                 title="Part of Pro and Ultimate"
                 subtitle="You’re on the Free plan. Upgrade to complete habits with Strava."
                 onTap={async () => {
@@ -175,8 +182,14 @@ export default function StravaView() {
           )}
           <GlassFooter text="LazyTax reads the sport, start time, title, distance and moving time of your Strava activities and never shows Strava details to your friends. Disconnecting deletes your Strava data from LazyTax." />
           {connected && (
-            <Glass>
-              <GlassRow title="Disconnect Strava" destructive chevron={false} onTap={busy ? undefined : disconnect} />
+            <Glass style={{ marginTop: 20 }}>
+              <GlassRow
+                leading={<Icon name="unlink" size={24} color={p.ink} />}
+                title="Disconnect Strava"
+                destructive
+                chevron={false}
+                onTap={busy ? undefined : disconnect}
+              />
             </Glass>
           )}
         </>
