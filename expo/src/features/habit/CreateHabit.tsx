@@ -1,6 +1,17 @@
 import { useFocusEffect, usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { AppState, BackHandler, Keyboard, Linking, Platform, Share, Text, View } from 'react-native';
+import {
+  AppState,
+  BackHandler,
+  Keyboard,
+  Linking,
+  Platform,
+  Share,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { CharityPrincipalRes } from '../../api/zinc';
 import { NoStakeWords } from '../../config/features';
 import type { Problem } from '../../core/problem';
@@ -26,6 +37,7 @@ import { FriendPicker, friendsSummary } from '../friends/friendWatcherSheet';
 import { useLinkTag } from '../nfc/linkTagFlow';
 import { type NfcState, TagScanner } from '../nfc/tagScanner';
 import { ConsentService, useConsentService } from '../payment/consentService';
+import { Icon } from '../profile/icons';
 import { activityLabel } from '../strava/activities';
 import { loadProof } from '../strava/proof';
 import { tierMeets } from '../subscription/tier';
@@ -68,6 +80,36 @@ const presets = [
   ['Daily', weekDays],
 ] as const;
 type Created = Awaited<ReturnType<typeof finishHabit>> & { id: string; version?: string | null };
+function HabitStamp() {
+  const p = usePaper();
+  const { height } = useWindowDimensions();
+  return (
+    <View
+      accessible={false}
+      style={{
+        alignSelf: 'center',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 88,
+        height: 88,
+        marginVertical: height < 740 ? 7 : 28,
+        transform: [{ rotate: '-6deg' }],
+      }}
+    >
+      <Svg width={88} height={88} style={{ position: 'absolute' }}>
+        <Defs>
+          <LinearGradient id="stamp" x1="25%" y1="0%" x2="75%" y2="100%">
+            <Stop offset="0" stopColor="#34d399" stopOpacity={0.27} />
+            <Stop offset="1" stopColor={p.dark ? '#1c1c1e' : '#ffffff'} stopOpacity={0.52} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0.5} y={0.5} width={87} height={87} rx={28} fill="url(#stamp)" stroke={p.separator} />
+      </Svg>
+      <Icon name="taskRound" size={46} color={p.dark ? '#34d399' : '#036343'} />
+    </View>
+  );
+}
+
 export default function CreateHabit() {
   const card = useConsentService();
   const session = useSession();
@@ -455,14 +497,25 @@ export default function CreateHabit() {
                     ))}
                   </View>
                 )}
-                <Text style={{ color: p.muted, fontWeight: '600' }}>
+                <Text style={{ color: p.dark ? '#d2d7df' : '#454954', fontWeight: '600' }}>
                   {editing
                     ? `Edit ${labels[step]}`
                     : `${step + 1} of 4 · ${labels[step]}${step === 2 ? ' · Optional extras' : ''}`}
                 </Text>
               </>
             )}
-            <Text style={{ fontSize: 26, fontWeight: '600', color: p.ink, textAlign: created ? 'center' : 'left' }}>
+            {((step === 0 && !editing) || created) && <HabitStamp />}
+            <Text
+              style={{
+                fontSize: 24,
+                lineHeight: 28.8,
+                letterSpacing: -0.4,
+                marginTop: 8,
+                fontWeight: '600',
+                color: p.ink,
+                textAlign: created ? 'center' : 'left',
+              }}
+            >
               {title}
             </Text>
             {step === 0 && <NameField draft={draft} change={change} error={notice ?? undefined} />}

@@ -5,7 +5,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { scheduleOnRN } from 'react-native-worklets';
 import { NoStakeWords } from '../../config/features';
 import { useFeatures, useSession } from '../../session/hooks';
-import { usePaper } from '../../theme';
+import { appColors, textTheme, usePaper } from '../../theme';
 import {
   AppLoader,
   ErrorCard,
@@ -22,6 +22,7 @@ import {
   useReducedMotion,
   useSheets,
 } from '../../ui';
+import { Icon } from '../profile/icons';
 import { tierLabel } from '../subscription/tier';
 import { showUpgradeSheet } from '../subscription/upgradeSheet';
 import { dateOnly, plusDays } from '../visit/visitStreak';
@@ -191,6 +192,7 @@ export function VacationList() {
           {allowed != null && (
             <GlassSection>
               <GlassRow
+                leading={<Icon name="beachRound" color={appColors.vacation} size={24} />}
                 title={allowed === 0 ? 'No vacations on your plan' : `${c.usedThisYear} of ${allowed} used this year`}
                 subtitle={
                   c.atLimit ? 'Tap to see your options' : c.maxDays ? `Up to ${c.maxDays} days each` : undefined
@@ -201,18 +203,32 @@ export function VacationList() {
             </GlassSection>
           )}
           {!c.items.length && (
-            <Glass padding={20} style={{ marginTop: 8, gap: 12 }}>
-              <Text style={{ fontSize: 22, color: p.ink, fontWeight: '700' }}>No vacations planned</Text>
-              <Text style={{ color: p.muted }}>
-                {stakes
-                  ? 'Pause every habit for a date range. Nothing is missed or charged while you’re away.'
-                  : NoStakeWords.vacationEmpty}
-              </Text>
-              <PaperButton
-                label="Schedule a vacation"
-                kind={c.atLimit ? 'secondary' : 'primary'}
-                onPressed={schedule}
-              />
+            <Glass padding={20} style={{ marginTop: 8 }}>
+              <View style={{ paddingTop: 4, alignItems: 'center' }}>
+                <View
+                  style={{
+                    width: 56,
+                    height: 56,
+                    borderRadius: 28,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: `${appColors.vacation}29`,
+                  }}
+                >
+                  <Icon name="beachRound" color={appColors.vacation} size={28} />
+                </View>
+                <Text style={[textTheme.titleMedium, { marginTop: 14, color: p.ink, fontWeight: '600' }]}>
+                  No vacations planned
+                </Text>
+                <Text style={[textTheme.bodyMedium, { color: p.muted, marginTop: 6, textAlign: 'center' }]}>
+                  {stakes
+                    ? 'Pause every habit for a date range. Nothing is missed or charged while you’re away.'
+                    : NoStakeWords.vacationEmpty}
+                </Text>
+                <View style={{ alignSelf: 'stretch', marginTop: 18 }}>
+                  <GlassButton label="Schedule a vacation" secondary={c.atLimit} onPressed={schedule} />
+                </View>
+              </View>
             </Glass>
           )}
           {active.map(({ res }) => {
