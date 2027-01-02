@@ -31,6 +31,12 @@ jobs:
             ~/.cocoapods/repos
           key: expo-pods-${{ runner.arch }}-${{ hashFiles('expo/bun.lock', 'flake.lock') }}
           restore-keys: expo-pods-${{ runner.arch }}-
+      # React Native verifies the Hermes, Core and Dependencies tarballs
+      # against their upstream checksums even on a cache hit.
+      - uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/ReactNative
+          key: expo-rn-ios-${{ runner.arch }}-${{ hashFiles('expo/bun.lock') }}
       - name: Build and run on an iPhone simulator
         run: nix develop .#expo-ios -c ./scripts/ci/expo-motion.sh ios
       - uses: actions/upload-artifact@v7
