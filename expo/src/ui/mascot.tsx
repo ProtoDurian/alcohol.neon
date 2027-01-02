@@ -68,11 +68,15 @@ export function BrandMark({ wisp = 200, wordmark = 54 }: BrandMarkProps) {
       accessibilityLabel="LazyTax"
       style={{ alignItems: 'center', gap: wordmark * 0.19 }}
     >
-      <Image resizeMode="contain" source={require('../../assets/wisp0.webp')} style={{ height: wisp, width: wisp }} />
+      <Image
+        resizeMode="contain"
+        source={require('../../assets/wisp0.webp')}
+        style={{ height: wisp, width: wisp * (522 / 570) }}
+      />
       <Image
         resizeMode="contain"
         source={p.dark ? require('../../assets/gaegu1.png') : require('../../assets/gaegu0.png')}
-        style={{ height: wordmark, width: wordmark * 4.5 }}
+        style={{ height: wordmark, width: wordmark * (677 / 177) }}
       />
     </View>
   );

@@ -44,3 +44,13 @@ test('page loaders sit below their own header at the same height as Flutter', ()
   expect(tag).toContain('strokeWidth={3}');
   expect(tag).not.toContain('<AppLoader');
 });
+
+test('the sign-in mark keeps the artwork proportions and the Google SVG keeps its own colours', () => {
+  const mark = files.find(f => f.path === 'src/ui/mascot.tsx')?.text ?? '';
+  expect(mark).toContain('wisp * (522 / 570)');
+  expect(mark).toContain('wordmark * (677 / 177)');
+  const page = files.find(f => f.path === 'src/ui/SignInView.tsx')?.text ?? '';
+  expect(page).toContain("phrase(stakes ? 'Stake it.' : NoStakeWords.tagline, p.ink)");
+  expect(page).toContain("phrase('Stick to it.', p.link)");
+  expect(page).toMatch(/<SvgUri[^>]*google_g\.svg[^>]*width=\{20\} height=\{20\}/);
+});

@@ -1,3 +1,4 @@
+import { Asset } from 'expo-asset';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, type Ref, useEffect, useRef, useState } from 'react';
 import {
@@ -14,14 +15,13 @@ import {
 } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path, SvgUri } from 'react-native-svg';
 import { device } from '../auth/device';
 import { type Method, offlineText } from '../auth/logto';
 import { isValidUsername, usernameProblem } from '../auth/usernameRules';
 import { AppConfig } from '../config/appConfig';
 import { NoStakeWords } from '../config/features';
 import { alpha, hand, textTheme, usePaper } from '../theme';
-import { HabitArt } from './art';
 import { GlassButton, GlassIconButton, GlassTextButton, PaperButton } from './controls';
 import { OpenEmailApp } from './emailApp';
 import { FindAccount } from './FindAccount';
@@ -113,6 +113,19 @@ function SignedOutNotice({ notice }: { notice: string | null }) {
   );
 }
 
+function phrase(words: string, color: string) {
+  return (
+    <Text style={{ color }}>
+      {words.split(' ').map((word, index) => (
+        <Text key={word}>
+          {index > 0 && <Text style={{ letterSpacing: -3.8 }}>{'\u00a0'}</Text>}
+          {word}
+        </Text>
+      ))}
+    </Text>
+  );
+}
+
 function SignInLanding({
   start,
   method,
@@ -166,10 +179,9 @@ function SignInLanding({
       <Pressable onPress={tap}>
         <BrandMark wisp={175} wordmark={46} />
       </Pressable>
-      <Text style={[hand, { fontSize: 25, lineHeight: 30, marginTop: 16, color: p.ink, textAlign: 'center' }]}>
-        Prove it.{' '}
-        <Text style={{ color: p.accent }}>{stakes ? 'Stake it.' : NoStakeWords.tagline.replace(' ', ' ')}</Text>{' '}
-        <Text style={{ color: p.link }}>Stick to it.</Text>
+      <Text style={[hand, { fontSize: 25, lineHeight: 30, letterSpacing: 0.2, marginTop: 16, textAlign: 'center' }]}>
+        {phrase('Prove it.', p.ink)} {phrase(stakes ? 'Stake it.' : NoStakeWords.tagline, p.ink)}{' '}
+        {phrase('Stick to it.', p.link)}
       </Text>
       <View style={{ flex: 14, minHeight: 50 }} />
       <View style={{ gap: 16 }}>
@@ -197,7 +209,11 @@ function SignInLanding({
                   />
                 </Svg>,
               )}
-            {device.google && button('google', <HabitArt asset={require('../../assets/google_g.svg')} size={20} />)}
+            {device.google &&
+              button(
+                'google',
+                <SvgUri uri={Asset.fromModule(require('../../assets/google_g.svg')).uri} width={20} height={20} />,
+              )}
             {button(
               'email',
               <Svg width={22} height={22}>
