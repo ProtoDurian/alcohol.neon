@@ -218,8 +218,12 @@ function SignInLanding({
               )}
             {button(
               'email',
-              <Svg width={22} height={22}>
-                <Path d="M2 4H20V18H2Z M2 5L11 12L20 5" stroke={p.ink} strokeWidth={1.8} fill="none" />
+              // Flutter's mail_outline, 20 high, in the button's own ink: its paper is light in the dark too.
+              <Svg width={20} height={20} viewBox="0 0 24 24">
+                <Path
+                  fill={p.dark ? '#1d4668' : '#235b82'}
+                  d="M22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6zm-2 0l-8 5-8-5h16zm0 12H4V8l8 5 8-5v10z"
+                />
               </Svg>,
             )}
           </>
