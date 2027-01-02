@@ -177,26 +177,16 @@ export function Puppet(props: Props) {
   const enabled = useMotionEnabled();
   const paused = !enabled || !!props.paused;
   const { pose, still, decorative } = props;
-  const previous = useRef(props);
+  const [previous, setPrevious] = useState(props);
   const [leaving, setLeaving] = useState<Props>();
-  const fade = useSharedValue(1);
-  const enter = useAnimatedStyle(() => ({ opacity: fade.value }));
-  const exit = useAnimatedStyle(() => ({ opacity: 1 - fade.value }));
-  useLayoutEffect(() => {
-    const old = previous.current;
-    previous.current = props;
-    if (old.pose === pose) return;
-    if (still) {
-      setLeaving(undefined);
-      fade.value = 1;
-      return;
-    }
-    setLeaving(old);
-    fade.value = 0;
-    fade.value = withTiming(1, { duration: 300, easing: Easing.linear }, finished => {
-      if (finished) scheduleOnRN(setLeaving, undefined);
-    });
-  }, [props, pose, still, fade]);
+  // Keep the old keyed drawing mounted across the switch, including its clock.
+  if (props !== previous) {
+    setPrevious(props);
+    if (pose !== previous.pose) setLeaving(still ? undefined : previous);
+  }
+  const finish = useCallback((old: Pose) => {
+    setLeaving(current => (current?.pose === old ? undefined : current));
+  }, []);
   return (
     <View
       accessible={!decorative}
@@ -205,14 +195,39 @@ export function Puppet(props: Props) {
       importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}
     >
       {leaving && leaving.pose !== pose && (
-        <Animated.View key={leaving.pose} style={[{ position: 'absolute', top: 0, left: 0 }, exit]}>
-          <Drawing {...leaving} paused={paused} onLoop={undefined} />
-        </Animated.View>
+        <PoseLayer key={leaving.pose} drawing={leaving} paused={paused} leaving finish={finish} />
       )}
-      <Animated.View key={pose} style={enter}>
-        <Drawing {...props} paused={paused} />
-      </Animated.View>
+      <PoseLayer key={pose} drawing={props} paused={paused} entering={!!leaving} finish={finish} />
     </View>
+  );
+}
+
+function PoseLayer({
+  drawing,
+  paused,
+  leaving,
+  entering,
+  finish,
+}: {
+  drawing: Props;
+  paused: boolean;
+  leaving?: boolean;
+  entering?: boolean;
+  finish: (pose: Pose) => void;
+}) {
+  const opacity = useSharedValue(entering ? 0 : 1);
+  const fade = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  const pose = drawing.pose;
+  useLayoutEffect(() => {
+    if (!entering && !leaving) return;
+    opacity.value = withTiming(leaving ? 0 : 1, { duration: 300, easing: Easing.linear }, done => {
+      if (done && leaving) scheduleOnRN(finish, pose);
+    });
+  }, [entering, leaving, opacity, finish, pose]);
+  return (
+    <Animated.View style={[leaving && { position: 'absolute', top: 0, left: 0 }, fade]}>
+      <Drawing {...drawing} paused={paused} onLoop={leaving ? undefined : drawing.onLoop} />
+    </Animated.View>
   );
 }
 
