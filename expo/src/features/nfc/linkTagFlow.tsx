@@ -6,7 +6,13 @@ import { cancelScan, scanTag } from './nfcService';
 export function useLinkTag() {
   const session = useSession();
   const sheets = useSheets();
-  return async function linkTag(habitId: string, habitName: string): Promise<boolean> {
+  return async function runLinkTagFlow({
+    habitId,
+    habitName,
+  }: {
+    habitId: string;
+    habitName: string;
+  }): Promise<boolean> {
     const uid = session.userId;
     if (!uid) {
       sheets.showGlassToast('Sign in again to link a tag.');
@@ -90,7 +96,7 @@ export function useLinkTag() {
         return true;
       }
       const action = await ask(linked.problem, 'link the tag');
-      if (action === 'another') return linkTag(habitId, habitName);
+      if (action === 'another') return runLinkTagFlow({ habitId, habitName });
       if (action !== 'retry') return false;
     }
   };

@@ -86,7 +86,7 @@ export async function scanTag(
       records,
       base,
       tag.isWritable === true,
-      provision ? (candidateTagId ?? randomUUID()) : undefined,
+      provision ? (candidateTagId ?? NfcService.newTagId()) : undefined,
       overwrite,
     );
     if (scan.kind === 'lazytax' && scan.provisioned && !stopped) {
@@ -111,7 +111,7 @@ export async function scanTag(
 }
 export async function scanSticker(session: SessionController, overwrite = false) {
   const result = await scanTag(true, overwrite);
-  if (!result.ok) return { kind: 'error' } as const;
+  if (!result.ok) return { kind: result.problem.data?.reason === 'cancelled' ? 'cancelled' : 'error' } as const;
   const scan = result.value;
   if (scan.kind !== 'lazytax')
     return { kind: scan.kind === 'foreignWritable' ? 'data' : scan.kind === 'unusable' ? 'locked' : 'error' } as const;
@@ -141,7 +141,7 @@ export class NfcService {
     candidateTagId?: string;
     overwriteForeign?: boolean;
     timeout?: number;
-  }) {
+  }): Promise<Result<NfcScanResult>> {
     return scanTag(options.provision, options.overwriteForeign, options.base, options.candidateTagId, options.timeout);
   }
 }

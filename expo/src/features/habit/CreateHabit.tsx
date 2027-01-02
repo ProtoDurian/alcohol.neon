@@ -25,6 +25,7 @@ import { FriendPicker, friendsSummary } from '../friends/friendWatcherSheet';
 import { useLinkTag } from '../nfc/linkTagFlow';
 import { type NfcState, TagScanner } from '../nfc/tagScanner';
 import { ConsentService } from '../payment/consentService';
+import { consentSheets } from '../payment/consentSheets';
 import { activityLabel } from '../strava/activities';
 import { loadProof } from '../strava/proof';
 import { tierMeets } from '../subscription/tier';
@@ -239,7 +240,7 @@ export default function CreateHabit() {
       const { active, limit } = await checkLimit(session, uid);
       if (limit) return await showUpgradeSheet(limit);
       if (needsCard) {
-        const result = await new ConsentService(session).ensureConsent();
+        const result = await new ConsentService(session, consentSheets(sheets)).ensureConsent();
         if (!result.ok && result.problem !== ConsentService.cancelled)
           await sheets.showErrorSheet({
             problem: result.problem,
@@ -290,7 +291,7 @@ export default function CreateHabit() {
     if (!created || busy) return;
     setBusy(true);
     try {
-      if (await link(created.id, draft.name)) setCreated({ ...created, link: 'linked' });
+      if (await link({ habitId: created.id, habitName: draft.name })) setCreated({ ...created, link: 'linked' });
     } finally {
       setBusy(false);
     }

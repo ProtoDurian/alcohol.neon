@@ -1,16 +1,13 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { AppConfig } from '../../config/appConfig';
-import { QuestsFeature } from '../../config/features';
 import { useNavigation } from '../../ui';
 import { receiveStravaLink } from '../strava/stravaLink';
-import { NfcDeepLinks } from './deepLinks';
+import { NfcDeepLinkService } from './deepLinks';
 import { subscribeIntents } from './intents';
 
-export { NfcDeepLinks as NfcDeepLinkService };
-
-let shared: NfcDeepLinks | undefined;
+let shared: NfcDeepLinkService | undefined;
 export function useNfcDeepLinkService() {
-  shared ??= new NfcDeepLinks(AppConfig.current.nfcTagBaseUrl, AppConfig.current.inviteLinkBaseUrl, QuestsFeature);
+  shared ??= new NfcDeepLinkService(AppConfig.current.nfcTagBaseUrl, AppConfig.current.inviteLinkBaseUrl);
   return shared;
 }
 
@@ -32,21 +29,20 @@ export function NfcTapListener({ ready }: { ready: boolean }) {
   useEffect(() => {
     if (!ready || navigating.current) return;
     if (!revision && !links.hasQuest && !links.pendingTagId && !links.pendingInviteCode) return;
-    const quest = links.consumeQuest();
-    const tagId = quest.id || quest.code ? null : links.consume();
-    const inviteCode = tagId || quest.id || quest.code ? null : links.consumeInvite();
-    if (inviteCode) {
-      nav.push('friends', { inviteCode });
+    const target = links.consumeDestination();
+    if (!target) return;
+    if (target.screen === 'today') {
+      nav.selectTab('today');
+      refresh();
       return;
     }
-    if (!tagId && !quest.id && !quest.code) return;
+    if (target.screen === 'friends') {
+      nav.push('friends', { inviteCode: target.inviteCode });
+      refresh();
+      return;
+    }
     navigating.current = true;
-    const opened = quest.id
-      ? nav.open('quest', { id: quest.id })
-      : quest.code
-        ? nav.open('join-quest', { code: quest.code })
-        : nav.open('tap-complete', { tagId });
-    opened.finally(() => {
+    nav.open('tap-complete', { tagId: target.tagId }).finally(() => {
       navigating.current = false;
       refresh();
     });

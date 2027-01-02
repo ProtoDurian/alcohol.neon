@@ -14,6 +14,7 @@ export function NameField({
   summary,
   error,
   suggested,
+  onPictureChange,
 }: {
   draft: HabitDraft;
   change: () => void;
@@ -21,6 +22,7 @@ export function NameField({
   summary?: string;
   error?: string;
   suggested?: boolean;
+  onPictureChange?: () => void;
 }) {
   const p = usePaper();
   return (
@@ -32,6 +34,7 @@ export function NameField({
           suggested={suggested}
           change={key => {
             draft.picture = key;
+            onPictureChange?.();
             change();
           }}
         />

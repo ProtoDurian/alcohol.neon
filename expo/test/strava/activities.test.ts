@@ -84,3 +84,9 @@ test('OAuth results and unrelated links', () => {
   expect(parse('other://strava?result=connected')).toBeNull();
   expect(parse('https://tag.test/t/abc')).toBeNull();
 });
+
+test('every activity family has bundled artwork', async () => {
+  for (const family of new Set(knownActivities.map(activityFamily))) {
+    expect(await Bun.file(new URL(`../../assets/sport_art/${family}.svg`, import.meta.url)).exists()).toBeTrue();
+  }
+});
