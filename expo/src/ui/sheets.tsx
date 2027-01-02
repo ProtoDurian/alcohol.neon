@@ -1,7 +1,9 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ErrorWords } from '../core/errorWords';
 import { textTheme, usePaper } from '../theme';
+import { wispPicture } from './art';
 import { confirm } from './confirm';
 import { GlassTextButton } from './controls';
 import { ErrorCard, errorWords } from './error';
@@ -15,7 +17,7 @@ type Layer = {
   radius?: number;
   dismissible?: boolean;
 };
-type Toast = { text: string; action?: Tap; actionLabel?: string };
+type Toast = { face?: number; text: string; action?: Tap; actionLabel?: string };
 const ModalClose = createContext<Tap | null>(null);
 export const useModalClose = () => useContext(ModalClose);
 const Context = createContext<Sheets | null>(null);
@@ -128,7 +130,13 @@ export function SheetHost({ children }: { children: ReactNode }) {
       },
       showErrorToast: options => {
         const words = errorWords(options);
-        if (!words.silent) display({ text: words.headline, action: options.onRetry, actionLabel: options.actionLabel });
+        if (!words.silent)
+          display({
+            face: wispPicture(ErrorWords.face(words.scenario)),
+            text: words.headline,
+            action: options.onRetry,
+            actionLabel: options.actionLabel,
+          });
       },
     };
   }, []);
@@ -157,6 +165,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
             flexDirection: 'row',
           }}
         >
+          {toast.face && <Image source={toast.face} style={{ width: 32, height: 32 }} resizeMode="contain" />}
           <Text style={[textTheme.bodyMedium, { color: p.ink, textAlign: 'center', fontWeight: '500', flexShrink: 1 }]}>
             {toast.text}
           </Text>

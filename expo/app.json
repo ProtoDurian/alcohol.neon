@@ -4,7 +4,7 @@
     "slug": "neon-trial",
     "version": "1.85.1",
     "orientation": "portrait",
-    "icon": "./assets/logo.png",
+    "icon": "./assets/launcher/pichu/ios.png",
     "userInterfaceStyle": "automatic",
     "scheme": "cloud.durian.pichu.alcohol.neon.app",
     "ios": {
@@ -38,14 +38,19 @@
             }
           ]
         }
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/launcher/pichu/foreground.png",
+        "monochromeImage": "./assets/launcher/pichu/monochrome.png",
+        "backgroundColor": "#FFF2DA"
+      }
     },
     "plugins": [
       "expo-router",
       [
         "expo-font",
         {
-          "fonts": ["./assets/Gaegu-Bold.ttf"]
+          "fonts": ["./assets/Gaegu-Bold.ttf", "./assets/GoogleSans-Medium.ttf"]
         }
       ],
       "expo-apple-authentication",
