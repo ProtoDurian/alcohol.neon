@@ -87,6 +87,6 @@ test('OAuth results and unrelated links', () => {
 
 test('every activity family has bundled artwork', async () => {
   for (const family of new Set(knownActivities.map(activityFamily))) {
-    expect(await Bun.file(new URL(`../../assets/sport_art/${family}.svg`, import.meta.url)).exists()).toBeTrue();
+    expect(await Bun.file(new URL(`../../assets/sport_art/${family}.webp`, import.meta.url)).exists()).toBeTrue();
   }
 });

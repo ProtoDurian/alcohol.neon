@@ -432,7 +432,50 @@ fail() {
   echo "::error::$1"
   status=1
 }
-picture() { adb exec-out screencap -p >"$out/$1.png"; }
+# Every picture also asks which windows there are: "isn't responding" on one is red.
+picture() {
+  adb exec-out screencap -p >"$out/$1.png"
+  local windows
+  windows=$(adb shell dumpsys window windows 2>/dev/null | tr -d '\r') || true
+  if [[ $windows == *"Application Not Responding: $pkg"* ]]; then
+    not_responding "$1" window
+  elif [[ $windows == *"Application Not Responding"* ]]; then
+    echo "::warning::$1: another app is not responding"
+  elif [[ $windows != *"Window #"* ]]; then
+    echo "::warning::$1: no list of windows"
+  fi
+}
+anr_open=
+anr_told=
+# LABEL window|log: tells each time the app did not answer once, with its reason
+# and its main thread. The window stays where it is: the pictures show it.
+not_responding() {
+  local line trace
+  line=$(adb logcat -d -b system -v threadtime | tr -d '\r' | grep -F "ANR in $pkg" | tail -n 1) || true
+  if [[ $2 == window ]]; then
+    if [[ -n $anr_open ]]; then return 0; fi
+    anr_open=yes
+  elif [[ -z $line || $line == "$anr_told" ]]; then
+    return 0
+  fi
+  anr_told=$line
+  fail "$1: the app is not responding"
+  echo "Reason, and who used the processor"
+  adb logcat -d -b system -v threadtime | tr -d '\r' |
+    LINE=$line awk 'length(ENVIRON["LINE"]) && $0 == ENVIRON["LINE"] { on = 1 } on && /ActivityManager/ && n++ < 45' || true
+  adb shell dumpsys activity exit-info "$pkg" | grep -B 3 -A 6 'ANR' | head -n 40 || true
+  # The system's own record of the threads is for root only; the emulator allows it.
+  adb root || true
+  adb wait-for-device
+  trace=$(adb shell ls -t /data/anr | tr -d '\r' | grep '^anr_' | head -n 1) || true
+  if [[ -z $trace ]]; then
+    echo "No record in /data/anr"
+    return 0
+  fi
+  adb shell cat "/data/anr/$trace" >"$out/$1-anr.txt" || true
+  echo "Main thread when the app did not answer"
+  grep -m 1 -A 70 '^"main"' "$out/$1-anr.txt" | awk 'NR > 1 && /^$/ { exit } { print }' || true
+}
 # am ends with 0 even when nothing starts, so its words decide.
 link() {
   local said
@@ -515,13 +558,19 @@ alive() {
     fail "$1: a crash in the log"
     android_exit
   fi
+  not_responding "${1// /-}" log
 }
 
-for player in native skia; do
+install() {
+  player=$1
   adb uninstall "$pkg" >/dev/null 2>&1 || true
   adb install -g "$apps/$player.apk" >/dev/null
+}
+starts() {
+  local start_ms landing_ms deadline trace
   for run in cold warm; do
     if [[ $run == warm ]]; then adb shell am force-stop "$pkg"; fi
+    anr_open=
     adb logcat -c
     start_ms=$(adb shell date +%s%3N | tr -d '\r')
     launch
@@ -547,7 +596,9 @@ for player in native skia; do
     picture "$player-$run-start"
     alive "$player $run start"
   done
-
+}
+gallery() {
+  local i
   link wisp-gallery
   for i in 01 02 03 04 05 06 07 08 09 10; do
     sleep 1
@@ -555,27 +606,85 @@ for player in native skia; do
     adb shell input swipe 540 1800 540 900 300
   done
   alive "$player gallery"
+}
+measure() {
+  local round=$1 i
+  adb shell am force-stop "$pkg"
+  anr_open=
+  adb logcat -c -b main
+  link measure
+  sleep 5
+  # Pictures cost frames: only in the first round, which the numbers leave out.
+  if [[ $round == 1 ]]; then
+    for i in $(seq -w 1 30); do
+      picture "$player-measure-$i"
+      sleep 1
+    done
+    sleep 25
+    picture "$player-visit-sheet"
+  else
+    sleep 68
+  fi
+  adb logcat -d -v raw -s ExpoMotion:I >"$out/$player-round-$round.txt"
+  if ! report "$out/$player-round-$round.txt"; then fail "$player round $round: incomplete report"; fi
+  alive "$player round $round"
+}
+# A slow runner makes both players slow; only the app makes native lose against
+# Skia. Trial 4 drew a Wisp frame with Skia in 450 ms: the measure of the machine.
+compare() {
+  echo "Medians in ms, mean of rounds 2 and 3"
+  awk '
+    FNR == 1 { section = ""; player = FILENAME ~ /native-round/ ? "native" : "skia" }
+    /^First Today frame:/ { section = "First Today"; add("frame", $4) }
+    /^Overall ·/ { section = "" }
+    /^(Wisp|Scroll|Pencil|Sheet) ·/ { section = $1 }
+    /^Median / { add("frame", $2) }
+    /^UI input/ && match($0, /Median [0-9.]+/) { add("main thread", substr($0, RSTART + 7, RLENGTH - 7)) }
+    function add(kind, ms) {
+      if (section == "") return
+      sum[section, kind, player] += ms
+      count[section, kind, player]++
+    }
+    function mean(section, kind, player) {
+      return count[section, kind, player] ? sum[section, kind, player] / count[section, kind, player] : 0
+    }
+    END {
+      n = split("First Today,Wisp,Scroll,Pencil,Sheet", sections, ",")
+      split("frame,main thread", kinds, ",")
+      for (i = 1; i <= n; i++) for (k = 1; k <= 2; k++) {
+        native = mean(sections[i], kinds[k], "native")
+        skia = mean(sections[i], kinds[k], "skia")
+        if (native && skia)
+          printf "%s, %s: native %.1f, Skia %.1f, Skia / native %.2f\n", sections[i], kinds[k], native, skia, skia / native
+      }
+      wisp = mean("Wisp", "frame", "skia")
+      if (wisp) printf "This machine takes %.2f times as long as in trial 4 (Wisp frame with Skia %.0f ms, then 450 ms)\n", wisp / 450, wisp
+    }' "$out"/native-round-[23].txt "$out"/skia-round-[23].txt
+}
 
-  for round in 1 2 3; do
-    adb shell am force-stop "$pkg"
-    adb logcat -c -b main
-    link measure
-    sleep 5
-    # Pictures cost frames: only in the first round, which the numbers leave out.
-    if [[ $round == 1 ]]; then
-      for i in $(seq -w 1 30); do
-        picture "$player-measure-$i"
-        sleep 1.5
-      done
-      sleep 25
-      picture "$player-visit-sheet"
-    else
-      sleep 68
-    fi
-    adb logcat -d -v raw -s ExpoMotion:I >"$out/$player-round-$round.txt"
-    if ! report "$out/$player-round-$round.txt"; then fail "$player round $round: incomplete report"; fi
-    alive "$player round $round"
-  done
-  adb logcat -d >"$out/$player-log.txt" || true
-done
+# Native, Skia, native: the machine gets faster or slower while it runs, so
+# native is measured on both sides of Skia. Its first round pays for a cold one.
+install native
+starts
+gallery
+measure 1
+measure 2
+adb logcat -d >"$out/native-log.txt" || true
+install skia
+starts
+gallery
+measure 1
+measure 2
+measure 3
+adb logcat -d >"$out/skia-log.txt" || true
+install native
+# The first start after an installation is slower than the others.
+run=again
+anr_open=
+launch
+sleep 10
+alive "native again start"
+measure 3
+adb logcat -d >"$out/native-again-log.txt" || true
+compare
 exit "$status"

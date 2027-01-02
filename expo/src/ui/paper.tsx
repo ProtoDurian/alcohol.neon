@@ -47,13 +47,14 @@ export const Paper = memo(function Paper() {
       ]}
       importantForAccessibility="no-hide-descendants"
     >
-      <Canvas style={StyleSheet.absoluteFill}>
-        {loadedGrain && (
+      {/* Not before its picture: Android draws a canvas of the whole page on the main thread, also an empty one. */}
+      {loadedGrain && (
+        <Canvas style={StyleSheet.absoluteFill}>
           <Fill>
             <ImageShader image={loadedGrain} fit="none" tx="repeat" ty="repeat" transform={[{ scale: 0.5 }]} />
           </Fill>
-        )}
-      </Canvas>
+        </Canvas>
+      )}
     </View>
   );
 });

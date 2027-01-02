@@ -27,6 +27,14 @@ test('a repeated picture is given its size', () => {
   expect(repeated[0].tag).toMatch(/width: '100%', height: '100%'/);
 });
 
+test('a list gives Android no canvas for each picture, and a page no empty one', () => {
+  // Each canvas has its first drawing on Android's main thread: Today opened with one for every habit.
+  const source = (path: string) => files.find(f => f.path === path)?.text ?? '';
+  expect(source('src/ui/art.tsx')).toContain('source={asset}');
+  expect(source('src/ui/art.tsx')).not.toMatch(/react-native-skia|react-native-svg/);
+  expect(source('src/ui/paper.tsx')).toMatch(/\{loadedGrain && \(\s*<Canvas/);
+});
+
 test('page loaders sit below their own header at the same height as Flutter', () => {
   for (const [page, height] of [
     ['inbox/inboxView', 320],

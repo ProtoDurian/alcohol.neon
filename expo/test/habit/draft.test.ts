@@ -162,7 +162,7 @@ test('keep an unknown saved picture and old stake, send the original zone and ca
 
 test('each habit picture has a bundled asset', async () => {
   for (const key of habitPictureKeys) {
-    const asset = key === 'default' ? 'brand/wisp/sit.webp' : `${key}.svg`;
+    const asset = key === 'default' ? 'brand/wisp/sit.webp' : `${key}.webp`;
     expect(await Bun.file(new URL(`../../assets/${asset}`, import.meta.url)).exists()).toBeTrue();
   }
 });
