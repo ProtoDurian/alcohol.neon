@@ -20,15 +20,12 @@ import type {
   DowngradePreviewRes,
   FriendCandidateRes,
   FriendInviteRes,
-  FriendRequestsRes,
-  FriendRes,
   FriendStakeRes,
   GoAgainRes,
   HabitExecutionRes,
   HabitOverviewResponse,
   HabitVersionRes,
   HistoryRes,
-  InboxNotificationRes,
   JoinPreviewRes,
   JoinReq,
   JoinRes,
@@ -63,8 +60,27 @@ import type {
 import type { Result } from '../core/problem';
 export type TimezoneSettledCheck = { habitId: string; date: Date; status: string };
 export type ConfigurationUpdate = { principal: ConfigurationPrincipalRes; settledChecks: TimezoneSettledCheck[] };
+// fallow-ignore-next-line unused-type
 export type FriendDecision = 'accept' | 'decline' | 'cancel';
-export type InboxItem = InboxNotificationRes & { read: boolean };
+// These repositories accept missing dates from older Zinc responses.
+// fallow-ignore-next-line unused-type
+export type Friend = { userId: string; username: string; sinceUtc: Date | null };
+// fallow-ignore-next-line unused-type
+export type FriendRequest = { userId: string; username: string; requestId: string; createdAtUtc: Date | null };
+// fallow-ignore-next-line unused-type
+export type FriendRequests = { incoming: FriendRequest[]; outgoing: FriendRequest[] };
+// fallow-ignore-next-line unused-type
+export type InboxItem = {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  actorUserId: string | null;
+  data: string | null;
+  createdAtUtc: Date | null;
+  readAtUtc: Date | null;
+  read: boolean;
+};
 export interface CauseRepository {
   list(options?: {
     key?: string | null;
@@ -112,9 +128,9 @@ export interface ExecutionRepository {
 }
 export interface FriendRepository {
   search(userId: string, q: string, options?: { limit?: number }): Promise<Result<FriendCandidateRes[]>>;
-  friends(userId: string): Promise<Result<FriendRes[]>>;
+  friends(userId: string): Promise<Result<Friend[]>>;
   remove(userId: string, friendUserId: string): Promise<Result<void>>;
-  requests(userId: string): Promise<Result<FriendRequestsRes>>;
+  requests(userId: string): Promise<Result<FriendRequests>>;
   sendRequest(userId: string, toUserId: string): Promise<Result<string>>;
   resolve(userId: string, requestId: string, decision: FriendDecision): Promise<Result<void>>;
   createInvite(userId: string): Promise<Result<FriendInviteRes>>;
