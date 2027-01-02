@@ -118,7 +118,9 @@ simulator() {
 
   # Reuse the repository's Bun shim, prebuild, pods and Release build.
   change scripts/ci/expo.sh 'generic/platform=iOS' "platform=iOS Simulator,id=$udid"
-  change scripts/ci/expo.sh 'CODE_SIGNING_ALLOWED=NO build' "-derivedDataPath \"$PWD/$apps/DerivedData\" CODE_SIGNING_ALLOWED=NO build"
+  change scripts/ci/expo.sh 'CODE_SIGNING_ALLOWED=NO build' "-derivedDataPath \"$PWD/$apps/DerivedData\" \\
+    ARCHS=arm64 ONLY_ACTIVE_ARCH=YES DEBUG_INFORMATION_FORMAT=dwarf \\
+    COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build"
   local log="$PWD/$out/xcodebuild.log" status=0
   EXPO_XCODE_LOG="$log" ./scripts/ci/expo.sh ios || status=$?
   if [[ -f $log ]] && (($(wc -c <"$log") > 4194304)); then

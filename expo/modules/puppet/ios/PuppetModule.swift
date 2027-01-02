@@ -10,16 +10,16 @@ public final class PuppetModule: Module {
         OnCreate { Artwork.preload() }
         View(PuppetView.self) {
             Events("onLoop")
-            Prop("pose") { (view, pose: String) in view.pose = pose }
-            Prop("clip") { (view, clip: String) in view.clip = clip }
-            Prop("hide") { (view, hide: [String]) in view.hidden = Set(hide) }
-            Prop("still") { (view, still: Bool) in view.still = still }
-            Prop("awake") { (view, awake: Bool?) in view.awake = awake }
-            Prop("error") { (view, error: Bool) in view.error = error }
+            Prop("pose") { (view, pose: String) in view.rigPose = pose }
+            Prop("clip") { (view, clip: String) in view.clipName = clip }
+            Prop("hide") { (view, hide: [String]) in view.hiddenParts = Set(hide) }
+            Prop("still") { (view, still: Bool) in view.holdStill = still }
+            Prop("awake") { (view, awake: Bool?) in view.wispAwake = awake }
+            Prop("error") { (view, error: Bool) in view.showError = error }
             Prop("notifyLoop") { (view, notify: Bool) in view.notifyLoop = notify }
-            Prop("paused") { (view, paused: Bool) in view.paused = paused }
+            Prop("paused") { (view, paused: Bool) in view.playbackPaused = paused }
             Prop("headRight") { (view, right: Double) in view.headRight = right }
-            OnViewDidUpdateProps { view in view.refresh() }
+            OnViewDidUpdateProps { view in view.updatePuppet() }
         }
     }
 }
@@ -76,143 +76,143 @@ private final class DisplayTarget: NSObject {
 
 public final class PuppetView: ExpoView {
     let onLoop = EventDispatcher()
-    var pose = ""
-    var clip = ""
-    var hidden: Set<String> = []
-    var still = false
-    var awake: Bool?
-    var error = false
+    var rigPose = ""
+    var clipName = ""
+    var hiddenParts: Set<String> = []
+    var holdStill = false
+    var wispAwake: Bool?
+    var showError = false
     var notifyLoop = false
-    var paused = false
+    var playbackPaused = false
     var headRight = 0.0
 
-    private let surface = CAMetalLayer()
-    private var player: MetalPlayer?
-    private var key: RigKey?
-    private var generation = 0
-    private var display: CADisplayLink?
-    private var started: CFTimeInterval?
-    private var last: CFTimeInterval?
-    private var dirty = true
-    private var observations: [NSKeyValueObservation] = []
-    private var foreground = true
+    private let metalLayer = CAMetalLayer()
+    private var metalPlayer: MetalPlayer?
+    private var rigKey: RigKey?
+    private var loadGeneration = 0
+    private var playbackClock: CADisplayLink?
+    private var loadStartTime: CFTimeInterval?
+    private var lastFrameTime: CFTimeInterval?
+    private var needsRedraw = true
+    private var visibilityObservers: [NSKeyValueObservation] = []
+    private var appIsActive = true
 
     public required init(appContext: AppContext? = nil) {
         super.init(appContext: appContext)
         isOpaque = false
         clipsToBounds = false
-        surface.device = PuppetMetal.shared?.device
-        surface.isOpaque = false
-        surface.pixelFormat = .bgra8Unorm
-        surface.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-        layer.insertSublayer(surface, at: 0)
+        metalLayer.device = PuppetMetal.shared?.device
+        metalLayer.isOpaque = false
+        metalLayer.pixelFormat = .bgra8Unorm
+        metalLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        layer.insertSublayer(metalLayer, at: 0)
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(resigned), name: UIApplication.willResignActiveNotification, object: nil)
-        center.addObserver(self, selector: #selector(activated), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(pausePuppetForBackground), name: UIApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(resumePuppetInForeground), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
     deinit {
-        display?.invalidate()
+        playbackClock?.invalidate()
         NotificationCenter.default.removeObserver(self)
     }
 
-    @objc private func resigned() {
-        foreground = false
-        started = nil
-        stop()
+    @objc private func pausePuppetForBackground() {
+        appIsActive = false
+        loadStartTime = nil
+        stopPlayback()
     }
 
-    @objc private func activated() {
-        foreground = true
-        dirty = true
-        schedule()
+    @objc private func resumePuppetInForeground() {
+        appIsActive = true
+        needsRedraw = true
+        schedulePlayback()
     }
 
-    func refresh() {
-        if paused || still { started = nil }
-        let requested = RigKey(pose: pose, hidden: hidden)
-        if requested == key {
-            dirty = true
-            schedule()
+    func updatePuppet() {
+        if playbackPaused || holdStill { loadStartTime = nil }
+        let requested = RigKey(pose: rigPose, hidden: hiddenParts)
+        if requested == rigKey {
+            needsRedraw = true
+            schedulePlayback()
             return
         }
-        key = requested
-        player = nil
-        stop()
+        rigKey = requested
+        metalPlayer = nil
+        stopPlayback()
         // Include the first load and the sign's grace period only once.
-        started = paused || still || !foreground ? nil : CACurrentMediaTime()
-        generation += 1
-        let ticket = generation
+        loadStartTime = playbackPaused || holdStill || !appIsActive ? nil : CACurrentMediaTime()
+        loadGeneration += 1
+        let ticket = loadGeneration
         Artwork.worker.async { [weak self] in
             let result = Artwork.load(requested)
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.generation == ticket else { return }
-                self.player = result
-                self.dirty = true
-                self.schedule()
+                guard let self, self.loadGeneration == ticket else { return }
+                self.metalPlayer = result
+                self.needsRedraw = true
+                self.schedulePlayback()
             }
         }
     }
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
-        stop()
-        observations.removeAll()
+        stopPlayback()
+        visibilityObservers.removeAll()
         guard window != nil else {
-            started = nil
+            loadStartTime = nil
             return
         }
-        foreground = UIApplication.shared.applicationState == .active
+        appIsActive = UIApplication.shared.applicationState == .active
         // A stopped display link cannot poll for a view that scrolls back in.
         // Observe only its enclosing scroll views, never the entire tree.
         var parent: UIView? = self
         while let view = parent {
-            observations.append(view.layer.observe(\.isHidden) { [weak self] _, _ in
+            visibilityObservers.append(view.layer.observe(\.isHidden) { [weak self] _, _ in
                 self?.scheduleFromObservation()
             })
             // Reanimated can reveal a mounted view by changing only its alpha.
-            observations.append(view.layer.observe(\.opacity, options: [.old, .new]) { [weak self] _, change in
+            visibilityObservers.append(view.layer.observe(\.opacity, options: [.old, .new]) { [weak self] _, change in
                 if change.oldValue == 0 || change.newValue == 0 {
                     self?.scheduleFromObservation()
                 }
             })
             if let scroll = view as? UIScrollView {
-                observations.append(scroll.observe(\.contentOffset) { [weak self] _, _ in
+                visibilityObservers.append(scroll.observe(\.contentOffset) { [weak self] _, _ in
                     self?.scheduleFromObservation()
                 })
             }
             parent = view.superview
         }
-        dirty = true
+        needsRedraw = true
         setNeedsLayout()
-        schedule()
+        schedulePlayback()
     }
 
     // KVO uses a sendable callback. Read the current view state on the main
     // queue even if the observed layer changed on another thread.
     private nonisolated func scheduleFromObservation() {
-        DispatchQueue.main.async { [weak self] in self?.schedule() }
+        DispatchQueue.main.async { [weak self] in self?.schedulePlayback() }
     }
 
     public override func layoutSubviews() {
         super.layoutSubviews()
         let scale = window?.screen.scale ?? traitCollection.displayScale
         let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
-        if surface.frame != bounds || surface.drawableSize != size {
+        if metalLayer.frame != bounds || metalLayer.drawableSize != size {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            surface.frame = bounds
-            surface.contentsScale = scale
-            surface.drawableSize = size
+            metalLayer.frame = bounds
+            metalLayer.contentsScale = scale
+            metalLayer.drawableSize = size
             CATransaction.commit()
-            dirty = true
+            needsRedraw = true
         }
         positionBubble()
-        schedule()
+        schedulePlayback()
     }
 
-    private func visible() -> Bool {
-        guard foreground, let window, !bounds.isEmpty else { return false }
+    private func isPuppetVisible() -> Bool {
+        guard appIsActive, let window, !bounds.isEmpty else { return false }
         var rect = convert(bounds, to: window).intersection(window.bounds)
         var ancestor: UIView? = self
         while let view = ancestor {
@@ -225,60 +225,60 @@ public final class PuppetView: ExpoView {
         return !rect.isEmpty
     }
 
-    private func stop() {
-        display?.invalidate()
-        display = nil
-        last = nil
+    private func stopPlayback() {
+        playbackClock?.invalidate()
+        playbackClock = nil
+        lastFrameTime = nil
     }
 
-    private func schedule() {
-        guard let window, player != nil, visible() else {
-            stop()
+    private func schedulePlayback() {
+        guard let window, metalPlayer != nil, isPuppetVisible() else {
+            stopPlayback()
             return
         }
-        if still || paused {
-            stop()
-            if dirty { render(0) }
+        if holdStill || playbackPaused {
+            stopPlayback()
+            if needsRedraw { drawPuppet(0) }
             return
         }
-        guard display == nil else { return }
+        guard playbackClock == nil else { return }
         let target = DisplayTarget()
         target.view = self
         let clock = CADisplayLink(target: target, selector: #selector(DisplayTarget.frame(_:)))
         let rate = Float(window.screen.maximumFramesPerSecond)
         clock.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, rate), maximum: rate, preferred: rate)
         clock.add(to: .main, forMode: .common)
-        display = clock
-        if dirty {
+        playbackClock = clock
+        if needsRedraw {
             let now = CACurrentMediaTime()
-            let delta = started.map { max(0, now - $0) } ?? 0
-            started = nil
-            last = now
-            render(delta)
+            let delta = loadStartTime.map { max(0, now - $0) } ?? 0
+            loadStartTime = nil
+            lastFrameTime = now
+            drawPuppet(delta)
         }
     }
 
     fileprivate func tickDisplay(_ clock: CADisplayLink) {
-        guard !paused, !still, visible() else {
-            stop()
+        guard !playbackPaused, !holdStill, isPuppetVisible() else {
+            stopPlayback()
             return
         }
-        let delta = last.map { max(0, clock.timestamp - $0) } ?? 0
-        last = clock.timestamp
-        render(delta)
+        let delta = lastFrameTime.map { max(0, clock.timestamp - $0) } ?? 0
+        lastFrameTime = clock.timestamp
+        drawPuppet(delta)
     }
 
-    private func render(_ delta: Double) {
-        guard let player, !clip.isEmpty, surface.drawableSize != .zero else { return }
-        let looped = player.engine.tick(clip, delta: delta, still: still, awake: awake, error: error)
-        player.draw(on: surface)
+    private func drawPuppet(_ delta: Double) {
+        guard let metalPlayer, !clipName.isEmpty, metalLayer.drawableSize != .zero else { return }
+        let looped = metalPlayer.engine.tick(clipName, delta: delta, still: holdStill, awake: wispAwake, error: showError)
+        metalPlayer.draw(on: metalLayer)
         positionBubble()
-        dirty = false
+        needsRedraw = false
         if looped && notifyLoop { onLoop() }
     }
 
     private func positionBubble() {
-        guard let engine = player?.engine, let bubble = subviews.first else { return }
+        guard let engine = metalPlayer?.engine, let bubble = subviews.first else { return }
         let scale = Double(bounds.width) / engine.stageWidth
         let x = (engine.headX() - engine.stageX) * scale + 12
         let y = (engine.headY() - engine.stageY) * scale - 20
