@@ -40,3 +40,8 @@ jobs:
           path: build/motion/out
           if-no-files-found: error
           retention-days: 7
+      - name: Print screenshot sheets
+        if: always()
+        run: >-
+          nix shell --inputs-from . nixpkgs-2605#imagemagick
+          -c bash scripts/ci/expo-motion-pictures.sh

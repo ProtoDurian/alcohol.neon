@@ -34,7 +34,13 @@ class Meter(private val activity: Activity) {
         }
         @Suppress("DEPRECATION")
         val hz = activity.windowManager.defaultDisplay.refreshRate.toDouble()
-        frames?.record(start, duration, hz, lost)
+        // FrameMetrics measures UI phases, not JS execution or CPU time.
+        // Exclude sync, GPU work and buffer waits from the comparison.
+        val ui = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION) +
+            metrics.getMetric(FrameMetrics.ANIMATION_DURATION) +
+            metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) +
+            metrics.getMetric(FrameMetrics.DRAW_DURATION)
+        frames?.record(start, duration, hz, lost, ui)
     }
 
     init { window.addOnFrameMetricsAvailableListener(listener, main) }

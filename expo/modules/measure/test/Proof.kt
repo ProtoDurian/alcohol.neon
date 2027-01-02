@@ -5,7 +5,8 @@ fun main() {
     val run = Frames(origin)
     check(run.report(null, false).contains("Overall: no frames"))
     for (s in listOf(0L, 24L, 32L, 40L)) {
-        for (i in 0..9) run.record(origin + s * 1_000_000_000 + i * 16_000_000, 16_000_000, 60.0)
+        for (i in 0..9) run.record(origin + s * 1_000_000_000 + i * 16_000_000, 16_000_000, 60.0,
+            ui = (i + 1) * 1_000_000L)
     }
     val start = System.nanoTime()
     Thread.sleep(200)
@@ -15,6 +16,7 @@ fun main() {
     val report = run.report(null, true)
     println(report)
     check(report.contains("Overall · 41 frames"))
+    check(report.lines().count { it == "UI input + animation + layout + draw (10 frames) · Median 5.50 · p95 10.00 · worst 10.00 ms" } == 4)
     check(report.contains("Late 2.4%% (1) · worst %.2f ms".format(pause / 1e6)))
     val sections = report.split(" · 10 frames", " · 11 frames")
     check(sections[2].contains("worst %.2f ms".format(pause / 1e6)))

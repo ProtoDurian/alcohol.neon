@@ -32,9 +32,11 @@ prepare() {
   local routes=expo/app/_layout.tsx
   change "$routes" "  'day'," ''
   change "$routes" '<Stack.Screen name="measure" />' ''
-  change "$routes" '<Stack.Protected guard={!ready}>' '<Stack.Screen name="measure" />
+  # The router falls back to the first available screen. Keep gate ahead
+  # of the fixture so a launcher start exercises the signed-out app.
+  change "$routes" '<Stack.Screen name="dev-config" />' '<Stack.Screen name="measure" />
         <Stack.Screen name="day" options={{ presentation: "formSheet", sheetAllowedDetents: [0.85], sheetGrabberVisible: false }} />
-        <Stack.Protected guard={!ready}>'
+        <Stack.Screen name="dev-config" />'
   change expo/src/Measure.tsx 'void meter.ready();' 'void meter.ready();
     setTimeout(() => void start(), 1500);'
 }
@@ -49,6 +51,27 @@ report() {
     echo "::error::Missing samples in $1" >&2
     return 1
   fi
+}
+
+ios_exit() {
+  echo "Last stderr from $pkg (pid $pid)"
+  tail -n 80 "$out/stderr.txt" || true
+  # CrashReporter can finish writing a little after launchctl loses the pid.
+  local file reports="$HOME/Library/Logs/DiagnosticReports"
+  for _ in {1..5}; do
+    for file in "$reports"/*.ips; do
+      [[ -f $file && $file -nt $out/launch.txt ]] || continue
+      if grep -Eq '"pid"[[:space:]]*:[[:space:]]*'"$pid"'([,[:space:]]|$)' "$file"; then
+        cp "$file" "$out/crash.ips" || true
+        echo "Crash report: ${file##*/}"
+        head -c 24000 "$file" || true
+        echo
+        return
+      fi
+    done
+    sleep 1
+  done
+  echo "No matching .ips report for pid $pid"
 }
 
 simulator() {
@@ -113,15 +136,22 @@ simulator() {
   done
   xcrun simctl install "$udid" "${app[0]}"
   begin=$SECONDS
-  xcrun simctl launch --stdout="$PWD/$out/stdout.txt" --stderr="$PWD/$out/stderr.txt" "$udid" "$pkg" | tee "$out/launch.txt"
+  xcrun simctl launch --stdout="$PWD/$out/stdout.txt" --stderr="$PWD/$out/stderr.txt" "$udid" "$pkg" | tee "$out/launch.txt" || {
+    tail -n 80 "$out/stderr.txt" || true
+    exit 1
+  }
   pid=$(awk '/: [0-9]+$/ { print $NF }' "$out/launch.txt")
   [[ $pid =~ ^[0-9]+$ ]]
   container=$(xcrun simctl get_app_container "$udid" "$pkg" data)
 
   capture() {
-    xcrun simctl io "$udid" screenshot "$out/$1.png"
+    xcrun simctl io "$udid" screenshot "$out/$1.png" || {
+      ios_exit
+      exit 1
+    }
     xcrun simctl spawn "$udid" launchctl list | awk -v pid="$pid" '$1 == pid { running = 1 } END { exit !running }' || {
       echo "::error::App exited during $1" >&2
+      ios_exit
       exit 1
     }
   }
@@ -195,16 +225,44 @@ fail() {
 }
 picture() { adb exec-out screencap -p >"$out/$1.png"; }
 link() { adb shell am start -W -a android.intent.action.VIEW -d "$pkg:///$1" "$pkg" >/dev/null; }
+android_exit() {
+  echo "Recent exits for $pkg"
+  adb shell dumpsys activity exit-info "$pkg" | sed -n '1,36p' || true
+  echo "Last app log lines"
+  # The JS error and its stack can precede the line naming the process.
+  # Read the buffer twice so the process and crash reporter PIDs match too.
+  local log="$out/$player-exit.txt"
+  adb logcat -d -v threadtime -s AndroidRuntime:V DEBUG:V ActivityManager:V ReactNativeJS:V >"$log" || true
+  awk -v pkg="$pkg" '
+    NR == FNR {
+      if (index($0, pkg)) {
+        if ($6 != "ActivityManager:") pid[$3] = 1
+        if (match($0, /Start proc [0-9]+/)) pid[substr($0, RSTART + 11, RLENGTH - 11)] = 1
+      }
+      next
+    }
+    index($0, pkg) || ($3 in pid && $6 != "ActivityManager:") { print }
+  ' "$log" "$log" | tail -n 80 || true
+  echo "Focused window"
+  adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp|mFocusedWindow' || true
+}
 alive() {
-  adb shell pidof "$pkg" >/dev/null || fail "$1: the app ended"
-  if adb logcat -d -b crash | grep -F "$pkg" >/dev/null; then fail "$1: a crash in the log"; fi
+  local pids
+  if ! pids=$(adb shell pidof "$pkg") || [[ -z ${pids//[[:space:]]/} ]]; then
+    fail "$1: the app ended"
+    android_exit
+  elif adb logcat -d -b crash | grep -F "$pkg" >/dev/null; then
+    fail "$1: a crash in the log"
+    android_exit
+  fi
 }
 
 for player in native skia; do
   adb uninstall "$pkg" >/dev/null 2>&1 || true
   adb install -g "$apps/$player.apk" >/dev/null
   adb logcat -c
-  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" >/dev/null
+  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" |
+    tee "$out/$player-launch.txt" || fail "$player: launcher failed"
   sleep 20
   picture "$player-start"
   alive "$player start"
