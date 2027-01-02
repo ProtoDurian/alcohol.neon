@@ -40,7 +40,7 @@ const html = `<!doctype html><meta name=viewport content="width=device-width"><s
 ${face('Gaegu-Bold', '/assets/assets/Gaegu-Bold.ttf', '100 900')}
 ${face('GoogleSans-Medium', '/assets/assets/GoogleSans-Medium.ttf', '100 900')}
 ${['Regular 400', 'Medium 500', 'Bold 700', 'Black 900'].map(w => face('Roboto', `/roboto/Roboto-${w.split(' ')[0]}.ttf`, w.split(' ')[1])).join('')}
-html,body,#root{height:100%;margin:0;overflow:hidden}#root{display:flex;flex-direction:column}
+input:focus{outline:none}html,body,#root{height:100%;margin:0;overflow:hidden}#root{display:flex;flex-direction:column}
 *{scrollbar-width:none;caret-color:transparent!important}</style><div id=root></div><script src=/app.js></script>`;
 const server = Bun.serve({
   port: 0,

@@ -114,6 +114,10 @@ function tokens(p: typeof paperLight) {
     ...p,
     muted,
     flowMuted: p.dark ? '#d2d7df' : '#454954',
+    /** New habit's own colours, from Flutter's FlowInk. */
+    flow: p.dark
+      ? { solid: '#1c1c1eb8', glass: '#1c1c1e80', line: '#ffffff20', red: '#fda4af', gold: '#fbbf24' }
+      : { solid: '#ffffffc7', glass: '#ffffff8c', line: '#3c3c4324', red: '#b91c1c', gold: '#854d0e' },
     fill: alpha(p.glass, 0.81),
     strongFill: alpha(p.glass, 0.88),
     sheet: alpha(p.glass, 0.97),

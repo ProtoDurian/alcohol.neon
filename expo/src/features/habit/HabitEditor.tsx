@@ -278,13 +278,13 @@ export default function HabitEditor() {
             }
           >
             <GlassRow
-              leading={<Icon name="clockRound" size={24} color={p.ink} />}
+              leading={<Icon name="clockRound" size={22} color={p.muted} />}
               title="Habit time"
               subtitle={draft.habitTime === null ? 'Anytime' : clock(draft.habitTime)}
               onTap={() => timePanel(false)}
             />
             <GlassRow
-              leading={<Icon name="bellRound" size={24} color={p.ink} />}
+              leading={<Icon name="bellRound" size={22} color={p.muted} />}
               title="Reminder time"
               subtitle={reminderSummary(draft.habitTime, draft.reminder, draft.reminderOffset)}
               onTap={() => timePanel(true)}
@@ -292,27 +292,27 @@ export default function HabitEditor() {
           </GlassSection>
           <GlassSection title="If you miss" footer={footer}>
             {money && stakes && (
-              <>
-                <GlassRow
-                  leading={<Icon name="owed" size={24} color={p.accent} />}
-                  title="Money"
-                  value={stakeLabel}
-                  onTap={editMoney}
-                  trailing={<GlassTextButton label="Remove money stake" onPressed={() => setStake('0')} />}
-                />
-                <GlassRow
-                  leading={<Icon name="heart" size={24} color={p.ink} />}
-                  title={draft.charityName ?? 'Choose a charity'}
-                  onTap={charity}
-                />
-              </>
+              <GlassRow
+                leading={<Icon name="owed" size={22} color={p.accent} />}
+                title="Money"
+                value={stakeLabel}
+                onTap={editMoney}
+                trailing={<GlassTextButton label="Remove money stake" onPressed={() => setStake('0')} />}
+              />
+            )}
+            {money && stakes && (
+              <GlassRow
+                leading={<Icon name="heart" size={22} color={p.muted} />}
+                title={draft.charityName ?? 'Choose a charity'}
+                onTap={charity}
+              />
             )}
             {friendsError && (
               <ErrorCard problem={friendsError} screen="habit_editor" doing="load your friends" onRetry={loadFriends} />
             )}
             {!!friends.length && (
               <GlassRow
-                leading={<Icon name="campaign" size={24} color={p.accent} />}
+                leading={<Icon name="campaign" size={22} color={p.accent} />}
                 title="Tell my friends"
                 value={friends.length === 1 ? (friends[0].username ?? '') : `${friends.length} friends`}
                 onTap={friendsSaving ? undefined : editFriends}
@@ -321,7 +321,7 @@ export default function HabitEditor() {
             )}
             {((stakes && !money) || canAddFriends) && (
               <GlassRow
-                leading={<Icon name="addRound" size={24} color={p.accent} />}
+                leading={<Icon name="addRound" size={22} color={p.accent} />}
                 accent
                 title={stakes ? 'Add a stake' : 'Add friends'}
                 onTap={addStake}
@@ -332,7 +332,7 @@ export default function HabitEditor() {
           <ProofTile habitId={habitId} />
           <Glass>
             <GlassRow
-              leading={<Icon name="nfc" size={24} color={p.ink} />}
+              leading={<Icon name="nfc" size={22} color={p.muted} />}
               title="Link NFC tag"
               subtitle="Tap a sticker to complete this habit"
               onTap={() => link({ habitId, habitName: name || 'this habit' })}
@@ -341,7 +341,7 @@ export default function HabitEditor() {
           <GlassFooter text="Proof saves as soon as you change it." />
           <GlassSection title="Status">
             <GlassRow
-              leading={<Icon name="pauseRound" size={24} />}
+              leading={<Icon name="pauseRound" size={22} color={p.muted} />}
               title="Pause this habit"
               subtitle={stakes ? 'No checks or charges while paused' : 'No checks while paused'}
               trailing={<GlassSwitch value={!enabled} onChanged={paused => setEnabled(!paused)} />}

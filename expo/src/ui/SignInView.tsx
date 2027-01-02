@@ -684,12 +684,19 @@ function PromptView({
               )}
               <OpenEmailApp />
               {!keyboard && (
-                <Text style={{ color: p.muted, fontSize: 16, lineHeight: 24, textAlign: 'center' }}>
+                <Text style={{ color: p.muted, fontSize: 16, lineHeight: 24, textAlign: 'center', marginTop: -2 }}>
                   No email? Check your spam folder.
                 </Text>
               )}
               {codeResend(issue, !!unsent) && (
-                <View style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <View
+                  style={{
+                    minHeight: height < 700 ? 37 : 44,
+                    marginTop: -12,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   {wait > 0 ? (
                     <Text style={{ color: p.muted, fontSize: 16 }}>
                       Send a new code in{' '}

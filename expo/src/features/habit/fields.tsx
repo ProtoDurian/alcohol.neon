@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import Animated, {
   Easing,
@@ -33,36 +33,58 @@ export function NameField({
   onPictureChange?: () => void;
 }) {
   const p = usePaper();
+  const [focused, setFocused] = useState(false);
+  const edge = focused ? 2 : 1;
+  const row = (
+    <HabitPicturePicker
+      name={draft.name}
+      picture={draft.picture}
+      suggested={suggested}
+      error={error}
+      summary={summary}
+      change={key => {
+        draft.picture = key;
+        onPictureChange?.();
+        change();
+      }}
+    >
+      <TextInput
+        style={[
+          { flex: 1, minWidth: 0, color: p.ink },
+          editing
+            ? { fontSize: 20, fontWeight: '700', letterSpacing: -0.45, padding: 0 }
+            : {
+                fontSize: 21,
+                fontWeight: '600',
+                letterSpacing: -0.2,
+                minHeight: 65,
+                // The thicker border of a field in use must not move the words.
+                paddingHorizontal: 21 - edge,
+                borderWidth: edge,
+                borderColor: focused ? p.accent : p.flow.line,
+                borderRadius: 18,
+                backgroundColor: p.flow.solid,
+              },
+        ]}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        accessibilityLabel="Habit name"
+        autoFocus={!editing}
+        maxLength={256}
+        value={draft.name}
+        placeholder={editing ? 'Name your habit' : 'Walk for 10 minutes'}
+        placeholderTextColor={editing ? p.muted : p.flowMuted}
+        onChangeText={text => {
+          draft.name = text;
+          change();
+        }}
+      />
+    </HabitPicturePicker>
+  );
+  if (!editing) return row;
   return (
-    <Glass>
-      <View style={{ paddingHorizontal: 14, paddingVertical: 12 }}>
-        <HabitPicturePicker
-          name={draft.name}
-          picture={draft.picture}
-          suggested={suggested}
-          error={error}
-          summary={summary}
-          change={key => {
-            draft.picture = key;
-            onPictureChange?.();
-            change();
-          }}
-        >
-          <TextInput
-            style={{ flex: 1, fontSize: 20, fontWeight: '700', color: p.ink }}
-            accessibilityLabel="Habit name"
-            autoFocus={!editing}
-            maxLength={256}
-            value={draft.name}
-            placeholder={editing ? 'Name your habit' : 'Walk for 10 minutes'}
-            placeholderTextColor={p.muted}
-            onChangeText={text => {
-              draft.name = text;
-              change();
-            }}
-          />
-        </HabitPicturePicker>
-      </View>
+    <Glass style={{ marginTop: 8 }}>
+      <View style={{ paddingHorizontal: 14, paddingVertical: 12 }}>{row}</View>
     </Glass>
   );
 }
@@ -79,7 +101,7 @@ function Day({ day, on, onTap }: { day: string; on: boolean; onTap: () => void }
     });
   }, [fill, on, still]);
   const tint = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(fill.value, [0, 1], [p.glass, p.accent]),
+    backgroundColor: interpolateColor(fill.value, [0, 1], [p.flow.glass, p.accent]),
   }));
   return (
     <Pressable label={day} onTap={onTap} style={{ flex: 1, minHeight: 48 }}>

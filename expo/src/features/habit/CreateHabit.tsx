@@ -1,38 +1,13 @@
 import { useFocusEffect, usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import {
-  AppState,
-  BackHandler,
-  Keyboard,
-  Linking,
-  Platform,
-  Share,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { AppState, BackHandler, Keyboard, Linking, Platform, Share, Text, View } from 'react-native';
 import type { CharityPrincipalRes } from '../../api/zinc';
 import { NoStakeWords } from '../../config/features';
 import type { Problem } from '../../core/problem';
 import { NotificationService } from '../../services/notificationService';
 import { useFeatures, useSession } from '../../session/hooks';
 import { usePaper } from '../../theme';
-import {
-  ErrorCard,
-  Glass,
-  GlassButton,
-  GlassFooter,
-  GlassPage,
-  GlassPill,
-  GlassRow,
-  GlassSection,
-  GlassTextButton,
-  PageBack,
-  Pressable,
-  useNavigation,
-  useSheets,
-} from '../../ui';
+import { ErrorCard, FlowPage, GlassButton, Pressable, useNavigation, useSheets } from '../../ui';
 import { CharitySearch } from '../charity/charitySearch';
 import { inviteLink } from '../friends/friendRelation';
 import { FriendPicker, friendsSummary } from '../friends/friendWatcherSheet';
@@ -47,6 +22,7 @@ import { showUpgradeSheet } from '../subscription/upgradeSheet';
 import { CharityPanel } from './CharityPanel';
 import { StickerPanel, StravaPanel } from './CheckInPanels';
 import { Days, NameField } from './fields';
+import { Footnote, GuidedText, GuidedTitle, HeroButton, LinkButton, PanelTextButton, Stamp, SummaryRow } from './flow';
 import { Picture } from './HabitPicturePicker';
 import { cash, clock, dayDate, HabitDraft, leftToday, reminderSummary, usd, weekDays, zoneCity } from './habitDraft';
 import { shownPicture } from './habitPicture';
@@ -82,36 +58,6 @@ const presets = [
   ['Daily', weekDays],
 ] as const;
 type Created = Awaited<ReturnType<typeof finishHabit>> & { id: string; version?: string | null };
-function HabitStamp() {
-  const p = usePaper();
-  const { height } = useWindowDimensions();
-  return (
-    <View
-      accessible={false}
-      style={{
-        alignSelf: 'center',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: 88,
-        height: 88,
-        marginVertical: height < 740 ? 7 : 28,
-        transform: [{ rotate: '-6deg' }],
-      }}
-    >
-      <Svg width={88} height={88} style={{ position: 'absolute' }}>
-        <Defs>
-          <LinearGradient id="stamp" x1="25%" y1="0%" x2="75%" y2="100%">
-            <Stop offset="0" stopColor="#34d399" stopOpacity={0.27} />
-            <Stop offset="1" stopColor={p.dark ? '#1c1c1e' : '#ffffff'} stopOpacity={0.52} />
-          </LinearGradient>
-        </Defs>
-        <Rect x={0.5} y={0.5} width={87} height={87} rx={28} fill="url(#stamp)" stroke={p.separator} />
-      </Svg>
-      <Icon name="taskRound" size={46} color={p.dark ? '#34d399' : '#036343'} />
-    </View>
-  );
-}
-
 export default function CreateHabit() {
   const card = useConsentService();
   const session = useSession();
@@ -157,7 +103,6 @@ export default function CreateHabit() {
   const allowed = ready && tierMeets(ready.tier, ready.minTier);
   const friends = friendsSummary(draft.friends.map(f => f.username ?? ''));
   const review = step === 4;
-  const showStamp = (step === 0 && !editing) || created;
   const needsCard = draft.staked && !session.hasPaymentConsent;
   const load = useCallback(async () => {
     if (!uid) return null;
@@ -243,14 +188,29 @@ export default function CreateHabit() {
           key: kind,
           floating: true,
           children: (
-            <View style={{ gap: 12 }}>
-              <Text style={{ fontSize: 24, fontWeight: '600', color: p.ink }}>Discard this habit?</Text>
-              <Text style={{ color: p.muted }}>
+            <View style={{ padding: 16 }}>
+              <Text
+                accessibilityRole="header"
+                style={{ fontSize: 24, lineHeight: 28.8, letterSpacing: -0.4, fontWeight: '600', color: p.ink }}
+              >
+                Discard this habit?
+              </Text>
+              <Text
+                style={{
+                  fontSize: 15,
+                  lineHeight: 21.3,
+                  letterSpacing: -0.2,
+                  paddingTop: 12,
+                  paddingBottom: 16,
+                  color: p.flowMuted,
+                }}
+              >
                 {'Your answers will be lost.' +
                   (draft.tagWritten ? ' Your sticker stays set up. You can link it to another habit later.' : '')}
               </Text>
               <GlassButton label="Keep editing" onPressed={() => setPanel(null)} />
               <Pressable
+                style={{ marginTop: 9 }}
                 label="Discard"
                 onTap={() => {
                   setPanel(null);
@@ -258,7 +218,7 @@ export default function CreateHabit() {
                 }}
               >
                 <View style={{ minHeight: 48, justifyContent: 'center', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 17, fontWeight: '600', color: p.error }}>Discard</Text>
+                  <Text style={{ fontSize: 17, fontWeight: '600', color: p.flow.red }}>Discard</Text>
                 </View>
               </Pressable>
             </View>
@@ -451,82 +411,77 @@ export default function CreateHabit() {
       panel={panel ? panelFor(panel) : null}
       onClose={() => setPanel(null)}
       page={
-        <GlassPage
+        <FlowPage
           title={created ? 'Today' : 'New habit'}
-          modal
-          onBack={close}
-          backScale={0.97}
-          modalBack={created ? undefined : back}
-          actions={created ? undefined : <PageBack modal onTap={close} scale={0.97} />}
+          step={step}
+          steps={step < 4 && !editing ? labels.length : undefined}
+          onBack={created ? undefined : back}
+          onClose={created ? undefined : close}
           dock={
-            <View style={{ gap: 8 }}>
+            <>
               {error && (
-                <ErrorCard
-                  problem={error.problem}
-                  screen="create_habit"
-                  doing={error.doing}
-                  onRetry={error.retry}
-                  onDismiss={() => setError(undefined)}
-                />
+                <View style={{ paddingBottom: 8 }}>
+                  <ErrorCard
+                    problem={error.problem}
+                    screen="create_habit"
+                    doing={error.doing}
+                    onRetry={error.retry}
+                    onDismiss={() => setError(undefined)}
+                  />
+                </View>
               )}
-              {notice && step !== 0 && <Text style={{ color: p.ink }}>{notice}</Text>}
+              {notice && step !== 0 && (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{ fontSize: 14, lineHeight: 20, letterSpacing: -0.2, color: p.flow.red, paddingBottom: 5 }}
+                >
+                  {notice}
+                </Text>
+              )}
               {review && draft.staked && (
-                <GlassFooter
-                  text={
-                    cash(draft.stakeCents) +
-                    ' to ' +
-                    (draft.charityName ?? 'your charity') +
-                    ' per miss\nNothing is charged now.'
-                  }
-                />
+                <View style={{ gap: 3, paddingBottom: 8 }}>
+                  <Text
+                    style={{ fontSize: 15, lineHeight: 21.5, letterSpacing: -0.2, fontWeight: '700', color: p.ink }}
+                  >
+                    {`${cash(draft.stakeCents)} to ${draft.charityName ?? 'your charity'} per miss`}
+                  </Text>
+                  <Text style={{ fontSize: 14, lineHeight: 20, letterSpacing: -0.2, color: p.flowMuted }}>
+                    Nothing is charged now.
+                  </Text>
+                </View>
               )}
               <GlassButton label={button} busy={busy} onPressed={busy ? undefined : next} />
-            </View>
+            </>
           }
         >
-          <View key={step} style={{ gap: review ? 0 : 14 }}>
+          <View key={step}>
             {step < 4 && (
-              <>
-                {!editing && (
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {labels.map((label, i) => (
-                      <View
-                        key={label}
-                        style={{ height: 4, flex: 1, borderRadius: 2, backgroundColor: i <= step ? p.accent : p.track }}
-                      />
-                    ))}
-                  </View>
-                )}
-                <Text style={{ color: p.flowMuted, fontWeight: '600' }}>
-                  {editing
-                    ? `Edit ${labels[step]}`
-                    : `${step + 1} of 4 · ${labels[step]}${step === 2 ? ' · Optional extras' : ''}`}
-                </Text>
-              </>
+              <Text
+                style={{ fontSize: 14, lineHeight: 20, letterSpacing: -0.2, fontWeight: '600', color: p.flowMuted }}
+              >
+                {editing
+                  ? `Edit ${labels[step]}`
+                  : `${step + 1} of 4 · ${labels[step]}${step === 2 ? ' · Optional extras' : ''}`}
+              </Text>
             )}
-            {showStamp && <HabitStamp />}
-            <Text
-              style={{
-                fontSize: 24,
-                lineHeight: 28.8,
-                letterSpacing: -0.4,
-                marginTop: review ? 34 : showStamp ? 0 : 8,
-                fontWeight: '600',
-                color: p.ink,
-                textAlign: created ? 'center' : 'left',
-              }}
-            >
-              {title}
-            </Text>
+            {((step === 0 && !editing) || created) && <Stamp icon="taskRound" />}
+            <GuidedTitle text={title} center={!!created} />
             {step === 0 && <NameField draft={draft} change={change} error={notice ?? undefined} />}
             {step === 1 && (
               <>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    justifyContent: 'space-between',
+                    borderBottomWidth: 1,
+                    borderColor: p.flow.line,
+                  }}
+                >
                   {presets.map(([label, days]) => (
-                    <GlassPill
+                    <PanelTextButton
                       key={label}
                       label={label}
-                      on={draft.daysLabel === label}
                       onTap={() => {
                         draft.days = new Set(days);
                         change();
@@ -534,23 +489,39 @@ export default function CreateHabit() {
                     />
                   ))}
                 </View>
-                <Days draft={draft} change={change} />
-                <GlassSection footer="Check in any time before midnight.">
-                  <GlassRow title="Habit time" value={time} onTap={() => timePanel(false)} />
-                </GlassSection>
+                <View style={{ paddingTop: 14, paddingBottom: 19 }}>
+                  <Days draft={draft} change={change} />
+                </View>
+                <SummaryRow leading="clockRound" title="Habit time" value={time} onTap={() => timePanel(false)} />
+                <Footnote text="Check in any time before midnight." top={4} />
+                <View style={{ height: 14 }} />
                 {blocked ? (
                   <>
-                    <GlassRow title="Reminder time" subtitle="Reminders are off. Allow notifications in Settings." />
-                    <GlassButton
+                    <Text
+                      accessibilityRole="header"
+                      style={{
+                        fontSize: 16,
+                        lineHeight: 23,
+                        letterSpacing: -0.2,
+                        fontWeight: '700',
+                        color: p.ink,
+                        paddingTop: 16,
+                        paddingBottom: 6,
+                      }}
+                    >
+                      Reminder time
+                    </Text>
+                    <GuidedText text="Reminders are off. Allow notifications in Settings." />
+                    <HeroButton
                       label="Open settings"
-                      onPressed={() => {
+                      onTap={() => {
                         setBlocked(false);
                         void Linking.openSettings();
                       }}
                     />
-                    <GlassTextButton
+                    <LinkButton
                       label="Continue without reminders"
-                      onPressed={() => {
+                      onTap={() => {
                         setBlocked(false);
                         draft.setCustomReminder(null);
                         setNotice('No reminder will be scheduled.');
@@ -558,17 +529,23 @@ export default function CreateHabit() {
                     />
                   </>
                 ) : (
-                  <GlassRow title="Reminder time" value={reminder} onTap={() => timePanel(true)} />
+                  <SummaryRow
+                    leading="bellRound"
+                    title="Reminder time"
+                    value={reminder}
+                    onTap={() => timePanel(true)}
+                  />
                 )}
+                <Footnote text={`${zoneCity(zone)} time`} top={4} />
               </>
             )}
             {step === 2 && (
               <>
-                <GlassFooter text="You can always tick by hand." />
+                <GuidedText text="You can always tick by hand." />
                 {nfc !== 'none' && (
-                  <GlassRow
+                  <SummaryRow
                     title="NFC tag"
-                    subtitle={
+                    value={
                       draft.tagId
                         ? draft.tagMovesFrom
                           ? `Sticker ready · Moves from “${draft.tagMovesFrom}”`
@@ -580,43 +557,58 @@ export default function CreateHabit() {
                     onTap={() => openPanel('sticker')}
                   />
                 )}
-                {proof !== null && <GlassRow title="Strava" subtitle={stravaValue} onTap={() => openPanel('strava')} />}
+                {proof !== null && <SummaryRow title="Strava" value={stravaValue} onTap={() => openPanel('strava')} />}
               </>
             )}
             {step === 3 && (
               <>
                 {stakes && (
-                  <GlassRow
+                  <SummaryRow
                     title="Charity"
                     value={draft.staked ? `${draft.charityName ?? 'Your charity'}, ${usd(draft.stakeCents)}` : 'None'}
                     onTap={() => openPanel('charity')}
                   />
                 )}
-                <GlassRow title="Friends" value={friends} onTap={friendsPanel} />
+                <SummaryRow title="Friends" value={friends} onTap={friendsPanel} />
                 {!draft.staked && !draft.friends.length && (
-                  <GlassFooter
-                    text={stakes ? 'Tap Next to leave this out. No charge.' : 'Tap Next to leave this out.'}
-                  />
+                  <Footnote text={stakes ? 'Tap Next to leave this out. No charge.' : 'Tap Next to leave this out.'} />
                 )}
               </>
             )}
             {review && (
               <>
-                <Text style={{ color: p.flowMuted, fontSize: 15, lineHeight: 21.3, marginTop: 20, marginBottom: 24 }}>
-                  {(today ? 'Today counts' : 'Starts') +
-                    ' · ' +
-                    dayDate(first) +
-                    '\nCheck in by midnight in ' +
-                    zoneCity(zone) +
-                    '.'}
-                </Text>
-                {today && draft.staked && <Text style={{ color: p.ink, fontWeight: '700' }}>{leftToday(now)}</Text>}
-                <Glass>
+                <GuidedText
+                  text={`${today ? 'Today counts' : 'Starts'} · ${dayDate(first)}\nCheck in by midnight in ${zoneCity(zone)}.`}
+                />
+                {today && draft.staked && (
+                  <Text
+                    style={{
+                      fontSize: 15,
+                      lineHeight: 21.5,
+                      letterSpacing: -0.2,
+                      fontWeight: '700',
+                      color: p.flow.gold,
+                      paddingVertical: 8,
+                    }}
+                  >
+                    {leftToday(now)}
+                  </Text>
+                )}
+                <View
+                  style={{
+                    marginVertical: 12,
+                    borderRadius: 22,
+                    borderWidth: 1,
+                    borderColor: p.flow.line,
+                    backgroundColor: p.flow.glass,
+                    overflow: 'hidden',
+                  }}
+                >
                   {rows.map((value, i) => (
                     <Pressable
                       label={`Edit ${labels[i]}: ${value}`}
                       key={labels[i]}
-                      style={{ borderTopWidth: i ? 1 : 0, borderColor: p.separator }}
+                      style={{ borderTopWidth: i ? 1 : 0, borderColor: p.flow.line }}
                       onTap={() => {
                         previous.current = draft.name;
                         go(i, true);
@@ -644,54 +636,71 @@ export default function CreateHabit() {
                       </View>
                     </Pressable>
                   ))}
-                </Glass>
-                <Text style={{ color: p.flowMuted, fontSize: 15, lineHeight: 21.3, marginTop: 20 }}>
-                  {ready?.tier?.toLowerCase() === 'free'
-                    ? 'A skip covers a missed day.'
-                    : 'A skip or freeze covers a missed day.'}
-                </Text>
+                </View>
+                <GuidedText
+                  text={
+                    ready?.tier?.toLowerCase() === 'free'
+                      ? 'A skip covers a missed day.'
+                      : 'A skip or freeze covers a missed day.'
+                  }
+                />
               </>
             )}
             {created && (
               <>
-                <Text style={{ textAlign: 'center', color: p.ink, fontSize: 16, fontWeight: '700' }}>{draft.name}</Text>
-                <GlassFooter text={`${draft.daysLabel} · ${time}`} />
-                {created.link === 'linked' && <GlassFooter text="✓ Tag linked" />}
+                <Text
+                  style={{
+                    textAlign: 'center',
+                    color: p.ink,
+                    fontSize: 16,
+                    lineHeight: 23,
+                    letterSpacing: -0.2,
+                    fontWeight: '700',
+                  }}
+                >
+                  {draft.name}
+                </Text>
+                <GuidedText center text={`${draft.daysLabel} · ${time}`} />
+                {created.link === 'linked' && (
+                  <Text style={{ textAlign: 'center', color: p.accent, fontWeight: '700' }}>✓ Tag linked</Text>
+                )}
                 {created.link === 'failed' && (
                   <>
-                    <GlassFooter text={`Your tag didn’t link. Check in by hand.${stake}`} />
-                    <GlassButton label="Try linking again" onPressed={relink} />
+                    <GuidedText text={`Your tag didn’t link. Check in by hand.${stake}`} />
+                    <HeroButton label="Try linking again" onTap={relink} />
                   </>
                 )}
                 {created.link === 'otherAccount' && (
                   <>
-                    <GlassFooter
+                    <GuidedText
                       text={
                         'This sticker belongs to another account. Use another sticker in Edit. Check in by hand for now.' +
                         stake
                       }
                     />
-                    <GlassButton label="Use another sticker" onPressed={relink} />
+                    <HeroButton label="Use another sticker" onTap={relink} />
                   </>
                 )}
                 {created.failed.map(line => (
-                  <GlassFooter key={line} text={line} />
+                  <GuidedText key={line} text={line} />
                 ))}
                 {!today ? (
-                  <GlassFooter text={`First check-in: ${dayDate(first)}`} />
+                  <GuidedText text={`First check-in: ${dayDate(first)}`} />
                 ) : checked ? (
-                  <GlassFooter text="✓ Checked in for today" />
+                  <GuidedText text="✓ Checked in for today" />
                 ) : (
                   <>
-                    {created.link === 'linked' && <GlassButton label="Scan tag" onPressed={() => checkIn(true)} />}
-                    <GlassButton label="Check in" onPressed={() => checkIn()} />
+                    {created.link === 'linked' && (
+                      <HeroButton label="Scan tag" icon={<Icon name="nfc" />} onTap={() => checkIn(true)} />
+                    )}
+                    <HeroButton label="Check in" icon={<Icon name="checkRound" />} onTap={() => checkIn()} />
                   </>
                 )}
               </>
             )}
           </View>
           {card.overlay}
-        </GlassPage>
+        </FlowPage>
       }
     />
   );

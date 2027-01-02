@@ -1,4 +1,4 @@
-import { Children, useContext } from 'react';
+import { Children, isValidElement, useContext } from 'react';
 import { ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -19,8 +19,8 @@ import type {
 
 export function GlassSection({ title, children, footer, dividerIndent = 54, raised, card }: GlassSectionProps) {
   const p = usePaper();
-  const rows = Children.map(children, (row, i) => (
-    <View>
+  const rows = Children.toArray(children).map((row, i) => (
+    <View key={isValidElement(row) ? row.key : i}>
       {i > 0 && (
         <View
           style={{

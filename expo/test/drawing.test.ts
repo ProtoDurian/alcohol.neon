@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { Glob } from 'bun';
+import { dark, light } from '../src/theme/tokens';
 
 // What a phone draws wrong without any error, so it is found here.
 const files = await Promise.all(
@@ -52,4 +53,23 @@ test('the sign-in mark keeps the artwork proportions and the Google SVG keeps it
   expect(page).toContain("phrase(stakes ? 'Stake it.' : NoStakeWords.tagline, p.ink)");
   expect(page).toContain("phrase('Stick to it.', p.link)");
   expect(page).toMatch(/<SvgUri[^>]*google_g\.svg[^>]*width=\{20\} height=\{20\}/);
+});
+
+test('New habit keeps the colours of Flutter, with the see-through part moved from first to last', async () => {
+  const dart = await Bun.file('../lib/features/habit/flow_widgets.dart').text();
+  for (const [name, { flow, flowMuted }] of Object.entries({ _dark: dark, _light: light })) {
+    const ink = dart.split(`${name} = FlowInk._(`)[1].split(');\n')[0];
+    const [solid, glass, line, muted, red, gold] = [...ink.matchAll(/Color\(0x(..)(.{6})\)/g)]
+      .map(([, a, rgb]) => `#${rgb}${a === 'FF' ? '' : a}`.toLowerCase())
+      .slice(name === '_dark' ? 2 : 1);
+    expect({ ...flow, muted: flowMuted }).toEqual({ solid, glass, line, muted, red, gold });
+  }
+  const panel = files.find(f => f.path.endsWith('/PanelHost.tsx'))?.text ?? '';
+  expect(panel).toContain("backgroundColor: '#10101855'");
+});
+
+test('a section draws no line for a row that is not there', () => {
+  // Children.map counts a missing row too: "Add a stake" had a line above it with nothing over that.
+  const list = files.find(f => f.path === 'src/ui/list.tsx')?.text ?? '';
+  expect(list).toContain('Children.toArray(children).map(');
 });

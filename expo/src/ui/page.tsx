@@ -1,7 +1,15 @@
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
-import { type ComponentRef, createContext, useCallback, useRef, useState } from 'react';
-import { Pressable as NativePressable, RefreshControl, type ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ComponentRef, createContext, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Pressable as NativePressable,
+  RefreshControl,
+  type ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -26,7 +34,7 @@ import { useNavigation } from './navigation';
 import { revealOffset } from './reveal';
 import { useModalClose } from './sheets';
 import { AmbientBackdrop, isCupertino, Pressable, usePressScale, useTabTarget } from './surfaces';
-import type { GlassPageProps, GlassTabBarProps } from './types';
+import type { FlowPageProps, GlassPageProps, GlassTabBarProps } from './types';
 
 // Google's Material icons (Apache 2.0), the rounded ones Flutter uses.
 const marks = {
@@ -59,29 +67,8 @@ type Part = ComponentRef<typeof View>;
 /** Scrolls the page until a part of it shows. */
 export const Reveal = createContext<(part: Part | null, edge: 'start' | 'end') => void>(() => {});
 
-export function GlassPage({
-  title,
-  children,
-  modal,
-  tab,
-  dock,
-  floatingActionButton,
-  actions,
-  footer,
-  onRefresh,
-  onBack,
-  modalBack,
-  backScale,
-  onTitleLongPress,
-}: GlassPageProps) {
-  const p = usePaper();
-  const { top, bottom } = useSafeAreaInsets();
-  const ios = isCupertino();
-  const nav = useNavigation();
-  const router = useRouter();
-  const target = useTabTarget();
-  const [refreshing, setRefreshing] = useState(false);
-  const [folding, setFolding] = useState(false);
+/** A page's scrolling, and the way to bring a part of it into view below `inset`. */
+function useReveal(inset: number) {
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler(e => {
     y.value = e.contentOffset.y;
@@ -90,7 +77,6 @@ export function GlassPage({
   const scroll = useAnimatedRef<ScrollView>();
   const frame = useRef<Part>(null);
   const content = useRef(0);
-  const inset = useRef(0);
   const goal = useSharedValue(-1);
   useAnimatedReaction(
     () => goal.value,
@@ -102,7 +88,7 @@ export function GlassPage({
     (part: Part | null, edge: 'start' | 'end') => {
       frame.current?.measureInWindow((_x, top0, _w, height) => {
         part?.measureInWindow((_px, top1, _pw, tall) => {
-          const view = { top: top0 + inset.current, bottom: top0 + height };
+          const view = { top: top0 + inset, bottom: top0 + height };
           const from = y.value;
           const to = revealOffset(from, view, { top: top1, bottom: top1 + tall }, edge, content.current - height);
           if (to === from) return;
@@ -114,8 +100,43 @@ export function GlassPage({
         });
       });
     },
-    [goal, still, y],
+    [goal, inset, still, y],
   );
+  const scrolling = {
+    ref: scroll,
+    onScroll,
+    onScrollBeginDrag: () => cancelAnimation(goal),
+    onContentSizeChange: (_width: number, height: number) => {
+      content.current = height;
+    },
+    scrollEventThrottle: 16,
+  };
+  return { y, scroll, frame, reveal, scrolling };
+}
+
+export function GlassPage({
+  title,
+  children,
+  modal,
+  tab,
+  dock,
+  floatingActionButton,
+  actions,
+  footer,
+  onRefresh,
+  onBack,
+  onTitleLongPress,
+}: GlassPageProps) {
+  const p = usePaper();
+  const { top, bottom } = useSafeAreaInsets();
+  const ios = isCupertino();
+  const nav = useNavigation();
+  const router = useRouter();
+  const target = useTabTarget();
+  const [refreshing, setRefreshing] = useState(false);
+  const [folding, setFolding] = useState(false);
+  const bar = tab ? 0 : ios ? 52 : 56;
+  const { y, frame, reveal, scrolling } = useReveal(top + bar);
   useAnimatedReaction(
     () => y.value > 28,
     (visible, previous) => {
@@ -128,8 +149,6 @@ export function GlassPage({
   const expanded = useAnimatedStyle(() => ({
     opacity: interpolate(y.value, [0, 56 / 1.8], [1, 0], Extrapolation.CLAMP),
   }));
-  const bar = tab ? 0 : ios ? 52 : 56;
-  inset.current = top + bar;
   const modalClose = useModalClose();
   const close = onBack ?? modalClose ?? (() => nav.pop());
   const blur = (
@@ -154,13 +173,7 @@ export function GlassPage({
       <BlurTargetView ref={target} style={{ flex: 1 }}>
         <View ref={frame} collapsable={false} style={{ flex: 1 }}>
           <Animated.ScrollView
-            ref={scroll}
-            onScroll={onScroll}
-            onScrollBeginDrag={() => cancelAnimation(goal)}
-            onContentSizeChange={(_width, height) => {
-              content.current = height;
-            }}
-            scrollEventThrottle={16}
+            {...scrolling}
             contentContainerStyle={{
               flexGrow: 1,
               paddingTop: top + bar,
@@ -215,20 +228,18 @@ export function GlassPage({
               paddingHorizontal: ios ? 16 : 4,
             }}
           >
-            {modalBack ? (
-              <PageBack onTap={modalBack} scale={backScale} />
-            ) : ios && modal ? (
-              <GlassTextButton label="Cancel" onPressed={close} scale={backScale} />
+            {ios && modal ? (
+              <GlassTextButton label="Cancel" onPressed={close} />
             ) : (
-              <PageBack modal={modal} onTap={close} scale={backScale} />
+              <PageBack modal={modal} onTap={close} />
             )}
             <Animated.View style={[{ flex: 1, marginLeft: ios ? 16 : 20, marginRight: 16 }, folded]}>
               <Text
                 numberOfLines={1}
                 style={{
-                  fontSize: ios ? 17 : modalBack ? 20 : 22,
+                  fontSize: ios ? 17 : 22,
                   textAlign: ios ? 'center' : 'left',
-                  fontWeight: ios ? '600' : modalBack ? '500' : '400',
+                  fontWeight: ios ? '600' : '400',
                   color: p.ink,
                 }}
               >
@@ -256,6 +267,96 @@ export function GlassPage({
           {dock}
         </View>
       )}
+    </AmbientBackdrop>
+  );
+}
+/**
+ * New habit's page: the head and the step bar stand above the list, straight on the sky, with no band
+ * behind them. A new `step` starts at its top. Without `onBack` the head has only its title.
+ */
+export function FlowPage({ title, step, steps, onBack, onClose, dock, children }: FlowPageProps) {
+  const p = usePaper();
+  const { top, bottom } = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const ios = isCupertino();
+  const { scroll, frame, reveal, scrolling } = useReveal(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new step is what starts it.
+  useEffect(() => scroll.current?.scrollTo({ y: 0, animated: false }), [scroll, step]);
+  const button = (label: string, icon: keyof typeof marks, size: number, onTap: () => void, round?: boolean) => (
+    <Pressable label={label} onTap={onTap}>
+      <View
+        style={[
+          { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+          round && {
+            borderRadius: 22,
+            borderWidth: 1,
+            borderColor: p.flow.line,
+            backgroundColor: p.flow.glass,
+          },
+        ]}
+      >
+        <Svg width={size} height={size} viewBox="0 0 24 24">
+          <Path fill={p.ink} d={marks[icon]} />
+        </Svg>
+      </View>
+    </Pressable>
+  );
+  const name = (
+    <Text numberOfLines={1} style={{ fontSize: ios ? 17 : 20, fontWeight: ios ? '600' : '500', color: p.ink }}>
+      {title}
+    </Text>
+  );
+  const space = <View style={{ width: 44 }} />;
+  return (
+    <AmbientBackdrop>
+      <View
+        style={{
+          marginTop: top + 8,
+          marginBottom: 8,
+          marginHorizontal: 12,
+          height: 44,
+          flexDirection: 'row',
+          alignItems: 'center',
+        }}
+      >
+        {onBack ? button('Back', ios ? 'chevron' : 'back', ios ? 26 : 24, onBack, ios) : space}
+        <View style={{ flex: 1, marginLeft: ios ? 0 : 10, alignItems: ios ? 'center' : 'flex-start' }}>{name}</View>
+        {onClose ? button('Close', 'close', 23, onClose) : space}
+      </View>
+      {steps && (
+        <View
+          accessible
+          accessibilityLabel={`Step ${step + 1} of ${steps}`}
+          style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 20, paddingBottom: 4 }}
+        >
+          {Array.from({ length: steps }, (_, i) => (
+            <View
+              // biome-ignore lint/suspicious/noArrayIndexKey: the steps never move.
+              key={i}
+              style={{ height: 4, flex: 1, borderRadius: 2, backgroundColor: i <= step ? p.accent : p.flow.line }}
+            />
+          ))}
+        </View>
+      )}
+      <View ref={frame} collapsable={false} style={{ flex: 1 }}>
+        <Animated.ScrollView
+          {...scrolling}
+          contentContainerStyle={{ paddingTop: 12, paddingHorizontal: width <= 360 ? 13 : 18, paddingBottom: 28 }}
+        >
+          <Reveal.Provider value={reveal}>{children}</Reveal.Provider>
+        </Animated.ScrollView>
+      </View>
+      <View
+        style={{
+          borderTopWidth: 1,
+          borderColor: p.flow.line,
+          paddingHorizontal: 16,
+          paddingTop: 9,
+          paddingBottom: Math.max(15, bottom),
+        }}
+      >
+        {dock}
+      </View>
     </AmbientBackdrop>
   );
 }

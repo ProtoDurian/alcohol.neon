@@ -78,7 +78,7 @@ export function PanelHost({ page, panel, onClose }: { page: ReactNode; panel: Pa
         <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
           <Animated.View
             pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { backgroundColor: '#55101018' }, scrim]}
+            style={[StyleSheet.absoluteFill, { backgroundColor: '#10101855' }, scrim]}
           />
           <View pointerEvents="box-none" style={{ flex: 1, justifyContent: 'flex-end', paddingBottom: lift }}>
             <Animated.View
@@ -94,7 +94,7 @@ export function PanelHost({ page, panel, onClose }: { page: ReactNode; panel: Pa
                   // The panel content brings its own 16 px padding.
                   paddingHorizontal: 2,
                   paddingBottom: floating ? 2 : bottom,
-                  boxShadow: '0px 8px 32px #11000000',
+                  boxShadow: '0px 8px 32px #00000011',
                 },
                 panelMotion,
               ]}

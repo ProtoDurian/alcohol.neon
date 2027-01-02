@@ -145,9 +145,16 @@ export type GlassPageProps = {
   footer?: Node;
   onRefresh?: () => Promise<void>;
   onBack?: Tap;
-  modalBack?: Tap;
-  backScale?: number;
   onTitleLongPress?: Tap;
+};
+export type FlowPageProps = {
+  title: string;
+  step: number;
+  steps?: number;
+  onBack?: Tap;
+  onClose?: Tap;
+  dock: Node;
+  children: Node;
 };
 export type GlassIconButtonProps = {
   icon: Node;
