@@ -2,22 +2,23 @@ import { Canvas, Group, ImageShader, useImage, Vertices } from '@shopify/react-n
 import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { useAnimatedReaction, useFrameCallback, useSharedValue } from 'react-native-reanimated';
-import { advance, buffers, type FileData, load, sample, update } from './puppet';
+import { scheduleOnRN } from 'react-native-worklets';
+import { advance, buffers, type FileData, load, sample, update } from '../puppet';
 
 const poses = {
   sitting: {
-    file: require('../assets/wisp-sitting.puppet.json') as FileData,
-    image: require('../assets/wisp-sitting.webp'),
+    file: require('../../assets/wisp-sitting.puppet.json') as FileData,
+    image: require('../../assets/wisp-sitting.webp'),
     clips: ['dream', 'flight', 'wave', 'sway', 'cheer', 'sleepy'],
   },
   crawling: {
-    file: require('../assets/wisp-crawling.puppet.json') as FileData,
-    image: require('../assets/wisp-crawling.webp'),
+    file: require('../../assets/wisp-crawling.puppet.json') as FileData,
+    image: require('../../assets/wisp-crawling.webp'),
     clips: ['crawl', 'rest', 'nap'],
   },
   hanging: {
-    file: require('../assets/wisp-hanging.puppet.json') as FileData,
-    image: require('../assets/wisp-hanging.webp'),
+    file: require('../../assets/wisp-hanging.puppet.json') as FileData,
+    image: require('../../assets/wisp-hanging.webp'),
     clips: ['climb', 'swing', 'nap'],
   },
 } as const;
@@ -27,6 +28,9 @@ type Props = { [K in Pose]: { pose: K; clip: (typeof poses)[K]['clips'][number] 
   still: boolean;
   decorative?: boolean;
   separateBranch?: boolean;
+  semanticLabel?: string;
+  hide?: readonly string[];
+  onLoop?: () => void;
 };
 const branch = ['branch0', 'branch1', 'branch2'];
 const butterfly = ['wingFar', 'bug', 'wingNear'];
@@ -77,10 +81,13 @@ export function Wisp(props: Props) {
 }
 
 function Player(props: Props) {
-  const { pose, clip, width, still, decorative, separateBranch } = props;
+  const { pose, clip, width, still, decorative, separateBranch, hide, onLoop } = props;
   const { file, image: asset } = poses[pose];
   const image = useImage(asset);
-  const rig = useMemo(() => load(file, separateBranch ? [...branch, ...butterfly] : []), [file, separateBranch]);
+  const rig = useMemo(
+    () => load(file, separateBranch ? [...branch, ...butterfly] : [...(hide ?? [])]),
+    [file, separateBranch, hide],
+  );
   const mesh = useSharedValue(() => {
     const out = buffers(rig);
     advance(rig, out, clip, 0, still);
@@ -89,7 +96,10 @@ function Player(props: Props) {
   const frame = useFrameCallback(({ timeSincePreviousFrame }) => {
     mesh.modify(out => {
       'worklet';
+      const duration = rig.clips[clip].duration;
+      const before = out.clip === clip ? Math.floor(out.time / duration) : 0;
       advance(rig, out, clip, (timeSincePreviousFrame ?? 0) / 1000, false);
+      if (onLoop && Math.floor(out.time / duration) > before) scheduleOnRN(onLoop);
       return out;
     });
   }, false);
@@ -124,7 +134,7 @@ function Player(props: Props) {
     <View
       accessible={!decorative}
       accessibilityRole="image"
-      accessibilityLabel={decorative ? undefined : 'Wisp the sloth'}
+      accessibilityLabel={decorative ? undefined : (props.semanticLabel ?? 'Wisp the sloth')}
       importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}
     >
       <Canvas style={{ width, height: stage.h * scale }}>

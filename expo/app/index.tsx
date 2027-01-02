@@ -13,12 +13,12 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line, Path } from 'react-native-svg';
 import { SignIn, useAuth } from '../src/auth/SignIn';
-import { Landing } from '../src/Butterfly';
-import { DaySheet, Faces } from '../src/DaySheet';
 import { Controls, Gallery, useMeasure } from '../src/Measure';
-import { PencilTick } from '../src/PencilTick';
-import { card, hand, Paper, usePaper } from '../src/paper';
-import { Branch, Wisp } from '../src/Wisp';
+import { Landing } from '../src/ui/Butterfly';
+import { DaySheet, Faces } from '../src/ui/DaySheet';
+import { PencilTick } from '../src/ui/PencilTick';
+import { card, hand, Paper, usePaper } from '../src/ui/paper';
+import { Branch, Wisp } from '../src/ui/Wisp';
 
 const habits = [
   {
