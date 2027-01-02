@@ -264,9 +264,18 @@ function ErrorView({
       message={
         <>
           {pose}
-          <Glass radius={28} strong>
+          {/* Solid: the sloth sits behind its edge. */}
+          <View
+            style={{
+              borderRadius: 28,
+              backgroundColor: p.glass,
+              boxShadow: p.dark
+                ? '0px 1px 3px #00000045, 0px 6px 16px -8px #00000099'
+                : '0px 1px 3px #14304a14, 0px 5px 16px -8px #14304a4d',
+            }}
+          >
             {content}
-          </Glass>
+          </View>
         </>
       }
     />

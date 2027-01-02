@@ -30,6 +30,7 @@ import { PushService } from '../../services/pushService';
 import { useSession } from '../../session/hooks';
 import { glassMotion, usePaper } from '../../theme';
 import {
+  AmbientBackdrop,
   ErrorCard,
   ErrorPage,
   Glass,
@@ -55,7 +56,7 @@ import { BillingNotices } from '../subscription/billingNotices';
 import { PlanHint } from '../subscription/planHint';
 import { tierLabel } from '../subscription/tier';
 import { showUpgradeSheet } from '../subscription/upgradeSheet';
-import { VisitController } from '../visit/visitController';
+import { type VisitController, visitsOf } from '../visit/visitController';
 import { Flight } from './Celebration';
 import { DashboardController } from './dashboardController';
 import { HabitRow } from './HabitRow';
@@ -221,7 +222,7 @@ function LiveToday() {
   return <LiveDashboard key={session.generation} session={session} />;
 }
 function LiveDashboard({ session }: { session: ReturnType<typeof useSession> }) {
-  const [visits] = useState(() => new VisitController(session));
+  const [visits] = useState(() => visitsOf(session));
   useSyncExternalStore(visits.subscribe, visits.snapshot);
   const links = useNfcDeepLinkService();
   return <Dashboard live={{ session, visits, links }} />;
@@ -605,7 +606,15 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
     void impactAsync(ImpactFeedbackStyle.Medium);
     await c.act(h, 'tick');
   }
-  if (c.error) return <ErrorPage problem={c.error} screen="today" doing="open Today" onRetry={() => c.load()} />;
+  if (c.error)
+    return (
+      <AmbientBackdrop>
+        {/* In the middle of what the status bar and the tab bar leave free. */}
+        <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + 56 }}>
+          <ErrorPage problem={c.error} screen="today" doing="open Today" onRetry={() => c.load()} />
+        </View>
+      </AmbientBackdrop>
+    );
   if (!ready) return <GlassLoadingScreen />;
   const add = () => {
     void impactAsync(ImpactFeedbackStyle.Light);

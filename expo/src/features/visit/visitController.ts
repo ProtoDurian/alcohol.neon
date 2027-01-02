@@ -202,3 +202,15 @@ export class VisitController extends Changes {
     this.notify();
   }
 }
+
+const shared = new WeakMap<object, { generation: number; visits: VisitController }>();
+/** Today, Me and the visit sheet share one count: what one waits for, the others wait for too. */
+export function visitsOf(session: Session & Pick<SessionController, 'generation'>): VisitController {
+  const { generation } = session;
+  let known = shared.get(session);
+  if (known?.generation !== generation) {
+    known = { generation, visits: new VisitController(session) };
+    shared.set(session, known);
+  }
+  return known.visits;
+}

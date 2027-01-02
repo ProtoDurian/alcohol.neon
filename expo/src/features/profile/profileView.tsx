@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -39,7 +39,7 @@ import { openDevConfig } from '../dev/devConfigView';
 import { confirmStorePlanBeforeDelete } from '../subscription/deleteWarning';
 import { HintStore } from '../subscription/hintStore';
 import { subscriptionControllerFor } from '../subscription/subscriptionController';
-import { VisitController } from '../visit/visitController';
+import { visitsOf } from '../visit/visitController';
 import { Icon, Tile } from './icons';
 import { PlanStage } from './planStage';
 import { firstName } from './planStageRules';
@@ -60,14 +60,13 @@ export function ProfileView({ tab = false }: { tab?: boolean }) {
   const [error, setError] = useState<Problem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [owed, setOwed] = useState({ amount: 0, currency: null as string | null });
-  const [visits, setVisits] = useState<VisitController | null>(null);
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const visits = visitsOf(session);
+  useSyncExternalStore(visits.subscribe, visits.snapshot);
   const plan = useMemo(() => subscriptionControllerFor(session), [session, session.userId]);
   const hints = useMemo(() => new HintStore(session.userId), [session.userId]);
   const taps = useRef({ count: 0, timer: undefined as ReturnType<typeof setTimeout> | undefined });
   useEffect(() => () => plan?.dispose(), [plan]);
   useEffect(() => () => clearTimeout(taps.current.timer), []);
-  useEffect(() => visits?.subscribe(redraw), [visits]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -84,10 +83,8 @@ export function ProfileView({ tab = false }: { tab?: boolean }) {
   // Today keeps these up to date, so read what it saved each time Me shows.
   useFocusEffect(
     useCallback(() => {
-      const next = new VisitController(session);
-      setVisits(next);
-      void next.refresh();
       const uid = session.userId;
+      if (uid) void visits.open();
       if (uid)
         void session.cache.load(uid).then(saved => {
           setOwed({
@@ -95,7 +92,7 @@ export function ProfileView({ tab = false }: { tab?: boolean }) {
             currency: saved?.overview.habits?.[0]?.stake.currency ?? null,
           });
         });
-    }, [session]),
+    }, [session, visits]),
   );
 
   function onNameTap() {
@@ -182,7 +179,7 @@ export function ProfileView({ tab = false }: { tab?: boolean }) {
         controller={plan}
         store={hints}
         name={firstName(claims?.name) ?? (username || null)}
-        daysUsed={visits?.daysUsed ?? null}
+        daysUsed={visits.daysUsed}
       >
         <PaperCard>
           <View style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
@@ -229,12 +226,10 @@ export function ProfileView({ tab = false }: { tab?: boolean }) {
           )}
         </PaperCard>
       </PlanStage>
-      {visits && (
-        <VisitRow
-          days={visits.loading ? null : (visits.streak?.current ?? 0)}
-          onTap={() => nav.push('visit', { visits })}
-        />
-      )}
+      <VisitRow
+        days={visits.loading ? null : (visits.streak?.current ?? 0)}
+        onTap={() => nav.push('visit', { visits })}
+      />
       <GlassSection title="Checking off" raised>
         <GlassRow
           leading={<Tile name="run" tint="strava" />}

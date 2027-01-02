@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { formatStandardDate } from '../../src/core/dateFormat';
 import { Err, Ok, Problem } from '../../src/core/problem';
-import { VisitController, VisitGreeting } from '../../src/features/visit/visitController';
+import { VisitController, VisitGreeting, visitsOf } from '../../src/features/visit/visitController';
 import {
   computeVisitStreak,
   plusDays,
@@ -117,14 +117,17 @@ function fake() {
             })),
           ),
   };
-  const launch = () =>
-    new VisitController(
-      { visits, vacations, userId: 'qa1', config: { timezone: 'Asia/Singapore' } },
-      () => clock.date,
-      storage,
-    );
-  return { clock, dates, calls, away, launch };
+  const session = { visits, vacations, userId: 'qa1', config: { timezone: 'Asia/Singapore' } };
+  const launch = () => new VisitController(session, () => clock.date, storage);
+  return { clock, dates, calls, away, session, launch };
 }
+test('Today and Me share one count until the next sign-in', () => {
+  const session = { ...fake().session, generation: 1 };
+  const today = visitsOf(session);
+  expect(visitsOf(session)).toBe(today);
+  session.generation = 2;
+  expect(visitsOf(session)).not.toBe(today);
+});
 test('same day, next open and restart', async () => {
   const f = fake(),
     v = f.launch();

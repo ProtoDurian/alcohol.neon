@@ -263,6 +263,12 @@ export const scenes: Scene[] = [
     },
   }),
   scene('visit-load', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }], ...waits('Visit/user-1') }),
+  // A new phone has nothing of its own to show yet.
+  scene('visit-new-phone', 'me', [0, ...sheet], {
+    do: [tap(300, 'Visit streak')],
+    visits: 'none',
+    ...waits('Visit/user-1', 'Visit/user-1/streak'),
+  }),
   scene('visit-first', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }], data: visited(1, 1), visits: 'none' }),
   scene('visit-back', 'today', sheet, {
     do: [{ at: 300, act: 'open-visit' }],
@@ -296,6 +302,13 @@ export const scenes: Scene[] = [
   scene('load-edit-habit', 'edit-habit', loading, waits('Habit/user-1/h1')),
   scene('load-settings', 'settings', loading, waits('Configuration/me')),
   scene('load-tap', 'tap-complete', loading, waits('NfcTag/user-1/abc123')),
+  // No answer is a 404: the page that says so.
+  ...(
+    [
+      ['today', 'Habit/user-1/overview'],
+      ['owed', 'Penalty/user-1/owed'],
+    ] as const
+  ).map(([page, path]) => scene(`error-${page}`, page, [17, 300, 1000], { data: { [path]: undefined } })),
   ...clips.map(clip =>
     scene(
       `clip-${clip}`,
