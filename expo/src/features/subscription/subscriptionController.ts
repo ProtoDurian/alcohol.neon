@@ -434,3 +434,36 @@ export class SubscriptionController {
     this.notify();
   }
 }
+
+import { useEffect, useMemo, useReducer } from 'react';
+import { AppConfig } from '../../config/appConfig';
+import { RevenueCatBilling } from '../../services/storeBilling';
+import { StoreStorefrontService } from '../../services/storefrontService';
+import type { SessionController } from '../../session/controller';
+
+export function subscriptionControllerFor(session: SessionController) {
+  if (!session.userId) return null;
+  return new SubscriptionController({
+    repository: session.subscriptions,
+    storefront: new StoreStorefrontService(),
+    store: new RevenueCatBilling(),
+    userId: session.userId,
+    protections: session.protections,
+    showStoreErrors: () => AppConfig.current.landscape === 'pichu',
+    ios: (require('react-native') as typeof import('react-native')).Platform.OS === 'ios',
+  });
+}
+export function useSubscriptionController(injected?: SubscriptionController | null) {
+  const { useSession } = require('../../session/hooks') as typeof import('../../session/hooks');
+  const session = useSession();
+  const controller = useMemo(() => injected ?? subscriptionControllerFor(session), [injected, session, session.userId]);
+  const [, redraw] = useReducer(n => n + 1, 0);
+  useEffect(() => {
+    const unsubscribe = controller?.subscribe(redraw);
+    return () => {
+      unsubscribe?.();
+      if (!injected) controller?.dispose();
+    };
+  }, [controller, injected]);
+  return controller;
+}
