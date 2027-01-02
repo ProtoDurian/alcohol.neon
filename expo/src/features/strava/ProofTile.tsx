@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Problem } from '../../core/problem';
 import { useSession } from '../../session/hooks';
-import { ErrorCard, Glass, GlassRow, GlassTextButton, useNavigation } from '../../ui';
+import { usePaper } from '../../theme';
+import { ErrorCard, Glass, GlassRow, Pressable, useNavigation } from '../../ui';
+import { Icon } from '../profile/icons';
 import { tierLabel, tierMeets } from '../subscription/tier';
 import { activityLabel } from './activities';
 import { loadProof, saveProof } from './proof';
 
 export function ProofTile({ habitId }: { habitId: string }) {
+  const p = usePaper();
   const session = useSession();
   const uid = session.userId;
   const nav = useNavigation();
@@ -73,14 +76,17 @@ export function ProofTile({ habitId }: { habitId: string }) {
         ? 'Connect Strava to check this habit off from your activities'
         : 'Off. Tap to pick the activities that count.';
   return (
-    <Glass>
+    <Glass style={{ marginBottom: 8 }}>
       <GlassRow
+        leading={<Icon name={allowed ? 'run' : 'lock'} size={24} color="#fc4c02" />}
         title="Complete with Strava"
         subtitle={subtitle}
         onTap={saving ? undefined : open}
         trailing={
           bound && !saving ? (
-            <GlassTextButton label="Stop using Strava" onPressed={() => save([])} scale={0.9} />
+            <Pressable label="Stop using Strava" onTap={() => save([])} scale={0.9} style={{ padding: 6 }}>
+              <Icon name="closeRound" size={20} color={p.muted} />
+            </Pressable>
           ) : undefined
         }
       />

@@ -383,7 +383,7 @@ w.act_ = (act: string, to?: string) => {
       throw new Error(
         `Nothing to tap says ${text}: ${all.flatMap(e => e.getAttribute('aria-label') ?? []).join(' | ')}`,
       );
-    if (text === 'Complete with Strava') found.scrollIntoView({ block: 'center' });
+    if (text === 'Complete with Strava') found.scrollIntoView({ block: 'start' });
     const r = found.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   }

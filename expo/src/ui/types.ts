@@ -145,6 +145,7 @@ export type GlassPageProps = {
   footer?: Node;
   onRefresh?: () => Promise<void>;
   onBack?: Tap;
+  modalBack?: Tap;
   backScale?: number;
   onTitleLongPress?: Tap;
 };
