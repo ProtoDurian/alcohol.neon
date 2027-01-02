@@ -17,6 +17,7 @@ import {
   useNavigation,
   useScreenParams,
 } from '../../ui';
+import { bundledTimezones } from '../settings/timezoneList';
 import { showUpgradeSheet } from '../subscription/upgradeSheet';
 import { dateOnly, plusDays } from '../visit/visitStreak';
 import { dateRange, days, daysLabel, longDate, timezoneLabel } from './dates';
@@ -139,11 +140,7 @@ export function VacationCreate() {
     void deviceTimezone().then(zone => {
       const local = zone ?? 'UTC';
       setTimezone(local);
-      try {
-        setTimezones([...new Set([local, 'UTC', ...Intl.supportedValuesOf('timeZone')])].sort());
-      } catch {
-        setTimezones([local]);
-      }
+      setTimezones([...new Set([local, 'UTC', ...bundledTimezones()])].sort());
     });
   }, [c, params.controller]);
   function tap(d: Date) {
