@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# "node" for Gradle, answered by Bun. Bun drops the first word after --eval CODE; give it a spare one.
+# Bun drops the first argument after eval or print code. Keep Gradle and CocoaPods arguments intact.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 out=()
@@ -10,6 +10,6 @@ for a in "$@"; do
     out+=(spare)
     spare=2
   fi
-  if [[ $spare == 0 && ($a == --eval || $a == -e) ]]; then spare=1; fi
+  if [[ $spare == 0 && ($a == --eval || $a == -e || $a == --print || $a == -p) ]]; then spare=1; fi
 done
 exec -a node "$here/bun-real" "${out[@]}"

@@ -11,7 +11,9 @@ The app runs on Hermes.
 
 Gradle and CocoaPods call `node` by name. Nix provides that command through
 `scripts/wrapper.sh`, which runs Bun and inserts a spare argument after
-`-e CODE` or `--eval CODE`. Bun 1.4.5 drops that argument.
+`-e CODE`, `--eval CODE`, `-p CODE` or `--print CODE`. Bun 1.4.5 drops that argument.
+The React Native and Hermes podspecs use `-p` to resolve React Native from
+the directory passed as `process.argv[1]`.
 
 The CI script removes other directories containing `node` from PATH and
 checks that the shim reports Bun 1.4.5 before installing dependencies.
