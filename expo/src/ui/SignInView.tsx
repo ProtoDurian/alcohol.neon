@@ -1,0 +1,432 @@
+import { useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import {
+  BackHandler,
+  Keyboard,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+import { device } from '../auth/device';
+import { type Method, offlineText } from '../auth/logto';
+import { isValidUsername, usernameProblem } from '../auth/usernameRules';
+import { AppConfig } from '../config/appConfig';
+import { NoStakeWords } from '../config/features';
+import { hand, textTheme, usePaper } from '../theme';
+import { HabitArt } from './art';
+import { GlassButton, GlassTextButton, PaperButton } from './controls';
+import { FindAccount } from './FindAccount';
+import { useLogin } from './login';
+import { BrandMark, Wisp } from './mascot';
+import { useSheets } from './sheets';
+import { logoTaps, resendTime, validEmail } from './signInRules';
+import { AmbientBackdrop } from './surfaces';
+import { WispHill } from './WispHill';
+
+type Login = ReturnType<typeof useLogin>;
+type Question = NonNullable<Login['question']>;
+type Switch = Method | 'appleEmail';
+
+function SignInLanding({
+  start,
+  method,
+  stakes,
+}: {
+  start: (method: Method) => void;
+  method?: Method;
+  stakes: boolean;
+}) {
+  const { state, auth } = useLogin();
+  const p = usePaper();
+  const router = useRouter();
+  const taps = useRef({ last: 0, taps: 0 });
+  const insets = useSafeAreaInsets();
+  const config = AppConfig.current;
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (state.status === 'signedOut') setNotice(auth.takeSignedOutNotice());
+  }, [auth, state.status]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const busy = state.status === 'busy';
+  const issue =
+    'offline' in state && state.offline ? offlineText : state.status === 'failed' ? 'Sign-in failed. Try again.' : null;
+  const tap = () => {
+    taps.current = logoTaps(taps.current, Date.now());
+    if (!taps.current.taps) router.push('/dev-config');
+  };
+  const button = (kind: Method, icon: React.ReactNode) => (
+    <PaperButton
+      kind={kind}
+      label={`Continue with ${kind === 'apple' ? 'Apple' : kind === 'google' ? 'Google' : 'email'}`}
+      busy={busy && method === kind}
+      onPressed={busy ? undefined : () => start(kind)}
+      leading={icon}
+    />
+  );
+  return (
+    <ScrollView
+      contentContainerStyle={{
+        flexGrow: 1,
+        paddingHorizontal: 24,
+        paddingTop: insets.top,
+        paddingBottom: insets.bottom + 10,
+      }}
+    >
+      <View style={{ flex: 9, minHeight: 16 }} />
+      <Pressable onPress={tap}>
+        <BrandMark wisp={175} wordmark={46} />
+      </Pressable>
+      <Text style={[hand, { fontSize: 25, lineHeight: 30, marginTop: 16, color: p.ink, textAlign: 'center' }]}>
+        Prove it.{' '}
+        <Text style={{ color: p.accent }}>{stakes ? 'Stake it.' : NoStakeWords.tagline.replace(' ', ' ')}</Text>{' '}
+        <Text style={{ color: p.link }}>Stick to it.</Text>
+      </Text>
+      <View style={{ flex: 14, minHeight: 50 }} />
+      <View style={{ gap: 16 }}>
+        {issue && (
+          <Text accessibilityLiveRegion="polite" style={[textTheme.titleSmall, { color: p.raisedError }]}>
+            {issue}
+          </Text>
+        )}
+        {state.status === 'retry' ? (
+          <>
+            <GlassButton label="Retry session" onPressed={() => void auth.restore()} />
+            <GlassTextButton label="Sign in again" onPressed={() => void auth.signOut()} />
+          </>
+        ) : !config.socialSignIn ? (
+          <GlassButton label="Sign in" busy={busy} onPressed={() => start('email')} />
+        ) : (
+          <>
+            {device.apple &&
+              button(
+                'apple',
+                <Svg width={13} height={16} viewBox="0 0 13 16">
+                  <Path
+                    fill="#000"
+                    d="M9.7 0C9.9 1.7 8.4 3.7 6.5 3.6C6.3 1.9 7.8 0.2 9.7 0ZM12.3 5.4C9.2 7.3 10.4 10.5 13 11.4C12.6 12.8 10.9 16 9.4 16C8.4 16 7.9 15.4 6.7 15.4C5.6 15.4 5 16 4.1 16C2.4 16 0 11.9 0 8.6C0 5.7 1.7 4 3.8 4C4.8 4 5.8 4.7 6.5 4.7C7.2 4.7 8.1 4 9.3 4C10.6 4 11.7 4.6 12.3 5.4Z"
+                  />
+                </Svg>,
+              )}
+            {device.google && button('google', <HabitArt asset={require('../../assets/google_g.svg')} size={20} />)}
+            {button(
+              'email',
+              <Svg width={22} height={22}>
+                <Path d="M2 4H20V18H2Z M2 5L11 12L20 5" stroke={p.ink} strokeWidth={1.8} fill="none" />
+              </Svg>,
+            )}
+          </>
+        )}
+      </View>
+      {notice && (
+        <Text accessibilityLiveRegion="polite" style={{ color: p.ink, textAlign: 'center', marginTop: 12 }}>
+          {notice}
+        </Text>
+      )}
+      {config.landscape !== 'raichu' && (
+        <Text style={{ fontSize: 12, marginTop: 24, color: p.environment, textAlign: 'center' }}>
+          Environment: {config.landscape}
+        </Text>
+      )}
+    </ScrollView>
+  );
+}
+
+function CodeField({ value, change, disabled }: { value: string; change: (value: string) => void; disabled: boolean }) {
+  const p = usePaper();
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
+      {['a', 'b', 'c', 'd', 'e', 'f'].map((key, index) => (
+        <View
+          key={key}
+          style={{
+            flex: 1,
+            maxWidth: 48,
+            aspectRatio: 0.8,
+            marginLeft: index === 3 ? 8 : 0,
+            borderRadius: 10,
+            backgroundColor: p.strongFill,
+            borderColor: index === value.length ? p.accent : p.edge,
+            borderWidth: 1.5,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ color: p.ink, fontSize: 26, fontWeight: '600' }}>{value[index]}</Text>
+        </View>
+      ))}
+      <TextInput
+        accessibilityLabel="6-digit code"
+        value={value}
+        autoFocus={!disabled}
+        editable={!disabled}
+        maxLength={6}
+        keyboardType="number-pad"
+        autoComplete="one-time-code"
+        textContentType="oneTimeCode"
+        onChangeText={change}
+        style={{ position: 'absolute', inset: 0, opacity: 0 }}
+      />
+    </View>
+  );
+}
+
+function PromptView({
+  question,
+  method,
+  switchTo,
+  hint,
+}: {
+  question: Question;
+  method?: Method;
+  switchTo: (method: Switch) => void;
+  hint: boolean;
+}) {
+  const p = usePaper();
+  const sheets = useSheets();
+  const { top, bottom } = useSafeAreaInsets();
+  const { height, fontScale } = useWindowDimensions();
+  const { kind, linking, unsent, answer, cancel, resendAt } = question;
+  const code = kind === 'code';
+  const username = kind === 'username';
+  const email = kind === 'email';
+  const [value, setValue] = useState(question.draft ?? '');
+  const [changed, setChanged] = useState(false);
+  const [focused, setFocused] = useState(true);
+  const [now, setNow] = useState(Date.now);
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => {
+    setChanged(false);
+    setNow(Date.now());
+    if (code && question.message !== offlineText) setValue('');
+  }, [question, code]);
+  const wait = Math.max(0, Math.ceil(((resendAt ?? 0) - now) / 1000));
+  const message = changed ? undefined : question.message;
+  const problem = username
+    ? (usernameProblem(value) ?? (message === 'That username is taken.' ? 'That name is taken. Try another.' : message))
+    : invalid
+      ? 'Check your email address.'
+      : message;
+  const title = username
+    ? 'Choose a username'
+    : email
+      ? 'What’s your email?'
+      : linking
+        ? `Link ${method === 'apple' ? 'Apple' : 'Google'} to your account`
+        : 'Enter your code';
+  const back = () => (code && !linking ? answer('change') : cancel());
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      back();
+      return true;
+    });
+    return () => listener.remove();
+  });
+  useEffect(() => {
+    if (!wait) return;
+    const timer = setTimeout(() => setNow(Date.now()), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+  const find = async (apple = false) => {
+    Keyboard.dismiss();
+    const pick = await sheets.showGlassSheet<Switch>(<FindAccount apple={apple} />);
+    if (pick) switchTo(pick);
+  };
+  const change = (text: string) => {
+    if (code && !/^[0-9]*$/.test(text)) return;
+    setValue(text);
+    setChanged(true);
+    setInvalid(false);
+    if (username) question.keepDraft(text);
+    if (code && !unsent && /^[0-9]{6}$/.test(text)) answer(text);
+  };
+  const submit = () => {
+    if (email && !validEmail(value)) {
+      setInvalid(true);
+      return;
+    }
+    if (username && (!isValidUsername(value) || (problem && message !== offlineText))) return;
+    if (value.trim()) answer(value);
+  };
+  const retry = message === offlineText;
+  if (kind === 'retry')
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16 }}>
+        <Text style={{ color: p.ink }}>{message}</Text>
+        <GlassButton label="Check code again" onPressed={() => answer('retry')} />
+        <GlassTextButton label="Cancel" onPressed={cancel} />
+      </View>
+    );
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingTop: top + 8, paddingBottom: bottom + 12, flexGrow: 1 }}
+      >
+        {!username && (
+          <View style={{ alignSelf: 'flex-start', paddingHorizontal: 12 }}>
+            <GlassTextButton label="Back" onPressed={back} />
+          </View>
+        )}
+        {!username && (
+          <WispHill
+            code={code}
+            hidden={height < 460 || fontScale >= 1.5}
+            word={problem ?? (focused ? (code ? 'Code' : 'Email') : undefined)}
+            error={!!problem}
+          />
+        )}
+        <View style={{ paddingHorizontal: 24, gap: 12 }}>
+          <Text style={[textTheme.headlineMedium, { color: p.ink, fontWeight: '700' }]}>{title}</Text>
+          {username && (
+            <Text style={[textTheme.bodyLarge, { color: p.muted }]}>Friends can find you by this name.</Text>
+          )}
+          {code ? (
+            <>
+              <Text style={[textTheme.bodyLarge, { color: p.ink }]}>
+                {unsent ? 'We’ll send a code to ' : linking ? 'We sent a code to ' : 'We sent it to '}
+                <Text style={{ fontWeight: '700' }}>{question.email}</Text>.{' '}
+                {!linking && (
+                  <Text
+                    accessibilityRole="link"
+                    accessibilityLabel="Change email"
+                    style={{ color: p.link, textDecorationLine: 'underline' }}
+                    onPress={back}
+                  >
+                    Change
+                  </Text>
+                )}
+              </Text>
+              <CodeField value={value} change={change} disabled={!!unsent} />
+            </>
+          ) : (
+            <>
+              {email && <Text style={[textTheme.titleSmall, { color: p.ink }]}>Email</Text>}
+              <TextInput
+                autoFocus
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType={email ? 'email-address' : 'default'}
+                accessibilityLabel={email ? 'Email' : 'Username'}
+                placeholder={email ? 'name@email.com' : 'Username'}
+                placeholderTextColor={p.muted}
+                value={value}
+                onChangeText={change}
+                onSubmitEditing={submit}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                style={{
+                  backgroundColor: p.strongFill,
+                  color: p.ink,
+                  fontSize: 18,
+                  paddingHorizontal: 16,
+                  minHeight: 52,
+                  borderRadius: 13,
+                  borderWidth: 1.5,
+                  borderColor: problem ? p.raisedError : p.edge,
+                }}
+              />
+              {username && (
+                <Text style={[textTheme.bodyMedium, { color: p.muted }]}>
+                  3–20 letters, numbers or _. Don’t start with a number.
+                </Text>
+              )}
+            </>
+          )}
+          {problem ? (
+            <Text accessibilityLiveRegion="polite" style={[textTheme.titleSmall, { color: p.raisedError }]}>
+              {problem}
+            </Text>
+          ) : (
+            email && <Text style={[textTheme.bodyLarge, { color: p.muted }]}>We’ll send you a 6-digit code.</Text>
+          )}
+          {email && hint && (
+            <Text style={[textTheme.bodyLarge, { color: p.muted }]}>
+              Hidden Apple emails end in{'\n'}@privaterelay.appleid.com
+            </Text>
+          )}
+          {email && Platform.OS !== 'ios' && (
+            <Text style={[textTheme.bodyLarge, { color: p.muted }]}>
+              Joined with Apple?{' '}
+              <Text onPress={() => void find(true)} style={{ color: p.link, textDecorationLine: 'underline' }}>
+                Find your email
+              </Text>
+            </Text>
+          )}
+          {code ? (
+            <>
+              {retry && value.length === 6 && <GlassButton label="Check code again" onPressed={() => answer(value)} />}
+              {wait > 0 ? (
+                <Text style={{ color: p.muted, textAlign: 'center' }}>Send a new code in {resendTime(wait)}</Text>
+              ) : (
+                <GlassButton label={unsent ? 'Send code' : 'Send a new code'} onPressed={() => answer('')} />
+              )}
+              {Platform.OS === 'ios' && (
+                <GlassTextButton
+                  label="Open email app"
+                  onPressed={() => void Linking.openURL('message://').catch(() => {})}
+                />
+              )}
+              <Text style={{ color: p.muted, textAlign: 'center' }}>No email? Check your spam folder.</Text>
+            </>
+          ) : (
+            <GlassButton
+              label={retry ? 'Try again' : email ? 'Send code' : 'Continue'}
+              onPressed={
+                value.trim() && (email || (isValidUsername(value) && (!problem || retry))) ? submit : undefined
+              }
+            />
+          )}
+          {username && (
+            <GlassTextButton
+              label={method === 'email' ? 'Already have an account?' : 'Use another account'}
+              onPressed={method === 'email' ? () => void find() : cancel}
+            />
+          )}
+        </View>
+        {username && (
+          <View style={{ marginTop: 'auto', alignItems: 'center' }}>
+            <Wisp clip="lookAround" width={130} />
+          </View>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+export function SignInView({ stakes = false }: { stakes?: boolean }) {
+  const { question, auth, ask } = useLogin();
+  const p = usePaper();
+  const [method, setMethod] = useState<Method>();
+  const [hint, setHint] = useState(false);
+  function start(pick: Switch) {
+    const next = pick === 'appleEmail' ? 'email' : pick;
+    setMethod(next);
+    setHint(pick === 'appleEmail');
+    void auth.signIn(next, ask);
+  }
+  function switchTo(pick: Switch) {
+    question?.cancel();
+    setTimeout(() => start(pick), 0);
+  }
+  return (
+    <AmbientBackdrop accent={p.accent}>
+      {question ? (
+        <PromptView key={question.kind} question={question} method={method} switchTo={switchTo} hint={hint} />
+      ) : (
+        <SignInLanding start={start} method={method} stakes={stakes} />
+      )}
+    </AmbientBackdrop>
+  );
+}
