@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Text, View } from 'react-native';
 import type { StravaConnectionRes, StravaConnectUrlRes } from '../../api/zinc';
 import { Problem } from '../../core/problem';
 import { useSession } from '../../session/hooks';
@@ -158,7 +158,7 @@ export default function StravaView() {
             </Text>
             {!connected && allowed && <ConnectWithStrava connect={busy ? undefined : connect} />}
             {waiting && <GlassFooter text="Finish in Strava, then come back here." />}
-            {busy && <AppLoader size={20} />}
+            {busy && <ActivityIndicator size={20} color={p.accent} style={{ marginTop: 12 }} />}
           </Glass>
           {!connected && !allowed && (
             <GlassSection title="Plan">

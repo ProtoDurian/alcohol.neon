@@ -250,7 +250,6 @@ export type ErrorPageProps = {
   actionLabel?: string;
 };
 export type BrandMarkProps = { wisp?: number; wordmark?: number };
-export type AppLoaderProps = { size?: number };
 export type GlassLoadingScreenProps = { launch?: boolean };
 export type WispProps = {
   paused?: boolean;

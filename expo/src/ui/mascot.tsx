@@ -11,14 +11,7 @@ import Animated, {
 import { usePaper } from '../theme';
 import { MotionEnabled, useReducedMotion } from './motion';
 import { AmbientBackdrop } from './surfaces';
-import type {
-  AppLoaderProps,
-  BrandMarkProps,
-  GlassLoadingScreenProps,
-  WispBranchProps,
-  WispClip,
-  WispProps,
-} from './types';
+import type { BrandMarkProps, GlassLoadingScreenProps, WispBranchProps, WispClip, WispProps } from './types';
 import { Branch, Puppet } from './Wisp';
 
 const clips = {
@@ -81,7 +74,7 @@ export function BrandMark({ wisp = 200, wordmark = 54 }: BrandMarkProps) {
     </View>
   );
 }
-export function AppLoader({ size = 140 }: AppLoaderProps) {
+export function AppLoader() {
   const active = useContext(MotionEnabled);
   const still = useReducedMotion();
   const [show, setShow] = useState(false);
@@ -138,7 +131,7 @@ export function AppLoader({ size = 140 }: AppLoaderProps) {
           accessible
           accessibilityRole="image"
           accessibilityLabel="Loading"
-          style={[{ width: 140, height: 140, transform: [{ scale: size / 140 }] }, fade]}
+          style={[{ width: 140, height: 140 }, fade]}
         >
           <Animated.Image
             source={require('../../assets/wisp_loader_body.webp')}

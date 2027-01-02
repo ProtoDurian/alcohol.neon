@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { useSession } from '../../session/hooks';
-import { AppLoader, GlassButton, GlassFooter, GlassRow, GlassTextButton, useNavigation } from '../../ui';
+import { usePaper } from '../../theme';
+import { GlassButton, GlassFooter, GlassRow, GlassTextButton, useNavigation } from '../../ui';
 import { cancelScan } from '../nfc/nfcService';
 import { type NfcState, TagScanner } from '../nfc/tagScanner';
 import { ActivityList } from '../strava/ActivityChooser';
@@ -14,6 +15,7 @@ const scanner = new TagScanner();
 type Sticker = Awaited<ReturnType<TagScanner['scan']>>;
 export function StickerPanel({ draft, state, change }: { draft: HabitDraft; state: NfcState; change: () => void }) {
   const session = useSession();
+  const p = usePaper();
   const close = usePanelClose();
   const [scan, setScan] = useState<Sticker>();
   const [busy, setBusy] = useState(false);
@@ -47,8 +49,10 @@ export function StickerPanel({ draft, state, change }: { draft: HabitDraft; stat
       <GlassRow title="NFC tag" trailing={<GlassTextButton label="Cancel" onPressed={close} />} />
       {busy ? (
         <>
-          <AppLoader size={30} />
-          <GlassFooter text="Hold your phone near the sticker." />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 }}>
+            <ActivityIndicator size={22} color={p.accent} />
+            <Text style={{ flexShrink: 1, color: p.ink, fontWeight: '600' }}>Hold your phone near the sticker.</Text>
+          </View>
           <GlassTextButton label="Cancel scan" onPressed={cancelScan} />
         </>
       ) : id ? (
