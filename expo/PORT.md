@@ -130,10 +130,10 @@ Import from `src/theme` and `src/ui` under `expo/`. Node means ReactNode, Tap me
 ### Theme
 
 - `useAppearance()` returns `{mode: 'system' | 'light' | 'dark', set(mode): Promise<void>}` for device preferences.
-- `usePaper()` and `useGlass()` return dark, background, glass, ink, muted, text, pop, link, flame, accent, onAccent, fill, strongFill, highlight, edge, separator, track, sheet, warmGlow, coolGlow, dash, raisedError, environment, rim and the Material colour scheme.
-- `appColour` is Sky. `appColors` supplies brandTeal, money, moneyDark, freeze, freezeDark, streak, best, vacation, fail.
+- `usePaper()` returns dark, background, glass, ink, muted, text, pop, link, flame, accent, onAccent, fill, strongFill, highlight, edge, separator, track, sheet, warmGlow, coolGlow, dash, raisedError, environment, rim and the Material colour scheme.
+- `appColors` supplies brandTeal, money, moneyDark, freeze, freezeDark, streak, best, vacation, fail.
 - `textTheme` has display, headline, title, body and label styles in Large, Medium and Small. `hand` is Gaegu Bold.
-- `alpha(hex, opacity)`, `gradientFor(id?)`, `habitPalette`, `paperTints` and `glassMotion` supply the shared theme values.
+- `alpha(hex, opacity)`, `habitPalette`, `paperTints` and `glassMotion` supply the shared theme values.
 - `useReducedMotion()` and `isCupertino()` return booleans.
 
 ### Widgets
@@ -144,7 +144,6 @@ Import from `src/theme` and `src/ui` under `expo/`. Node means ReactNode, Tap me
 - `PaperCard({ children:Node; radius?:number; padding?:number; gradient?:string[]; color?:string; style?:StyleProp<ViewStyle> })`
 - `PaperTile({ icon:Node; tint:keyof typeof paperTints })`
 - `ProgressRing({ value:number; size?:number; stroke?:number; track?:string; child?:Node; children?:Node })`
-- `Appear({ index?:number; sliver?:boolean; children:Node })`
 - `Pressable({ children:Node; onTap?:Tap; scale?:number; label?:string; onLongPress?:Tap; style?:StyleProp<ViewStyle> })`
 - `GlassPage({ title:string; children:Node; modal?:boolean; tab?:boolean; dock?:Node; floatingActionButton?:Node; actions?:Node; footer?:Node; onRefresh?:()=>Promise<void>; onBack?:Tap; onTitleLongPress?:Tap })`
 - `GlassIconButton({ icon:Node; label:string; onTap:Tap; size?:number; dimension?:number })`
@@ -155,8 +154,6 @@ Import from `src/theme` and `src/ui` under `expo/`. Node means ReactNode, Tap me
 - `GlassFooter({ text:string; large?:boolean })`
 - `GlassRow({ title:string; leading?:Node; subtitle?:string; value?:string; trailing?:Node; onTap?:Tap; destructive?:boolean; accent?:boolean; valueOwed?:boolean; centered?:boolean; chevron?:boolean; badgeLabel?:string })`
 - `BadgeDot({ label?:string })`
-- `GlassCard({ children:Node })`
-- `IconTile({ icon:Node; color:string })`
 - `GlassSwitch({ value:boolean; onChanged?:(value:boolean)=>void })`
 - `GlassButton({ label:string; onPressed?:Tap; busy?:boolean; compact?:boolean; secondary?:boolean })`
 - `GlassTextButton({ label:string; onPressed?:Tap; muted?:boolean; destructive?:boolean })`
@@ -173,13 +170,11 @@ Import from `src/theme` and `src/ui` under `expo/`. Node means ReactNode, Tap me
 - `GlassLoadingScreen({ launch?:boolean })`
 - `Wisp({ clip:WispClip; width?:number; onLoop?:Tap; semanticLabel?:string; hide?:readonly string[]; still?:boolean })`
 - `WispBranch({ wispLeft:number; wispWidth:number })`
-- `Landing({ width:number; still:boolean })`
-- `SheetFlight({ clock:SharedValue<number>; width:number; x:number; y:number })`
+- `Landing({ width:number; still:boolean; card?:{ x:number; y:number } })`
+- `SheetFlight({ clock:SharedValue<number>; width:number; x:number; y:number; rest?:number })`
 - `PencilTick({ name:string; done:boolean; still:boolean; dark:boolean; onPress:Tap })`
-- `DaySheet({ page:'day'|'circle'|'visit'; done:number; total:number; still:boolean; close:Tap; target:RefObject<ComponentRef<typeof View>|null> })`
-- `Faces({ open:Tap })`
 - `HabitArt({ asset:number; size?:number })`
-- `Glow` is {at: [x,y], size: [width,height], color}. `GlassTab` is {icon, label, badge?, badgeLabel?}.
+- The `glows` entry is {at: [x,y], size: [width,height], color}. A `tabs` entry is {icon, label, badge?, badgeLabel?}.
 - `PaperButtonKind` is primary, secondary, danger, apple, google or email. `PaperTile` tints are sky, amber, rose, sand and strava.
 - `WispClip` is daydream, butterflyFlight, wave, sway, cheer, sleepy, crawl, lookAround, crawlNap, climb, swing or hangNap.
 - `habitArt(name)` and `sportArt(name)` return an asset number or undefined.
@@ -199,7 +194,7 @@ Each unit fills the default export in its assigned files. G2 owns the layouts, r
 
 - S1 `today` → `app/(home)/index.tsx` (DashboardView)
 - S1 `owed` → `app/owed.tsx` (OwedView)
-- S1 `day` → `app/day.tsx` (DaySheet)
+- S1 `day` → `app/day.tsx` (Day)
 - S1 `visit` → `app/visit.tsx` (VisitSheet)
 - S1 `tag-check-in` → `app/tag-check-in.tsx` (TagCheckInSheet)
 - S1 `vacations` → `app/vacations.tsx` (VacationListView)

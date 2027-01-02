@@ -7,7 +7,6 @@ import Animated, {
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
@@ -17,7 +16,6 @@ import { useReducedMotion } from './motion';
 import { Paper } from './paper';
 import type {
   AmbientBackdropProps,
-  AppearProps,
   GlassProps,
   PaperCardProps,
   PaperTileProps,
@@ -169,15 +167,15 @@ export function PaperCard({ children, color, radius = 22, padding = 0, gradient,
   );
 }
 
-export function PaperTile({ icon, tint }: PaperTileProps) {
+export function PaperTile({ icon, tint, color }: PaperTileProps) {
   const p = usePaper();
   return (
     <View
       style={{
-        backgroundColor: paperTints[tint][p.dark ? 2 : 0],
-        width: 32,
-        height: 32,
-        borderRadius: 10,
+        backgroundColor: tint ? paperTints[tint][p.dark ? 2 : 0] : color,
+        width: tint ? 32 : 72,
+        height: tint ? 32 : 72,
+        borderRadius: tint ? 10 : 36,
         alignItems: 'center',
         justifyContent: 'center',
       }}
@@ -221,21 +219,6 @@ export function ProgressRing({ value, size = 40, stroke = 4, track, children, ch
     </View>
   );
 }
-export function Appear({ children, index = 0, sliver }: AppearProps) {
-  const still = useReducedMotion();
-  const opacity = useSharedValue(still ? 1 : 0);
-  useEffect(() => {
-    opacity.value = still
-      ? 1
-      : withDelay(50 * Math.min(6, Math.max(index, 0)), withTiming(1, { duration: glassMotion.slow, easing }));
-  }, [index, opacity, still]);
-  const style = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: sliver ? 0 : 14 * (1 - opacity.value) }],
-  }));
-  return <Animated.View style={style}>{children}</Animated.View>;
-}
-
 export function Pressable({ children, onTap, scale = 0.97, label, onLongPress, style }: PressableProps) {
   const [down, setDown] = useState(false);
   const still = useReducedMotion();

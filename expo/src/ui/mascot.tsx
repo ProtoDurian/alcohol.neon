@@ -11,7 +11,14 @@ import Animated, {
 import { usePaper } from '../theme';
 import { useReducedMotion } from './motion';
 import { AmbientBackdrop } from './surfaces';
-import type { AppLoaderProps, BrandMarkProps, GlassLoadingScreenProps, WispBranchProps, WispProps } from './types';
+import type {
+  AppLoaderProps,
+  BrandMarkProps,
+  GlassLoadingScreenProps,
+  WispBranchProps,
+  WispClip,
+  WispProps,
+} from './types';
 import { Branch, Puppet } from './Wisp';
 
 const clips = {
@@ -27,7 +34,7 @@ const clips = {
   climb: { pose: 'hanging', clip: 'climb' },
   swing: { pose: 'hanging', clip: 'swing' },
   hangNap: { pose: 'hanging', clip: 'nap' },
-} as const;
+} as const satisfies Record<WispClip, Pick<import('react').ComponentProps<typeof Puppet>, 'clip' | 'pose'>>;
 export function Wisp({ clip, width, still, semanticLabel, onLoop, hide }: WispProps) {
   const reduce = useReducedMotion();
   const [available, setAvailable] = useState(0);

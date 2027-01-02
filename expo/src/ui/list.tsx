@@ -1,13 +1,13 @@
-import { Children, createContext, useContext } from 'react';
+import { Children, useContext } from 'react';
 import { ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { alpha, textTheme, usePaper } from '../theme';
-import { AmbientBackdrop, Glass, isCupertino, PaperCard, Pressable } from './surfaces';
+import { PaperRows, raised } from './PaperRows';
+import { AmbientBackdrop, Glass, isCupertino, PaperCard, PaperTile, Pressable } from './surfaces';
 import type {
   BadgeDotProps,
   GlassBannerProps,
-  GlassCardProps,
   GlassFooterProps,
   GlassHeadingProps,
   GlassMessageProps,
@@ -15,14 +15,8 @@ import type {
   GlassRowProps,
   GlassSearchFieldProps,
   GlassSectionProps,
-  IconTileProps,
-  PaperRowsProps,
 } from './types';
 
-const raised = createContext(false);
-export function PaperRows({ children }: PaperRowsProps) {
-  return <raised.Provider value>{children}</raised.Provider>;
-}
 export function GlassSection({ title, children, footer, dividerIndent = 54, raised, card }: GlassSectionProps) {
   const p = usePaper();
   const rows = Children.map(children, (row, i) => (
@@ -177,42 +171,12 @@ export function BadgeDot({ label }: BadgeDotProps) {
     />
   );
 }
-export function GlassCard({ children }: GlassCardProps) {
-  return <Glass>{children}</Glass>;
-}
-export function IconTile({ icon, color }: IconTileProps) {
-  return (
-    <View
-      style={{
-        backgroundColor: color,
-        width: 30,
-        height: 30,
-        borderRadius: 8,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      {icon}
-    </View>
-  );
-}
 export function GlassMessage({ icon, visual, tint, title, body, actions }: GlassMessageProps) {
   const p = usePaper();
   return (
     <Glass radius={28} padding={20}>
       <View style={{ alignItems: 'center', paddingTop: 12 }}>
-        <View
-          style={{
-            width: 72,
-            height: 72,
-            backgroundColor: alpha(tint ?? p.muted, 0.14),
-            borderRadius: 36,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {visual ?? icon}
-        </View>
+        <PaperTile color={alpha(tint ?? p.muted, 0.14)} icon={visual ?? icon} />
         <Text style={[textTheme.titleLarge, { textAlign: 'center', marginTop: 16, color: p.ink, fontWeight: '700' }]}>
           {title}
         </Text>
@@ -224,7 +188,13 @@ export function GlassMessage({ icon, visual, tint, title, body, actions }: Glass
     </Glass>
   );
 }
-export function GlassMessageScreen({ message }: GlassMessageScreenProps) {
+export function GlassMessageScreen({ message, embedded }: GlassMessageScreenProps) {
+  if (embedded)
+    return (
+      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 16, paddingBottom: 36 }}>
+        {message}
+      </ScrollView>
+    );
   return (
     <AmbientBackdrop>
       <SafeAreaView style={{ flex: 1 }}>

@@ -1,4 +1,3 @@
-// fallow-ignore-file unused-file
 import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import type { useAuth } from '../auth/SignIn';

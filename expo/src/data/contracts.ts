@@ -48,14 +48,10 @@ import type {
 import type { Result } from '../core/problem';
 export type TimezoneSettledCheck = { habitId: string; date: Date; status: string };
 export type ConfigurationUpdate = { principal: ConfigurationPrincipalRes; settledChecks: TimezoneSettledCheck[] };
-// fallow-ignore-next-line unused-type
 export type FriendDecision = 'accept' | 'decline' | 'cancel';
 // These repositories accept missing dates from older Zinc responses.
-// fallow-ignore-next-line unused-type
 export type Friend = { userId: string; username: string; sinceUtc: Date | null };
-// fallow-ignore-next-line unused-type
-export type FriendRequest = { userId: string; username: string; requestId: string; createdAtUtc: Date | null };
-// fallow-ignore-next-line unused-type
+type FriendRequest = { userId: string; username: string; requestId: string; createdAtUtc: Date | null };
 export type FriendRequests = { incoming: FriendRequest[]; outgoing: FriendRequest[] };
 // fallow-ignore-next-line unused-type
 export type InboxItem = {

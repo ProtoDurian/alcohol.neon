@@ -1,6 +1,5 @@
 import type { TextStyle } from 'react-native';
 
-export const appColour = 'Sky';
 export const appColors = {
   brandTeal: '#1b5453',
   money: '#059669',
@@ -13,17 +12,6 @@ export const appColors = {
   fail: '#dc2626',
 };
 export const habitPalette = ['#f97316', '#8b5cf6', '#10b981', '#3b82f6', '#ec4899', '#eab308', '#14b8a6', '#f43f5e'];
-const cardGradients = [
-  ['#3b82f6', '#818cf8', '#a855f7'],
-  ['#34d399', '#2dd4bf', '#22d3ee'],
-  ['#fb923c', '#e879f9', '#8b5cf6'],
-  ['#ec4899', '#fb7185', '#fb923c'],
-];
-export function gradientFor(id?: string | null) {
-  let hash = 0;
-  for (let i = 0; i < (id?.length ?? 0); i++) hash = (Math.imul(31, hash) + (id?.charCodeAt(i) ?? 0)) >>> 0;
-  return cardGradients[hash % cardGradients.length];
-}
 const paperLight = {
   background: '#fff3de',
   glass: '#fffcf4',
