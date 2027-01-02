@@ -49,6 +49,15 @@
     "plugins": [
       "expo-router",
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-light.png",
+          "imageWidth": 184,
+          "backgroundColor": "#fff3de",
+          "dark": { "image": "./assets/splash-dark.png", "backgroundColor": "#262638" }
+        }
+      ],
+      [
         "expo-font",
         {
           "fonts": ["./assets/Gaegu-Bold.ttf", "./assets/GoogleSans-Medium.ttf"]

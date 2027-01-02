@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '../src/auth/SignIn';
@@ -10,6 +10,7 @@ import { ErrorLog } from '../src/core/errorLog';
 import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
 import { startDeviceServices } from '../src/services/deviceServices';
 import { SessionProvider, useSession } from '../src/session/hooks';
+import { firstScreen } from '../src/startup';
 import { loadAppearance, usePaper } from '../src/theme';
 import { SheetHost, useScreenLifetime, useSheets } from '../src/ui';
 import { Login, useLogin } from '../src/ui/login';
@@ -81,13 +82,15 @@ function Routes() {
       <NfcTapListener ready={ready && session.todayShown} />
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.background } }}
-        screenLayout={({ route, children }) =>
-          Platform.OS === 'ios' && ownArea.includes(route.name) ? (
-            <SafeAreaProvider>{children}</SafeAreaProvider>
-          ) : (
-            children
-          )
-        }
+        screenLayout={({ route, children }) => (
+          <View style={{ flex: 1 }} onLayout={firstScreen}>
+            {Platform.OS === 'ios' && ownArea.includes(route.name) ? (
+              <SafeAreaProvider>{children}</SafeAreaProvider>
+            ) : (
+              children
+            )}
+          </View>
+        )}
       >
         <Stack.Protected guard={ready}>
           <Stack.Screen name="(home)" />
