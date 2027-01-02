@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Image, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
@@ -9,7 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { usePaper } from '../theme';
-import { useReducedMotion } from './motion';
+import { MotionEnabled, useReducedMotion } from './motion';
 import { AmbientBackdrop } from './surfaces';
 import type {
   AppLoaderProps,
@@ -77,6 +77,7 @@ export function BrandMark({ wisp = 200, wordmark = 54 }: BrandMarkProps) {
   );
 }
 export function AppLoader({ size = 140 }: AppLoaderProps) {
+  const active = useContext(MotionEnabled);
   const still = useReducedMotion();
   const [show, setShow] = useState(false);
   const clock = useSharedValue(0);
@@ -85,8 +86,9 @@ export function AppLoader({ size = 140 }: AppLoaderProps) {
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => {
-    clock.value = show && !still ? withRepeat(withTiming(1, { duration: 3200, easing: Easing.linear }), -1) : 0;
-  }, [show, clock, still]);
+    clock.value =
+      active && show && !still ? withRepeat(withTiming(1, { duration: 3200, easing: Easing.linear }), -1) : 0;
+  }, [show, clock, still, active]);
   const body = useAnimatedStyle(() => {
     const lean = Math.sin(Math.PI * Math.min(1, clock.value / 0.8)) ** 2;
     return { transform: [{ rotate: `${1.2 * lean}deg` }, { scaleY: 1 + 0.018 * lean }] };

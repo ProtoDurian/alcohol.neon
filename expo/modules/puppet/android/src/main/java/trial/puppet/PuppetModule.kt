@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
@@ -29,6 +30,7 @@ class PuppetModule : Module() {
             Prop("awake") { view, awake: Boolean? -> view.awake = awake }
             Prop("error") { view, error: Boolean -> view.error = error }
             Prop("notifyLoop") { view, notify: Boolean -> view.notifyLoop = notify }
+            Prop("paused") { view, paused: Boolean -> view.paused = paused }
             OnViewDidUpdateProps { view -> view.refresh() }
         }
     }
@@ -56,6 +58,7 @@ class PuppetView(context: Context, appContext: AppContext) :
     var awake: Boolean? = null
     var error = false
     var notifyLoop = false
+    var paused = false
     private val onLoop by EventDispatcher()
     private val clock = Choreographer.getInstance()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -64,6 +67,11 @@ class PuppetView(context: Context, appContext: AppContext) :
     private var requested: Pair<String, Set<String>>? = null
     private var last = 0L
     private var scheduled = false
+    private val bounds = Rect()
+    private val visibilityCheck = android.view.ViewTreeObserver.OnPreDrawListener {
+        schedule()
+        true
+    }
 
     init { setWillNotDraw(false) }
 
@@ -103,16 +111,28 @@ class PuppetView(context: Context, appContext: AppContext) :
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        viewTreeObserver.addOnPreDrawListener(visibilityCheck)
         schedule()
     }
 
     override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnPreDrawListener(visibilityCheck)
         stop()
         super.onDetachedFromWindow()
     }
 
+    private fun visible(): Boolean {
+        if (!isShown || windowVisibility != VISIBLE || !getGlobalVisibleRect(bounds)) return false
+        var ancestor: android.view.View? = this
+        while (ancestor != null) {
+            if (ancestor.alpha <= 0f) return false
+            ancestor = ancestor.parent as? android.view.View
+        }
+        return true
+    }
+
     private fun schedule() {
-        if (still || !isAttachedToWindow || engine == null) {
+        if (still || paused || !isAttachedToWindow || engine == null || !visible()) {
             stop()
         } else if (!scheduled) {
             scheduled = true
@@ -122,6 +142,10 @@ class PuppetView(context: Context, appContext: AppContext) :
 
     override fun doFrame(frameTimeNanos: Long) {
         scheduled = false
+        if (!visible()) {
+            stop()
+            return
+        }
         val delta = if (last == 0L) 0.0 else (frameTimeNanos - last) / 1e9
         last = frameTimeNanos
         render(delta)

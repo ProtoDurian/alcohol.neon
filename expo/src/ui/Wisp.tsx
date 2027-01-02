@@ -7,6 +7,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { advance, buffers, type FileData, load, sample, update } from '../puppet';
 
 import { wakePose } from './hillMotion';
+import { useMotionEnabled } from './motion';
 
 const poses = {
   sitting: {
@@ -92,12 +93,14 @@ const NativePlayer =
           awake?: boolean;
           error: boolean;
           notifyLoop: boolean;
+          paused: boolean;
           onLoop?: () => void;
         }
       >('Puppet')
     : null;
 
 export function Puppet(props: Props) {
+  const paused = !useMotionEnabled();
   const { pose, clip, width, still, decorative, separateBranch, hide, onLoop } = props;
   const stage = poses[pose].file.stage;
   const hidden = useMemo(() => (separateBranch ? [...branch, ...butterfly] : (hide ?? [])), [separateBranch, hide]);
@@ -119,16 +122,17 @@ export function Puppet(props: Props) {
           awake={props.hill?.awake}
           error={!!props.hill?.error}
           notifyLoop={!!onLoop}
+          paused={paused}
           onLoop={onLoop}
         />
       ) : (
-        <Player key={pose} {...props} hide={hidden} />
+        <Player key={pose} {...props} hide={hidden} paused={paused} />
       )}
     </View>
   );
 }
 
-function Player(props: Props) {
+function Player(props: Props & { paused: boolean }) {
   const { pose, clip, width, still, hide, onLoop } = props;
   const awake = props.hill?.awake;
   const error = !!props.hill?.error;
@@ -185,9 +189,9 @@ function Player(props: Props) {
         return out;
       });
     }
-    frame.setActive(!still);
+    frame.setActive(!still && !props.paused);
     return () => frame.setActive(false);
-  }, [awake, clip, error, frame, mesh, rig, still]);
+  }, [awake, clip, error, frame, mesh, rig, still, props.paused]);
   const vertices = useSharedValue<ReturnType<typeof buffers>['vertices']>([]);
   const textures = useSharedValue<ReturnType<typeof buffers>['textures']>([]);
   const colors = useSharedValue<string[]>([]);

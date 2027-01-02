@@ -12,7 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { alpha, glassMotion, paperTints, usePaper } from '../theme';
-import { useReducedMotion } from './motion';
+import { useMotionEnabled, useReducedMotion } from './motion';
 import { Paper } from './paper';
 import type {
   AmbientBackdropProps,
@@ -47,13 +47,14 @@ function Glow({ at, size, color }: { at: [number, number]; size: [number, number
 }
 
 function Sky({ accent, glows = [] }: Omit<AmbientBackdropProps, 'children'>) {
+  const active = useMotionEnabled();
   const p = usePaper();
   const still = useReducedMotion();
   const { width, height } = useWindowDimensions();
   const clock = useSharedValue(0);
   useEffect(() => {
-    clock.value = still ? 0 : withRepeat(withTiming(1, { duration: 40000, easing: Easing.linear }), -1);
-  }, [clock, still]);
+    clock.value = still || !active ? 0 : withRepeat(withTiming(1, { duration: 40000, easing: Easing.linear }), -1);
+  }, [clock, still, active]);
   const style = useAnimatedStyle(() => {
     const phase = (Math.floor(clock.value * 600) * Math.PI) / 300;
     return {

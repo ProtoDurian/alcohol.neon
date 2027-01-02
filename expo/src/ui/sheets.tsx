@@ -8,6 +8,7 @@ import { wispPicture } from './art';
 import { confirm } from './confirm';
 import { GlassTextButton } from './controls';
 import { ErrorCard, errorWords, noteProblem } from './error';
+import { MotionEnabled, useForeground } from './motion';
 import type { Sheets, Tap } from './types';
 
 type Layer = {
@@ -81,6 +82,7 @@ function Surface({ layer, close, toast }: { layer: Layer; close: Tap; toast: Rea
   );
 }
 export function SheetHost({ children }: { children: ReactNode }) {
+  const foreground = useForeground();
   const [layers, setLayers] = useState<Layer[]>([]);
   const [toast, setToast] = useState<Toast>();
   const next = useRef(0);
@@ -192,14 +194,11 @@ export function SheetHost({ children }: { children: ReactNode }) {
   );
   return (
     <Context.Provider value={sheets}>
-      {children}
+      <MotionEnabled.Provider value={foreground && !layers.length}>{children}</MotionEnabled.Provider>
       {layers.map(layer => (
-        <Surface
-          key={layer.id}
-          layer={layer}
-          close={() => sheets.close()}
-          toast={layer === layers.at(-1) ? notice : null}
-        />
+        <MotionEnabled.Provider key={layer.id} value={foreground && layer === layers.at(-1)}>
+          <Surface layer={layer} close={() => sheets.close()} toast={layer === layers.at(-1) ? notice : null} />
+        </MotionEnabled.Provider>
       ))}
       {!layers.length && notice}
     </Context.Provider>

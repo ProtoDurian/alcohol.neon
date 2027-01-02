@@ -25,6 +25,7 @@ import {
   Wisp,
 } from '../../ui';
 import { CardDay, Fill, HandTick } from '../../ui/DaySheet';
+import { useMotionEnabled } from '../../ui/motion';
 import { type CircleMember, circleFriendLabel, circleOrder, myMember, weekLine, weekTitle } from './circleWeek';
 import type { DashboardController } from './dashboardController';
 import type { Summary } from './summary';
@@ -191,6 +192,7 @@ function Details({
   const nav = useNavigation();
   const p = usePaper();
   const still = useReducedMotion();
+  const active = useMotionEnabled();
   const bottom = useSafeAreaInsets().bottom;
   const muted = p.dark ? '#ddd3c8' : '#6f5747';
   const [all, setAll] = useState(false);
@@ -221,9 +223,11 @@ function Details({
   const [point, setPoint] = useState<{ x: number; y: number }>();
   const clock = useSharedValue(still ? 3700 : 0);
   const [busy, setBusy] = useState(false);
-  const ready = !!week && !!point && row.width > 0;
+  const [visible, setVisible] = useState(true);
+  const weekBottom = useRef(0);
+  const ready = !all && visible && !!week && !!point && row.width > 0;
   useEffect(() => {
-    if (!ready || still) {
+    if (!ready || still || !active) {
       clock.value = rest;
       setBusy(false);
       return;
@@ -252,13 +256,15 @@ function Details({
       clearTimeout(buzz);
       clearTimeout(timer);
     };
-  }, [ready, still, clock, rest]);
+  }, [active, ready, still, clock, rest]);
 
   return (
     <>
       <Paper />
       <ScrollView
         ref={scroll}
+        scrollEventThrottle={16}
+        onScroll={event => setVisible(event.nativeEvent.contentOffset.y < weekBottom.current)}
         contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 14, paddingBottom: Math.max(30, bottom + 8) }}
       >
         {all && friends ? (
@@ -295,7 +301,13 @@ function Details({
               </View>
             </View>
             {(!summary.circleLoaded || week) && (
-              <View style={{ marginHorizontal: 6, marginTop: 17 }}>
+              <View
+                style={{ marginHorizontal: 6, marginTop: 17 }}
+                onLayout={event => {
+                  const { y, height } = event.nativeEvent.layout;
+                  weekBottom.current = y + height;
+                }}
+              >
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <Text
                     numberOfLines={1}

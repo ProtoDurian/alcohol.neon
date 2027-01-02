@@ -7,6 +7,7 @@ import { ErrorLog } from '../../core/errorLog';
 import { ErrorWords } from '../../core/errorWords';
 import { alpha, usePaper } from '../../theme';
 import { GlassTextButton, useNavigation, useReducedMotion, useScreenParams } from '../../ui';
+import { useMotionEnabled } from '../../ui/motion';
 import { cancelScan, nfcState, scanTag } from '../nfc/nfcService';
 
 export function TagGlyph({ size }: { size: number }) {
@@ -29,12 +30,14 @@ export function TagGlyph({ size }: { size: number }) {
   );
 }
 function Beacon() {
+  const active = useMotionEnabled();
   const p = usePaper(),
     still = useReducedMotion(),
     clock = useSharedValue(1);
   useEffect(() => {
-    clock.value = still ? 1 : withRepeat(withTiming(1, { duration: 1650, easing: Easing.out(Easing.quad) }), -1);
-  }, [still, clock]);
+    clock.value =
+      still || !active ? 1 : withRepeat(withTiming(1, { duration: 1650, easing: Easing.out(Easing.quad) }), -1);
+  }, [still, clock, active]);
   const pulse = useAnimatedStyle(() => ({ opacity: 1 - clock.value, transform: [{ scale: 1 + 0.5 * clock.value }] }));
   return (
     <View
