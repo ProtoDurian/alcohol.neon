@@ -12,6 +12,7 @@ import {
 import { formatMoney, owedFromRes } from '../../src/features/dashboard/owed';
 import {
   buildTodayPlan,
+  justDone,
   leftToGo,
   proofLabel,
   rowStreak,
@@ -230,4 +231,14 @@ test('vacation inclusive, missing dates, start year only', () => {
   expect(vacationStatusFor({ ...v, endDate: null }, new Date(2026, 0, 5))).toBe('active');
   const list = [v, { ...v, startDate: '10-03-2026' }, { ...v, startDate: '28-12-2026', endDate: '05-01-2027' }];
   expect([2025, 2026, 2027].map(y => vacationsStartingIn(list, y))).toEqual([1, 2, 0]);
+});
+
+test('a check-in just accepted keeps its place, and one from elsewhere does not', () => {
+  const plan = buildTodayPlan(
+    [habit('ours', '07:00', 'succeeded'), habit('elsewhere', '08:00', 'succeeded'), habit('failed', '09:00')],
+    new Date(),
+  );
+  expect(justDone(plan.items, ['ours', 'failed'], [])).toEqual(['ours']);
+  expect(justDone(plan.items, ['ours'], ['ours'])).toEqual([]);
+  expect(justDone(plan.items, [], [])).toEqual([]);
 });

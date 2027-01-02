@@ -28,16 +28,8 @@ export function HomeBar({
           badge: label === 'Me' && owed,
           badgeLabel: 'You owe money',
           icon: (
-            <Svg
-              width={24}
-              height={24}
-              stroke={i === index ? p.accent : p.muted}
-              strokeWidth={2}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              fill="none"
-            >
-              <Path d={path} />
+            <Svg width={24} height={24} viewBox="0 0 24 24">
+              <Path d={path} fill={i === index ? p.accent : p.muted} />
             </Svg>
           ),
         }))}

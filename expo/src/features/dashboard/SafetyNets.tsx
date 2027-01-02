@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { NoStakeWords } from '../../config/features';
 import { useFeatures } from '../../session/hooks';
-import { appColors, usePaper } from '../../theme';
-import { GlassTextButton, PaperCard, useNavigation, useSheets } from '../../ui';
+import { appColors, textTheme, usePaper } from '../../theme';
+import { Glass, GlassTextButton, Pressable, useNavigation, useSheets } from '../../ui';
+import { Icon } from '../profile/icons';
 import { freezeRules, isStarterWeekly } from '../subscription/freezePolicy';
 import type { DashboardController } from './dashboardController';
 import type { Summary } from './summary';
@@ -64,22 +65,39 @@ export function SafetyNets({ c, summary }: { c: DashboardController; summary: Su
   const vacation = summary.vacationOn == null ? missing : summary.vacationOn ? 'On' : 'Off';
   const freezes = !b ? missing : b.cap <= 0 ? 'None' : `${b.balance}/${b.cap}`;
   const cells = [
-    { label: 'Freezes', value: freezes, color: appColors.freeze, open },
-    { label: 'Skips', value: `${c.skipsLeft}/${c.totalSkip}`, color: p.link, open },
-    { label: 'Vacation', value: vacation, color: appColors.vacation, open: () => nav.push('vacations') },
-  ];
+    { icon: 'snowRound', label: 'Freezes', value: freezes, color: appColors.freeze, open },
+    { icon: 'forwardRound', label: 'Skips', value: `${c.skipsLeft}/${c.totalSkip}`, color: p.muted, open },
+    {
+      icon: 'beachRound',
+      label: 'Vacation',
+      value: vacation,
+      color: appColors.vacation,
+      open: () => nav.push('vacations'),
+    },
+  ] as const;
   return (
-    <View style={{ marginHorizontal: 16, marginTop: 24, gap: 10 }}>
-      <Text style={{ fontSize: 18, fontWeight: '600', color: p.ink }}>Safety nets</Text>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
+    <View style={{ marginHorizontal: 16, marginTop: 24, gap: 8 }}>
+      <Text style={[textTheme.labelLarge, { marginHorizontal: 4, fontWeight: '600', color: p.muted }]}>
+        Safety nets
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
         {cells.map(cell => (
-          <Pressable key={cell.label} onPress={cell.open} accessibilityRole="button" style={{ flex: 1 }}>
-            <PaperCard padding={12}>
-              <Text style={{ textAlign: 'center', fontSize: 19, fontWeight: '600', color: cell.color }}>
+          <Pressable key={cell.label} label={`${cell.label}, ${cell.value}`} onTap={cell.open} style={{ flex: 1 }}>
+            <Glass strong soft radius={18} padding={12}>
+              <Icon name={cell.icon} size={18} color={cell.color} />
+              <Text
+                numberOfLines={1}
+                style={[
+                  textTheme.titleMedium,
+                  { marginTop: 6, fontWeight: '700', color: p.ink, fontVariant: ['tabular-nums'] },
+                ]}
+              >
                 {cell.value}
               </Text>
-              <Text style={{ textAlign: 'center', fontSize: 13, color: p.muted }}>{cell.label}</Text>
-            </PaperCard>
+              <Text numberOfLines={1} style={[textTheme.labelMedium, { fontWeight: '600', color: p.muted }]}>
+                {cell.label}
+              </Text>
+            </Glass>
           </Pressable>
         ))}
       </View>

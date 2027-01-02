@@ -10,12 +10,14 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useFeatures } from '../../session/hooks';
 import { usePaper } from '../../theme';
 import { GlassTextButton, HabitArt, habitArt, PaperButton, PencilTick, useSheets } from '../../ui';
+import { useSheetInk } from '../../ui/DaySheet';
 import { shownPicture } from '../habit/habitPicture';
+import { Icon } from '../profile/icons';
 import { formatMoney } from './owed';
 import { TagGlyph } from './TagCheckIn';
 import { proofLabel, rowStreak, sortTimeOf, type TodayItem } from './todayPlan';
@@ -76,10 +78,8 @@ function Streak({ days }: { days: number }) {
       accessibilityLabel={`${days} day streak`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
     >
-      <Svg width={14} height={18} viewBox="0 0 14 18">
-        <Path d="M7 0C9 6 14 7 14 11A7 7 0 1 1 0 11Q0 8 3 5Q3 9 5 9Q8 5 7 0Z" fill={p.flame} />
-      </Svg>
-      <Text style={{ fontWeight: '600', color: p.flame }}>{days}</Text>
+      <Icon name="fireRound" size={16} color={p.flame} />
+      <Text style={{ fontSize: 14, fontWeight: '600', color: p.ink, fontVariant: ['tabular-nums'] }}>{days}</Text>
     </View>
   );
 }
@@ -106,6 +106,7 @@ function HabitContent({
   maxStep = Infinity,
 }: Props) {
   const p = usePaper(),
+    sheet = useSheetInk(),
     sheets = useSheets(),
     { stakes } = useFeatures(),
     { width, fontScale } = useWindowDimensions();
@@ -192,10 +193,12 @@ function HabitContent({
     const right = x.value < 0 ? 24 * amount : 0;
     return {
       transform: [{ translateX: x.value }],
-      borderTopLeftRadius: x.value === 0 && first ? 22 : left,
-      borderBottomLeftRadius: x.value === 0 && last ? 22 : left,
-      borderTopRightRadius: x.value === 0 && first ? 22 : right,
-      borderBottomRightRadius: x.value === 0 && last ? 22 : right,
+      // At rest the card below shows; a moved row is a paper of its own, 6 wider on each side.
+      backgroundColor: x.value === 0 ? 'transparent' : dark ? '#27292b' : '#ffffff',
+      borderTopLeftRadius: left,
+      borderBottomLeftRadius: left,
+      borderTopRightRadius: right,
+      borderBottomRightRadius: right,
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 1 },
       shadowRadius: 2.6,
@@ -369,6 +372,24 @@ function HabitContent({
           rowHeight.value = e.nativeEvent.layout.height;
         }}
       >
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            left: 6,
+            right: 6,
+            backgroundColor: p.glass,
+            borderTopLeftRadius: first ? 22 : 0,
+            borderTopRightRadius: first ? 22 : 0,
+            borderBottomLeftRadius: last ? 22 : 0,
+            borderBottomRightRadius: last ? 22 : 0,
+            boxShadow: last ? sheet.card : undefined,
+          }}
+        >
+          {!first && <View style={{ height: 1, marginLeft: 12, marginRight: 10, backgroundColor: p.separator }} />}
+        </View>
         {([1, -1] as const).map(side => (
           <Animated.View
             key={side}
@@ -420,7 +441,7 @@ function HabitContent({
           </Animated.View>
         ))}
         <GestureDetector gesture={pan}>
-          <Animated.View style={[{ backgroundColor: p.glass }, shift]}>
+          <Animated.View style={shift}>
             <Animated.View style={trail}>
               <Pressable
                 onPress={panel}
@@ -444,8 +465,6 @@ function HabitContent({
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 12,
-                  borderBottomWidth: last ? 0 : 1,
-                  borderBottomColor: p.separator,
                 }}
               >
                 {art != null && <HabitArt asset={art} />}

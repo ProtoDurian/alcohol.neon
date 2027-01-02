@@ -72,6 +72,12 @@ export function buildTodayPlan(
     done = items.filter(i => i.closed);
   return { items, todo, done, next: todo[0] ?? null, scheduled: todo.length + done.length };
 }
+/** The check-ins of this screen that were on their way (sent), and are accepted now. */
+export function justDone(items: TodayItem[], sent: string[], saving: string[]) {
+  return items.flatMap(({ habit: { id }, state }) =>
+    id && state === 'done' && sent.includes(id) && !saving.includes(id) ? [id] : [],
+  );
+}
 export const proofLabel = (h: Habit) => (h.proof === 'nfc' ? 'NFC tag' : h.proof === 'strava' ? 'Strava' : null);
 export function sortTimeLabel(h: Habit) {
   const m = sortTimeOf(h);

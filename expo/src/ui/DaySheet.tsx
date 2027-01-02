@@ -34,14 +34,15 @@ export function useSheetInk() {
       };
 }
 
-/** Wisp's handwriting. Its spaces are narrower; React Native has no word spacing, so each space is its own text. */
+/** Wisp's handwriting, with `gap` added to each space. Its spaces are narrower; React Native has no word spacing, so each space is its own text. */
 export function Hand({
   size,
+  gap = -0.17 * size,
   color,
   children,
   style,
   ...more
-}: { size: number; color?: string; children: string } & TextProps) {
+}: { size: number; gap?: number; color?: string; children: string } & TextProps) {
   const p = usePaper();
   return (
     <Text
@@ -52,7 +53,7 @@ export function Hand({
       {children.split(' ').map((word, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: words have no other name and never move
         <Fragment key={i}>
-          {i > 0 && <Text style={{ letterSpacing: -0.17 * size }}> </Text>}
+          {i > 0 && <Text style={{ letterSpacing: gap }}> </Text>}
           {word}
         </Fragment>
       ))}

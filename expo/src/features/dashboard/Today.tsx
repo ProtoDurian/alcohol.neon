@@ -50,6 +50,7 @@ import { useMotionEnabled } from '../../ui/motion';
 import { GlassTarget, usePressScale, useTabTarget } from '../../ui/surfaces';
 import { useNfcDeepLinkService } from '../nfc/nfcDeepLinks';
 import { scanTag } from '../nfc/nfcService';
+import { Icon } from '../profile/icons';
 import { BillingNotices } from '../subscription/billingNotices';
 import { PlanHint } from '../subscription/planHint';
 import { tierLabel } from '../subscription/tier';
@@ -61,7 +62,7 @@ import { HabitRow } from './HabitRow';
 import { SafetyNets } from './SafetyNets';
 import { Summary } from './summary';
 import { TodayTop, VisitCard } from './TodayTop';
-import { skipConfirmMessage, sortTimeOf, type TodayItem } from './todayPlan';
+import { justDone, skipConfirmMessage, sortTimeOf, type TodayItem } from './todayPlan';
 
 const playedWeeks = new Set<string>();
 const easing = Easing.bezier(...glassMotion.curve);
@@ -75,6 +76,16 @@ function useSectionAppear(clock: SharedValue<number>, index: number, sliver: boo
       transform: [{ translateY: sliver ? 0 : 14 * (1 - opacity) }],
     };
   });
+}
+/** Runs from 0 each time a section comes in, as Flutter's Appear does. */
+function useSectionClock(visible: boolean, still: boolean) {
+  const clock = useSharedValue(0);
+  useEffect(() => {
+    const end = 300 + glassMotion.slow;
+    if (!visible) clock.value = 0;
+    else clock.value = still ? end : withTiming(end, { duration: end, easing: Easing.linear });
+  }, [clock, visible, still]);
+  return clock;
 }
 const emptyHide = ['wingFar', 'bug', 'wingNear'];
 const PressTarget = Animated.createAnimatedComponent(GesturePressable);
@@ -127,32 +138,35 @@ function Empty({ add, follow, label }: { add: () => void; follow: boolean; label
     <Glass radius={24} style={{ marginTop: 10 }}>
       <View style={{ paddingHorizontal: 14, paddingTop: 22, paddingBottom: 20, alignItems: 'center', gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', width: '100%', justifyContent: 'center' }}>
-          <View style={{ height: 74, width: 156 }}>
-            {['run', 'read', 'water'].map((name, i) => {
-              const asset = habitArt(name);
-              return asset == null ? null : (
-                <View
-                  key={name}
-                  style={{
-                    position: 'absolute',
-                    left: i * 47,
-                    top: i === 1 ? 0 : 6,
-                    borderWidth: 3,
-                    borderRadius: 15,
-                    borderColor: p.dark ? '#0a0a0a' : '#f2f2f7',
-                    transform: [{ rotate: `${[-7, 6, 15][i]}deg` }],
-                  }}
-                >
-                  <HabitArt asset={asset} size={56} />
-                </View>
-              );
-            })}
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <View style={{ height: 74, width: 156 }}>
+              {['run', 'read', 'water'].map((name, i) => {
+                const asset = habitArt(name);
+                return asset == null ? null : (
+                  <View
+                    key={name}
+                    style={{
+                      position: 'absolute',
+                      left: i * 47,
+                      top: i === 1 ? 0 : 6,
+                      borderWidth: 3,
+                      borderRadius: 15,
+                      borderColor: p.dark ? '#0a0a0a' : '#f2f2f7',
+                      transform: [{ rotate: `${[-7, 6, 15][i]}deg` }],
+                    }}
+                  >
+                    <HabitArt asset={asset} size={56} />
+                  </View>
+                );
+              })}
+            </View>
           </View>
           <View
             style={{
               width: 130,
               height: 120,
               justifyContent: 'flex-end',
+              alignItems: 'flex-end',
               transform: [{ translateX: 8 }, { translateY: 4 }],
             }}
           >
@@ -166,21 +180,30 @@ function Empty({ add, follow, label }: { add: () => void; follow: boolean; label
         </View>
         <Text
           accessibilityRole="header"
-          style={{ color: p.ink, fontSize: 18, letterSpacing: -0.45, fontWeight: '700' }}
+          style={{ color: p.ink, fontSize: 18, lineHeight: 27, letterSpacing: -0.45, fontWeight: '700' }}
         >
           Make your first habit
         </Text>
-        <Text style={{ color: p.muted, fontSize: 15, textAlign: 'center', marginTop: -5 }}>
+        <Text
+          style={{
+            color: p.muted,
+            fontSize: 15,
+            lineHeight: 21.4,
+            letterSpacing: -0.1,
+            textAlign: 'center',
+            marginTop: -5,
+          }}
+        >
           Choose what to do and on which days.{follow ? ' Your timezone already follows your phone.' : ''}
         </Text>
         <Pressable
           onPress={add}
           accessibilityRole="button"
           accessibilityLabel={label}
-          style={{ minHeight: 48, alignItems: 'center', flexDirection: 'row', gap: 6 }}
+          style={{ minHeight: 48, marginTop: 2, alignItems: 'center', flexDirection: 'row', gap: 6 }}
         >
-          <Text style={{ fontSize: 26, color: p.accent }}>+</Text>
-          <Text style={{ fontSize: 15, fontWeight: '700', color: p.accent }}>Add a habit</Text>
+          <Icon name="addRound" size={25} color={p.accent} />
+          <Text style={{ fontSize: 15, letterSpacing: -0.2, fontWeight: '700', color: p.accent }}>Add a habit</Text>
         </Pressable>
       </View>
     </Glass>
@@ -245,9 +268,7 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
   const active = useMotionEnabled();
   const { width, height } = useWindowDimensions();
   const [launch, setLaunch] = useState(false);
-  useEffect(() => {
-    if (!launch || !active) return;
-    setLaunch(false);
+  const fly = useCallback(() => {
     const start = (x: number, y: number) => {
       setFlight({ x, y: Math.min(height - bottom - 20, Math.max(top + 20, y)) });
       const timer = setTimeout(() => {
@@ -258,7 +279,13 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
     };
     if (target.current) target.current.measureInWindow((x, y, w, h) => start(x + w / 2, y + h / 2));
     else start(width / 2, top + 20);
-  }, [launch, active, top, bottom, width, height]);
+  }, [top, bottom, width, height]);
+  // Under a sheet the flight waits until Today is seen again.
+  useEffect(() => {
+    if (!launch || !active) return;
+    setLaunch(false);
+    fly();
+  }, [launch, active, fly]);
   const arrow = useSharedValue(0);
   const arrowStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${arrow.value * 180}deg` }] }));
   useEffect(() => {
@@ -295,8 +322,6 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
   const hintSlot = !!plan.items.find(i => i.open);
   const firstIndex = banners + 1 + Number(hintSlot);
   const firstStyle = useSectionAppear(appear, firstIndex, true, stale);
-  const doneStyle = useSectionAppear(appear, firstIndex + 1, false, stale);
-  const laterStyle = useSectionAppear(appear, firstIndex + 2, true, stale);
   const emptyStyle = useSectionAppear(appear, banners + 1, false, stale);
   const hintStyle = useSectionAppear(appear, banners + 1, false, stale);
   const billingStyle = useSectionAppear(appear, banners, false, stale);
@@ -306,6 +331,26 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
     const end = 300 + glassMotion.slow;
     appear.value = still || measuring ? end : withTiming(end, { duration: end, easing: Easing.linear });
   }, [appear, ready, still, measuring]);
+  // A check-in just accepted stays in its place from its first picture on, so its tick can draw in.
+  const saving = session ? plan.items.filter(i => c.isBusy(i.habit)).map(key) : [];
+  const [sent, setSent] = useState<string[]>([]);
+  if (saving.join() !== sent.join()) {
+    setSent(saving);
+    const accepted = justDone(plan.items, sent, saving);
+    if (accepted.length) setLinger(prev => ({ ...prev, ...Object.fromEntries(accepted.map(id => [id, 'stay'])) }));
+  }
+  const stays = (item: TodayItem) => !item.closed || linger[key(item)] || key(item) === measurement?.tickedId;
+  const first = plan.items.filter(stays),
+    later = plan.items.filter(i => !stays(i));
+  // Once all is done, one card holds the heading and its rows. Before, they are two sections.
+  const show = ready && later.length > 0,
+    card = !first.length,
+    quiet = still || measuring;
+  const titleStyle = useSectionAppear(useSectionClock(show && !card, quiet), firstIndex + 1, false, stale);
+  const listStyle = useSectionAppear(useSectionClock(show && !card && expanded, quiet), firstIndex + 2, true, stale);
+  const cardStyle = useSectionAppear(useSectionClock(show && card, quiet), firstIndex, true, stale);
+  const doneStyle = card ? cardStyle : titleStyle,
+    laterStyle = card ? cardStyle : listStyle;
   const backdrop = useTabTarget(ready);
   const loadExtras = useCallback(async () => {
     if (!session) return;
@@ -460,6 +505,7 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
       if (week && !playedWeeks.has(week)) {
         playedWeeks.add(week);
         if (still) void impactAsync(ImpactFeedbackStyle.Medium);
+        else if (active) fly();
         else setLaunch(true);
       } else {
         void notificationAsync(NotificationFeedbackType.Success);
@@ -471,7 +517,6 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
           }
         }
       }
-      setLinger(prev => ({ ...prev, [id]: 'stay' }));
       after(900, () => setLinger(prev => ({ ...prev, [id]: 'leave' })));
       after(1160, () =>
         setLinger(prev => {
@@ -482,7 +527,7 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
       );
     }
     previous.current = busy;
-  }, [c, summary, sheets, still, plan, session]);
+  }, [c, summary, sheets, still, plan, session, active, fly]);
   async function act(h: Habit, action: 'edit' | 'skip' | 'tick' | 'undo') {
     if (c.stale || c.isBusy(h)) return;
     if (action === 'edit') {
@@ -552,9 +597,6 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
     void selectionAsync();
     nav.push('visit', { visits });
   };
-  const stays = (item: TodayItem) => !item.closed || linger[key(item)] || key(item) === measurement?.tickedId;
-  const first = plan.items.filter(stays),
-    later = plan.items.filter(i => !stays(i));
   const rows = section(first);
   if (later.length) rows.push({ kind: 'finished' });
   if (expanded) rows.push(...section(later));
@@ -601,20 +643,24 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
       }}
     >
       {!empty && topBar}
-      <View style={{ marginHorizontal: 16, gap: 8 }}>
+      <View style={{ marginHorizontal: 16 }}>
         {c.stale && <GlassBanner title="Updating Today…" body="Showing your last saved list until today's loads." />}
         {error ? (
-          <ErrorCard
-            screen="today"
-            problem={error.problem}
-            doing={error.doing}
-            name={error.name}
-            onRetry={error.retry}
-            onDismiss={() => c.clearActionError()}
-          />
+          <View style={{ marginTop: 8 }}>
+            <ErrorCard
+              screen="today"
+              problem={error.problem}
+              doing={error.doing}
+              name={error.name}
+              onRetry={error.retry}
+              onDismiss={() => c.clearActionError()}
+            />
+          </View>
         ) : (
           c.refreshError && (
-            <ErrorCard screen="today" problem={c.refreshError} doing="refresh Today" onRetry={() => c.load(true)} />
+            <View style={{ marginTop: 8 }}>
+              <ErrorCard screen="today" problem={c.refreshError} doing="refresh Today" onRetry={() => c.load(true)} />
+            </View>
           )
         )}
         {live && (
@@ -683,7 +729,9 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
             ]}
           >
             <Text style={{ color: p.ink, fontSize: 16, fontWeight: '600' }}>{label}</Text>
-            <Animated.Text style={[{ color: p.ink, fontSize: 20 }, arrowStyle]}>⌄</Animated.Text>
+            <Animated.View style={arrowStyle}>
+              <Icon name="downRound" />
+            </Animated.View>
           </PressTarget>
         </Animated.View>
       );
@@ -741,6 +789,8 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
             keyExtractor={row => (row.kind === 'habit' ? key(row.item) : row.kind)}
             renderItem={({ item }) => render(item)}
             ListHeaderComponent={header}
+            // The landing butterfly flies over the first habits.
+            ListHeaderComponentStyle={{ zIndex: 1 }}
             ListFooterComponent={
               <Animated.View style={footerStyle}>
                 {!plan.next && plan.scheduled > 0 && session?.userId && visits && (
