@@ -64,22 +64,33 @@ export function UpgradeSheet({ limit, title, message, note, controller }: Props)
   return (
     <View style={{ gap: 8, paddingHorizontal: 22, paddingBottom: 8 }}>
       <WispPicture pose={limit === 'habits' || limit === 'strava' ? 'sit' : 'nap'} height={172} />
-      <Text style={{ fontSize: 22, letterSpacing: -0.4, fontWeight: '700', color: p.ink, textAlign: 'center' }}>
+      <Text
+        style={{
+          fontSize: 22,
+          lineHeight: 28,
+          letterSpacing: -0.4,
+          fontWeight: '700',
+          color: p.ink,
+          textAlign: 'center',
+        }}
+      >
         {title}
       </Text>
-      <Text style={{ fontSize: 17, color: p.muted, textAlign: 'center' }}>{message}</Text>
+      <Text style={{ fontSize: 17, lineHeight: 24, color: p.muted, textAlign: 'center' }}>{message}</Text>
       {line && <Text style={{ fontSize: 17, fontWeight: '600', color: p.accent, textAlign: 'center' }}>{line}</Text>}
       {note && <Text style={{ fontSize: 15, color: p.ink, textAlign: 'center' }}>{note}</Text>}
-      {c?.loading ? (
-        <PaperButton label="See plans" busy />
-      ) : canUpgrade ? (
-        <>
-          <PaperButton label="See plans" onPressed={() => sheets.close(c)} />
-          <BillingTextButton label="Not now" onPressed={() => sheets.close()} />
-        </>
-      ) : (
-        <PaperButton label="OK" onPressed={() => sheets.close()} />
-      )}
+      <View style={{ marginTop: 8 }}>
+        {c?.loading ? (
+          <PaperButton label="See plans" busy />
+        ) : canUpgrade ? (
+          <>
+            <PaperButton label="See plans" onPressed={() => sheets.close(c)} />
+            <BillingTextButton label="Not now" onPressed={() => sheets.close()} />
+          </>
+        ) : (
+          <PaperButton label="OK" onPressed={() => sheets.close()} />
+        )}
+      </View>
     </View>
   );
 }

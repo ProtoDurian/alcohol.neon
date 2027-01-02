@@ -256,7 +256,7 @@ export function ProfileView({ tab = false }: { tab?: boolean }) {
             leading={<Tile name="heart" tint="rose" />}
             title="Charities"
             subtitle="Where money stakes go"
-            onTap={() => nav.push('charity-picker', { selectionMode: false })}
+            onTap={() => nav.push('charity-finder')}
           />
         )}
       </GlassSection>

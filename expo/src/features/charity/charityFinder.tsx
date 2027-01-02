@@ -31,11 +31,11 @@ function SearchField({ hint, value, onChanged }: { hint: string; value: string; 
       <TextInput
         accessibilityLabel={hint}
         placeholder={hint}
-        placeholderTextColor={p.muted}
+        placeholderTextColor={p.flowMuted}
         value={value}
         onChangeText={onChanged}
         returnKeyType="search"
-        style={{ flex: 1, fontSize: 16, color: p.ink, paddingVertical: 13 }}
+        style={{ flex: 1, fontSize: 16, color: p.ink, paddingVertical: 13, lineHeight: 22 }}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       />
@@ -78,7 +78,7 @@ function FilterChip({ label, open, on, onTap }: { label: string; open: boolean; 
           motion,
         ]}
       >
-        <Text style={{ color, fontSize: 14, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
+        <Text style={{ color, fontSize: 14, lineHeight: 20, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
         <Svg width={16} height={16}>
           <Path
             d={open ? 'M4 10L8 6L12 10' : 'M4 6L8 10L12 6'}
@@ -156,7 +156,9 @@ function Item({
         >
           {title}
         </Text>
-        {!!subtitle && <Text style={{ fontSize: 13, lineHeight: 18, marginTop: 3, color: p.muted }}>{subtitle}</Text>}
+        {!!subtitle && (
+          <Text style={{ fontSize: 13, lineHeight: 18, marginTop: 3, color: p.flowMuted }}>{subtitle}</Text>
+        )}
       </View>
       {trailing ??
         ((selected || twoLines) && (
@@ -223,9 +225,9 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
     />
   ));
   return (
-    <View style={{ gap: 10 }}>
+    <View>
       <SearchField hint="Search charities" value={s.name} onChanged={v => s.setName(v)} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
         <FilterChip
           label={`Country: ${s.country ? countryName(s.country) : 'Any'}`}
           open={country}
@@ -242,7 +244,7 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
         )}
       </View>
       {open && (
-        <View style={{ ...box, padding: 10 }}>
+        <View style={{ ...box, padding: 10, marginTop: 10 }}>
           <SearchField hint={country ? 'Search countries' : 'Search causes'} value={query} onChanged={setQuery} />
           {failed && filterProblem ? (
             <ErrorCard
@@ -272,7 +274,7 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
           )}
         </View>
       )}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
         <Text style={{ color: p.ink, fontWeight: '600' }}>Results</Text>
         <Pressable
           accessibilityRole="button"
@@ -282,7 +284,7 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
             s.clearAll();
           }}
         >
-          <Text style={{ color: p.accent, fontWeight: '600', textDecorationLine: 'underline' }}>Clear all</Text>
+          <Text style={{ color: p.accent, fontWeight: '700', textDecorationLine: 'underline' }}>Clear all</Text>
         </Pressable>
       </View>
       {s.error && !s.busy ? (
