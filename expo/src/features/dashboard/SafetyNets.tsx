@@ -27,7 +27,7 @@ function Details({ summary }: { summary: Summary }) {
       : NoStakeWords.freezes
     : freezeRules(b.freezePolicy, summary.plans);
   return (
-    <View style={{ padding: 20, gap: 10 }}>
+    <View style={{ padding: 20, paddingTop: 4, gap: 10 }}>
       <Text style={{ color: p.ink, fontWeight: '700', fontSize: 22 }}>Your safety nets</Text>
       <Text style={{ color: p.ink, fontWeight: '600' }}>Freezes · {state}</Text>
       {summary.error && (

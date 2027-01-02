@@ -45,32 +45,29 @@ export async function showUpgradeSheet(nav: Navigation, props: Props, sheets: Sh
   } else nav.push('subscription');
 }
 export function UpgradeSheet({ limit, title, message, note, controller }: Props) {
-  const { useEffect } = require('react') as typeof import('react');
-  const { Text, View } = require('react-native') as typeof import('react-native');
-  const { usePaper } = require('../../theme') as typeof import('../../theme');
+  const { useEffect, useState } = require('react') as typeof import('react');
   const { useSheets, PaperButton } = require('../../ui') as typeof import('../../ui');
   const { useSubscriptionController } =
     require('./subscriptionController') as typeof import('./subscriptionController');
-  const { WispPicture, BillingTextButton } = require('./billingWidgets') as typeof import('./billingWidgets');
+  const { BillingSheet, BillingTextButton } = require('./billingWidgets') as typeof import('./billingWidgets');
   const sheets = useSheets(),
-    p = usePaper(),
     c = useSubscriptionController(controller);
+  // The plan may be known and what can be bought not yet: no "OK" before the answer.
+  const [asking, setAsking] = useState(!controller && !!c);
   useEffect(() => {
-    if (!controller) void c?.load();
+    if (!controller) void c?.load().finally(() => setAsking(false));
   }, [c, controller]);
   const next = c && !c.loading && !c.error ? c.nextPlan : null;
   const canUpgrade = c && next && (c.actions.canBuy || c.actions.changePlan);
   const line = canUpgrade ? upgradeLine(limit, c.plan, next) : null;
   return (
-    <View style={{ gap: 8, paddingHorizontal: 22, paddingBottom: 8 }}>
-      <WispPicture pose={limit === 'habits' || limit === 'strava' ? 'sit' : 'nap'} height={172} />
-      <Text style={{ fontSize: 22, letterSpacing: -0.4, fontWeight: '700', color: p.ink, textAlign: 'center' }}>
-        {title}
-      </Text>
-      <Text style={{ fontSize: 17, color: p.muted, textAlign: 'center' }}>{message}</Text>
-      {line && <Text style={{ fontSize: 17, fontWeight: '600', color: p.accent, textAlign: 'center' }}>{line}</Text>}
-      {note && <Text style={{ fontSize: 15, color: p.ink, textAlign: 'center' }}>{note}</Text>}
-      {c?.loading ? (
+    <BillingSheet
+      pose={limit === 'habits' || limit === 'strava' ? 'sit' : 'nap'}
+      title={title}
+      body={message}
+      more={[...(line ? [{ text: line, size: 17, strong: true }] : []), ...(note ? [{ text: note, size: 15 }] : [])]}
+    >
+      {!canUpgrade && (asking || c?.loading) ? (
         <PaperButton label="See plans" busy />
       ) : canUpgrade ? (
         <>
@@ -80,6 +77,6 @@ export function UpgradeSheet({ limit, title, message, note, controller }: Props)
       ) : (
         <PaperButton label="OK" onPressed={() => sheets.close()} />
       )}
-    </View>
+    </BillingSheet>
   );
 }

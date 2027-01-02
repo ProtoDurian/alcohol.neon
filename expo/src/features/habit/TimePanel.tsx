@@ -152,7 +152,7 @@ export function TimePanel({
     done(value, offset);
   }
   return (
-    <View style={{ padding: 16, gap: 10 }}>
+    <View style={{ padding: 16, paddingTop: 0, gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text style={{ color: p.ink, fontSize: 20, fontWeight: '700' }}>
           {reminder ? 'Reminder time' : 'Habit time'}

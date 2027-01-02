@@ -9,7 +9,7 @@ import { ErrorLog } from '../core/errorLog';
 import { type ErrorAction, ErrorWords } from '../core/errorWords';
 import { Problem } from '../core/problem';
 import { usePaper } from '../theme';
-import { wispPicture } from './art';
+import { WispPicture, wispPicture } from './art';
 import { GlassTextButton, PaperButton } from './controls';
 import { errorDetails } from './errorDetails';
 import { GlassMessageScreen } from './list';
@@ -161,11 +161,9 @@ function ErrorView({
         ? 150
         : 200;
   const pose = (
-    <Image
-      source={wispPicture(ErrorWords.pose(w.scenario))}
-      resizeMode="contain"
-      style={{ height, width: '100%', transform: [{ translateY: sheet ? 0 : w.scenario === 'down' ? 20 : 14 }] }}
-    />
+    <View style={{ transform: [{ translateY: sheet ? 0 : w.scenario === 'down' ? 20 : 14 }] }}>
+      <WispPicture pose={ErrorWords.pose(w.scenario)} height={height} />
+    </View>
   );
   const words = (
     <View style={{ flexShrink: 1, gap: big ? 8 : 2, paddingRight: !big && options.onDismiss ? 24 : 0 }}>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Image, Linking, ScrollView, Text, View } from 'react-native';
+import { Linking, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../../session/hooks';
 import { hand, textTheme, usePaper } from '../../theme';
@@ -15,12 +15,60 @@ import {
   PaperCard,
   useNavigation,
   useSheets,
+  WispPicture,
 } from '../../ui';
-import { wispPicture } from '../../ui/art';
 import { Icon } from '../profile/icons';
 export type WispPose = 'cheer' | 'hello' | 'nap' | 'puzzled' | 'search' | 'sit' | 'wave';
-export function WispPicture({ pose, height = 200 }: { pose: WispPose; height?: number }) {
-  return <Image accessible={false} source={wispPicture(pose)} resizeMode="contain" style={{ width: '100%', height }} />;
+/** A small sheet: Wisp's picture, the words, then the buttons. */
+export function BillingSheet({
+  pose,
+  title,
+  body,
+  more = [],
+  children,
+}: {
+  pose: WispPose;
+  title: string;
+  body: string;
+  more?: { text: string; size?: number; strong?: boolean }[];
+  children: ReactNode;
+}) {
+  const p = usePaper();
+  return (
+    <View style={{ paddingHorizontal: 22, paddingBottom: 8 }}>
+      <WispPicture pose={pose} height={172} />
+      <Text
+        style={{
+          marginTop: 8,
+          fontSize: 22,
+          lineHeight: 28,
+          letterSpacing: -0.4,
+          fontWeight: '700',
+          color: p.ink,
+          textAlign: 'center',
+        }}
+      >
+        {title}
+      </Text>
+      {[{ text: body, size: 17, strong: false }, ...more].map(({ text, size = 14, strong }, i) => (
+        <Text
+          key={text}
+          style={{
+            marginTop: 8,
+            fontSize: size,
+            lineHeight: (size * 10) / 7,
+            letterSpacing: -0.1,
+            fontWeight: strong ? '600' : '400',
+            color: strong ? p.accent : i ? p.ink : p.muted,
+            textAlign: 'center',
+          }}
+        >
+          {text}
+        </Text>
+      ))}
+      <View style={{ marginTop: 16 }}>{children}</View>
+    </View>
+  );
 }
 export function BillingTextButton({
   label,

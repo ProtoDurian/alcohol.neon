@@ -27,6 +27,7 @@ type Layer = {
   settle: (value: unknown) => void;
   modal?: boolean;
   radius?: number;
+  darkHandle?: boolean;
   dismissible?: boolean;
   exiting?: boolean;
 };
@@ -46,7 +47,7 @@ const scrimCurve = Easing.bezierFn(0.25, 0.1, 0.25, 1);
 function Surface({ layer, toast, remove }: { layer: Layer; toast: ReactNode; remove: (id: number) => void }) {
   const p = usePaper();
   const { bottom } = useSafeAreaInsets();
-  const { dismissible = true, modal, child, radius = 28, exiting, id } = layer;
+  const { dismissible = true, modal, child, radius = 28, darkHandle, exiting, id } = layer;
   const sheets = useSheets();
   const close = useCallback(() => sheets.close(), [sheets]);
   const still = useReducedMotion();
@@ -137,7 +138,7 @@ function Surface({ layer, toast, remove }: { layer: Layer; toast: ReactNode; rem
                   maxHeight: '94%',
                   borderTopLeftRadius: radius,
                   borderTopRightRadius: radius,
-                  backgroundColor: p.sheet,
+                  backgroundColor: p.glass,
                   paddingBottom: bottom,
                 },
                 shift,
@@ -145,8 +146,16 @@ function Surface({ layer, toast, remove }: { layer: Layer; toast: ReactNode; rem
             >
               {dismissible && (
                 <GestureDetector gesture={drag}>
-                  <View style={{ height: 28, alignItems: 'center', justifyContent: 'center' }}>
-                    <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: p.muted }} />
+                  <View style={{ height: 48, alignItems: 'center', justifyContent: 'center' }}>
+                    <View
+                      style={{
+                        width: 32,
+                        height: 4,
+                        borderRadius: 2,
+                        backgroundColor: p.muted,
+                        opacity: darkHandle ? 1 : 0.4,
+                      }}
+                    />
                   </View>
                 </GestureDetector>
               )}
@@ -234,6 +243,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
             <SafeAreaView edges={['left', 'right']} style={{ paddingHorizontal: 18, paddingBottom: 12 }}>
               <ErrorCard {...options} beforeAction={() => close()} onDismiss={() => {}} />
             </SafeAreaView>,
+            { darkHandle: true },
           );
       },
       showErrorToast: options => {

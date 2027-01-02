@@ -19,7 +19,7 @@ export function FindAccount({ apple = false }: { apple?: boolean }) {
     void Linking.openURL(`mailto:${support}?subject=${subject}`).catch(() => setStep('help'));
   };
   return (
-    <View style={{ padding: 24, gap: 16 }}>
+    <View style={{ padding: 24, paddingTop: 0, gap: 16 }}>
       <Text style={[textTheme.headlineSmall, { color: p.ink }]}>{title}</Text>
       {step === 'choose' ? (
         <>

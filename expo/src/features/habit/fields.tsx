@@ -133,7 +133,7 @@ export function usePickers() {
   }
   async function chooseStake(money: boolean, friends: boolean) {
     return sheets.showGlassSheet<string>(
-      <View style={{ padding: 16 }}>
+      <View style={{ padding: 16, paddingTop: 0 }}>
         <GlassRow title="Add a stake" subtitle="What happens when you miss a day. Add as many as you like." />
         {money && (
           <GlassRow

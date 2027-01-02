@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { ClipPath, Defs, Image, Path } from 'react-native-svg';
-import { hand, usePaper } from '../../theme';
+import { usePaper } from '../../theme';
 import { PaperButton, PaperCard, useNavigation } from '../../ui';
+import { Hand } from '../../ui/DaySheet';
 import { hasStrava } from './planPerks';
 import { openPlanPicker } from './planPickerView';
 import { type SubscriptionController, useSubscriptionController } from './subscriptionController';
@@ -76,12 +77,19 @@ export function PlanHint({
     if (plan.status?.tier.toLowerCase() !== 'free') close();
   }
   return (
-    <View style={{ marginTop: 20, transform: [{ rotate: '-0.7deg' }] }}>
+    <View style={{ marginTop: 20, marginHorizontal: 16, transform: [{ rotate: '-0.7deg' }] }}>
       <PaperCard
         padding={18}
         radius={5}
         color={p.glass}
-        style={{ paddingTop: 24, paddingBottom: 12, borderBottomRightRadius: 26 }}
+        style={{
+          paddingTop: 23,
+          paddingBottom: 12,
+          borderBottomRightRadius: 26,
+          boxShadow: p.dark
+            ? '0px 2px 4px #00000088, 0px 6px 14px -5px #000000b3'
+            : '0px 2px 4px #14304a24, 0px 5px 12px -5px #14304a52',
+        }}
       >
         <Svg
           width={92}
@@ -102,13 +110,15 @@ export function PlanHint({
             clipPath="url(#tape)"
           />
         </Svg>
-        <Text style={{ ...hand, fontSize: 30, color: p.ink }}>{upgrade ? 'Nice work today!' : 'Thank you!'}</Text>
-        <Text style={{ color: p.ink, fontSize: 16, lineHeight: 22, marginTop: 5 }}>
+        <Hand size={30} gap={-5.4} style={{ lineHeight: 31.5 }}>
+          {upgrade ? 'Nice work today!' : 'Thank you!'}
+        </Hand>
+        <Text style={{ color: p.ink, fontSize: 16, lineHeight: 22.4, letterSpacing: -0.1, marginTop: 5 }}>
           {upgrade
             ? `You’re on the Free plan. ${name} gives you ${habits}${strava ? ' and Strava' : ''}.`
             : `You’re on ${name} now. Your plan helps keep LazyTax going.`}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
           <PaperButton
             label={upgrade ? `See ${name}` : 'OK'}
             kind={upgrade ? 'primary' : 'secondary'}
@@ -134,9 +144,15 @@ export function PlanHint({
               <Text style={{ color: p.link, fontSize: 15, fontWeight: '600' }}>Not now</Text>
             </Pressable>
           )}
-          <Text accessible={false} style={{ ...hand, fontSize: 22, color: p.link, marginLeft: 'auto' }}>
+          <Hand
+            size={22}
+            gap={-3.96}
+            color={p.link}
+            accessible={false}
+            style={{ lineHeight: 23.1, marginLeft: 'auto', marginRight: 4 }}
+          >
             - Wisp
-          </Text>
+          </Hand>
         </View>
       </PaperCard>
     </View>

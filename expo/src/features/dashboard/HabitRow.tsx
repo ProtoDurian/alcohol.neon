@@ -343,7 +343,7 @@ function RowBody({
     }
     if (!enabled) return;
     const picked = await sheets.showGlassSheet<Action>(
-      <View style={{ padding: 18, gap: 16 }}>
+      <View style={{ padding: 18, paddingTop: 4, gap: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={{ fontSize: 20, fontWeight: '600', color: p.ink, flex: 1 }}>{name}</Text>
           <GlassTextButton label="Close" onPressed={() => sheets.close()} />

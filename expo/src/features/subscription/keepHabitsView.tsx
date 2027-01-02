@@ -1,21 +1,12 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
-import { usePaper } from '../../theme';
-import {
-  GlassPage,
-  GlassPill,
-  GlassRow,
-  GlassSection,
-  HabitArt,
-  habitArt,
-  type Navigation,
-  PaperButton,
-  type Sheets,
-  useNavigation,
-  useSheets,
-} from '../../ui';
+import { Pressable, Text, View } from 'react-native';
+import { textTheme, usePaper } from '../../theme';
+import { Glass, GlassPage, type Navigation, PaperButton, type Sheets, useNavigation, useSheets } from '../../ui';
+import { Picture } from '../habit/HabitPicturePicker';
+import { shownPicture } from '../habit/habitPicture';
+import { Icon } from '../profile/icons';
 import { dayMonth } from './billingPages';
-import { BillingMessagePage, BillingTextButton, WispPicture } from './billingWidgets';
+import { BillingMessagePage, BillingSheet, BillingTextButton } from './billingWidgets';
 import type { SubscriptionController } from './subscriptionController';
 import { tierLabel } from './tier';
 export async function openKeepHabits(nav: Navigation, controller: SubscriptionController) {
@@ -28,17 +19,18 @@ export async function showKeepHabitsNotice(nav: Navigation, sheets: Sheets, c: S
   const name = tierLabel(c.comingTier ?? 'free'),
     day = c.status?.accessEndsAt ?? c.status?.renewsAt;
   const choose = await sheets.showGlassSheet<boolean>(
-    <View style={{ paddingHorizontal: 22, paddingBottom: 8, gap: 8 }}>
-      <WispPicture pose="sit" height={172} />
-      <Text style={{ textAlign: 'center', fontSize: 22, fontWeight: '700' }}>Choose {max} habits to keep</Text>
-      <Text style={{ textAlign: 'center', fontSize: 17 }}>
-        {name} starts{day ? ` on ${dayMonth(day)}` : ' soon'}. You have {have} habits.
-      </Text>
-      <Text style={{ textAlign: 'center' }}>The other {have - max} will pause. Their streaks will end.</Text>
-      <Text style={{ textAlign: 'center', fontSize: 15 }}>If you skip this, we keep your {max} oldest.</Text>
+    <BillingSheet
+      pose="sit"
+      title={`Choose ${max} habits to keep`}
+      body={`${name} starts${day ? ` on ${dayMonth(day)}` : ' soon'}. You have ${have} habits.`}
+      more={[
+        { text: `The other ${have - max} will pause. Their streaks will end.` },
+        { text: `If you skip this, we keep your ${max} oldest.`, size: 15 },
+      ]}
+    >
       <PaperButton label="Choose habits" onPressed={() => sheets.close(true)} />
       <BillingTextButton label="Later" onPressed={() => sheets.close()} />
-    </View>,
+    </BillingSheet>,
   );
   if (choose) await openKeepHabits(nav, c);
 }
@@ -95,8 +87,8 @@ export function KeepHabitsView({ controller: c }: { controller: SubscriptionCont
       title={`Keep ${max} habits`}
       modal
       dock={
-        <View style={{ gap: 10 }}>
-          <Text style={{ textAlign: 'center', color: p.ink, fontSize: 15 }}>
+        <View>
+          <Text style={{ textAlign: 'center', color: p.ink, fontSize: 15, lineHeight: 21, marginBottom: 10 }}>
             {off} habit{off === 1 ? '' : 's'} will pause. {lose} streak{lose === 1 ? '' : 's'} will end.
           </Text>
           <PaperButton label="Save choices" busy={saving} onPressed={keep.size ? save : undefined} />
@@ -104,44 +96,100 @@ export function KeepHabitsView({ controller: c }: { controller: SubscriptionCont
         </View>
       }
     >
-      <Text style={{ color: p.muted, padding: 12 }}>
+      <Text style={[textTheme.bodyMedium, { color: p.muted, paddingHorizontal: 4, paddingVertical: 12 }]}>
         {tierLabel(c.comingTier ?? 'free')} starts{day ? ` on ${dayMonth(day)}` : ' soon'}. Pick the habits you want to
         keep.
       </Text>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <GlassPill label="Oldest" on={same(oldest)} onTap={() => setKeep(oldest)} />
-        <GlassPill label="Longest streaks" on={same(longest)} onTap={() => setKeep(longest)} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 12 }}>
+        <Pill label="Oldest" on={same(oldest)} onTap={() => setKeep(oldest)} />
+        <Pill label="Longest streaks" on={same(longest)} onTap={() => setKeep(longest)} />
       </View>
-      <View
-        style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12 }}
-      >
-        <Text style={{ color: p.ink, fontWeight: '700', fontSize: 19 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: 4, paddingBottom: 10 }}>
+        <Text style={{ flex: 1, color: p.ink, fontWeight: '700', fontSize: 19, lineHeight: 27.1 }}>
           {keep.size} of {max} picked
         </Text>
-        <Text style={{ color: p.muted }}>
+        <Text style={[textTheme.bodyMedium, { color: p.muted }]}>
           {keep.size === max ? 'To swap, untick one' : `Pick ${max - keep.size} more`}
         </Text>
       </View>
-      <GlassSection>
-        {habits.map(h => {
-          const on = keep.has(h.habitId),
-            s = h.currentStreak,
-            asset = habitArt(h.task ?? '');
-          return (
-            <GlassRow
-              key={h.habitId}
-              title={h.task ?? ''}
-              leading={asset ? <HabitArt asset={asset} size={40} /> : undefined}
-              subtitle={
-                on ? (s > 0 ? `${s} days` : 'No streak yet') : s > 0 ? `Pauses. ${s}-day streak ends` : 'Pauses'
-              }
-              value={on ? '☑' : '☐'}
-              chevron={false}
-              onTap={() => toggle(h.habitId)}
-            />
-          );
-        })}
-      </GlassSection>
+      <Glass>
+        <View style={{ borderRadius: 22, overflow: 'hidden' }}>
+          {habits.map((h, i) => (
+            <View key={h.habitId}>
+              {i > 0 && <View style={{ height: 0.5, backgroundColor: p.separator }} />}
+              <HabitChoice
+                name={h.task ?? ''}
+                streak={h.currentStreak}
+                on={keep.has(h.habitId)}
+                onTap={() => toggle(h.habitId)}
+              />
+            </View>
+          ))}
+        </View>
+      </Glass>
     </GlassPage>
+  );
+}
+function Pill({ label, on, onTap }: { label: string; on: boolean; onTap: () => void }) {
+  const p = usePaper();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      onPress={onTap}
+      style={{
+        paddingHorizontal: 14,
+        paddingVertical: 9,
+        borderRadius: 99,
+        borderWidth: 1,
+        borderColor: p.separator,
+        backgroundColor: on ? p.accent : p.fill,
+      }}
+    >
+      <Text
+        style={{
+          fontSize: 15,
+          lineHeight: 21.4,
+          letterSpacing: -0.1,
+          fontWeight: '600',
+          color: on ? p.onAccent : p.ink,
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+function HabitChoice({ name, streak: s, on, onTap }: { name: string; streak: number; on: boolean; onTap: () => void }) {
+  const p = usePaper();
+  const flame = on && s > 0;
+  const color = flame ? p.flame : p.muted;
+  const line = on ? (s > 0 ? `${s} days` : 'No streak yet') : s > 0 ? `Pauses. ${s}-day streak ends` : 'Pauses';
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`${name}, ${line}`}
+      onPress={onTap}
+      style={{
+        minHeight: 58,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 7,
+        backgroundColor: on ? undefined : p.track,
+      }}
+    >
+      <Picture keyName={shownPicture(null, name)} size={40} />
+      <View style={{ flex: 1 }}>
+        <Text style={[textTheme.bodyMedium, { color: p.ink }]}>{name}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+          {(flame || !on) && <Icon name={flame ? 'fireRound' : 'pauseCircle'} size={15} color={color} />}
+          <Text style={[textTheme.bodyMedium, { flexShrink: 1, color }]}>{line}</Text>
+        </View>
+      </View>
+      <Icon name={on ? 'boxTicked' : 'boxEmpty'} size={27} color={on ? p.accent : p.muted} />
+    </Pressable>
   );
 }
