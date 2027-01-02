@@ -62,7 +62,7 @@ import { HabitRow } from './HabitRow';
 import { SafetyNets } from './SafetyNets';
 import { Summary } from './summary';
 import { TodayTop, VisitCard } from './TodayTop';
-import { justDone, skipConfirmMessage, sortTimeOf, type TodayItem } from './todayPlan';
+import { justDone, sectionSteps, skipConfirmMessage, sortTimeOf, type TodayItem } from './todayPlan';
 
 const playedWeeks = new Set<string>();
 const easing = Easing.bezier(...glassMotion.curve);
@@ -319,13 +319,6 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
   const stale = c.stale;
   const measuring = !!measurement;
   const banners = Number(stale) + Number(!!c.actionError || !!c.refreshError);
-  const hintSlot = !!plan.items.find(i => i.open);
-  const firstIndex = banners + 1 + Number(hintSlot);
-  const firstStyle = useSectionAppear(appear, firstIndex, true, stale);
-  const emptyStyle = useSectionAppear(appear, banners + 1, false, stale);
-  const hintStyle = useSectionAppear(appear, banners + 1, false, stale);
-  const billingStyle = useSectionAppear(appear, banners, false, stale);
-  const footerStyle = useSectionAppear(appear, firstIndex + 3, false, stale);
   useEffect(() => {
     if (!ready) return;
     const end = 300 + glassMotion.slow;
@@ -346,9 +339,27 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
   const show = ready && later.length > 0,
     card = !first.length,
     quiet = still || measuring;
-  const titleStyle = useSectionAppear(useSectionClock(show && !card, quiet), firstIndex + 1, false, stale);
-  const listStyle = useSectionAppear(useSectionClock(show && !card && expanded, quiet), firstIndex + 2, true, stale);
-  const cardStyle = useSectionAppear(useSectionClock(show && card, quiet), firstIndex, true, stale);
+  const planHint = card && later.length > 0 && !plan.next && plan.scheduled > 0 && !!session?.userId && !!visits;
+  const step = sectionSteps({
+    banners,
+    visit: !!visits?.greeting,
+    empty,
+    hint: first.some(i => i.open),
+    first: !card,
+    later: later.length > 0,
+    expanded,
+    plan: planHint,
+  });
+  const billingStyle = useSectionAppear(appear, step.billing, false, stale);
+  const visitStyle = useSectionAppear(appear, step.visit, false, stale);
+  const emptyStyle = useSectionAppear(appear, step.list, false, stale);
+  const hintStyle = useSectionAppear(appear, step.hint, false, stale);
+  const firstStyle = useSectionAppear(appear, step.list, true, stale);
+  const planStyle = useSectionAppear(useSectionClock(ready && planHint, quiet), step.plan, false, stale);
+  const netsStyle = useSectionAppear(appear, step.nets, false, stale);
+  const titleStyle = useSectionAppear(useSectionClock(show && !card, quiet), step.list + 1, false, stale);
+  const listStyle = useSectionAppear(useSectionClock(show && !card && expanded, quiet), step.list + 2, true, stale);
+  const cardStyle = useSectionAppear(useSectionClock(show && card, quiet), step.list, true, stale);
   const doneStyle = card ? cardStyle : titleStyle,
     laterStyle = card ? cardStyle : listStyle;
   const backdrop = useTabTarget(ready);
@@ -672,10 +683,16 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
           </Animated.View>
         )}
         {empty ? (
-          <Animated.View style={emptyStyle}>
-            {visits?.greeting && <VisitCard g={visits.greeting} visit={visit} still={still} />}
-            <Empty add={add} label={addLabel} follow={!!session?.followPhoneTimezone} />
-          </Animated.View>
+          <>
+            {visits?.greeting && (
+              <Animated.View style={[{ zIndex: 1 }, visitStyle]}>
+                <VisitCard g={visits.greeting} visit={visit} still={still} />
+              </Animated.View>
+            )}
+            <Animated.View style={emptyStyle}>
+              <Empty add={add} label={addLabel} follow={!!session?.followPhoneTimezone} />
+            </Animated.View>
+          </>
         ) : (
           hint &&
           first.some(i => i.open) && (
@@ -795,12 +812,16 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
             // The landing butterfly flies over the first habits.
             ListHeaderComponentStyle={{ zIndex: 1 }}
             ListFooterComponent={
-              <Animated.View style={footerStyle}>
-                {!plan.next && plan.scheduled > 0 && session?.userId && visits && (
-                  <PlanHint user={session.userId} daysUsed={visits.daysUsed} />
+              <>
+                {planHint && session?.userId && visits && (
+                  <Animated.View style={planStyle}>
+                    <PlanHint user={session.userId} daysUsed={visits.daysUsed} />
+                  </Animated.View>
                 )}
-                <SafetyNets c={c} summary={summary} />
-              </Animated.View>
+                <Animated.View style={netsStyle}>
+                  <SafetyNets c={c} summary={summary} />
+                </Animated.View>
+              </>
             }
             contentContainerStyle={{
               paddingTop: top + (empty ? 56 : 0),

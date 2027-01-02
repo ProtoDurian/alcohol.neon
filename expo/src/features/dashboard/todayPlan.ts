@@ -102,3 +102,26 @@ export function skipConfirmMessage(left: number, total: number) {
     ? 'This uses your last skip this month.'
     : `This uses 1 skip. You’ll have ${left - 1} of ${total} left this month.`;
 }
+
+/** The order the sections of Today come in, 50 ms apart, as in Flutter's list. */
+export function sectionSteps(on: {
+  banners: number;
+  visit: boolean;
+  empty: boolean;
+  hint: boolean;
+  first: boolean;
+  later: boolean;
+  expanded: boolean;
+  plan: boolean;
+}) {
+  const billing = on.banners;
+  const start = billing + 1;
+  if (on.empty) {
+    const empty = start + Number(on.visit);
+    return { billing, visit: start, hint: start, list: empty, plan: empty + 1, nets: empty + 1 };
+  }
+  const list = start + Number(on.hint);
+  const finished = Number(on.later);
+  const plan = list + (on.first ? 1 + finished * (1 + Number(on.expanded)) : finished);
+  return { billing, visit: start, hint: start, list, plan, nets: plan + Number(on.plan) };
+}
