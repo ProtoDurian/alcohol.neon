@@ -1,4 +1,1 @@
-// S2
-export default function TapCompleteView() {
-  return null;
-}
+export { default } from '../src/features/nfc/TapCompleteView';

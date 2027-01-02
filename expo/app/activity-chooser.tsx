@@ -1,4 +1,1 @@
-// S2
-export default function ActivityChooser() {
-  return null;
-}
+export { default } from '../src/features/strava/ActivityChooser';

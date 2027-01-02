@@ -29,7 +29,21 @@
         "foregroundImage": "./assets/launcher/pichu/foreground.png",
         "monochromeImage": "./assets/launcher/pichu/monochrome.png",
         "backgroundColor": "#FFF2DA"
-      }
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": ["DEFAULT", "BROWSABLE"],
+          "data": [
+            {
+              "scheme": "https",
+              "host": "t.lazytax.club",
+              "pathPrefix": "/t/"
+            }
+          ]
+        }
+      ]
     },
     "plugins": [
       "expo-router",
@@ -40,7 +54,9 @@
         }
       ],
       "expo-apple-authentication",
-      "expo-secure-store"
+      "expo-secure-store",
+      "react-native-nfc-manager",
+      "./plugins/withNfcIntent.js"
     ]
   }
 }
