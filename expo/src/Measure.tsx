@@ -118,7 +118,7 @@ export function useMeasure(actions: Actions) {
   return { step, report, pause, setPause, start, firstScreen };
 }
 type Run = ReturnType<typeof useMeasure>;
-export function Controls({ run }: { run: Run }) {
+export function Controls({ run, timings }: { run: Run; timings: string[] }) {
   const p = usePaper();
   return (
     <View style={{ padding: 20, gap: 14 }}>
@@ -133,6 +133,12 @@ export function Controls({ run }: { run: Run }) {
         <Text style={{ color: p.ink }}>200 ms test pause</Text>
         <Switch accessibilityLabel="200 ms test pause" value={run.pause} onValueChange={run.setPause} />
       </View>
+      {timings.length > 0 && (
+        <Text selectable style={{ color: p.ink }}>
+          Sign-in times{'\n'}
+          {timings.join('\n')}
+        </Text>
+      )}
       {run.report && (
         <>
           <Text selectable style={{ color: p.ink, fontSize: 16 }}>

@@ -1,0 +1,72 @@
+package trial.auth
+
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.functions.Coroutine
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class AuthModule : Module() {
+    override fun definition() = ModuleDefinition {
+        Name("PichuAuth")
+        AsyncFunction("google") Coroutine { client: String ->
+            val activity = checkNotNull(appContext.currentActivity)
+            val option = GetSignInWithGoogleOption.Builder(client).build()
+            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+            try {
+                val credential = CredentialManager.create(activity).getCredential(activity, request).credential
+                check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+                GoogleIdTokenCredential.createFrom(credential.data).idToken
+            } catch (_: GetCredentialCancellationException) {
+                null
+            } catch (_: Exception) {
+                throw IllegalStateException("Google sign-in failed")
+            }
+        }
+        AsyncFunction("request") Coroutine { url: String, method: String, headers: Map<String, String>, body: String? ->
+            withContext(Dispatchers.IO) {
+                try {
+                    request(url, method, headers, body)
+                } catch (_: Exception) {
+                    throw IllegalStateException("Request failed")
+                }
+            }
+        }
+    }
+
+    // Keep redirects and cookies inside this one interaction. A browser or
+    // React Native's shared cookie store would outlive the sign-in attempt.
+    private fun request(url: String, method: String, headers: Map<String, String>, body: String?): Map<String, Any> {
+        val connection = URL(url).openConnection() as HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.connectTimeout = 30000
+            connection.readTimeout = 30000
+            connection.requestMethod = method
+            headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+            if (body != null) {
+                connection.doOutput = true
+                connection.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val status = connection.responseCode
+            val stream = if (status >= 400) connection.errorStream else connection.inputStream
+            return mapOf(
+                "status" to status,
+                "location" to connection.getHeaderField("Location").orEmpty(),
+                "cookies" to connection.headerFields.entries.filter { it.key.equals("Set-Cookie", true) }.flatMap { it.value },
+                "body" to stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
