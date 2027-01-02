@@ -17,7 +17,7 @@ import { NoStakeWords } from '../../config/features';
 import type { Problem } from '../../core/problem';
 import { NotificationService } from '../../services/notificationService';
 import { useFeatures, useSession } from '../../session/hooks';
-import { usePaper } from '../../theme';
+import { textTheme, usePaper } from '../../theme';
 import {
   ErrorCard,
   GlassButton,
@@ -619,6 +619,7 @@ export default function CreateHabit() {
                       title={labels[i]}
                       subtitle={value}
                       leading={i === 0 ? <Picture keyName={shownPicture(draft.picture, draft.name)} /> : undefined}
+                      trailing={<Text style={[textTheme.bodyMedium, { color: p.accent }]}>Edit</Text>}
                       key={labels[i]}
                       onTap={() => {
                         previous.current = draft.name;

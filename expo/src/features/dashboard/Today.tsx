@@ -190,8 +190,9 @@ function Empty({ add, follow, label }: { add: () => void; follow: boolean; label
             color: p.muted,
             fontSize: 15,
             lineHeight: 21.4,
-            letterSpacing: -0.23,
-            width: '100%',
+            letterSpacing: -0.3,
+            alignSelf: 'stretch',
+            marginHorizontal: -2,
             textAlign: 'center',
             marginTop: -5,
           }}
