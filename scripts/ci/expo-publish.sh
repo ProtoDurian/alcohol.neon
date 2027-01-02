@@ -53,6 +53,13 @@ sign-android)
     "$bundle" "$ANDROID_KEY_ALIAS" >/dev/null
   jarsigner -verify "$bundle" | grep -F 'jar verified' >/dev/null
   ;;
+verify-android)
+  google-play tracks get --package-name "$PACKAGE" --track "$TRACK" --json |
+    jq -er --arg code "$BUILD_NUMBER" --arg track "$TRACK" '
+      select(.track == $track) | .releases[] |
+      select(.versionCodes | map(tostring) | index($code)) |
+      [$track, $code, .status] | @tsv'
+  ;;
 profiles)
   keychain initialize
   app-store-connect fetch-signing-files "$PACKAGE" --type IOS_APP_STORE \
