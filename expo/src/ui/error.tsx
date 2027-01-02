@@ -21,7 +21,22 @@ export function errorWords(options: ErrorCardProps) {
   return ErrorWords.of(problem, options);
 }
 
-function ErrorView({ options, full }: { options: ErrorCardProps; full: boolean }) {
+function ErrorView({
+  options,
+  full,
+  beforeAction,
+}: {
+  options: ErrorCardProps;
+  full: boolean;
+  beforeAction?: () => void;
+}) {
+  function press(handler?: () => void) {
+    if (!handler) return;
+    return () => {
+      beforeAction?.();
+      handler();
+    };
+  }
   const p = usePaper();
   const nav = useNavigation();
   const w = errorWords(options);
@@ -65,11 +80,11 @@ function ErrorView({ options, full }: { options: ErrorCardProps; full: boolean }
       {(main || options.onDismiss) && (
         <GlassButton
           label={main ? (options.actionLabel ?? ErrorWords.label(w.action)) : 'OK'}
-          onPressed={main ?? options.onDismiss}
+          onPressed={press(main ?? options.onDismiss)}
         />
       )}
       {second && w.second && (
-        <GlassTextButton label={w.second === 'ok' ? 'Not now' : ErrorWords.label(w.second)} onPressed={second} />
+        <GlassTextButton label={w.second === 'ok' ? 'Not now' : ErrorWords.label(w.second)} onPressed={press(second)} />
       )}
     </View>
   );
@@ -81,8 +96,8 @@ function ErrorView({ options, full }: { options: ErrorCardProps; full: boolean }
     <Glass strong>{content}</Glass>
   );
 }
-export function ErrorCard(options: ErrorCardProps) {
-  return <ErrorView options={options} full={false} />;
+export function ErrorCard({ beforeAction, ...options }: ErrorCardProps & { beforeAction?: () => void }) {
+  return <ErrorView options={options} beforeAction={beforeAction} full={false} />;
 }
 export function ErrorPage(options: ErrorPageProps) {
   return <ErrorView options={options} full />;

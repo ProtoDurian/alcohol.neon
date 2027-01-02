@@ -124,7 +124,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
         if (!errorWords(options).silent)
           await open(
             <SafeAreaView edges={['left', 'right']} style={{ padding: 16 }}>
-              <ErrorCard {...options} onDismiss={() => close()} />
+              <ErrorCard {...options} beforeAction={() => close()} onDismiss={() => {}} />
             </SafeAreaView>,
           );
       },
