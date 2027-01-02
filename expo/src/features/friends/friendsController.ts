@@ -3,7 +3,7 @@ import type { Problem, Result } from '../../core/problem';
 import type { Friend, FriendDecision, FriendRepository, FriendRequests } from '../../data/contracts';
 import { isRequestResolved } from '../../data/friend';
 
-export type FriendsPhase = 'loading' | 'ready' | 'error';
+type FriendsPhase = 'loading' | 'ready' | 'error';
 
 export class FriendsController {
   private _phase: FriendsPhase = 'loading';

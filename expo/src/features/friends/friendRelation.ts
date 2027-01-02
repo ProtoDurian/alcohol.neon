@@ -1,6 +1,6 @@
 import { AppConfig } from '../../config/appConfig';
 
-export type FriendAction = 'add' | 'cancel' | 'accept' | 'none';
+type FriendAction = 'add' | 'cancel' | 'accept' | 'none';
 
 export function friendActionFor(relation: string): FriendAction {
   if (relation === 'none') return 'add';
