@@ -220,7 +220,7 @@ function Open({ scene }: { scene: Scene }) {
           timezones: ['Asia/Singapore', 'Asia/Tokyo', 'Europe/London'],
         };
       if (page === 'tag-check-in') params = { name: 'Read a chapter' };
-      if (page === 'activity-chooser') params = { types: ['Run', 'Walk', 'Ride'], selected: ['Run'] };
+      if (page === 'charity-picker') params = { causeRepository: session.causes };
       if (page === 'friend-watchers') {
         void pickFriendWatchers({
           initial: new Set(),
@@ -383,6 +383,7 @@ w.act_ = (act: string, to?: string) => {
       throw new Error(
         `Nothing to tap says ${text}: ${all.flatMap(e => e.getAttribute('aria-label') ?? []).join(' | ')}`,
       );
+    if (text === 'Complete with Strava') found.scrollIntoView({ block: 'center' });
     const r = found.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   }

@@ -27,7 +27,6 @@ import 'package:alcohol_neon/features/friends/friend_watcher_sheet.dart';
 import 'package:alcohol_neon/features/dashboard/tag_check_in_sheet.dart';
 import 'package:alcohol_neon/features/charity/charity_picker.dart';
 import 'package:alcohol_neon/features/settings/timezone_picker.dart';
-import 'package:alcohol_neon/features/strava/activity_chooser.dart';
 import 'package:alcohol_neon/features/subscription/billing_pages.dart';
 import 'package:alcohol_neon/features/subscription/delete_warning.dart';
 import 'package:alcohol_neon/features/subscription/keep_habits_view.dart';
@@ -222,6 +221,7 @@ class _Scene {
   };
   bool holding = false;
   late final _Auth auth;
+  late final SubscriptionController plans;
   final _picture = GlobalKey();
 
   Future<http.Response?> respond(http.Request request) {
@@ -345,7 +345,6 @@ class _Scene {
     final sheet = const [
       'tag-check-in',
       'stake',
-      'activity-chooser',
       'friend-watchers',
       'upgrade',
     ].contains(page);
@@ -353,26 +352,23 @@ class _Scene {
       final context = tester.element(find.byType(DashboardView));
       if (page == 'stake') {
         unawaited(showStakeSheet(context));
+      } else if (page == 'friend-watchers') {
+        unawaited(
+          pickFriendWatchers(
+            context,
+            load: () =>
+                FriendRepository(auth.makeApiClient()).friends('user-1'),
+            initial: const {},
+          ),
+        );
       } else {
         unawaited(
           showGlassSheet<void>(
             context,
             (_) => switch (page) {
               'tag-check-in' => const TagCheckInSheet(name: 'Read a chapter'),
-              'friend-watchers' => FriendPicker(
-                load: () =>
-                    FriendRepository(auth.makeApiClient()).friends('user-1'),
-                initial: const {},
-                onDone: (_) {},
-                onCancel: () {},
-              ),
-              'activity-chooser' => ActivityChooser(
-                options: const ['Run', 'Walk', 'Ride'],
-                selected: const {'Run'},
-                onChanged: (_) {},
-                expand: true,
-              ),
-              _ => const UpgradeSheet(
+              _ => UpgradeSheet(
+                controller: plans,
                 limit: PlanLimit.habits,
                 title: 'You have 5 habits',
                 message: 'That is the most on Free.',
@@ -462,7 +458,7 @@ class _Scene {
   }
 
   Future<Widget> _page(String page, SessionController session) async {
-    final plans = SubscriptionController(
+    plans = SubscriptionController(
       repository: session.subscriptions,
       storefront: _Storefront(),
       userId: 'user-1',
@@ -479,6 +475,7 @@ class _Scene {
       'status-check',
       'other-account',
       'restore',
+      'upgrade',
     ].contains(page)) {
       unawaited(plans.load());
       for (var i = 0; i < 12; i++) {
@@ -491,7 +488,6 @@ class _Scene {
       'friends' ||
       'me' ||
       'stake' ||
-      'activity-chooser' ||
       'friend-watchers' ||
       'tag-check-in' ||
       'upgrade' => const DashboardView(),
@@ -499,9 +495,13 @@ class _Scene {
         timezones: ['Asia/Singapore', 'Asia/Tokyo', 'Europe/London'],
       ),
       'new-habit' => const CreateHabitView(),
-      'charity-picker' => CharityPicker(repository: session.charities),
+      'charity-picker' => CharityPicker(
+        repository: session.charities,
+        causeRepository: session.causes,
+      ),
       'charity-finder' => CharityBrowse(
         repository: session.charities,
+        causeRepository: session.causes,
         selectionMode: false,
       ),
       'strava-consent' => const StravaConsentView(),
@@ -590,6 +590,19 @@ class _Scene {
         );
       case 'tap':
         final label = step['to'] as String;
+        if (label == 'Complete with Strava') {
+          await tester.scrollUntilVisible(
+            find.text(label),
+            250,
+            scrollable: find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await tester.pump();
+        }
         await tester.tap(
           label == 'Find your email'
               ? find.text('Joined with Apple? Find your email')
