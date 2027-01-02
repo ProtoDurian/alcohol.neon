@@ -20,7 +20,7 @@ import { useLogin } from '../src/ui/login';
 import { PencilTick } from '../src/ui/PencilTick';
 import { card, hand, Paper, usePaper } from '../src/ui/paper';
 import { tabIcons } from '../src/ui/tabs';
-import { Branch, Wisp } from '../src/ui/Wisp';
+import { Branch, Puppet } from '../src/ui/Wisp';
 
 const habits = [
   {
@@ -155,7 +155,7 @@ function Header({
           <Branch width={width} left={wispLeft} stageWidth={284} />
         </View>
         <View style={{ position: 'absolute', top: -6, left: wispLeft }} pointerEvents="none">
-          <Wisp pose="hanging" clip={left ? 'swing' : 'nap'} width={284} still={still} separateBranch decorative />
+          <Puppet pose="hanging" clip={left ? 'swing' : 'nap'} width={284} still={still} separateBranch decorative />
         </View>
         <View
           style={{ position: 'absolute', top: 27, right: 14 }}
