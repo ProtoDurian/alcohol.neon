@@ -1,6 +1,6 @@
 import { Canvas, Group, ImageShader, useImage, Vertices } from '@shopify/react-native-skia';
 import { requireNativeView } from 'expo';
-import { useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import { Platform, View, type ViewProps } from 'react-native';
 import { Easing, useAnimatedReaction, useFrameCallback, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -49,7 +49,15 @@ const twig = buffers(branchRig);
 sample(branchRig, twig, 'swing', 0);
 update(branchRig, twig);
 
-export function Branch({ width, left, stageWidth }: { width: number; left: number; stageWidth: number }) {
+export const Branch = memo(function Branch({
+  width,
+  left,
+  stageWidth,
+}: {
+  width: number;
+  left: number;
+  stageWidth: number;
+}) {
   const image = useImage(poses.hanging.image);
   const stage = hanging.stage,
     scale = stageWidth / stage.w,
@@ -58,7 +66,12 @@ export function Branch({ width, left, stageWidth }: { width: number; left: numbe
   const first = Math.floor(-left / step);
   const tiles = Math.ceil((width - left) / step) - first;
   return (
-    <Canvas style={{ width, height }} importantForAccessibility="no-hide-descendants">
+    <Canvas
+      style={{ width, height }}
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
+      importantForAccessibility="no-hide-descendants"
+    >
       {Array.from({ length: tiles }, (_, i) => {
         const x = left + (first + i) * step;
         return (
@@ -79,7 +92,7 @@ export function Branch({ width, left, stageWidth }: { width: number; left: numbe
       })}
     </Canvas>
   );
-}
+});
 
 // Hardware Canvas only supports drawVertices from Android 10 onwards.
 const NativePlayer =

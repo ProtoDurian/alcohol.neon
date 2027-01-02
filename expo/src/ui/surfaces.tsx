@@ -4,6 +4,7 @@ import { useIsFocused } from 'expo-router';
 import {
   type ComponentRef,
   createContext,
+  memo,
   type RefObject,
   useContext,
   useEffect,
@@ -73,7 +74,7 @@ function Glow({ at, size, color }: { at: [number, number]; size: [number, number
   );
 }
 
-function Sky({ accent, glows = [] }: Omit<AmbientBackdropProps, 'children'>) {
+const Sky = memo(function Sky({ accent, glows = [] }: Omit<AmbientBackdropProps, 'children'>) {
   const active = useMotionEnabled();
   const p = usePaper();
   const still = useReducedMotion();
@@ -98,13 +99,15 @@ function Sky({ accent, glows = [] }: Omit<AmbientBackdropProps, 'children'>) {
       pointerEvents="none"
       style={[StyleSheet.absoluteFill, { backgroundColor: p.dark ? '#0a0a0a' : '#f2f2f7', overflow: 'hidden' }]}
     >
-      <Canvas style={StyleSheet.absoluteFill}>
-        {glows.map(g => (
-          <Glow key={g.at.join(',')} {...g} />
-        ))}
-      </Canvas>
+      {glows.length > 0 && (
+        <Canvas style={StyleSheet.absoluteFill} renderToHardwareTextureAndroid shouldRasterizeIOS>
+          {glows.map(g => (
+            <Glow key={g.at.join(',')} {...g} />
+          ))}
+        </Canvas>
+      )}
       <Animated.View style={[StyleSheet.absoluteFill, style]}>
-        <Canvas style={StyleSheet.absoluteFill}>
+        <Canvas style={StyleSheet.absoluteFill} renderToHardwareTextureAndroid shouldRasterizeIOS>
           <Glow at={[-0.7, -0.74]} size={[660, 660]} color={alpha(color, p.dark ? 0.16 : 0.12)} />
           <Glow at={[0.9, 0.06]} size={[600, 600]} color={alpha(color, p.dark ? 0.09 : 0.06)} />
           <Glow at={[-0.4, 1]} size={[600, 600]} color="#7c3aed0d" />
@@ -112,7 +115,7 @@ function Sky({ accent, glows = [] }: Omit<AmbientBackdropProps, 'children'>) {
       </Animated.View>
     </View>
   );
-}
+});
 
 export function AmbientBackdrop({ children, accent, glows }: AmbientBackdropProps) {
   return (

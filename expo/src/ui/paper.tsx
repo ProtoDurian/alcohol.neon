@@ -1,4 +1,5 @@
 import { Canvas, Fill, RadialGradient, vec } from '@shopify/react-native-skia';
+import { memo } from 'react';
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { usePaper } from '../theme';
@@ -11,12 +12,14 @@ export const card = {
   shadowOffset: { width: 0, height: 3 },
   elevation: 4,
 };
-export function Paper() {
+export const Paper = memo(function Paper() {
   const { width, height } = useWindowDimensions();
   const p = usePaper();
   return (
     <View
       pointerEvents="none"
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
       style={[StyleSheet.absoluteFill, { backgroundColor: p.background }]}
       importantForAccessibility="no-hide-descendants"
     >
@@ -31,4 +34,4 @@ export function Paper() {
       <Image source={require('../../assets/grain.png')} resizeMode="repeat" style={StyleSheet.absoluteFill} />
     </View>
   );
-}
+});
