@@ -202,6 +202,16 @@ export function Puppet(props: Props) {
   );
 }
 
+// The old pose fades out in the middle of the new one's place, as Flutter's switcher stacks them.
+const leavingPlace = {
+  position: 'absolute',
+  top: 0,
+  right: 0,
+  bottom: 0,
+  left: 0,
+  alignItems: 'center',
+  justifyContent: 'center',
+} as const;
 function PoseLayer({
   drawing,
   paused,
@@ -225,7 +235,7 @@ function PoseLayer({
     });
   }, [entering, leaving, opacity, finish, pose]);
   return (
-    <Animated.View style={[leaving && { position: 'absolute', top: 0, left: 0 }, fade]}>
+    <Animated.View style={[leaving && leavingPlace, fade]}>
       <Drawing {...drawing} paused={paused} onLoop={leaving ? undefined : drawing.onLoop} />
     </Animated.View>
   );
