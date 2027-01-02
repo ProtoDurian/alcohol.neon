@@ -1,5 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, PanResponder, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { GestureDetector, Pressable as GesturePressable, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { NoStakeWords } from '../../config/features';
 import { useFeatures, useSession } from '../../session/hooks';
 import { usePaper } from '../../theme';
@@ -15,6 +18,7 @@ import {
   GlassSection,
   PaperButton,
   useNavigation,
+  useReducedMotion,
   useSheets,
 } from '../../ui';
 import { tierLabel } from '../subscription/tier';
@@ -25,6 +29,9 @@ import { VacationController } from './vacationController';
 
 function Upcoming({ c, id, title, subtitle }: { c: VacationController; id: string; title: string; subtitle: string }) {
   const sheets = useSheets();
+  const still = useReducedMotion();
+  const offset = useSharedValue(0);
+  const width = useSharedValue(0);
   const busy = c.busy.has(id);
   async function remove() {
     if (
@@ -38,21 +45,59 @@ function Upcoming({ c, id, title, subtitle }: { c: VacationController; id: strin
     )
       await c.change(id, false);
   }
-  const pan = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => !busy && g.dx < -10 && Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderRelease: (_, g) => {
-      if (g.dx < -60 || g.vx < -0.6) void remove();
+  const pan = usePanGesture({
+    enabled: !busy,
+    activeOffsetX: -10,
+    failOffsetY: [-10, 10],
+    onUpdate: event => {
+      'worklet';
+      offset.value = Math.max(-width.value, Math.min(0, event.translationX));
+    },
+    onDeactivate: event => {
+      'worklet';
+      const dismiss = !event.canceled && (event.translationX < -width.value * 0.4 || event.velocityX < -700);
+      offset.value = still ? 0 : withTiming(0, { duration: 200, easing: Easing.linear });
+      if (dismiss) scheduleOnRN(remove);
     },
   });
+  const shift = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+  const background = useAnimatedStyle(() => ({ opacity: offset.value < 0 ? 1 : 0 }));
   return (
-    <Pressable
-      {...pan.panHandlers}
-      onLongPress={remove}
-      accessibilityActions={[{ name: 'delete', label: 'Delete' }]}
-      onAccessibilityAction={remove}
-    >
-      <GlassRow title={title} subtitle={subtitle} trailing={busy ? <ActivityIndicator /> : null} />
-    </Pressable>
+    <GestureDetector gesture={pan}>
+      <View
+        style={{ overflow: 'hidden' }}
+        onLayout={event => {
+          width.value = event.nativeEvent.layout.width;
+        }}
+      >
+        <Animated.View
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            {
+              position: 'absolute',
+              inset: 0,
+              alignItems: 'flex-end',
+              justifyContent: 'center',
+              paddingRight: 20,
+              backgroundColor: '#b3261e',
+            },
+            background,
+          ]}
+        >
+          <Text style={{ color: 'white', fontWeight: '600' }}>Delete</Text>
+        </Animated.View>
+        <Animated.View style={shift}>
+          <GesturePressable
+            onLongPress={remove}
+            accessibilityActions={[{ name: 'delete', label: 'Delete' }]}
+            onAccessibilityAction={remove}
+          >
+            <GlassRow title={title} subtitle={subtitle} trailing={busy ? <ActivityIndicator /> : null} />
+          </GesturePressable>
+        </Animated.View>
+      </View>
+    </GestureDetector>
   );
 }
 export function VacationList() {

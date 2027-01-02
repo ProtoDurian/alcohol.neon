@@ -1,7 +1,9 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 import { type ErrorScenario, ErrorWords } from '../core/errorWords';
 import { Problem } from '../core/problem';
 import { textTheme, usePaper } from '../theme';
@@ -9,7 +11,7 @@ import { wispPicture } from './art';
 import { confirm } from './confirm';
 import { GlassTextButton } from './controls';
 import { ErrorCard, errorWords, noteProblem } from './error';
-import { MotionEnabled, useForeground } from './motion';
+import { MotionEnabled, useForeground, useReducedMotion } from './motion';
 import type { Sheets, Tap } from './types';
 
 type Layer = {
@@ -33,12 +35,25 @@ function Surface({ layer, close, toast }: { layer: Layer; close: Tap; toast: Rea
   const p = usePaper();
   const { bottom } = useSafeAreaInsets();
   const { dismissible = true, modal, child, radius = 28 } = layer;
-  const drag = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => g.dy > 6,
-    onPanResponderRelease: (_, g) => {
-      if (g.dy > 60 || g.vy > 0.8) close();
+  const still = useReducedMotion();
+  const offset = useSharedValue(0);
+  const drag = usePanGesture({
+    enabled: dismissible && !modal,
+    activeOffsetY: 6,
+    onUpdate: event => {
+      'worklet';
+      offset.value = Math.max(0, event.translationY);
+    },
+    onDeactivate: event => {
+      'worklet';
+      if (!event.canceled && (event.translationY > 60 || event.velocityY > 800)) {
+        scheduleOnRN(close);
+      } else {
+        offset.value = still ? 0 : withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic) });
+      }
     },
   });
+  const shift = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
   return (
     <Modal
       transparent={!modal}
@@ -61,22 +76,27 @@ function Surface({ layer, close, toast }: { layer: Layer; close: Tap; toast: Rea
               onPress={close}
               style={StyleSheet.absoluteFill}
             />
-            <View
-              style={{
-                maxHeight: '94%',
-                borderTopLeftRadius: radius,
-                borderTopRightRadius: radius,
-                backgroundColor: p.sheet,
-                paddingBottom: bottom,
-              }}
+            <Animated.View
+              style={[
+                {
+                  maxHeight: '94%',
+                  borderTopLeftRadius: radius,
+                  borderTopRightRadius: radius,
+                  backgroundColor: p.sheet,
+                  paddingBottom: bottom,
+                },
+                shift,
+              ]}
             >
               {dismissible && (
-                <View {...drag.panHandlers} style={{ height: 28, alignItems: 'center', justifyContent: 'center' }}>
-                  <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: p.muted }} />
-                </View>
+                <GestureDetector gesture={drag}>
+                  <View style={{ height: 28, alignItems: 'center', justifyContent: 'center' }}>
+                    <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: p.muted }} />
+                  </View>
+                </GestureDetector>
               )}
               {child}
-            </View>
+            </Animated.View>
           </View>
         )}
         {toast}
