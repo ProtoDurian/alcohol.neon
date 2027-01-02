@@ -1,66 +1,24 @@
 import { Text, View } from 'react-native';
+import { ErrorWords } from '../core/errorWords';
+import { Problem as CoreProblem } from '../core/problem';
 import { textTheme, usePaper } from '../theme';
 import { GlassButton, GlassTextButton } from './controls';
 import { Wisp } from './mascot';
 import { useNavigation } from './navigation';
 import { Glass, PaperCard } from './surfaces';
-import type { ErrorCardProps, ErrorPageProps, Problem } from './types';
+import type { ErrorCardProps, ErrorPageProps } from './types';
 
-type Words = {
-  headline: string;
-  line: string;
-  action: string;
-  second?: string | null;
-  silent?: boolean;
-  scenario: string;
-};
-type Resolve = (problem: Problem, options: ErrorCardProps) => Words;
-const fallback: Resolve = (problem, { doing }) => {
-  const code = problem.code ?? problem.type;
-  const status = problem.status;
-  if (code === 'neon:offline')
-    return {
-      scenario: 'offline',
-      headline: doing ? `Couldn’t ${doing}` : 'You’re offline',
-      line: doing ? 'You’re offline.' : 'Connect to the internet, then try again.',
-      action: 'retry',
-    };
-  if (status === 401)
-    return {
-      scenario: 'signedOut',
-      headline: 'Please sign in again',
-      line: 'You were signed out. Your habits are safe.',
-      action: 'signIn',
-    };
-  if (
-    status === 502 ||
-    status === 503 ||
-    status === 504 ||
-    code === 'neon:timeout' ||
-    code === 'neon:network' ||
-    code === 'neon:decoding'
-  )
-    return {
-      scenario: 'down',
-      headline: doing ? `Couldn’t ${doing}` : 'LazyTax isn’t answering',
-      line: doing ? 'LazyTax isn’t answering.' : 'It’s us, not you. Try again in a minute.',
-      action: 'retry',
-    };
-  return {
-    scenario: 'unknown',
-    headline: doing ? `Couldn’t ${doing}` : 'Something broke on our side',
-    line: doing ? 'Something broke on our side.' : 'Try again. If it keeps happening, tell us.',
-    action: 'retry',
-  };
-};
-let resolve: Resolve = fallback;
-let label: (action: string) => string = (action: string) => (action === 'signIn' ? 'Sign in' : 'Try again');
-export function configureErrors(words: Resolve, actionLabel: (action: string) => string) {
-  resolve = words;
-  label = actionLabel;
-}
 export function errorWords(options: ErrorCardProps) {
-  return resolve(options.problem, options);
+  const p = options.problem;
+  const problem =
+    p instanceof CoreProblem
+      ? p
+      : CoreProblem.local(p.title, {
+          type: p.type ?? p.code ?? undefined,
+          status: p.status ?? undefined,
+          detail: p.detail,
+        });
+  return ErrorWords.of(problem, options);
 }
 
 function ErrorView({ options, full }: { options: ErrorCardProps; full: boolean }) {
@@ -106,12 +64,12 @@ function ErrorView({ options, full }: { options: ErrorCardProps; full: boolean }
       </View>
       {(main || options.onDismiss) && (
         <GlassButton
-          label={main ? (options.actionLabel ?? label(w.action)) : 'OK'}
+          label={main ? (options.actionLabel ?? ErrorWords.label(w.action)) : 'OK'}
           onPressed={main ?? options.onDismiss}
         />
       )}
       {second && w.second && (
-        <GlassTextButton label={w.second === 'ok' ? 'Not now' : label(w.second)} onPressed={second} />
+        <GlassTextButton label={w.second === 'ok' ? 'Not now' : ErrorWords.label(w.second)} onPressed={second} />
       )}
     </View>
   );
