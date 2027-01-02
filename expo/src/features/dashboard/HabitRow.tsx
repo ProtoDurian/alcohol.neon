@@ -1,5 +1,5 @@
 import { ImpactFeedbackStyle, impactAsync, selectionAsync } from 'expo-haptics';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, Pressable, useCompetingGestures, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -85,11 +85,23 @@ function Streak({ days }: { days: number }) {
 }
 export function HabitRow(props: Props) {
   const { habit } = props.item;
+  const latest = useRef(props);
+  useLayoutEffect(() => {
+    latest.current = props;
+  }, [props]);
+  const reveal = useCallback((side: number) => latest.current.reveal(side), []);
+  const act = useCallback((action: Action) => latest.current.act(action), []);
+  const move = useCallback((steps: number) => latest.current.move?.(steps), []);
   // FlashList recycles cells. Each habit needs its own handlers and animation state.
-  return <HabitContent key={habit.id ?? habit.name ?? ''} {...props} />;
+  return (
+    <HabitContent key={habit.id ?? habit.name ?? ''} {...props} reveal={reveal} act={act} move={props.move && move} />
+  );
 }
 
-function HabitContent({
+// The plan creates fresh items on every pass. The row only reads the habit and
+// its state, and the handlers above always use the latest order and actions.
+const HabitContent = memo(RowBody, sameRow);
+function RowBody({
   item,
   busy,
   undo,
@@ -361,10 +373,10 @@ function HabitContent({
         ]
       : []),
   ];
-  const tick = () => {
+  const tick = useCallback(() => {
     if (revealed) reveal(0);
     else if (enabled || undo) act(open ? 'tick' : 'undo');
-  };
+  }, [revealed, reveal, enabled, undo, act, open]);
   return (
     <Animated.View style={[{ marginHorizontal: 10 }, collapse, raised]}>
       <View
@@ -526,7 +538,11 @@ function HabitContent({
                     </View>
                   ) : state !== 'skipped' && state !== 'frozen' ? (
                     <Text
-                      style={{ color: state === 'settled' ? p.raisedError : p.muted, fontSize: 13, fontWeight: '600' }}
+                      style={{
+                        color: state === 'settled' ? p.raisedError : p.muted,
+                        fontSize: 13,
+                        fontWeight: '600',
+                      }}
                     >
                       {labels[state]}
                     </Text>
@@ -558,5 +574,23 @@ function HabitContent({
         </GestureDetector>
       </View>
     </Animated.View>
+  );
+}
+
+function sameRow(a: Props, b: Props) {
+  return (
+    a.item.habit === b.item.habit &&
+    a.item.state === b.item.state &&
+    a.busy === b.busy &&
+    a.undo === b.undo &&
+    a.still === b.still &&
+    a.revealed === b.revealed &&
+    a.move === b.move &&
+    a.first === b.first &&
+    a.last === b.last &&
+    a.leaving === b.leaving &&
+    a.onDragChange === b.onDragChange &&
+    a.minStep === b.minStep &&
+    a.maxStep === b.maxStep
   );
 }
