@@ -1,8 +1,16 @@
-const { AndroidConfig, withAndroidManifest } = require('expo/config-plugins');
+const { AndroidConfig, withAndroidManifest, withProjectBuildGradle } = require('expo/config-plugins');
 
 // Expo prefixes app.json actions with android.intent.action, including custom actions.
-module.exports = config =>
-  withAndroidManifest(config, config => {
+module.exports = config => {
+  // NFC manager reads compileSdk, while Expo exposes compileSdkVersion.
+  config = withProjectBuildGradle(config, project => {
+    const alias = 'ext.compileSdk = ext.compileSdkVersion';
+    if (!project.modResults.contents.includes(alias)) {
+      project.modResults.contents += `\n${alias}\n`;
+    }
+    return project;
+  });
+  return withAndroidManifest(config, config => {
     const activity = AndroidConfig.Manifest.getMainActivityOrThrow(config.modResults);
     activity['intent-filter'] ??= [];
     const filters = activity['intent-filter'];
@@ -16,3 +24,4 @@ module.exports = config =>
     }
     return config;
   });
+};
