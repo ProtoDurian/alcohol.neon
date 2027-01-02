@@ -1,6 +1,7 @@
 import { type ErrorLevel, ErrorWords } from './errorWords';
 import type { Problem } from './problem';
 
+// fallow-ignore-next-line unused-export
 export class ErrorEntry {
   shown?: string;
   constructor(
