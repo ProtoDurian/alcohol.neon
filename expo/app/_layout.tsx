@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '../src/auth/SignIn';
@@ -11,6 +11,7 @@ import { rowHint } from '../src/features/dashboard/rowHint';
 import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
 import { startDeviceServices } from '../src/services/deviceServices';
 import { SessionProvider, useSession } from '../src/session/hooks';
+import { firstScreen } from '../src/startup';
 import { loadAppearance, usePaper } from '../src/theme';
 import { SheetHost, sheetPages, useScreenLifetime, useSheets } from '../src/ui';
 import { Login, useLogin } from '../src/ui/login';
@@ -21,12 +22,10 @@ ErrorLog.init(
 );
 
 const paperSheets = ['day', 'visit'];
+const fitted = [...paperSheets, 'stake', 'activity-chooser'];
 const sheetOptions = (name: string) => ({
   presentation: 'formSheet' as const,
-  sheetAllowedDetents:
-    paperSheets.includes(name) || name === 'stake' || name === 'activity-chooser'
-      ? ('fitToContents' as const)
-      : [0.5, 1],
+  sheetAllowedDetents: fitted.includes(name) ? ('fitToContents' as const) : [0.5, 1],
   sheetGrabberVisible: !paperSheets.includes(name),
   // These draw their own paper, with room over it; Android's sheet under it must not show.
   ...(paperSheets.includes(name) &&
@@ -85,13 +84,16 @@ function Routes() {
       <NfcTapListener ready={ready && session.todayShown} />
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.background } }}
-        screenLayout={({ route, children }) =>
-          Platform.OS === 'ios' && ownArea.includes(route.name) ? (
-            <SafeAreaProvider>{children}</SafeAreaProvider>
-          ) : (
-            children
-          )
-        }
+        screenLayout={({ route, children }) => (
+          // A sheet as high as its contents takes its height from them.
+          <View style={fitted.includes(route.name) ? undefined : { flex: 1 }} onLayout={firstScreen}>
+            {Platform.OS === 'ios' && ownArea.includes(route.name) ? (
+              <SafeAreaProvider>{children}</SafeAreaProvider>
+            ) : (
+              children
+            )}
+          </View>
+        )}
       >
         <Stack.Protected guard={ready}>
           <Stack.Screen name="(home)" />
