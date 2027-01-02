@@ -62,7 +62,7 @@ export function FlightDemoView() {
           visit={nothing}
           day={nothing}
           add={nothing}
-          addLabel="Add a habit"
+          addLabel="Add habit"
           unread={0}
           measure={nothing}
           takeoff={view => {
