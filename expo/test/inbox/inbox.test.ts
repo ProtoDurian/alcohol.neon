@@ -21,7 +21,7 @@ test('kinds, with unreadable data plain', () => {
   expect(inboxKindOf(item('friend_request', 'nonsense'))).toEqual({ type: 'plain' });
   expect(inboxKindOf(item('friend_accepted', null, 'u2'))).toEqual({ type: 'friendAccepted', friendUserId: 'u2' });
   expect(inboxKindOf(item('strava_done', '{}'))).toEqual({ type: 'stravaDone', sportType: null });
-  expect(inboxKindOf(item('quest_invite', '{}'))).toEqual({ type: 'plain' });
+  expect(inboxKindOf(item('unknown_event', '{}'))).toEqual({ type: 'plain' });
 });
 
 function controller(resolve: Problem | null, stillOpen: boolean) {
