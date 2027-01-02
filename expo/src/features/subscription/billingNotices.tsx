@@ -107,6 +107,63 @@ export class BillingNoticeMemory {
     await this.save();
   }
 }
-export function BillingNotices(_props: { controller?: SubscriptionController | null }) {
-  return null;
+let last: SubscriptionController | null = null;
+let checked = false;
+let showing = false;
+export function BillingNotices({ controller }: { controller?: SubscriptionController | null }) {
+  const { useEffect, useState } = require('react') as typeof import('react');
+  const { useNavigation, useSheets, PaperButton } = require('../../ui') as typeof import('../../ui');
+  const { useSubscriptionController } =
+    require('./subscriptionController') as typeof import('./subscriptionController');
+  const { dayMonth } = require('./billingPages') as typeof import('./billingPages');
+  const { StatusCard } = require('./billingWidgets') as typeof import('./billingWidgets');
+  const { showKeepHabitsNotice } = require('./keepHabitsView') as typeof import('./keepHabitsView');
+  const { tierLabel } = require('./tier') as typeof import('./tier');
+  const c = useSubscriptionController(controller),
+    nav = useNavigation(),
+    sheets = useSheets();
+  const [show, setShow] = useState(showing);
+  useEffect(() => {
+    if (!c || (!controller && checked)) return;
+    checked = true;
+    let active = true;
+    async function check(plan: SubscriptionController) {
+      await plan.loadStatus();
+      last = plan;
+      const s = plan.status,
+        memory = BillingNoticeMemory.instance;
+      if (!s) return;
+      if (s.state === 'grace' && !(await memory.paymentCardClosedToday())) {
+        showing = true;
+        if (active) setShow(true);
+      }
+      const end = s.accessEndsAt ?? s.renewsAt;
+      if (
+        plan.habitsOver > 0 &&
+        (await memory.firstKeepNotice(`${plan.comingTier}@${end?.toISOString() ?? 'null'}`)) &&
+        active
+      )
+        await showKeepHabitsNotice(nav, sheets, plan);
+    }
+    void check(c);
+    return () => {
+      active = false;
+    };
+  }, [c, controller, nav, sheets]);
+  const s = last?.status;
+  if (!show || !s) return null;
+  const until = s.graceEndsAt ?? s.accessEndsAt;
+  return (
+    <StatusCard
+      warn
+      title="Payment failed"
+      body={`You have ${tierLabel(s.planTier ?? s.tier)}${until ? ` until ${dayMonth(until)}` : ''}.`}
+      onClose={() => {
+        void BillingNoticeMemory.instance.closePaymentCard();
+        showing = false;
+        setShow(false);
+      }}
+      action={<PaperButton label="Fix payment" onPressed={() => nav.push('subscription')} />}
+    />
+  );
 }
