@@ -1,4 +1,4 @@
-export type Appearance = 'system' | 'light' | 'dark';
+type Appearance = 'system' | 'light' | 'dark';
 type Storage = { read(): Promise<string | null>; save(json: string): Promise<void> };
 export function isDark(mode: Appearance, phone: string | null | undefined) {
   return mode === 'system' ? phone === 'dark' : mode === 'dark';

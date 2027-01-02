@@ -1,7 +1,7 @@
 import { zones } from './zones';
 
 /** Offline IANA choices when platform discovery is unavailable. */
-export const bundledTimezones = () => [...zones];
+export const bundledTimezones = () => zones.trim().split(/\s+/);
 
 export const timezoneDiscoveryNotice =
   'Device timezone discovery is unavailable. Choose your region from the bundled timezone list, or retry discovery. Your selection is kept.';

@@ -1,11 +1,10 @@
-import type { ComponentRef, ReactNode as Node, RefObject } from 'react';
-import type { StyleProp, View, ViewStyle } from 'react-native';
-import type { SharedValue } from 'react-native-reanimated';
+import type { ReactNode as Node } from 'react';
+import type { StyleProp, ViewStyle } from 'react-native';
 import type { paperTints } from '../theme';
 
 export type Tap = () => void;
-export type Glow = { at: [number, number]; size: [number, number]; color: string };
-export type GlassTab = { icon: Node; label: string; badge?: boolean; badgeLabel?: string };
+type Glow = { at: [number, number]; size: [number, number]; color: string };
+type GlassTab = { icon: Node; label: string; badge?: boolean; badgeLabel?: string };
 export type PaperButtonKind = 'primary' | 'secondary' | 'danger' | 'apple' | 'google' | 'email';
 export type WispClip =
   | 'daydream'
@@ -20,7 +19,7 @@ export type WispClip =
   | 'climb'
   | 'swing'
   | 'hangNap';
-export type Problem = {
+type Problem = {
   title: string;
   detail?: string | null;
   status?: number | null;
@@ -99,7 +98,6 @@ export type Sheets = {
 };
 
 export type AmbientBackdropProps = { children: Node; accent?: string; glows?: Glow[] };
-export type PaperProps = { children?: Node };
 export type GlassProps = {
   children: Node;
   radius?: number;
@@ -117,7 +115,10 @@ export type PaperCardProps = {
   color?: string;
   style?: StyleProp<ViewStyle>;
 };
-export type PaperTileProps = { icon: Node; tint: keyof typeof paperTints };
+export type PaperTileProps = { icon: Node } & (
+  | { tint: keyof typeof paperTints; color?: never }
+  | { color: string; tint?: never }
+);
 export type ProgressRingProps = {
   value: number;
   size?: number;
@@ -126,7 +127,6 @@ export type ProgressRingProps = {
   child?: Node;
   children?: Node;
 };
-export type AppearProps = { index?: number; sliver?: boolean; children: Node };
 export type PressableProps = {
   children: Node;
   onTap?: Tap;
@@ -176,8 +176,6 @@ export type GlassRowProps = {
   badgeLabel?: string;
 };
 export type BadgeDotProps = { label?: string };
-export type GlassCardProps = { children: Node };
-export type IconTileProps = { icon: Node; color: string };
 export type GlassSwitchProps = { value: boolean; onChanged?: (value: boolean) => void };
 export type GlassButtonProps = {
   label: string;
@@ -195,7 +193,7 @@ export type GlassMessageProps = {
   body?: string;
   actions?: Node;
 };
-export type GlassMessageScreenProps = { message: Node };
+export type GlassMessageScreenProps = { message: Node; embedded?: boolean };
 export type GlassBannerProps = { icon?: Node; title: string; body?: string; action?: Node; error?: boolean };
 export type GlassSearchFieldProps = {
   hint: string;
@@ -250,16 +248,4 @@ export type WispProps = {
   still?: boolean;
 };
 export type WispBranchProps = { wispLeft: number; wispWidth: number };
-export type LandingProps = { width: number; still: boolean };
-export type SheetFlightProps = { clock: SharedValue<number>; width: number; x: number; y: number };
-export type PencilTickProps = { name: string; done: boolean; still: boolean; dark: boolean; onPress: Tap };
-export type DaySheetProps = {
-  page: 'day' | 'circle' | 'visit';
-  done: number;
-  total: number;
-  still: boolean;
-  close: Tap;
-  target: RefObject<ComponentRef<typeof View> | null>;
-};
-export type FacesProps = { open: Tap };
 export type HabitArtProps = { asset: number; size?: number };

@@ -8,7 +8,7 @@ import {
 } from 'expo-haptics';
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState, Pressable, RefreshControl, Text, View } from 'react-native';
+import { AccessibilityInfo, AppState, Pressable, RefreshControl, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { HabitOverviewHabitRes as Habit } from '../../api/zinc';
@@ -47,7 +47,7 @@ import { DashboardController } from './dashboardController';
 import { HabitRow } from './HabitRow';
 import { SafetyNets } from './SafetyNets';
 import { Summary } from './summary';
-import { TodayTop } from './TodayTop';
+import { TodayTop, VisitCard } from './TodayTop';
 import { skipConfirmMessage, sortTimeOf, type TodayItem } from './todayPlan';
 
 const playedWeeks = new Set<string>();
@@ -61,38 +61,60 @@ function Empty({ add, follow, label }: { add: () => void; follow: boolean; label
   const p = usePaper();
   const [waved, setWaved] = useState(false);
   return (
-    <Glass radius={24} padding={14} style={{ marginTop: 10, alignItems: 'center', gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', width: '100%', justifyContent: 'center' }}>
-        <View style={{ height: 74, width: 156 }}>
-          {['run', 'read', 'water'].map((name, i) => {
-            const asset = habitArt(name);
-            return asset == null ? null : (
-              <View
-                key={name}
-                style={{
-                  position: 'absolute',
-                  left: i * 47,
-                  top: i === 1 ? 0 : 6,
-                  borderWidth: 3,
-                  borderRadius: 15,
-                  borderColor: p.glass,
-                  transform: [{ rotate: `${[-7, 6, 15][i]}deg` }],
-                }}
-              >
-                <HabitArt asset={asset} size={56} />
-              </View>
-            );
-          })}
+    <Glass radius={24} style={{ marginTop: 10 }}>
+      <View style={{ paddingHorizontal: 14, paddingTop: 22, paddingBottom: 20, alignItems: 'center', gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', width: '100%', justifyContent: 'center' }}>
+          <View style={{ height: 74, width: 156 }}>
+            {['run', 'read', 'water'].map((name, i) => {
+              const asset = habitArt(name);
+              return asset == null ? null : (
+                <View
+                  key={name}
+                  style={{
+                    position: 'absolute',
+                    left: i * 47,
+                    top: i === 1 ? 0 : 6,
+                    borderWidth: 3,
+                    borderRadius: 15,
+                    borderColor: p.dark ? '#0a0a0a' : '#f2f2f7',
+                    transform: [{ rotate: `${[-7, 6, 15][i]}deg` }],
+                  }}
+                >
+                  <HabitArt asset={asset} size={56} />
+                </View>
+              );
+            })}
+          </View>
+          <View
+            style={{
+              width: 130,
+              height: 120,
+              justifyContent: 'flex-end',
+              transform: [{ translateX: 8 }, { translateY: 4 }],
+            }}
+          >
+            <Wisp width={138} clip={waved ? 'daydream' : 'wave'} onLoop={() => setWaved(true)} />
+          </View>
         </View>
-        <Wisp width={130} clip={waved ? 'daydream' : 'wave'} onLoop={() => setWaved(true)} />
+        <Text
+          accessibilityRole="header"
+          style={{ color: p.ink, fontSize: 18, letterSpacing: -0.45, fontWeight: '700' }}
+        >
+          Make your first habit
+        </Text>
+        <Text style={{ color: p.muted, fontSize: 15, textAlign: 'center', marginTop: -5 }}>
+          Choose what to do and on which days.{follow ? ' Your timezone already follows your phone.' : ''}
+        </Text>
+        <Pressable
+          onPress={add}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          style={{ minHeight: 48, alignItems: 'center', flexDirection: 'row', gap: 6 }}
+        >
+          <Text style={{ fontSize: 26, color: p.accent }}>+</Text>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: p.accent }}>Add a habit</Text>
+        </Pressable>
       </View>
-      <Text accessibilityRole="header" style={{ color: p.ink, fontSize: 18, letterSpacing: -0.45, fontWeight: '700' }}>
-        Make your first habit
-      </Text>
-      <Text style={{ color: p.muted, fontSize: 15, textAlign: 'center' }}>
-        Choose what to do and on which days.{follow ? ' Your timezone already follows your phone.' : ''}
-      </Text>
-      <PaperButton label="Add a habit" semanticLabel={label} onPressed={add} />
     </Glass>
   );
 }
@@ -126,10 +148,19 @@ function Dashboard() {
   const [party, setParty] = useState(false),
     [flight, setFlight] = useState<{ x: number; y: number }>();
   const [pill, setPill] = useState(true);
+  const [reader, setReader] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [undoHeight, setUndoHeight] = useState(0);
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled().then(setReader);
+    const subscription = AccessibilityInfo.addEventListener('screenReaderChanged', setReader);
+    return () => subscription.remove();
+  }, []);
+  const shown = pill || reader;
   const opacity = useSharedValue(1);
   const pillStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
-    transform: [{ translateY: (1 - opacity.value) * 24 }],
+    transform: [{ translateY: (1 - opacity.value) * 10 }],
   }));
   const anchor = useRef(0),
     list = useRef<FlashListRef<Row>>(null),
@@ -235,8 +266,8 @@ function Dashboard() {
     return () => clearTimeout(timer);
   }, [offer, c]);
   useEffect(() => {
-    opacity.value = still ? Number(pill) : withTiming(Number(pill), { duration: 180 });
-  }, [pill, opacity, still]);
+    opacity.value = still ? Number(shown) : withTiming(Number(shown), { duration: 180 });
+  }, [shown, opacity, still]);
   useEffect(() => {
     const toast = c.takeToast();
     if (toast) sheets.showErrorToast({ screen: 'today', problem: toast.problem, doing: toast.doing });
@@ -351,7 +382,14 @@ function Dashboard() {
   }
   if (c.error) return <ErrorPage problem={c.error} screen="today" doing="open Today" onRetry={() => c.load()} />;
   if (!ready) return <GlassLoadingScreen launch />;
-  const add = () => nav.push('new-habit');
+  const add = () => {
+    void impactAsync(ImpactFeedbackStyle.Light);
+    nav.push('new-habit');
+  };
+  const visit = () => {
+    void selectionAsync();
+    nav.push('visit', { visits });
+  };
   const first = plan.items.filter(i => !i.closed || linger[key(i)]),
     later = plan.items.filter(i => i.closed && !linger[key(i)]);
   const rows = section(first);
@@ -368,31 +406,32 @@ function Dashboard() {
       : remaining > 0
         ? `Add habit. ${remaining} more on ${tier}`
         : `Add habit. You have used all ${max} on ${tier}`;
+  const topBar = (
+    <TodayTop
+      plan={plan}
+      greeting={visits.greeting}
+      friends={summary.friends}
+      dim={c.stale}
+      empty={empty}
+      still={still || !focused}
+      party={party}
+      unread={unread}
+      add={add}
+      addLabel={addLabel}
+      measure={() => router.push('/measure')}
+      takeoff={view => {
+        target.current = view;
+      }}
+      visit={visit}
+      day={section => {
+        void selectionAsync();
+        nav.push('day', { section, controller: c, summary });
+      }}
+    />
+  );
   const header = (
     <>
-      <TodayTop
-        plan={plan}
-        greeting={visits.greeting}
-        friends={summary.friends}
-        dim={c.stale}
-        empty={empty}
-        still={still || !focused}
-        party={party}
-        unread={unread}
-        add={add}
-        measure={() => router.push('/measure')}
-        takeoff={view => {
-          target.current = view;
-        }}
-        visit={() => {
-          void selectionAsync();
-          nav.push('visit', { visits });
-        }}
-        day={section => {
-          void selectionAsync();
-          nav.push('day', { section, controller: c, summary });
-        }}
-      />
+      {!empty && topBar}
       <View style={{ marginHorizontal: 16, gap: 8 }}>
         {c.stale && <GlassBanner title="Updating Today…" body="Showing your last saved list until today's loads." />}
         {error ? (
@@ -411,7 +450,10 @@ function Dashboard() {
         )}
         <BillingNotices />
         {empty ? (
-          <Empty add={add} label={addLabel} follow={session.followPhoneTimezone} />
+          <>
+            {visits.greeting && <VisitCard g={visits.greeting} visit={visit} still={still || !focused} />}
+            <Empty add={add} label={addLabel} follow={session.followPhoneTimezone} />
+          </>
         ) : (
           hint &&
           first.some(i => i.open) && (
@@ -434,16 +476,31 @@ function Dashboard() {
           accessibilityLabel={`${label}, ${later.length}`}
           accessibilityState={{ expanded }}
           onPress={() => {
+            void selectionAsync();
             setExpanded(!expanded);
             if (!expanded)
               requestAnimationFrame(() =>
                 list.current?.scrollToIndex({ index: rows.indexOf(row), viewPosition: 0.4, animated: !still }),
               );
           }}
-          style={{ marginHorizontal: 20, paddingVertical: 16, flexDirection: 'row', justifyContent: 'space-between' }}
+          accessibilityHint={expanded ? 'Hides these habits' : 'Shows these habits'}
+          style={{
+            marginHorizontal: 16,
+            paddingHorizontal: first.length ? 6 : 14,
+            marginTop: first.length ? 8 : 0,
+            height: first.length ? 48 : 60,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            backgroundColor: first.length ? undefined : p.glass,
+            borderTopLeftRadius: 22,
+            borderTopRightRadius: 22,
+            borderBottomLeftRadius: expanded ? 0 : 22,
+            borderBottomRightRadius: expanded ? 0 : 22,
+          }}
         >
-          <Text style={{ color: p.ink, fontSize: 18, fontWeight: '600' }}>{label}</Text>
-          <Text style={{ color: p.link, fontSize: 18 }}>{expanded ? '⌃' : '⌄'}</Text>
+          <Text style={{ color: p.ink, fontSize: 16, fontWeight: '600' }}>{label}</Text>
+          <Text style={{ color: p.ink, fontSize: 20 }}>{expanded ? '⌃' : '⌄'}</Text>
         </Pressable>
       );
     const { item, group, index } = row;
@@ -463,7 +520,7 @@ function Dashboard() {
       <View pointerEvents={c.stale ? 'none' : 'auto'} style={{ opacity: c.stale ? 0.55 : 1 }}>
         <HabitRow
           item={item}
-          first={index === 0}
+          first={index === 0 && (first.length > 0 || group !== later)}
           last={index === group.length - 1}
           busy={c.isBusy(item.habit)}
           undo={c.canUndo(item.habit)}
@@ -501,7 +558,10 @@ function Dashboard() {
             <SafetyNets c={c} summary={summary} />
           </>
         }
-        contentContainerStyle={{ paddingTop: top, paddingBottom: bottom + 84 + (empty ? 0 : 62) + (offer ? 60 : 0) }}
+        contentContainerStyle={{
+          paddingTop: top + (empty ? 56 : 0),
+          paddingBottom: bottom + 84 + (empty || c.stale ? 0 : 62) + (offer ? undoHeight + 12 : 0),
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -519,6 +579,7 @@ function Dashboard() {
         onScroll={e => {
           const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
           const y = contentOffset.y;
+          setScrolled(y > 0);
           if (y <= 2 || y + layoutMeasurement.height >= contentSize.height - 2 || y < anchor.current - 12) {
             setPill(true);
             anchor.current = y;
@@ -528,26 +589,39 @@ function Dashboard() {
           }
         }}
       />
+      {(empty || scrolled) && (
+        <Glass blur strong radius={0} style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
+          <View style={{ height: top }} />
+          {empty && topBar}
+        </Glass>
+      )}
       <View
         pointerEvents="box-none"
         style={{ position: 'absolute', bottom: bottom + 68, left: 16, right: 16, alignItems: 'center', gap: 12 }}
       >
         {offer && offered && (
-          <PaperCard padding={12}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Text style={{ color: p.ink }}>
-                {offer.by === null
-                  ? `${offered.name ?? 'Habit'} done`
-                  : offer.by
-                    ? `${offer.by} ticked ${offered.name ?? 'Habit'}`
-                    : `${offered.name ?? 'Habit'} was already done`}
-              </Text>
-              {offer.by === null && <GlassTextButton label="Undo" onPressed={() => c.act(offered, 'undo')} />}
-            </View>
-          </PaperCard>
+          <View onLayout={e => setUndoHeight(e.nativeEvent.layout.height)}>
+            <PaperCard padding={12}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Text style={{ color: p.ink }}>
+                  {offer.by === null
+                    ? `${offered.name ?? 'Habit'} done`
+                    : offer.by
+                      ? `${offer.by} ticked ${offered.name ?? 'Habit'}`
+                      : `${offered.name ?? 'Habit'} was already done`}
+                </Text>
+                {offer.by === null && <GlassTextButton label="Undo" onPressed={() => c.act(offered, 'undo')} />}
+              </View>
+            </PaperCard>
+          </View>
         )}
         {!empty && !c.stale && (
-          <Animated.View style={pillStyle} pointerEvents={pill ? 'auto' : 'none'}>
+          <Animated.View
+            style={pillStyle}
+            importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
+            accessibilityElementsHidden={!shown}
+            pointerEvents={shown ? 'auto' : 'none'}
+          >
             <PaperButton
               label="Add a habit"
               semanticLabel={addLabel}

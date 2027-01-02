@@ -88,7 +88,11 @@ function Routes() {
             <Stack.Screen
               key={name}
               name={name}
-              options={{ presentation: 'formSheet', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true }}
+              options={{
+                presentation: 'formSheet',
+                sheetAllowedDetents: name === 'day' ? [0.85] : name === 'visit' ? 'fitToContents' : [0.5, 1],
+                sheetGrabberVisible: name !== 'day' && name !== 'visit',
+              }}
             />
           ))}
         </Stack.Protected>

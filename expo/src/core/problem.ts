@@ -1,12 +1,10 @@
 import { integer, object, text } from '../api/decode';
 export type Result<T> = Ok<T> | Err;
 export class Ok<T> {
-  // fallow-ignore-next-line unused-class-member
   readonly ok = true;
   constructor(readonly value: T) {}
 }
 export class Err {
-  // fallow-ignore-next-line unused-class-member
   readonly ok = false;
   constructor(readonly problem: Problem) {}
 }

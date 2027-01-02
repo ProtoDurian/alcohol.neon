@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, Text, View } from 'react-native';
 import NfcManager from 'react-native-nfc-manager';
 import Svg, { Path } from 'react-native-svg';
 import { AppConfig } from '../config/appConfig';
@@ -11,6 +11,7 @@ import { usePaper } from '../theme';
 import { wispPicture } from './art';
 import { GlassTextButton, PaperButton } from './controls';
 import { errorDetails } from './errorDetails';
+import { GlassMessageScreen } from './list';
 import { useLogin } from './login';
 import { useNavigation } from './navigation';
 import { useSheets } from './sheets';
@@ -252,12 +253,17 @@ function ErrorView({
   if (sheet) return content;
   if (!full) return <Glass strong>{content}</Glass>;
   return (
-    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 16, paddingBottom: 36 }}>
-      {pose}
-      <Glass radius={28} strong>
-        {content}
-      </Glass>
-    </ScrollView>
+    <GlassMessageScreen
+      embedded
+      message={
+        <>
+          {pose}
+          <Glass radius={28} strong>
+            {content}
+          </Glass>
+        </>
+      }
+    />
   );
 }
 

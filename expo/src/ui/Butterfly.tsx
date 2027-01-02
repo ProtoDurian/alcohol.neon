@@ -16,21 +16,21 @@ function smooth(t: number, start: number, end: number) {
   const u = Math.min(1, Math.max(0, (t - start) / (end - start)));
   return u * u * (3 - 2 * u);
 }
-export function Landing({ width, still }: { width: number; still: boolean }) {
+export function Landing({ width, still, card }: { width: number; still: boolean; card?: { x: number; y: number } }) {
   const clock = useSharedValue(still ? 1 : 0);
   useEffect(() => {
     clock.value = still ? 1 : withTiming(1, { duration: 2500, easing: Easing.linear });
   }, [clock, still]);
   const style = useAnimatedStyle(() => {
     const t = clock.value;
-    const endX = width - 14 - 124 - 9 + 17,
-      endY = 60 - 19 + 14.64 - 2;
+    const endX = card?.x ?? width - 14 - 124 - 9 + 17,
+      endY = card?.y ?? 60 - 19 + 14.64 - 2;
     const cx = width / 2,
-      cy = 82,
+      cy = card ? 49 : 82,
       rx = width / 2 - 4,
-      ry = 110;
-    const startX = -27 + (width - 390) / 2 + 284 * 0.447,
-      startY = -6 + ((284 * 484) / 776) * 0.517;
+      ry = card ? 68 : 110;
+    const startX = card ? width - 40 : -27 + (width - 390) / 2 + 284 * 0.447,
+      startY = card ? 49 : -6 + ((284 * 484) / 776) * 0.517;
     const x = (startX - cx) / rx,
       y = (startY - cy) / ry,
       ex = (endX - cx) / rx,
@@ -46,10 +46,10 @@ export function Landing({ width, still }: { width: number; still: boolean }) {
     const flap = landed ? 1 : 1 - 0.42 * Math.abs(Math.sin(pi * 8 * t));
     return {
       transform: [
-        { translateX: (landed ? endX : cx + rx * radius * Math.cos(theta)) - 17 },
-        { translateY: (landed ? endY : cy + ry * radius * Math.sin(theta)) - 14.64 },
+        { translateX: (landed ? endX : cx + rx * radius * Math.cos(theta)) - (card ? 18 : 17) },
+        { translateY: (landed ? endY : cy + ry * radius * Math.sin(theta)) - (card ? 15.5 : 14.64) },
         { rotate: `${landed ? 0 : -0.14 * Math.sin(theta)}rad` },
-        { scaleX: -size * flap },
+        { scaleX: (card ? 1 : -1) * size * flap },
         { scaleY: size },
       ],
     };
@@ -60,7 +60,7 @@ export function Landing({ width, still }: { width: number; still: boolean }) {
       style={{ position: 'absolute', top: 0, left: 0 }}
       importantForAccessibility="no-hide-descendants"
     >
-      <Animated.Image source={image} style={[{ width: 34, height: (34 * 31) / 36 }, style]} />
+      <Animated.Image source={image} style={[{ width: card ? 36 : 34, height: card ? 31 : (34 * 31) / 36 }, style]} />
     </View>
   );
 }
@@ -124,11 +124,13 @@ export function SheetFlight({
   width,
   x,
   y,
+  rest = 3700,
 }: {
   clock: SharedValue<number>;
   width: number;
   x: number;
   y: number;
+  rest?: number;
 }) {
   const frames = useMemo(() => flight(width, x, y), [width, x, y]);
   const style = useAnimatedStyle(() => {
@@ -138,7 +140,8 @@ export function SheetFlight({
       a = frames[i],
       b = frames[i + 1],
       t = q - i;
-    const v = Math.max(0, Math.min(1, (ms - 9700) / 1300));
+    const flutter = ms - rest - 6000;
+    const v = flutter < 0 ? 0 : Math.min(1, flutter / 1300);
     const s = Math.sin(2 * pi * v);
     return {
       transform: [
