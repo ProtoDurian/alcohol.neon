@@ -1,12 +1,20 @@
+import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { useAuth } from '../src/auth/SignIn';
+import { ErrorLog } from '../src/core/errorLog';
 import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
 import { SessionProvider, useSession } from '../src/session/hooks';
 import { loadAppearance, usePaper } from '../src/theme';
 import { SheetHost, useScreenLifetime, useSheets } from '../src/ui';
 import { Login, useLogin } from '../src/ui/login';
+
+ErrorLog.init(
+  Constants.expoConfig?.version ?? '',
+  Platform.OS === 'android' ? `Android ${Platform.Version}` : `iOS ${Platform.Version}`,
+);
 
 const sheets = [
   'day',
