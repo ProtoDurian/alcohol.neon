@@ -7,8 +7,14 @@ import {
   resendTime,
   stepCurves,
   stepDuration,
+  usernameWisp,
   validEmail,
 } from '../src/ui/signInRules';
+
+test('the username cheer sits in the top right of each safe area', () => {
+  expect(usernameWisp(false, 40)).toEqual({ width: 136, right: 4, top: 38 });
+  expect(usernameWisp(true, 40)).toEqual({ width: 118, right: 0, top: 56 });
+});
 
 test('the keyboard lifts the hill and a crowded form hides Wisp', () => {
   const email = hillPosition(412, false, 615, 300);

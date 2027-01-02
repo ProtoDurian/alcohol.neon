@@ -1,4 +1,8 @@
 export const stepDuration = 280;
+export function usernameWisp(ios: boolean, top: number) {
+  return ios ? { width: 118, top: top + 16, right: 0 } : { width: 136, top: top - 2, right: 4 };
+}
+
 export function hillPosition(width: number, code: boolean, keyboardTop: number, formBottom: number) {
   const size = width * (code ? 0.411 : 0.4756);
   const crest = Math.max(keyboardTop - 20, formBottom + 8 + (size * 298) / 860 - 4);

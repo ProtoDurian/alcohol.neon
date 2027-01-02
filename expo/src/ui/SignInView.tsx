@@ -28,7 +28,7 @@ import { FindAccount } from './FindAccount';
 import { useLogin } from './login';
 import { BrandMark, Wisp } from './mascot';
 import { useSheets } from './sheets';
-import { codeBox, logoTaps, resendTime, stepCurves, stepDuration, validEmail } from './signInRules';
+import { codeBox, logoTaps, resendTime, stepCurves, stepDuration, usernameWisp, validEmail } from './signInRules';
 import { AmbientBackdrop } from './surfaces';
 import type { AmbientBackdropProps } from './types';
 import { WispHill } from './WispHill';
@@ -337,6 +337,8 @@ function PromptView({
   const [now, setNow] = useState(Date.now);
   const [invalid, setInvalid] = useState(false);
   const [formHeight, setFormHeight] = useState(0);
+  const [cheered, setCheered] = useState(false);
+  const mascot = usernameWisp(Platform.OS === 'ios', top);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   // Focusing a field outside the viewport can scroll the whole slide container.
   useEffect(() => {
@@ -443,19 +445,25 @@ function PromptView({
       )}
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingTop: username ? top + 8 : 0, paddingBottom: bottom + 12, flexGrow: 1 }}
+        contentContainerStyle={{
+          paddingTop: username ? top + 46 : 0,
+          paddingBottom: bottom + (username ? 16 : 12),
+          flexGrow: 1,
+        }}
       >
         <View onLayout={e => setFormHeight(e.nativeEvent.layout.height)} style={{ paddingHorizontal: 24, gap: 12 }}>
           <Text
             style={[
-              username ? textTheme.headlineMedium : { fontSize: 24, lineHeight: 29, letterSpacing: -0.4 },
+              { fontSize: 24, lineHeight: 29, letterSpacing: -0.4 },
               { color: p.ink, fontWeight: '600' },
             ]}
           >
             {title}
           </Text>
           {username && (
-            <Text style={[textTheme.bodyLarge, { color: p.muted }]}>Friends can find you by this name.</Text>
+            <Text style={[textTheme.bodyLarge, { color: p.muted, marginBottom: 8 }]}>
+              Friends can find you by this name.
+            </Text>
           )}
           {code ? (
             <>
@@ -501,26 +509,33 @@ function PromptView({
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
                 style={{
-                  backgroundColor: email ? (p.dark ? '#1c1c1eb8' : '#ffffffc7') : p.strongFill,
+                  backgroundColor: p.dark ? '#1c1c1eb8' : '#ffffffc7',
                   color: p.ink,
-                  fontSize: email ? 21 : 18,
-                  fontWeight: email ? '600' : '400',
-                  paddingHorizontal: 16,
-                  minHeight: email ? (height < 700 ? 56 : 60) : 52,
-                  borderRadius: email ? 18 : 13,
-                  borderWidth: email ? (problem || focused ? 2 : 1) : 1.5,
+                  fontSize: 21,
+                  fontWeight: '600',
+                  paddingHorizontal: username ? 17 : 16,
+                  minHeight: email && height < 700 ? 56 : 60,
+                  borderRadius: 18,
+                  borderWidth: problem || focused ? 2 : 1,
                   borderColor: problem
                     ? p.raisedError
-                    : email
-                      ? focused
-                        ? p.accent
-                        : alpha(p.ink, p.dark ? 0.4 : 0.7)
-                      : p.edge,
+                    : focused
+                      ? p.accent
+                      : email
+                        ? alpha(p.ink, p.dark ? 0.4 : 0.7)
+                        : p.dark
+                          ? '#ffffff20'
+                          : '#3c3c4324',
                 }}
               />
               {username && (
-                <Text style={[textTheme.bodyMedium, { color: p.muted }]}>
-                  3–20 letters, numbers or _. Don’t start with a number.
+                <Text
+                  style={[
+                    textTheme.bodyMedium,
+                    { color: p.dark ? '#d2d7df' : '#454954', marginTop: -6, paddingHorizontal: 4 },
+                  ]}
+                >
+                  3–20 letters (A–Z, a–z), numbers or _.{'\n'}Don’t start with a number.
                 </Text>
               )}
             </>
@@ -559,26 +574,33 @@ function PromptView({
               <Text style={{ color: p.muted, textAlign: 'center' }}>No email? Check your spam folder.</Text>
             </>
           ) : (
-            <GlassButton
-              label={retry ? 'Try again' : email ? 'Send code' : 'Continue'}
-              onPressed={
-                value.trim() && (email || (isValidUsername(value) && (!problem || retry))) ? submit : undefined
-              }
-            />
+            email && (
+              <GlassButton label={retry ? 'Try again' : 'Send code'} onPressed={value.trim() ? submit : undefined} />
+            )
           )}
-          {username && (
+        </View>
+        {username && (
+          <View style={{ marginTop: 'auto', gap: 6, paddingHorizontal: 24 }}>
+            <GlassButton
+              label={retry ? 'Try again' : 'Continue'}
+              onPressed={isValidUsername(value) && (!problem || retry) ? submit : undefined}
+            />
             <GlassTextButton
               label={method === 'email' ? 'Already have an account?' : 'Use another account'}
               onPressed={method === 'email' ? () => void find() : cancel}
             />
-          )}
-        </View>
-        {username && (
-          <View style={{ marginTop: 'auto', alignItems: 'center' }}>
-            <Wisp clip="lookAround" width={130} />
           </View>
         )}
       </ScrollView>
+      {username && (
+        <View pointerEvents="none" style={{ position: 'absolute', right: mascot.right, top: mascot.top }}>
+          <Wisp
+            width={mascot.width}
+            clip={cheered ? 'daydream' : 'cheer'}
+            onLoop={cheered ? undefined : () => setCheered(true)}
+          />
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -640,7 +662,10 @@ export function SignInView({ stakes = false }: { stakes?: boolean }) {
     setTimeout(() => start(pick), 0);
   }
   return (
-    <AmbientBackdrop accent={p.accent} glows={p.dark ? darkSky : lightSky}>
+    <AmbientBackdrop
+      accent={current?.kind === 'username' ? undefined : p.accent}
+      glows={current?.kind === 'username' ? undefined : p.dark ? darkSky : lightSky}
+    >
       {current ? (
         <View style={{ flex: 1, overflow: 'hidden' }}>
           {outgoing && (
