@@ -20,15 +20,12 @@ import type {
   DowngradePreviewRes,
   FriendCandidateRes,
   FriendInviteRes,
-  FriendRequestsRes,
-  FriendRes,
   FriendStakeRes,
   GoAgainRes,
   HabitExecutionRes,
   HabitOverviewResponse,
   HabitVersionRes,
   HistoryRes,
-  InboxNotificationRes,
   JoinPreviewRes,
   JoinReq,
   JoinRes,
@@ -64,7 +61,21 @@ import type { Result } from '../core/problem';
 export type TimezoneSettledCheck = { habitId: string; date: Date; status: string };
 export type ConfigurationUpdate = { principal: ConfigurationPrincipalRes; settledChecks: TimezoneSettledCheck[] };
 export type FriendDecision = 'accept' | 'decline' | 'cancel';
-export type InboxItem = InboxNotificationRes & { read: boolean };
+// These repositories accept missing dates from older Zinc responses.
+export type FriendRes = { userId: string; username: string; sinceUtc: Date | null };
+export type FriendRequestRes = { userId: string; username: string; requestId: string; createdAtUtc: Date | null };
+export type FriendRequestsRes = { incoming: FriendRequestRes[]; outgoing: FriendRequestRes[] };
+export type InboxItem = {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  actorUserId: string | null;
+  data: string | null;
+  createdAtUtc: Date | null;
+  readAtUtc: Date | null;
+  read: boolean;
+};
 export interface CauseRepository {
   list(options?: {
     key?: string | null;

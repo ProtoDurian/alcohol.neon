@@ -41,9 +41,12 @@ Paths below start in `expo/src/`. Use `import type` for types.
 - `core/iso3166` exports `iso3166Alpha3ToAlpha2`.
 - `core/launchTimeline` exports `LaunchTimeline.start()`, `mark(label)`, `todayShown(how)`, `elapsedMs`.
 - `api/zinc` exports the Swagger model types and `decode<ModelName>(json:unknown)` functions. Dates with format date-time are Date. Other dates stay strings. Optional fields can be null or omitted.
-- `data/contracts` exports `TimezoneSettledCheck`, `ConfigurationUpdate`, `FriendDecision` ('accept', 'decline', 'cancel'), `InboxItem` (InboxNotificationRes with read:boolean).
+- `data/contracts` exports `TimezoneSettledCheck`, `ConfigurationUpdate`, `FriendDecision` ('accept', 'decline', 'cancel'), `InboxItem` (InboxNotificationRes fields with nullable dates and read:boolean).
 - `data/execution` exports `isNoOpenDay(problem:Problem): boolean`, `settledByOtherProof(r:HabitExecutionRes): string|null`.
 - `data/friend` exports `isRequestResolved(problem:Problem): boolean`.
+
+- Import `FriendRes`, `FriendRequestRes` and `FriendRequestsRes` from `data/contracts` for nullable timestamps.
+- `data/friend` exports `maxWatchers = 20`.
 
 ### Repositories
 
