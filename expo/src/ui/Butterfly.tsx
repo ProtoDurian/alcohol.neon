@@ -9,7 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-const image = require('../assets/visit_butterfly.webp');
+const image = require('../../assets/visit_butterfly.webp');
 const pi = Math.PI;
 function smooth(t: number, start: number, end: number) {
   'worklet';

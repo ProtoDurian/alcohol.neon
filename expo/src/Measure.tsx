@@ -1,8 +1,8 @@
 import { requireNativeModule } from 'expo';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, type ScrollView, Share, Switch, Text, View } from 'react-native';
-import { Paper, usePaper } from './paper';
-import { Wisp } from './Wisp';
+import { Paper, usePaper } from './ui/paper';
+import { Wisp } from './ui/Wisp';
 
 const meter = requireNativeModule<{
   ready(): Promise<void>;

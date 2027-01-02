@@ -1,6 +1,7 @@
 import { Canvas, ImageSVG, useSVG } from '@shopify/react-native-skia';
 import { Asset } from 'expo-asset';
 import { BlurTargetView, BlurView } from 'expo-blur';
+import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -12,13 +13,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line, Path } from 'react-native-svg';
-import { SignIn, useAuth } from '../src/auth/SignIn';
-import { Landing } from '../src/Butterfly';
-import { DaySheet, Faces } from '../src/DaySheet';
 import { Controls, Gallery, useMeasure } from '../src/Measure';
-import { PencilTick } from '../src/PencilTick';
-import { card, hand, Paper, usePaper } from '../src/paper';
-import { Branch, Wisp } from '../src/Wisp';
+import { Landing } from '../src/ui/Butterfly';
+import { DaySheet, Faces } from '../src/ui/DaySheet';
+import { useLogin } from '../src/ui/login';
+import { PencilTick } from '../src/ui/PencilTick';
+import { card, hand, Paper, usePaper } from '../src/ui/paper';
+import { tabIcons } from '../src/ui/tabs';
+import { Branch, Wisp } from '../src/ui/Wisp';
 
 const habits = [
   {
@@ -51,14 +53,7 @@ const words = [
   'seven to go',
   'eight to go',
 ];
-const tabs = [
-  { label: 'Today', path: 'M21 11A9 9 0 1 1 17 4 M7 11L11 15 22 4' },
-  {
-    label: 'Friends',
-    path: 'M14 8A4 4 0 1 1 6 8A4 4 0 1 1 14 8 M2 21V19Q2 14 10 14T18 19V21 M16 5Q22 8 16 11 M18 14Q22 15 22 20',
-  },
-  { label: 'Me', path: 'M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8 M4 21V19Q4 14 12 14T20 19V21' },
-];
+const tabs = tabIcons;
 function HabitArt({ asset }: { asset: number }) {
   const svg = useSVG(Asset.fromModule(asset).uri || asset);
   return (
@@ -225,12 +220,13 @@ function Header({
 }
 
 export default function Home() {
-  const login = useAuth();
-  if (login.state.status !== 'signedIn') return <SignIn login={login} />;
-  return <Today name={login.state.name} signOut={() => void login.auth.signOut()} timings={login.timings} />;
+  const login = useLogin();
+  if (login.state.status !== 'signedIn') return null;
+  return <Today name={login.state.name} timings={login.timings} />;
 }
 
-function Today({ name, signOut, timings }: { name: string; signOut: () => void; timings: string[] }) {
+function Today({ name, timings }: { name: string; timings: string[] }) {
+  const router = useRouter();
   const p = usePaper();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
@@ -292,8 +288,8 @@ function Today({ name, signOut, timings }: { name: string; signOut: () => void; 
             <Text numberOfLines={1} style={{ color: p.text, fontSize: 18, flex: 1 }}>
               {name}
             </Text>
-            <Pressable accessibilityRole="button" onPress={signOut} style={{ paddingVertical: 12 }}>
-              <Text style={{ color: p.accent, fontWeight: '600' }}>Sign out</Text>
+            <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ paddingVertical: 12 }}>
+              <Text style={{ color: p.accent, fontWeight: '600' }}>Back</Text>
             </Pressable>
           </View>
           <Header left={habits.length - checked.length} still={still} open={setSheet} />
