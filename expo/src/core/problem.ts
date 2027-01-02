@@ -1,10 +1,12 @@
 import { integer, object, text } from '../api/decode';
 export type Result<T> = Ok<T> | Err;
 export class Ok<T> {
+  // fallow-ignore-next-line unused-class-member
   readonly ok = true;
   constructor(readonly value: T) {}
 }
 export class Err {
+  // fallow-ignore-next-line unused-class-member
   readonly ok = false;
   constructor(readonly problem: Problem) {}
 }
@@ -94,6 +96,7 @@ export class Problem {
   get codeLabel() {
     return this.code || (this.status >= 500 ? 'server_error' : null);
   }
+  // fallow-ignore-next-line unused-class-member
   get noAnswer() {
     return ['neon:offline', 'neon:network', 'neon:timeout'].includes(this.type);
   }
