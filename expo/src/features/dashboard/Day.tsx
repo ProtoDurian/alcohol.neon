@@ -384,12 +384,12 @@ function Details({
       clock.value = rest;
       return;
     }
-    const first = !flown.current;
+    // After a cover it goes on from where it was.
+    if (!flown.current) clock.value = 0;
     flown.current = true;
-    clock.value = first ? 0 : rest;
     const end = rest + 7300;
     clock.value = withSequence(
-      withTiming(end, { duration: first ? end : 7300, easing: Easing.linear }),
+      withTiming(end, { duration: end - clock.value, easing: Easing.linear }),
       withRepeat(
         withSequence(withTiming(rest, { duration: 0 }), withTiming(end, { duration: 7300, easing: Easing.linear })),
         -1,
