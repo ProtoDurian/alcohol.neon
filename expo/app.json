@@ -53,6 +53,17 @@
           "fonts": ["./assets/Gaegu-Bold.ttf", "./assets/GoogleSans-Medium.ttf"]
         }
       ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "extraPods": [
+              { "name": "GoogleUtilities", "modular_headers": true },
+              { "name": "RecaptchaInterop", "modular_headers": true }
+            ]
+          }
+        }
+      ],
       "expo-apple-authentication",
       "expo-secure-store",
       "expo-notifications",
