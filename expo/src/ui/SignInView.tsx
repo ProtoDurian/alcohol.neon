@@ -37,6 +37,8 @@ type Login = ReturnType<typeof useLogin>;
 type Question = NonNullable<Login['question']>;
 type Switch = Method | 'appleEmail';
 const lightSky: AmbientBackdropProps['glows'] = [{ at: [-0.3, 0.6], size: [840, 660], color: '#2bb7e347' }];
+// As in Flutter: Android's Remove animations stops these two, iPhone's Reduce Motion does not.
+const reduceMotion = Platform.OS === 'android' ? ReduceMotion.System : ReduceMotion.Never;
 const darkSky: AmbientBackdropProps['glows'] = [
   { at: [0, 0.72], size: [1240, 880], color: '#203451' },
   { at: [-0.1, 0.64], size: [760, 600], color: '#5bd3f51f' },
@@ -87,7 +89,7 @@ function SignedOutNotice({ notice }: { notice: string | null }) {
     height: withTiming(notice ? height : 0, {
       duration: 250,
       easing: Easing.bezier(0, 0, 0.58, 1),
-      reduceMotion: ReduceMotion.Never,
+      reduceMotion,
     }),
   }));
   useEffect(() => {
@@ -613,7 +615,7 @@ function PromptStep({ entering, leaving, ...props }: React.ComponentProps<typeof
     offset.value = withTiming(leaving ? side : 0, {
       duration: stepDuration,
       easing: leaving ? Easing.bezier(...stepCurves.leave) : Easing.bezier(...stepCurves.enter),
-      reduceMotion: ReduceMotion.Never,
+      reduceMotion,
     });
   }, [leaving, offset, side]);
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value * width }] }));
