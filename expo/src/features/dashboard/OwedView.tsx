@@ -17,6 +17,7 @@ import {
   useSheets,
 } from '../../ui';
 import { ConsentService, useConsentService } from '../payment/consentService';
+import { Icon } from '../profile/icons';
 import { formatMoney, owedFromRes } from './owed';
 
 export function OwedView() {
@@ -125,9 +126,26 @@ export function OwedView() {
                 return (
                   <GlassRow
                     key={`${i.habitId}-${i.date?.getTime()}`}
+                    leading={<Icon name="closeRound" size={24} color={p.ink} />}
                     title={`${i.habitName} · ${formatMoney(i.amount, i.currency, true)}`}
                     subtitle={[date, `to ${i.charityName ?? 'charity'}`].filter(Boolean).join(' · ')}
-                    value={i.state === 'couldntCharge' ? 'Couldn’t charge' : 'Charging'}
+                    trailing={
+                      <Text
+                        style={[
+                          textTheme.labelMedium,
+                          {
+                            backgroundColor: p.track,
+                            borderRadius: 999,
+                            paddingVertical: 4,
+                            paddingHorizontal: 10,
+                            fontWeight: '600',
+                            color: i.state === 'couldntCharge' ? appColors.fail : p.muted,
+                          },
+                        ]}
+                      >
+                        {i.state === 'couldntCharge' ? 'Couldn’t charge' : 'Charging'}
+                      </Text>
+                    }
                   />
                 );
               })}

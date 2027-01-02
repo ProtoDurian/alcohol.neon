@@ -94,9 +94,24 @@ export default function StravaConsent() {
       </Glass>
       <GlassFooter text="Strava’s own terms and privacy policy apply to your Strava account." />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-        <GlassPill label="Email support" on={false} onTap={() => open('mailto:support@lazytax.club')} />
-        <GlassPill label="Strava terms" on={false} onTap={() => open('https://www.strava.com/legal/terms')} />
-        <GlassPill label="Strava privacy" on={false} onTap={() => open('https://www.strava.com/legal/privacy')} />
+        <GlassPill
+          label="Email support"
+          icon={<Icon name="mailOutline" size={18} />}
+          on={false}
+          onTap={() => open('mailto:support@lazytax.club')}
+        />
+        <GlassPill
+          label="Strava terms"
+          icon={<Icon name="openInNew" size={18} />}
+          on={false}
+          onTap={() => open('https://www.strava.com/legal/terms')}
+        />
+        <GlassPill
+          label="Strava privacy"
+          icon={<Icon name="openInNew" size={18} />}
+          on={false}
+          onTap={() => open('https://www.strava.com/legal/privacy')}
+        />
       </View>
     </GlassPage>
   );
