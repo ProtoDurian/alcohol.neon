@@ -8,4 +8,4 @@ dist/
 *.log
 .env*
 proof.jar
-modules/measure/android/build/
+modules/*/android/build/

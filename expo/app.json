@@ -1,17 +1,30 @@
 {
   "expo": {
-    "name": "Neon Trial",
+    "name": "LazyTax (Pichu)",
     "slug": "neon-trial",
-    "version": "1.0.0",
+    "version": "1.85.1",
     "orientation": "portrait",
     "icon": "./assets/logo.png",
     "userInterfaceStyle": "automatic",
-    "scheme": "neontrial",
+    "scheme": "cloud.durian.pichu.alcohol.neon.app",
     "ios": {
-      "bundleIdentifier": "cloud.durian.neontrial"
+      "bundleIdentifier": "cloud.durian.pichu.alcohol.neon.app",
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "GIDClientID": "288030998390-6eroeddg2kn3e3norovuot1i58c42esn.apps.googleusercontent.com",
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": ["com.googleusercontent.apps.288030998390-6eroeddg2kn3e3norovuot1i58c42esn"]
+          },
+          {
+            "CFBundleURLSchemes": ["cloud.durian.pichu.alcohol.neon.app"]
+          }
+        ]
+      }
     },
     "android": {
-      "package": "cloud.durian.neontrial"
+      "package": "cloud.durian.pichu.alcohol.neon.app"
     },
     "plugins": [
       "expo-router",
@@ -20,7 +33,9 @@
         {
           "fonts": ["./assets/Gaegu-Bold.ttf"]
         }
-      ]
+      ],
+      "expo-apple-authentication",
+      "expo-secure-store"
     ]
   }
 }

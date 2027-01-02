@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line, Path } from 'react-native-svg';
+import { SignIn, useAuth } from '../src/auth/SignIn';
 import { Landing } from '../src/Butterfly';
 import { DaySheet, Faces } from '../src/DaySheet';
 import { Controls, Gallery, useMeasure } from '../src/Measure';
@@ -223,7 +224,13 @@ function Header({
   );
 }
 
-export default function Today() {
+export default function Home() {
+  const login = useAuth();
+  if (login.state.status !== 'signedIn') return <SignIn login={login} />;
+  return <Today name={login.state.name} signOut={() => void login.auth.signOut()} timings={login.timings} />;
+}
+
+function Today({ name, signOut, timings }: { name: string; signOut: () => void; timings: string[] }) {
   const p = usePaper();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
@@ -273,6 +280,22 @@ export default function Today() {
           }}
           contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 72 }}
         >
+          <View
+            style={{
+              flexDirection: 'row',
+              paddingHorizontal: 20,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <Text numberOfLines={1} style={{ color: p.text, fontSize: 18, flex: 1 }}>
+              {name}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={signOut} style={{ paddingVertical: 12 }}>
+              <Text style={{ color: p.accent, fontWeight: '600' }}>Sign out</Text>
+            </Pressable>
+          </View>
           <Header left={habits.length - checked.length} still={still} open={setSheet} />
           <View style={{ paddingHorizontal: 18 }}>
             {habits.map(h => {
@@ -317,7 +340,7 @@ export default function Today() {
               );
             })}
           </View>
-          {run.step < 0 && <Controls run={run} />}
+          {run.step < 0 && <Controls run={run} timings={timings} />}
         </ScrollView>
         {run.step >= 0 && run.step < 12 && <Gallery step={run.step} still={still} />}
       </BlurTargetView>
