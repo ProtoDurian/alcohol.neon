@@ -13,14 +13,30 @@ import 'package:alcohol_neon/auth/native/native_sign_in.dart';
 import 'package:alcohol_neon/config/stakes_feature.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/data/charity_repository.dart';
+import 'package:alcohol_neon/data/friend_repository.dart';
+import 'package:alcohol_neon/features/subscription/billing_widgets.dart'
+    as billing;
 import 'package:alcohol_neon/features/auth/wisp_hill.dart';
 import 'package:alcohol_neon/features/charity/charity_detail_view.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
 import 'package:alcohol_neon/features/dashboard/row_hint.dart';
 import 'package:alcohol_neon/features/habit/habit_editor_view.dart';
+import 'package:alcohol_neon/features/habit/create_habit_view.dart';
+import 'package:alcohol_neon/features/habit/stake_sheet.dart';
+import 'package:alcohol_neon/features/friends/friend_watcher_sheet.dart';
+import 'package:alcohol_neon/features/dashboard/tag_check_in_sheet.dart';
+import 'package:alcohol_neon/features/charity/charity_picker.dart';
+import 'package:alcohol_neon/features/settings/timezone_picker.dart';
+import 'package:alcohol_neon/features/strava/activity_chooser.dart';
+import 'package:alcohol_neon/features/subscription/billing_pages.dart';
+import 'package:alcohol_neon/features/subscription/delete_warning.dart';
+import 'package:alcohol_neon/features/subscription/keep_habits_view.dart';
+import 'package:alcohol_neon/features/subscription/upgrade_sheet.dart';
+import 'package:alcohol_neon/widgets/glass_modal.dart';
 import 'package:alcohol_neon/features/inbox/inbox_view.dart';
 import 'package:alcohol_neon/features/nfc/nfc_deep_links.dart';
 import 'package:alcohol_neon/features/nfc/tap_complete_view.dart';
+import 'package:alcohol_neon/features/nfc/tag_inspector_view.dart';
 import 'package:alcohol_neon/features/dashboard/owed_view.dart';
 import 'package:alcohol_neon/features/root/root_view.dart';
 import 'package:alcohol_neon/features/settings/settings_view.dart';
@@ -226,6 +242,20 @@ class _Scene {
 
   Future<void> play(String folder) async {
     final page = scene['page'] as String;
+    if (const [
+      'tag-inspector',
+      'tag-check-in',
+      'new-habit',
+      'edit-habit',
+    ].contains(page)) {
+      const channel = MethodChannel('plugins.flutter.io/nfc_manager');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'Nfc#isAvailable' ? true : null,
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    }
     // No plugin answers in a test, and then the page takes UTC at once. This
     // scene waits for the phone to tell its timezone, once the app has started.
     if ((scene['waits'] as List).contains('the timezone of the phone')) {
@@ -312,6 +342,47 @@ class _Scene {
       ),
     );
     await _rest();
+    final sheet = const [
+      'tag-check-in',
+      'stake',
+      'activity-chooser',
+      'friend-watchers',
+      'upgrade',
+    ].contains(page);
+    if (sheet) {
+      final context = tester.element(find.byType(DashboardView));
+      if (page == 'stake') {
+        unawaited(showStakeSheet(context));
+      } else {
+        unawaited(
+          showGlassSheet<void>(
+            context,
+            (_) => switch (page) {
+              'tag-check-in' => const TagCheckInSheet(name: 'Read a chapter'),
+              'friend-watchers' => FriendPicker(
+                load: () =>
+                    FriendRepository(auth.makeApiClient()).friends('user-1'),
+                initial: const {},
+                onDone: (_) {},
+                onCancel: () {},
+              ),
+              'activity-chooser' => ActivityChooser(
+                options: const ['Run', 'Walk', 'Ride'],
+                selected: const {'Run'},
+                onChanged: (_) {},
+                expand: true,
+              ),
+              _ => const UpgradeSheet(
+                limit: PlanLimit.habits,
+                title: 'You have 5 habits',
+                message: 'That is the most on Free.',
+              ),
+            },
+          ),
+        );
+      }
+      await _rest();
+    }
     if (page == 'friends' || page == 'me') {
       await tester.tap(find.text(page == 'me' ? 'Me' : 'Friends').last);
       await _rest();
@@ -319,6 +390,7 @@ class _Scene {
 
     await tester.runAsync(() => Directory(folder).create(recursive: true));
     final boxes = <String, dynamic>{};
+    final words = <String, dynamic>{};
     final acts = [...(scene['do'] as List).cast<Map<String, dynamic>>()];
     var frames = 0;
     double at() => frames * 1000 / 60;
@@ -333,6 +405,9 @@ class _Scene {
         frames++;
       }
       boxes['$time'] = _boxes();
+      if (Platform.environment['SLOTH_WORDS'] == '1') {
+        words['$time'] = _words();
+      }
       await _shoot('$folder/$time.png');
     }
     await tester.runAsync(
@@ -341,6 +416,11 @@ class _Scene {
       ).writeAsString(const JsonEncoder.withIndent(' ').convert(boxes)),
     );
     semantics.dispose();
+    if (words.isNotEmpty) {
+      await tester.runAsync(
+        () => File('$folder/words.json').writeAsString(jsonEncode(words)),
+      );
+    }
     debugDisableShadows = true;
     // Answers that never come give up while their page still stands.
     await tester.pump(const Duration(seconds: 30));
@@ -388,7 +468,18 @@ class _Scene {
       userId: 'user-1',
       launcher: (_) async => true,
     );
-    if (page == 'plan-picker' || page == 'change-plan') {
+    if (const [
+      'plan-picker',
+      'change-plan',
+      'web-plans',
+      'keep-habits',
+      'delete-warning',
+      'billing-success',
+      'checking-purchase',
+      'status-check',
+      'other-account',
+      'restore',
+    ].contains(page)) {
       unawaited(plans.load());
       for (var i = 0; i < 12; i++) {
         await tester.pump();
@@ -396,7 +487,39 @@ class _Scene {
     }
     final pro = scene['tier'] == 'pro';
     return switch (page) {
-      'today' || 'friends' || 'me' => const DashboardView(),
+      'today' ||
+      'friends' ||
+      'me' ||
+      'stake' ||
+      'activity-chooser' ||
+      'friend-watchers' ||
+      'tag-check-in' ||
+      'upgrade' => const DashboardView(),
+      'timezone' => const TimezonePicker(
+        timezones: ['Asia/Singapore', 'Asia/Tokyo', 'Europe/London'],
+      ),
+      'new-habit' => const CreateHabitView(),
+      'charity-picker' => CharityPicker(repository: session.charities),
+      'charity-finder' => CharityBrowse(
+        repository: session.charities,
+        selectionMode: false,
+      ),
+      'strava-consent' => const StravaConsentView(),
+      'web-plans' => WebPlansView(controller: plans),
+      'keep-habits' => KeepHabitsView(controller: plans),
+      'delete-warning' => DeleteWarningView(controller: plans),
+      'billing-success' => SuccessPage(controller: plans, tier: 'pro'),
+      'checking-purchase' => CheckingPurchasePage(controller: plans),
+      'other-account' => OtherAccountPage(controller: plans),
+      'restore' => RestorePage(controller: plans),
+      'status-check' => StatusCheckPage(
+        controller: plans,
+        wisp: billing.WispPose.nap,
+        title: 'Payment pending',
+        body:
+            'Follow the steps in Google Play to finish. You keep Free until then.',
+        secondLabel: 'Done',
+      ),
       'demo-flight' => const FlightDemoView(landing: false),
       'demo-landing' => const FlightDemoView(landing: true),
       'subscription' => const SubscriptionView(),
@@ -421,6 +544,7 @@ class _Scene {
       'edit-habit' => const HabitEditorView(habitId: 'h1'),
       'settings' => const SettingsView(),
       'tap-complete' => const TapCompleteView(tagId: 'abc123'),
+      'tag-inspector' => const TagInspectorView(),
       'gallery' => const WispGalleryView(),
       _ => const RootView(),
     };
@@ -473,6 +597,32 @@ class _Scene {
       image.dispose();
       await File(file).writeAsBytes(data!.buffer.asUint8List());
     });
+  }
+
+  List<Map<String, Object?>> _words() {
+    final list = <Map<String, Object?>>[];
+    void visit(Element e) {
+      if (e.widget is RichText && e.renderObject is RenderParagraph) {
+        final paragraph = e.renderObject! as RenderParagraph;
+        final text = paragraph.text.toPlainText();
+        final box = _box(e);
+        if (text.trim().isNotEmpty && box['opacity'] != 0) {
+          final lines = paragraph.getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: text.length),
+          );
+          list.add({
+            'text': text,
+            ...box,
+            'lines': lines.map((line) => line.top.round()).toSet().length,
+            'color': paragraph.text.style?.color?.toARGB32().toRadixString(16),
+          });
+        }
+      }
+      e.visitChildren(visit);
+    }
+
+    _picture.currentContext!.visitChildElements(visit);
+    return list;
   }
 
   /// The box of every sloth and butterfly, and what the sloth plays.

@@ -88,7 +88,14 @@ const plan = (tier: string) => ({
   'Subscription/user-1/cta': { tier, variant: 'neutral' },
 });
 const base: Record<string, Json> = {
-  'User/Me/All': { principal: { id: 'user-1', username: 'alex', emailVerified: true, active: true } },
+  'User/Me/All': {
+    principal: {
+      id: 'user-1',
+      username: 'alex',
+      emailVerified: true,
+      active: true,
+    },
+  },
   'Configuration/me': {
     principal: { id: 'cfg1', timezone: 'Asia/Singapore', defaultCharityId: 'ch1' },
     charity: { id: 'ch1', name: 'Red Cross' },
@@ -110,10 +117,26 @@ const base: Record<string, Json> = {
   ]),
   ...visited(40, 52),
   'Friend/user-1/today': [
-    { userId: 'f1', username: 'sam', isSelf: false, date: day(0), doneCount: 3, scheduledCount: 4 },
-    { userId: 'f2', username: 'robin', isSelf: false, date: day(0), doneCount: 1, scheduledCount: 2 },
+    {
+      userId: 'f1',
+      username: 'sam',
+      isSelf: false,
+      date: day(0),
+      doneCount: 3,
+      scheduledCount: 4,
+    },
+    {
+      userId: 'f2',
+      username: 'robin',
+      isSelf: false,
+      date: day(0),
+      doneCount: 1,
+      scheduledCount: 2,
+    },
   ],
   'Friend/user-1': [],
+  Charity: [],
+  'Charity/ch1': { principal: { id: 'ch1', name: 'Red Cross' } },
   'Friend/user-1/requests': { incoming: [], outgoing: [] },
   'Vacation/user-1': [],
   'Inbox/user-1': [],
@@ -154,7 +177,9 @@ const base: Record<string, Json> = {
   'Subscription/user-1/downgrade-preview': { tier: 'free', habitsMax: 5, habits: [] },
   'Proof/plugins': [],
 };
-type Given = Partial<Omit<Scene, 'name' | 'page' | 'times' | 'data'>> & { data?: Record<string, Json> };
+type Given = Partial<Omit<Scene, 'name' | 'page' | 'times' | 'data'>> & {
+  data?: Record<string, Json>;
+};
 const scene = (name: string, page: string, times: number[], { data, ...more }: Given = {}): Scene => ({
   name,
   page,
@@ -172,6 +197,130 @@ const tap = (at: number, to: string): Act => ({ at, act: 'tap', to });
 const waits = (...waits: string[]) => ({ waits });
 const loading = [0, 300, 400, 600, 1000, 1900, 3000, 3600];
 const sheet = [600, 800, 1000, 1500, 2500, 4000, 6000];
+const page = (name: string, route = name, more: Given = {}) => scene(name, route, [1200], more);
+const charity = { id: 'ch1', name: 'Red Cross', countries: ['SG'] };
+const friend = {
+  userId: 'f1',
+  username: 'sam',
+  sinceUtc: '2026-10-01T00:00:00Z',
+};
+const pageScenes = [
+  ...[
+    'friends',
+    'me',
+    'inbox',
+    'settings',
+    'vacations',
+    'new-vacation',
+    'owed',
+    'new-habit',
+    'tag-inspector',
+    'timezone',
+    'strava-consent',
+    'activity-chooser',
+    'tag-check-in',
+    'stake',
+    'friend-watchers',
+    'upgrade',
+  ].map(name => page('page-' + name, name)),
+  page('page-friends-full', 'friends', { data: { 'Friend/user-1': [friend] } }),
+  page('page-vacations-full', 'vacations', {
+    tier: 'pro',
+    data: {
+      'Vacation/user-1': [
+        {
+          id: 'v1',
+          userId: 'user-1',
+          startDate: day(-2),
+          endDate: day(-4),
+          timezone: 'Asia/Singapore',
+        },
+      ],
+    },
+  }),
+  page('page-charity', 'charity', {
+    data: { 'Charity/ch1': { principal: charity } },
+  }),
+  page('page-charity-finder', 'charity-finder', {
+    data: { Charity: [charity] },
+  }),
+  page('page-charity-picker', 'charity-picker', {
+    data: { Charity: [charity] },
+  }),
+  page('page-edit-habit', 'edit-habit', {
+    data: {
+      'Habit/user-1/h1': {
+        id: 'v1',
+        habitId: 'h1',
+        version: 1,
+        task: names[0],
+        timezone: 'Asia/Singapore',
+        notificationTime: '22:00:00',
+        daysOfWeek: ['Monday', 'Wednesday', 'Friday'],
+        stake: '0.00',
+      },
+      'Charity/ch1': { principal: charity },
+    },
+  }),
+  ...['free', 'pro'].map(tier =>
+    page('page-strava-' + tier, 'strava', {
+      tier,
+      data: { 'Strava/user-1': { connected: false } },
+    }),
+  ),
+  page('page-strava-active', 'strava', {
+    tier: 'pro',
+    data: { 'Strava/user-1': { connected: true } },
+  }),
+  page('page-keep-habits', 'keep-habits', {
+    tier: 'pro',
+    data: {
+      'Subscription/user-1/downgrade-preview': {
+        tier: 'free',
+        habitsMax: 5,
+        habits: [...names, 'Write a page', 'Practise guitar'].map((task, i) => ({
+          habitId: `h${i + 1}`,
+          task,
+          keep: i < 5,
+          currentStreak: i + 1,
+        })),
+      },
+    },
+  }),
+  ...[
+    'web-plans',
+    'delete-warning',
+    'billing-success',
+    'checking-purchase',
+    'status-check',
+    'other-account',
+    'restore',
+  ].map(name => page('page-' + name, name, { tier: 'pro' })),
+  ...['edit-habit', 'inbox', 'vacations', 'charity', 'strava', 'tap-complete'].map(name =>
+    page('error-' + name, name, {
+      data: {
+        'Inbox/user-1': null,
+        'Vacation/user-1': null,
+        'Penalty/user-1/owed': null,
+        'Charity/ch1': null,
+      },
+    }),
+  ),
+  page('error-friends', 'friends', {
+    data: { 'Friend/user-1': null, 'Friend/user-1/requests': null },
+  }),
+  page('error-day', 'today', {
+    do: [{ at: 300, act: 'open-day' }],
+    data: {
+      'Protection/user-1/perfect-week': null,
+      'Friend/user-1/today': null,
+    },
+  }),
+  page('error-visit', 'today', {
+    do: [{ at: 300, act: 'open-visit' }],
+    data: { 'Visit/user-1': null },
+  }),
+];
 const clips = [
   'daydream',
   'butterflyFlight',
@@ -188,6 +337,7 @@ const clips = [
 ];
 
 export const scenes: Scene[] = [
+  ...pageScenes,
   scene('sign-in', 'sign-in', [0, 500, 1500, 3000, 5000]),
   scene('hill-email', 'email', [0, 250, 700, 1500, 1600, 1800, 2200, 3000, 4000, 5000, 5200, 5600, 6500, 8000], {
     do: [
@@ -283,7 +433,11 @@ export const scenes: Scene[] = [
     scene(`plan-${tier}`, 'subscription', [0, 500, 1500, 3000, 5000], { tier }),
   ),
   scene('plan-picker', 'plan-picker', [0, 500, 1500, 3000, 5000]),
-  ...['pro', 'ultimate'].map(tier => scene(`plan-change-${tier}`, 'change-plan', [0, 500, 1500, 3000, 5000], { tier })),
+  ...['pro', 'ultimate'].map(tier =>
+    scene(`plan-change-${tier}`, 'change-plan', [0, 500, 1500, 3000, 5000], {
+      tier,
+    }),
+  ),
   scene('load-launch', 'launch', [0, 300, 600, 1500, 3000], waits('Configuration/me', 'User/Me/All')),
   scene('load-today', 'today', loading, waits('Habit/user-1/overview')),
   scene('load-friends', 'friends', loading, waits('Friend/user-1/today', 'Friend/user-1', 'Friend/user-1/requests')),
@@ -308,7 +462,16 @@ export const scenes: Scene[] = [
       ['today', 'Habit/user-1/overview'],
       ['owed', 'Penalty/user-1/owed'],
     ] as const
-  ).map(([page, path]) => scene(`error-${page}`, page, [17, 300, 1000], { data: { [path]: undefined } })),
+  ).map(([page, path]) => scene(`error-${page}`, page, [17, 300, 1000], { data: { [path]: null } })),
+  scene('strava-connect', 'strava', [500, 1200, 2100, 2500, 3000], {
+    tier: 'pro',
+    data: { 'Strava/user-1': { connected: false } },
+    do: [tap(800, 'Connect with Strava'), tap(1600, 'Connect with Strava')],
+    ...waits('Strava/connect-url/user-1'),
+  }),
+  scene('sticker-scan', 'tag-inspector', [500, 1000, 1300, 1700, 2200], {
+    do: [tap(800, 'Scan a tag')],
+  }),
   ...clips.map(clip =>
     scene(
       `clip-${clip}`,
