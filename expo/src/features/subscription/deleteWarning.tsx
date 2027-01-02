@@ -35,16 +35,29 @@ export function DeleteWarningView({ controller: c }: { controller: SubscriptionC
         </View>
       }
     >
-      <WispPicture pose={s.autoRenew ? 'sit' : 'wave'} height={180} />
-      <Glass radius={28} padding={24}>
-        <Text style={{ fontSize: 23, color: p.ink, textAlign: 'center', fontWeight: '700' }}>
-          {s.autoRenew ? 'Cancel your plan first' : 'You won’t be charged again'}
-        </Text>
-        <Text style={{ marginTop: 10, fontSize: 17, color: p.muted, textAlign: 'center' }}>
-          {s.autoRenew
-            ? `Deleting LazyTax won’t cancel your ${store} subscription. You may still be charged.`
-            : `Your plan is cancelled. It ends on ${end ? dayMonth(end) : 'its end date'}. If you delete now, you lose the days left.`}
-        </Text>
+      <View style={{ marginTop: 24, transform: [{ translateY: 6 }] }}>
+        <WispPicture pose={s.autoRenew ? 'sit' : 'wave'} height={180} />
+      </View>
+      <Glass radius={28}>
+        <View style={{ paddingVertical: 24, paddingHorizontal: 20 }}>
+          <Text
+            style={{
+              fontSize: 23,
+              lineHeight: 27.6,
+              letterSpacing: -0.4,
+              color: p.ink,
+              textAlign: 'center',
+              fontWeight: '700',
+            }}
+          >
+            {s.autoRenew ? 'Cancel your plan first' : 'You won’t be charged again'}
+          </Text>
+          <Text style={{ marginTop: 10, fontSize: 17, lineHeight: 24, color: p.muted, textAlign: 'center' }}>
+            {s.autoRenew
+              ? `Deleting LazyTax won’t cancel your ${store} subscription. You may still be charged.`
+              : `Your plan is cancelled. It ends on ${end ? dayMonth(end) : 'its end date'}. If you delete now, you lose the days left.`}
+          </Text>
+        </View>
       </Glass>
     </GlassPage>
   );

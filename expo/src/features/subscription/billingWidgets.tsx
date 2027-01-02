@@ -92,11 +92,7 @@ export function BillingMessagePage({
               >
                 {title}
               </Text>
-              <Text
-                style={{ fontSize: 17, lineHeight: 25.5, letterSpacing: -0.2, textAlign: 'center', color: p.muted }}
-              >
-                {body}
-              </Text>
+              <Text style={{ fontSize: 17, lineHeight: 25.5, textAlign: 'center', color: p.muted }}>{body}</Text>
               {busy && (
                 <View style={{ height: 26, marginTop: 4, marginBottom: 8, justifyContent: 'center' }}>
                   <LoadingRing size={26} stroke={2.5} color={p.accent} />

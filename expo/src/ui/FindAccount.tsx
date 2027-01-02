@@ -19,8 +19,15 @@ export function FindAccount({ apple = false }: { apple?: boolean }) {
     void Linking.openURL(`mailto:${support}?subject=${subject}`).catch(() => setStep('help'));
   };
   return (
-    <View style={{ padding: 24, gap: 16 }}>
-      <Text style={[textTheme.headlineSmall, { color: p.ink }]}>{title}</Text>
+    <View style={{ paddingHorizontal: 24, paddingBottom: 6, gap: step === 'apple' ? 0 : 16 }}>
+      <Text
+        style={[
+          textTheme.headlineSmall,
+          { color: p.ink, fontWeight: '600', letterSpacing: -0.4, marginBottom: step === 'apple' ? 8 : 0 },
+        ]}
+      >
+        {title}
+      </Text>
       {step === 'choose' ? (
         <>
           <Text style={[textTheme.bodyLarge, { color: p.muted }]}>How did you join LazyTax?</Text>
@@ -31,13 +38,15 @@ export function FindAccount({ apple = false }: { apple?: boolean }) {
         </>
       ) : step === 'apple' ? (
         <>
-          <Text style={[textTheme.bodyLarge, { color: p.muted }]}>Apple may have hidden your real email.</Text>
+          <Text style={[textTheme.bodyLarge, { color: p.muted, letterSpacing: -0.2 }]}>
+            Apple may have hidden your real email.
+          </Text>
           {[
             ['On your iPhone, open ', 'Settings', '.'],
             ['Tap your name. Then tap ', 'Sign in with Apple', '.'],
             ['Tap ', 'LazyTax', '. Copy the email.'],
           ].map(([before, key, after], index) => (
-            <View key={key} style={{ flexDirection: 'row', gap: 12 }}>
+            <View key={key} style={{ flexDirection: 'row', gap: 12, marginTop: index === 0 ? 18 : 14 }}>
               <View
                 style={{
                   width: 26,
@@ -50,14 +59,19 @@ export function FindAccount({ apple = false }: { apple?: boolean }) {
               >
                 <Text style={{ color: p.ink, fontWeight: '600', fontSize: 15 }}>{index + 1}</Text>
               </View>
-              <Text style={[textTheme.bodyLarge, { flex: 1, lineHeight: 22, paddingTop: 2, color: p.ink }]}>
+              <Text
+                style={[
+                  textTheme.bodyLarge,
+                  { flex: 1, lineHeight: 22, letterSpacing: -0.2, paddingTop: 2, color: p.ink },
+                ]}
+              >
                 {before}
                 <Text style={{ fontWeight: '600' }}>{key}</Text>
                 {after}
               </Text>
             </View>
           ))}
-          <Text style={[textTheme.bodyLarge, { color: p.muted }]}>
+          <Text style={[textTheme.bodyLarge, { color: p.muted, letterSpacing: -0.2, marginTop: 14, marginBottom: 20 }]}>
             No iPhone? Look on{' '}
             <Text
               style={{ color: p.accent, fontWeight: '600' }}
@@ -65,10 +79,11 @@ export function FindAccount({ apple = false }: { apple?: boolean }) {
             >
               account.apple.com
             </Text>
-            .
           </Text>
           <PaperButton label="Type that email" onPressed={() => close('appleEmail')} />
-          <GlassTextButton label="Get help" onPressed={help} />
+          <View style={{ marginTop: 6 }}>
+            <GlassTextButton label="Get help" onPressed={help} />
+          </View>
         </>
       ) : (
         <>

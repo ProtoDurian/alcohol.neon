@@ -9,7 +9,7 @@ function ConsentExplainer() {
   const p = usePaper();
   const sheets = useSheets();
   return (
-    <View style={{ paddingHorizontal: 24, paddingBottom: 12, gap: 8 }}>
+    <View style={{ paddingHorizontal: 24 }}>
       <View
         style={{
           width: 48,
@@ -22,8 +22,10 @@ function ConsentExplainer() {
       >
         <Icon name="card" size={24} />
       </View>
-      <Text style={[textTheme.titleLarge, { color: p.ink, fontWeight: '700', marginTop: 4 }]}>Add a card to stake</Text>
-      <Text style={[textTheme.bodyMedium, { color: p.muted }]}>
+      <Text style={[textTheme.titleLarge, { color: p.ink, fontWeight: '700', marginTop: 12 }]}>
+        Add a card to stake
+      </Text>
+      <Text style={[textTheme.bodyMedium, { color: p.muted, marginTop: 6 }]}>
         A money stake needs a card on file. You add it with our payment partner Airwallex.
       </Text>
       {(
@@ -41,7 +43,7 @@ function ConsentExplainer() {
           ],
         ] as const
       ).map(([icon, title, body]) => (
-        <View key={title} style={{ marginTop: 6, flexDirection: 'row', gap: 14 }}>
+        <View key={title} style={{ marginTop: 14, flexDirection: 'row', gap: 14 }}>
           <Icon name={icon} size={22} color={icon === 'payments' ? p.accent : p.muted} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[textTheme.bodyLarge, { fontWeight: '600', color: p.ink }]}>{title}</Text>
@@ -49,7 +51,7 @@ function ConsentExplainer() {
           </View>
         </View>
       ))}
-      <View style={{ marginTop: 16 }}>
+      <View style={{ marginTop: 24, marginBottom: 4 }}>
         <GlassButton label="Continue" onPressed={() => sheets.close(true)} />
       </View>
       <GlassTextButton label="Not now" muted onPressed={() => sheets.close(false)} />
