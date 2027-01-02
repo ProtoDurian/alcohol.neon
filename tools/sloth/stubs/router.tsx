@@ -49,7 +49,7 @@ export const useRouter = () => router;
 export const useLocalSearchParams = () => useContext(Current)?.params ?? {};
 export const useGlobalSearchParams = useLocalSearchParams;
 export const useIsFocused = () => useContext(Focus);
-export const usePathname = () => '/';
+export const usePathname = () => `/${useRoutes().at(-1)?.name ?? ''}`;
 export const useSegments = () => [];
 export const useNavigation = () => ({ addListener: () => () => {} });
 export function useFocusEffect(effect: () => undefined | (() => void)) {

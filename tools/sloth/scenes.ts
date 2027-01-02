@@ -16,6 +16,8 @@ export type Scene = {
   reduce: boolean;
   /** Answers that never come, so the loader stays. */
   waits: string[];
+  /** What the network can not reach. */
+  lost: string[];
 };
 // The clock of both sides starts here: a Wednesday, 10:00 in Singapore.
 export const start = '2026-12-23T02:00:00Z';
@@ -164,12 +166,36 @@ const scene = (name: string, page: string, times: number[], { data, ...more }: G
   tier: 'free',
   reduce: false,
   waits: [],
+  lost: [],
   ...more,
   data: { ...base, ...plan(more.tier ?? 'free'), ...data },
 });
 const tap = (at: number, to: string): Act => ({ at, act: 'tap', to });
 // The page never gets its answer, so its loader stays.
 const waits = (...waits: string[]) => ({ waits });
+const shop = ['checkout_store', 'restore'];
+// A plan which ends, with more habits than the next one allows.
+const ending = {
+  'Subscription/user-1': {
+    tier: 'pro',
+    planTier: 'pro',
+    status: 'active',
+    cancelAtPeriodEnd: true,
+    source: 'google',
+    state: 'active',
+    hasAccess: true,
+    autoRenew: false,
+    accessEndsAt: '2027-01-22T00:00:00Z',
+  },
+  'Subscription/user-1/downgrade-preview': {
+    tier: 'free',
+    habitsMax: 5,
+    habits: ['Read a chapter', 'Drink water', 'Go for a walk', 'Stretch', 'Sleep early', 'Call home', 'Tidy up'].map(
+      (task, i) => ({ habitId: `h${i + 1}`, task, currentStreak: [4, 12, 0, 7, 1, 30, 2][i], keep: i < 5 }),
+    ),
+  },
+  'Subscription/user-1/keep-habits': { habitIds: ['h1', 'h2', 'h3', 'h4', 'h5'] },
+};
 const loading = [0, 300, 400, 600, 1000, 1900, 3000, 3600];
 const sheet = [600, 800, 1000, 1500, 2500, 4000, 6000];
 const clips = [
@@ -265,9 +291,8 @@ export const scenes: Scene[] = [
       })),
     },
   }),
-  scene('visit-load', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }], ...waits('Visit/user-1') }),
-  // A new phone has nothing of its own to show yet.
-  scene('visit-new-phone', 'me', [0, ...sheet], {
+  // Only a new phone waits here: any other shows its own count at once.
+  scene('visit-load', 'me', [0, ...sheet], {
     do: [tap(300, 'Visit streak')],
     visits: 'none',
     ...waits('Visit/user-1', 'Visit/user-1/streak'),
@@ -288,7 +313,11 @@ export const scenes: Scene[] = [
   scene('plan-picker', 'plan-picker', [0, 500, 1500, 3000, 5000]),
   ...['pro', 'ultimate'].map(tier => scene(`plan-change-${tier}`, 'change-plan', [0, 500, 1500, 3000, 5000], { tier })),
   scene('load-launch', 'launch', [0, 300, 600, 1500, 3000], waits('Configuration/me', 'User/Me/All')),
-  scene('load-today', 'today', loading, waits('Habit/user-1/overview')),
+  // Without a saved list, or Today shows that one and no loader.
+  scene('load-today', 'today', loading, {
+    data: { 'Habit/user-1/overview': undefined },
+    ...waits('Habit/user-1/overview'),
+  }),
   scene('load-friends', 'friends', loading, waits('Friend/user-1/today', 'Friend/user-1', 'Friend/user-1/requests')),
   scene('load-me', 'me', loading, waits('Configuration/me')),
   scene('load-inbox', 'inbox', loading, waits('Inbox/user-1')),
@@ -312,6 +341,91 @@ export const scenes: Scene[] = [
       ['owed', 'Penalty/user-1/owed'],
     ] as const
   ).map(([page, path]) => scene(`error-${page}`, page, [17, 300, 1000], { data: { [path]: undefined } })),
+  scene('error-sheet', 'today', [500, 600, 1000, 2000], { do: [{ at: 300, act: 'open-error' }] }),
+  scene('error-toast', 'today', [1000, 1300, 2000, 4000], {
+    data: { 'Habit/user-1/overview': habits(0, 1), 'Habit/user-1/v1/executions': undefined },
+    do: [{ at: 1000, act: 'tick' }],
+  }),
+  // The sheets without a network.
+  scene('visit-offline', 'today', sheet, {
+    do: [{ at: 300, act: 'open-visit' }],
+    visits: 'yesterday',
+    lost: ['Visit/user-1', 'Visit/user-1/streak'],
+  }),
+  scene('day-offline', 'today', sheet, {
+    do: [{ at: 300, act: 'open-day' }],
+    lost: ['Protection/user-1/perfect-week', 'Friend/user-1/today'],
+  }),
+  // What Today does once its sheet is gone.
+  scene('visit-close', 'today', [2900, 3100, 3300, 3600, 4000, 4600, 5400, 6500], {
+    do: [
+      { at: 300, act: 'open-visit' },
+      { at: 3000, act: 'close' },
+    ],
+    visits: 'yesterday',
+  }),
+  scene('day-again', 'today', [3000, 3300, 3700, 4200, 4600, 5000, 5500, 6500, 7500, 9000], {
+    do: [
+      { at: 300, act: 'open-day' },
+      { at: 3000, act: 'close' },
+      { at: 4000, act: 'open-day' },
+    ],
+  }),
+  // The phone asks for less motion.
+  scene('still-hill', 'email', [0, 700, 1600, 3000], {
+    reduce: true,
+    do: [{ at: 1500, act: 'send-code' }],
+  }),
+  scene('still-today', 'today', [0, 200, 1000, 3000], { reduce: true, visits: 'yesterday' }),
+  scene('still-done', 'today', [1000, 1100, 1500, 2400, 4000], {
+    reduce: true,
+    data: { 'Habit/user-1/overview': habits(0, 1), then: { 'Habit/user-1/overview': habits(1, 1) } },
+    do: [{ at: 1000, act: 'tick' }],
+  }),
+  scene('still-day', 'today', [400, 600, 1500, 4000], { reduce: true, do: [{ at: 300, act: 'open-day' }] }),
+  scene('still-visit', 'today', [400, 600, 1500, 4000], {
+    reduce: true,
+    data: visited(52, 52),
+    visits: 'none',
+    do: [{ at: 300, act: 'open-visit' }],
+  }),
+  scene('still-plan', 'plan-picker', [0, 1500, 3000], { reduce: true }),
+  scene('still-load', 'inbox', [0, 400, 1900], { reduce: true, ...waits('Inbox/user-1') }),
+  // Where money is asked for or given back.
+  ...(
+    [
+      ['checking', 'free'],
+      ['done', 'pro'],
+      ['waiting', 'free'],
+      ['browser', 'free'],
+      ['unsure', 'free'],
+      ['failed', 'free'],
+      ['other', 'free'],
+    ] as const
+  ).map(([page, tier]) => scene(`pay-${page}`, `pay-${page}`, [0, 1000], { tier })),
+  scene('upgrade', 'today', [500, 600, 1000, 3000], {
+    data: {
+      'Habit/user-1/overview': overview([...names, 'Zorb'].map((n, i) => habit(i + 1, n))),
+      'Subscription/user-1/cta': { tier: 'free', variant: 'subscribe', allowedActions: shop },
+    },
+    do: [{ at: 300, act: 'open-upgrade' }],
+  }),
+  scene('keep-notice', 'today', [500, 600, 1000], { data: ending, do: [{ at: 300, act: 'keep-notice' }] }),
+  scene('keep-habits', 'keep-habits', [0, 1000], { data: ending }),
+  scene('keep-saved', 'keep-habits', [1000, 1500], { data: ending, do: [tap(300, 'Save choices')] }),
+  scene('delete-plan', 'delete-warning', [0, 1000], {
+    data: {
+      'Subscription/user-1': { ...ending['Subscription/user-1'], cancelAtPeriodEnd: false, autoRenew: true },
+    },
+  }),
+  scene('delete-ending', 'delete-warning', [0, 1000], { data: ending }),
+  scene('plan-hint', 'today', [0, 500, 1000, 3000], {
+    data: {
+      'Habit/user-1/overview': habits(4),
+      'Subscription/user-1/cta': { tier: 'free', variant: 'subscribe', allowedActions: shop },
+    },
+  }),
+  scene('plan-thanks', 'today', [0, 500, 1000, 3000], { tier: 'pro', data: { 'Habit/user-1/overview': habits(4) } }),
   ...clips.map(clip =>
     scene(
       `clip-${clip}`,

@@ -19,19 +19,30 @@ import Subscription from '../../expo/app/subscription';
 import TapComplete from '../../expo/app/tap-complete';
 import Vacations from '../../expo/app/vacations';
 import WispGallery from '../../expo/app/wisp-gallery';
+import BillingSuccess from '../../expo/app/billing-success';
+import CheckingPurchase from '../../expo/app/checking-purchase';
+import DeleteWarning from '../../expo/app/delete-warning';
+import KeepHabits from '../../expo/app/keep-habits';
+import OtherAccount from '../../expo/app/other-account';
+import StatusCheck from '../../expo/app/status-check';
+import { Problem } from '../../expo/src/core/problem';
+import { showBillingEnd } from '../../expo/src/features/subscription/billingPages';
+import { showKeepHabitsNotice } from '../../expo/src/features/subscription/keepHabitsView';
 import { AppConfig } from '../../expo/src/config/appConfig';
 import { StakesFeature } from '../../expo/src/config/features';
 import { setStorage } from '../../expo/src/config/storage';
+import { rowHint } from '../../expo/src/features/dashboard/rowHint';
 import { Day } from '../../expo/src/features/dashboard/Day';
 import { Today } from '../../expo/src/features/dashboard/Today';
 import { FriendsView } from '../../expo/src/features/friends/friendsView';
 import { ProfileView } from '../../expo/src/features/profile/profileView';
 import { SubscriptionController } from '../../expo/src/features/subscription/subscriptionController';
+import { showUpgradeSheet } from '../../expo/src/features/subscription/upgradeSheet';
 import { VisitSheet } from '../../expo/src/features/visit/VisitSheet';
 import { SessionProvider, useSession } from '../../expo/src/session/hooks';
 import { setTimezoneReader } from '../../expo/src/session/timezone';
 import { usePaper } from '../../expo/src/theme';
-import { SheetHost, useNavigation } from '../../expo/src/ui';
+import { type Navigation, SheetHost, type Sheets, useNavigation, useSheets } from '../../expo/src/ui';
 import { DebtBadge } from '../../expo/src/ui/debtBadge';
 import { HomeBar } from '../../expo/src/ui/HomeBar';
 import { Login } from '../../expo/src/ui/login';
@@ -47,6 +58,7 @@ StakesFeature.answer(true);
 // zinc, made up: the scene's answer for a path, or none at all where the scene waits.
 let answers: Record<string, unknown> = {};
 let waits: string[] = [];
+let lost: string[] = [];
 let holding = false;
 setTimezoneReader(() =>
   holding && waits.includes('the timezone of the phone')
@@ -59,7 +71,8 @@ w.answer = (url: string, init: RequestInit) => {
   const path = new URL(at).pathname.replace('/api/v1.0/', '');
   if (init?.method === 'POST' && path.endsWith('/executions')) Object.assign(answers, answers.then);
   const body = answers[path];
-  if (holding && waits.includes(path)) return new Promise(() => {});
+  if ((holding || body === undefined) && waits.includes(path)) return new Promise(() => {});
+  if (lost.includes(path)) return Promise.reject(new TypeError('Network request failed'));
   return Promise.resolve(
     body === undefined
       ? new Response('{"title":"Not found","status":404}', { status: 404 })
@@ -122,7 +135,30 @@ const pages: Record<string, ComponentType> = {
   'tap-complete': TapComplete,
   vacations: Vacations,
   gallery: WispGallery,
+  'billing-success': BillingSuccess,
+  'checking-purchase': CheckingPurchase,
+  'delete-warning': DeleteWarning,
+  'keep-habits': KeepHabits,
+  'other-account': OtherAccount,
+  'status-check': StatusCheck,
 };
+// How a payment ended, by the name of its page.
+const ends: Record<string, Parameters<typeof showBillingEnd>[2]> = {
+  checking: 'checking',
+  done: 'confirmed',
+  waiting: 'pending',
+  browser: 'webOpened',
+  unsure: 'unsure',
+  failed: 'failed',
+  other: 'otherAccount',
+};
+const full = {
+  limit: 'habits' as const,
+  title: 'You have 5 habits',
+  message: 'That is the most on Free.',
+  note: 'Your new habit is saved. Come back to it any time.',
+};
+let tools: { nav: Navigation; sheets: Sheets; billing: () => Promise<SubscriptionController> } | undefined;
 const tabs = ['today', 'friends', 'me'];
 
 // Android's bottom sheet: a dimmed page, and the sheet at its content's height. It adds no room of its own.
@@ -149,7 +185,18 @@ function Home({ tab }: { tab: string }) {
 }
 function Open({ scene }: { scene: Scene }) {
   const nav = useNavigation();
+  const sheets_ = useSheets();
   const session = useSession();
+  const billing = async () => {
+    const controller = new SubscriptionController({
+      repository: session.subscriptions,
+      storefront: { resolve: async () => ({ platform: 'android', countryCode: 'SG' }) } as never,
+      userId: uid,
+    });
+    await controller.load();
+    return controller;
+  };
+  tools = { nav, sheets: sheets_, billing };
   const routes = useRoutes();
   const p = usePaper();
   const ready = session.phase === 'ready';
@@ -166,13 +213,15 @@ function Open({ scene }: { scene: Scene }) {
       if (page === 'charity') params = { charityId: 'ch1' };
       if (page === 'edit-habit') params = { habitId: 'h1', initialEnabled: true };
       if (page === 'tap-complete') params = { tagId: 'abc123' };
+      if (page.startsWith('pay-')) {
+        const retry = async () => 'failed' as const;
+        void showBillingEnd(nav, await billing(), ends[page.slice(4)], { tier: 'pro', retry });
+        setOpened(true);
+        return;
+      }
+      if (page === 'keep-habits' || page === 'delete-warning') params = { controller: await billing() };
       if (page === 'plan-picker' || page === 'change-plan') {
-        const controller = new SubscriptionController({
-          repository: session.subscriptions,
-          storefront: { resolve: async () => ({ platform: 'android', countryCode: 'SG' }) } as never,
-          userId: uid,
-        });
-        await controller.load();
+        const controller = await billing();
         const [, pro, ultimate] = controller.plans;
         params =
           scene.tier === 'pro' ? { controller, from: pro, to: ultimate } : { controller, from: ultimate, to: pro };
@@ -230,6 +279,7 @@ const date = (back: number) => {
 w.open_ = (scene: Scene) => {
   answers = { ...scene.data };
   waits = scene.waits;
+  lost = scene.lost;
   holding = scene.page === 'launch';
   const back = scene.visits === 'today' ? 0 : 1;
   const visits = {
@@ -242,6 +292,8 @@ w.open_ = (scene: Scene) => {
   };
   const files = new Map<string, string | null>([
     ['row_hint', 'seen'],
+    // Today must not open its own sheet a moment before the scene does.
+    [`billing_notices_${uid}`, JSON.stringify({ keep: 'free@2027-01-22T00:00:00.000Z' })],
     ['visits', scene.visits === 'none' ? null : JSON.stringify(visits)],
   ]);
   setStorage({
@@ -251,6 +303,7 @@ w.open_ = (scene: Scene) => {
       return Promise.resolve();
     },
   });
+  void rowHint.load();
   const initialMetrics = {
     frame: { x: 0, y: 0, width: 412, height: 915 },
     insets: { top: 40, bottom: 24, left: 0, right: 0 },
@@ -273,6 +326,18 @@ w.act_ = (act: string, to?: string) => {
   if (act === 'keyboard') (w.keyboard_ as (height: number) => void)(300);
   else if (act === 'blur') (document.activeElement as HTMLElement | null)?.blur();
   else if (signIn[act]) setLogin(signIn[act]());
+  else if (act === 'close') tools?.nav.pop();
+  else if (act === 'open-error')
+    void tools?.sheets.showErrorSheet({
+      problem: Problem.local('Service unavailable', { status: 503 }),
+      screen: 'profile',
+      doing: 'delete your account',
+      thing: 'account',
+      onRetry: () => {},
+    });
+  else if (act === 'open-upgrade') void (tools && showUpgradeSheet(tools.nav, full, tools.sheets));
+  else if (act === 'keep-notice')
+    void tools?.billing().then(c => tools && showKeepHabitsNotice(tools.nav, tools.sheets, c));
   else {
     const text = to ?? words[act];
     const all = [...document.querySelectorAll<HTMLElement>('[aria-label],[role=button],div')];
@@ -334,7 +399,7 @@ w.boxes_ = () => {
     const r = e.getBoundingClientRect();
     const src = decodeURIComponent(e.src);
     const name = src.match(
-      /(wisp[\w]*|visit_\w+|butterfly\w*|hold\w*|gaegu\d|wing\w*)(?:@\w+)?(?:\.\w+)?\.webp|gaegu\d\.png/,
+      /(wisp\/(?:face\/)?\w+|wisp[\w]*|visit_\w+|butterfly\w*|hold\w*|gaegu\d|wing\w*)(?:@\w+)?(?:\.\w+)?\.webp|gaegu\d\.png/,
     )?.[0];
     if (name && r.width)
       list.push({

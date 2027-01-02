@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_use_of_visible_for_testing_member
 // Draws every sloth scene of the Flutter app, as tools/sloth/scenes.ts lists them:
 // pictures and boxes, as shoot.ts does for Expo. Run by run.sh.
 import 'dart:async';
@@ -26,7 +27,16 @@ import 'package:alcohol_neon/features/root/root_view.dart';
 import 'package:alcohol_neon/features/settings/settings_view.dart';
 import 'package:alcohol_neon/features/dev/wisp_gallery_view.dart';
 import 'package:alcohol_neon/features/strava/strava_view.dart';
+import 'package:alcohol_neon/core/problem.dart';
+import 'package:alcohol_neon/features/dashboard/today_top.dart';
+import 'package:alcohol_neon/features/subscription/billing_pages.dart';
 import 'package:alcohol_neon/features/subscription/change_plan_view.dart';
+import 'package:alcohol_neon/features/subscription/delete_warning.dart';
+import 'package:alcohol_neon/features/subscription/keep_habits_view.dart';
+import 'package:alcohol_neon/features/subscription/plan_hint.dart';
+import 'package:alcohol_neon/features/subscription/upgrade_sheet.dart';
+import 'package:alcohol_neon/features/visit/visit_card.dart';
+import 'package:alcohol_neon/widgets/error_card.dart';
 import 'package:alcohol_neon/features/subscription/plan_picker_view.dart';
 import 'package:alcohol_neon/features/subscription/subscription_controller.dart';
 import 'package:alcohol_neon/features/subscription/subscription_view.dart';
@@ -165,6 +175,12 @@ void main() {
           const MethodChannel('plugins.flutter.io/path_provider'),
           (_) async => '/sloth',
         );
+    // A shop with nothing to sell.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('purchases_flutter'),
+          (_) async => throw PlatformException(code: 'no shop'),
+        );
     final fonts = jsonDecode(await rootBundle.loadString('FontManifest.json'));
     for (final family in fonts as List) {
       final loader = FontLoader(family['family'] as String);
@@ -206,6 +222,7 @@ class _Scene {
   };
   bool holding = false;
   late final _Auth auth;
+  late final SubscriptionController plans;
   final _picture = GlobalKey();
 
   Future<http.Response?> respond(http.Request request) {
@@ -214,8 +231,11 @@ class _Scene {
       answers.addAll((answers['then'] as Map<String, dynamic>?) ?? {});
     }
     final body = answers[path];
-    if (holding && (scene['waits'] as List).contains(path)) {
+    if ((holding || body == null) && (scene['waits'] as List).contains(path)) {
       return Completer<Never>().future;
+    }
+    if ((scene['lost'] as List).contains(path)) {
+      return Future.error(http.ClientException('No network'));
     }
     return Future.value(
       body == null
@@ -257,6 +277,9 @@ class _Scene {
     final semantics = tester.ensureSemantics();
     debugDisableShadows = false;
     _visits();
+    // The app remembers these for as long as it runs; each scene is a new run.
+    VisitLanding.resetPlayed();
+    PlanHint.reset();
 
     final h = SessionHarness(respond: respond);
     auth = _Auth(h.client, page);
@@ -382,13 +405,21 @@ class _Scene {
   }
 
   Future<Widget> _page(String page, SessionController session) async {
-    final plans = SubscriptionController(
+    plans = SubscriptionController(
       repository: session.subscriptions,
       storefront: _Storefront(),
       userId: 'user-1',
       launcher: (_) async => true,
+      ios: false,
     );
-    if (page == 'plan-picker' || page == 'change-plan') {
+    if (const [
+          'plan-picker',
+          'change-plan',
+          'keep-habits',
+          'delete-warning',
+        ].contains(page) ||
+        page.startsWith('pay-') ||
+        (scene['do'] as List).any((a) => a['act'] == 'keep-notice')) {
       unawaited(plans.load());
       for (var i = 0; i < 12; i++) {
         await tester.pump();
@@ -422,6 +453,9 @@ class _Scene {
       'settings' => const SettingsView(),
       'tap-complete' => const TapCompleteView(tagId: 'abc123'),
       'gallery' => const WispGalleryView(),
+      'keep-habits' => KeepHabitsView(controller: plans),
+      'delete-warning' => DeleteWarningView(controller: plans),
+      _ when page.startsWith('pay-') => _Paid(plans, page.substring(4)),
       _ => const RootView(),
     };
   }
@@ -459,6 +493,37 @@ class _Scene {
         );
       case 'tick':
         await tester.tap(find.bySemanticsLabel(RegExp('Check in Read')).first);
+      case 'close':
+        await tester.tapAt(const Offset(200, 20));
+      case 'open-error':
+        unawaited(
+          showErrorSheet(
+            tester.element(find.byType(TodayTop)),
+            const Problem(
+              type: 'about:blank',
+              title: 'Service unavailable',
+              status: 503,
+            ),
+            screen: 'profile',
+            doing: 'delete your account',
+            thing: 'account',
+            onRetry: () {},
+          ),
+        );
+      case 'open-upgrade':
+        unawaited(
+          showUpgradeSheet(
+            tester.element(find.byType(TodayTop)),
+            limit: PlanLimit.habits,
+            title: 'You have 5 habits',
+            message: 'That is the most on Free.',
+            note: 'Your new habit is saved. Come back to it any time.',
+          ),
+        );
+      case 'keep-notice':
+        unawaited(
+          showKeepHabitsNotice(tester.element(find.byType(TodayTop)), plans),
+        );
       case 'tap':
         await tester.tap(find.text(step['to'] as String).first);
     }
@@ -524,7 +589,10 @@ class _Scene {
         e.visitAncestorElements((a) {
           final image = a.widget;
           if (image is Image && image.image is AssetImage) {
-            name = (image.image as AssetImage).assetName.split('/').last;
+            final asset = (image.image as AssetImage).assetName;
+            name = asset.contains('brand/wisp/')
+                ? asset.split('brand/').last
+                : asset.split('/').last;
           }
           return name == null && image is! Image;
         });
@@ -587,7 +655,52 @@ class _Scene {
   }
 }
 
-const _pictures = [
+/// How a payment ended: the app's own pages, opened as it opens them.
+class _Paid extends StatefulWidget {
+  final SubscriptionController plans;
+  final String end;
+  const _Paid(this.plans, this.end);
+  @override
+  State<_Paid> createState() => _PaidState();
+}
+
+class _PaidState extends State<_Paid> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      showBillingEnd(
+        context,
+        widget.plans,
+        switch (widget.end) {
+          'checking' => BillingEnd.checking,
+          'done' => BillingEnd.confirmed,
+          'waiting' => BillingEnd.pending,
+          'browser' => BillingEnd.webOpened,
+          'unsure' => BillingEnd.unsure,
+          'other' => BillingEnd.otherAccount,
+          _ => BillingEnd.failed,
+        },
+        tier: 'pro',
+        retry: () async => BillingEnd.failed,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+final _pictures = [
+  for (final pose in const [
+    'cheer',
+    'hello',
+    'nap',
+    'puzzled',
+    'search',
+    'sit',
+    'wave',
+  ]) ...['assets/brand/wisp/$pose.webp', 'assets/brand/wisp/face/$pose.webp'],
   'assets/brand/wisp0.webp',
   'assets/brand/wisp1.webp',
   'assets/brand/grain.png',
