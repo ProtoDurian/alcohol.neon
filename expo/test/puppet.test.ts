@@ -50,3 +50,15 @@ test('swing holds the branch, climb resumes, Reduce Motion holds rest', async ()
   advance(rig, out, 'swing', 1, true);
   expect(out.pose).toEqual(rig.rest);
 });
+
+test('sitting clips restart and blend undriven controls back to rest', async () => {
+  const rig = await rigFor('sitting');
+  const out = buffers(rig);
+  advance(rig, out, 'cheer', 4.1, false);
+  advance(rig, out, 'wave', 0.4, false);
+  const fresh = buffers(rig);
+  advance(rig, fresh, 'wave', 0.4, false);
+  for (const name of rig.names) expect(out.pose[name]).toBeCloseTo(fresh.pose[name], 10);
+  advance(rig, out, 'cheer', 0.4, false);
+  expect(out.time).toBe(0.4);
+});

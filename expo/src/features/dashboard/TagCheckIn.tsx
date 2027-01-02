@@ -36,7 +36,7 @@ function Beacon() {
     clock = useSharedValue(1);
   useEffect(() => {
     clock.value =
-      still || !active ? 1 : withRepeat(withTiming(1, { duration: 1650, easing: Easing.out(Easing.quad) }), -1);
+      still || !active ? 1 : withRepeat(withTiming(1, { duration: 1650, easing: Easing.bezier(0, 0, 0.58, 1) }), -1);
   }, [still, clock, active]);
   const pulse = useAnimatedStyle(() => ({ opacity: 1 - clock.value, transform: [{ scale: 1 + 0.5 * clock.value }] }));
   return (

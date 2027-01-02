@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.BlendMode
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
@@ -31,6 +33,7 @@ class PuppetModule : Module() {
             Prop("error") { view, error: Boolean -> view.error = error }
             Prop("notifyLoop") { view, notify: Boolean -> view.notifyLoop = notify }
             Prop("paused") { view, paused: Boolean -> view.paused = paused }
+            Prop("headRight") { view, right: Double -> view.headRight = right.toFloat() }
             OnViewDidUpdateProps { view -> view.refresh() }
         }
     }
@@ -59,9 +62,11 @@ class PuppetView(context: Context, appContext: AppContext) :
     var error = false
     var notifyLoop = false
     var paused = false
+    var headRight = 0f
     private val onLoop by EventDispatcher()
     private val clock = Choreographer.getInstance()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val fade = Paint().apply { blendMode = BlendMode.DST_IN }
     private var artwork: Artwork? = null
     private var engine: Engine? = null
     private var requested: Pair<String, Set<String>>? = null
@@ -73,7 +78,19 @@ class PuppetView(context: Context, appContext: AppContext) :
         true
     }
 
-    init { setWillNotDraw(false) }
+    init {
+        setWillNotDraw(false)
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0) fade.shader = LinearGradient(
+            0f, 0f, w.toFloat(), 0f, intArrayOf(0, -1, -1, 0),
+            floatArrayOf(0f, .07f, .93f, 1f), Shader.TileMode.CLAMP
+        )
+    }
 
     fun refresh() {
         val key = pose to hidden
@@ -162,6 +179,8 @@ class PuppetView(context: Context, appContext: AppContext) :
         val art = artwork ?: return
         val rig = engine ?: return
         val scale = width / art.width
+        val mask = pose == "hanging" && "branch0" !in hidden
+        if (mask) canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
         canvas.save()
         canvas.scale(scale, scale)
         canvas.translate(-art.x, -art.y)
@@ -169,6 +188,28 @@ class PuppetView(context: Context, appContext: AppContext) :
             Canvas.VertexMode.TRIANGLES, rig.vertices.size, rig.vertices, 0,
             rig.textures, 0, rig.colors, 0, rig.indices, 0, rig.count, paint
         )
+        canvas.restore()
+        if (mask) {
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fade)
+            canvas.restore()
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        val art = artwork
+        val rig = engine
+        val bubble = getChildAt(0)
+        if (bubble == null || art == null || rig == null) {
+            super.dispatchDraw(canvas)
+            return
+        }
+        val scale = width / art.width
+        val density = resources.displayMetrics.density
+        val x = (rig.headX().toFloat() - art.x) * scale + 12f * density
+        val y = (rig.headY().toFloat() - art.y) * scale - 20f * density
+        canvas.save()
+        canvas.translate(minOf(x, headRight * density - bubble.width), y)
+        super.dispatchDraw(canvas)
         canvas.restore()
     }
 }

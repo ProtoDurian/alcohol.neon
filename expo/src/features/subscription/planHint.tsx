@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Svg, { ClipPath, Defs, Image, Path } from 'react-native-svg';
 import { hand, usePaper } from '../../theme';
-import { GlassTextButton, PaperButton, PaperCard, useNavigation } from '../../ui';
+import { PaperButton, PaperCard, useNavigation } from '../../ui';
 import { hasStrava } from './planPerks';
 import { openPlanPicker } from './planPickerView';
 import { type SubscriptionController, useSubscriptionController } from './subscriptionController';
@@ -123,13 +123,16 @@ export function PlanHint({
             }
           />
           {upgrade && (
-            <GlassTextButton
-              label="Not now"
-              onPressed={() => {
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
                 void memory.upgradeNotNow(user, today ?? new Date());
                 close();
               }}
-            />
+              style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 }}
+            >
+              <Text style={{ color: p.link, fontSize: 15, fontWeight: '600' }}>Not now</Text>
+            </Pressable>
           )}
           <Text accessible={false} style={{ ...hand, fontSize: 22, color: p.link, marginLeft: 'auto' }}>
             - Wisp

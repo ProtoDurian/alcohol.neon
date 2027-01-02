@@ -26,9 +26,9 @@ export function Landing({ width, still, card }: { width: number; still: boolean;
     const endX = card?.x ?? width - 14 - 124 - 9 + 17,
       endY = card?.y ?? 60 - 19 + 14.64 - 2;
     const cx = width / 2,
-      cy = card ? 49 : 82,
+      cy = card ? 49 : 85,
       rx = width / 2 - 4,
-      ry = card ? 68 : 110;
+      ry = card ? 71 : 113;
     const startX = card ? width - 40 : -27 + (width - 390) / 2 + 284 * 0.447,
       startY = card ? 49 : -6 + ((284 * 484) / 776) * 0.517;
     const x = (startX - cx) / rx,
@@ -48,7 +48,7 @@ export function Landing({ width, still, card }: { width: number; still: boolean;
       transform: [
         { translateX: (landed ? endX : cx + rx * radius * Math.cos(theta)) - (card ? 18 : 17) },
         { translateY: (landed ? endY : cy + ry * radius * Math.sin(theta)) - (card ? 15.5 : 14.64) },
-        { rotate: `${landed ? 0 : -0.14 * Math.sin(theta)}rad` },
+        { rotate: `${landed ? 0 : (card ? 1 : -1) * 0.14 * Math.sin(theta)}rad` },
         { scaleX: (card ? 1 : -1) * size * flap },
         { scaleY: size },
       ],
@@ -124,12 +124,14 @@ export function SheetFlight({
   width,
   x,
   y,
+  offset,
   rest = 3700,
 }: {
   clock: SharedValue<number>;
   width: number;
   x: number;
   y: number;
+  offset: SharedValue<number>;
   rest?: number;
 }) {
   const frames = useMemo(() => flight(width, x, y), [width, x, y]);
@@ -146,21 +148,25 @@ export function SheetFlight({
     return {
       transform: [
         { translateX: a.x + (b.x - a.x) * t + 9 * s },
-        { translateY: a.y + (b.y - a.y) * t + dip(ms, [0, 6, -3, 0]) - 20 * Math.sin(pi * v) },
+        { translateY: a.y + (b.y - a.y) * t - offset.value - 20 * Math.sin(pi * v) },
         { rotate: `${a.angle + (b.angle - a.angle) * t + 8 * s}deg` },
         {
-          scaleX: (a.sx + (b.sx - a.sx) * t) * dip(ms, [1, 0.6, 1, 1]) * (1 - 0.6 * Math.abs(Math.sin(5 * pi * v))),
+          scaleX: (a.sx + (b.sx - a.sx) * t) * (1 - 0.6 * Math.abs(Math.sin(5 * pi * v))),
         },
         { scaleY: a.sy + (b.sy - a.sy) * t },
       ],
     };
   });
+  const squash = useAnimatedStyle(() => ({
+    transform: [{ translateY: dip(clock.value, [0, 6, -3, 0]) }, { scaleX: dip(clock.value, [1, 0.6, 1, 1]) }],
+  }));
   return (
-    <Animated.Image
+    <Animated.View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      source={image}
       style={[{ width: 38, height: 33, position: 'absolute', top: 0, left: 0 }, style]}
-    />
+    >
+      <Animated.Image source={image} style={[{ width: 38, height: 33, transformOrigin: '14% 110%' }, squash]} />
+    </Animated.View>
   );
 }

@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { device } from '../auth/device';
@@ -34,6 +35,40 @@ import { WispHill } from './WispHill';
 type Login = ReturnType<typeof useLogin>;
 type Question = NonNullable<Login['question']>;
 type Switch = Method | 'appleEmail';
+
+function SignedOutNotice({ notice }: { notice: string | null }) {
+  const p = usePaper();
+  const [text, setText] = useState(notice);
+  const [height, setHeight] = useState(0);
+  const size = useAnimatedStyle(() => ({
+    height: withTiming(notice ? height : 0, {
+      duration: 250,
+      easing: Easing.bezier(0, 0, 0.58, 1),
+      reduceMotion: ReduceMotion.Never,
+    }),
+  }));
+  useEffect(() => {
+    if (notice) {
+      setText(notice);
+      return;
+    }
+    const timer = setTimeout(() => setText(null), 250);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  return (
+    <Animated.View style={[{ overflow: 'hidden' }, size]}>
+      {text && (
+        <Text
+          accessibilityLiveRegion="polite"
+          onLayout={e => setHeight(e.nativeEvent.layout.height)}
+          style={{ position: 'absolute', left: 0, right: 0, color: p.ink, textAlign: 'center', paddingTop: 12 }}
+        >
+          {text}
+        </Text>
+      )}
+    </Animated.View>
+  );
+}
 
 function SignInLanding({
   start,
@@ -129,11 +164,7 @@ function SignInLanding({
           </>
         )}
       </View>
-      {notice && (
-        <Text accessibilityLiveRegion="polite" style={{ color: p.ink, textAlign: 'center', marginTop: 12 }}>
-          {notice}
-        </Text>
-      )}
+      <SignedOutNotice notice={notice} />
       {config.landscape !== 'raichu' && (
         <Text style={{ fontSize: 12, marginTop: 24, color: p.environment, textAlign: 'center' }}>
           Environment: {config.landscape}
@@ -143,7 +174,17 @@ function SignInLanding({
   );
 }
 
-function CodeField({ value, change, disabled }: { value: string; change: (value: string) => void; disabled: boolean }) {
+function CodeField({
+  value,
+  change,
+  disabled,
+  focus,
+}: {
+  value: string;
+  change: (value: string) => void;
+  disabled: boolean;
+  focus: (focused: boolean) => void;
+}) {
   const p = usePaper();
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
@@ -176,6 +217,8 @@ function CodeField({ value, change, disabled }: { value: string; change: (value:
         autoComplete="one-time-code"
         textContentType="oneTimeCode"
         onChangeText={change}
+        onFocus={() => focus(true)}
+        onBlur={() => focus(false)}
         style={{ position: 'absolute', inset: 0, opacity: 0 }}
       />
     </View>
@@ -194,11 +237,13 @@ function hillWord(problem: string, code: boolean) {
 
 function PromptView({
   question,
+  active,
   method,
   switchTo,
   hint,
 }: {
   question: Question;
+  active: boolean;
   method?: Method;
   switchTo: (method: Switch) => void;
   hint: boolean;
@@ -206,17 +251,18 @@ function PromptView({
   const p = usePaper();
   const sheets = useSheets();
   const { top, bottom } = useSafeAreaInsets();
-  const { height, fontScale } = useWindowDimensions();
-  const { checking, cheering } = useLogin();
+  const { fontScale } = useWindowDimensions();
+  const { checking, cheering, sending } = useLogin();
   const { kind, linking, unsent, answer, cancel, resendAt } = question;
   const code = kind === 'code';
   const username = kind === 'username';
   const email = kind === 'email';
   const [value, setValue] = useState(question.draft ?? '');
   const [changed, setChanged] = useState(false);
-  const [focused, setFocused] = useState(true);
+  const [focused, setFocused] = useState(!question.unsent);
   const [now, setNow] = useState(Date.now);
   const [invalid, setInvalid] = useState(false);
+  const [formHeight, setFormHeight] = useState(0);
   useEffect(() => {
     setChanged(false);
     setNow(Date.now());
@@ -240,12 +286,18 @@ function PromptView({
     if (!checking) code && !linking ? answer('change') : cancel();
   };
   useEffect(() => {
+    if (!active) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       back();
       return true;
     });
     return () => listener.remove();
   });
+  useEffect(() => {
+    if (!active || Platform.OS !== 'android') return;
+    const listener = Keyboard.addListener('keyboardDidHide', () => setFocused(false));
+    return () => listener.remove();
+  }, [active]);
   useEffect(() => {
     if (!wait) return;
     const timer = setTimeout(() => setNow(Date.now()), 1000);
@@ -257,6 +309,7 @@ function PromptView({
     if (pick) switchTo(pick);
   };
   const change = (text: string) => {
+    if (!active) return;
     if (code && !/^[0-9]*$/.test(text)) return;
     setValue(text);
     setChanged(true);
@@ -265,6 +318,7 @@ function PromptView({
     if (code && !unsent && /^[0-9]{6}$/.test(text)) answer(text);
   };
   const submit = () => {
+    if (!active) return;
     if (email && !validEmail(value)) {
       setInvalid(true);
       return;
@@ -283,25 +337,29 @@ function PromptView({
     );
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      {!username && (
+        <WispHill
+          code={code}
+          active={active}
+          cheer={cheering && code}
+          formBottom={top + 56 + formHeight}
+          hidden={!formHeight || fontScale > 1.4}
+          word={
+            problem ? hillWord(problem, code) : focused || (email && sending) ? (code ? 'Code' : 'Email') : undefined
+          }
+          error={!!problem}
+        />
+      )}
+      {!username && (
+        <View style={{ alignSelf: 'flex-start', paddingHorizontal: 12, marginTop: top + 4, height: 52 }}>
+          <GlassTextButton label="Back" onPressed={back} />
+        </View>
+      )}
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingTop: top + 8, paddingBottom: bottom + 12, flexGrow: 1 }}
+        contentContainerStyle={{ paddingTop: username ? top + 8 : 0, paddingBottom: bottom + 12, flexGrow: 1 }}
       >
-        {!username && (
-          <View style={{ alignSelf: 'flex-start', paddingHorizontal: 12 }}>
-            <GlassTextButton label="Back" onPressed={back} />
-          </View>
-        )}
-        {!username && (
-          <WispHill
-            code={code}
-            cheer={cheering}
-            hidden={height < 460 || fontScale >= 1.5}
-            word={problem ? hillWord(problem, code) : focused ? (code ? 'Code' : 'Email') : undefined}
-            error={!!problem}
-          />
-        )}
-        <View style={{ paddingHorizontal: 24, gap: 12 }}>
+        <View onLayout={e => setFormHeight(e.nativeEvent.layout.height)} style={{ paddingHorizontal: 24, gap: 12 }}>
           <Text style={[textTheme.headlineMedium, { color: p.ink, fontWeight: '700' }]}>{title}</Text>
           {username && (
             <Text style={[textTheme.bodyLarge, { color: p.muted }]}>Friends can find you by this name.</Text>
@@ -322,13 +380,19 @@ function PromptView({
                   </Text>
                 )}
               </Text>
-              <CodeField value={value} change={change} disabled={!!unsent || !!checking} />
+              <CodeField
+                value={value}
+                change={change}
+                disabled={!!unsent || !!checking || !active}
+                focus={setFocused}
+              />
             </>
           ) : (
             <>
               {email && <Text style={[textTheme.titleSmall, { color: p.ink }]}>Email</Text>}
               <TextInput
-                autoFocus
+                autoFocus={active}
+                editable={active}
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType={email ? 'email-address' : 'default'}
@@ -416,9 +480,53 @@ function PromptView({
   );
 }
 
+function PromptStep({
+  entering,
+  leaving,
+  ...props
+}: React.ComponentProps<typeof PromptView> & { entering: boolean; leaving: boolean }) {
+  const { width } = useWindowDimensions();
+  const side = props.question.kind === 'code' ? 1 : -1;
+  const offset = useSharedValue(entering ? side : 0);
+  useEffect(() => {
+    offset.value = withTiming(leaving ? side : 0, {
+      duration: 280,
+      easing: leaving ? Easing.bezier(0.55, 0.055, 0.675, 0.19) : Easing.bezier(0.215, 0.61, 0.355, 1),
+      reduceMotion: ReduceMotion.Never,
+    });
+  }, [leaving, offset, side]);
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value * width }] }));
+  return (
+    <Animated.View
+      pointerEvents={props.active ? 'auto' : 'none'}
+      accessibilityElementsHidden={leaving}
+      importantForAccessibility={leaving ? 'no-hide-descendants' : 'auto'}
+      style={[{ position: 'absolute', inset: 0 }, slide]}
+    >
+      <PromptView {...props} />
+    </Animated.View>
+  );
+}
+
 export function SignInView({ stakes = false }: { stakes?: boolean }) {
-  const { question, checking, auth, ask } = useLogin();
-  const current = question ?? checking;
+  const { question, checking, sending, auth, ask } = useLogin();
+  const prompt = question ?? checking;
+  const current = prompt ?? sending;
+  const [last, setLast] = useState(current);
+  const [outgoing, setOutgoing] = useState<Question>();
+  if (current !== last) {
+    setLast(current);
+    if (current?.kind !== last?.kind) {
+      const switching =
+        (last?.kind === 'email' && current?.kind === 'code') || (last?.kind === 'code' && current?.kind === 'email');
+      setOutgoing(switching ? last : undefined);
+    }
+  }
+  useEffect(() => {
+    if (!outgoing) return;
+    const timer = setTimeout(() => setOutgoing(undefined), 280);
+    return () => clearTimeout(timer);
+  }, [outgoing]);
   const p = usePaper();
   const [method, setMethod] = useState<Method>();
   const [hint, setHint] = useState(false);
@@ -435,7 +543,30 @@ export function SignInView({ stakes = false }: { stakes?: boolean }) {
   return (
     <AmbientBackdrop accent={p.accent}>
       {current ? (
-        <PromptView key={current.kind} question={current} method={method} switchTo={switchTo} hint={hint} />
+        <View style={{ flex: 1, overflow: 'hidden' }}>
+          {outgoing && (
+            <PromptStep
+              key={outgoing.kind}
+              question={outgoing}
+              method={method}
+              switchTo={switchTo}
+              hint={hint}
+              active={false}
+              entering={false}
+              leaving
+            />
+          )}
+          <PromptStep
+            key={current.kind}
+            question={current}
+            method={method}
+            switchTo={switchTo}
+            hint={hint}
+            active={!!prompt}
+            entering={!!outgoing}
+            leaving={false}
+          />
+        </View>
       ) : (
         <SignInLanding start={start} method={method} stakes={stakes} />
       )}

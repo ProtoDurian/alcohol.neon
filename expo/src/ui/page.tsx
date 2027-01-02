@@ -18,7 +18,7 @@ import { GlassIconButton, GlassTextButton } from './controls';
 import { BadgeDot } from './list';
 import { useNavigation } from './navigation';
 import { useModalClose } from './sheets';
-import { AmbientBackdrop, isCupertino, useTabTarget } from './surfaces';
+import { AmbientBackdrop, isCupertino, usePressScale, useTabTarget } from './surfaces';
 import type { GlassPageProps, GlassTabBarProps } from './types';
 
 export function GlassPage({
@@ -32,6 +32,7 @@ export function GlassPage({
   footer,
   onRefresh,
   onBack,
+  backScale,
   onTitleLongPress,
 }: GlassPageProps) {
   const p = usePaper();
@@ -55,7 +56,9 @@ export function GlassPage({
   const folded = useAnimatedStyle(() => ({
     opacity: modal ? 1 : interpolate(y.value, [28, 56], [0, 1], Extrapolation.CLAMP),
   }));
-  const expanded = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, 31], [1, 0], Extrapolation.CLAMP) }));
+  const expanded = useAnimatedStyle(() => ({
+    opacity: interpolate(y.value, [0, 56 / 1.8], [1, 0], Extrapolation.CLAMP),
+  }));
   const bar = tab ? 0 : ios ? 52 : 56;
   const modalClose = useModalClose();
   const close = onBack ?? modalClose ?? (() => nav.pop());
@@ -127,11 +130,12 @@ export function GlassPage({
             }}
           >
             {ios && modal ? (
-              <GlassTextButton label="Cancel" onPressed={close} />
+              <GlassTextButton label="Cancel" onPressed={close} scale={backScale} />
             ) : (
               <GlassIconButton
                 label={modal ? 'Close' : 'Back'}
                 onTap={close}
+                scale={backScale}
                 icon={
                   <Svg width={24} height={24}>
                     <Path
@@ -183,6 +187,43 @@ export function GlassPage({
     </AmbientBackdrop>
   );
 }
+function TabButton({
+  tab,
+  selected,
+  onPress,
+}: {
+  tab: GlassTabBarProps['tabs'][number];
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const p = usePaper();
+  const { motion, ...handlers } = usePressScale(0.94);
+  return (
+    <NativePressable
+      accessibilityRole="tab"
+      accessibilityLabel={tab.badge && tab.badgeLabel ? `${tab.label}. ${tab.badgeLabel}` : tab.label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      {...handlers}
+      style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Animated.View style={[{ alignItems: 'center', gap: 2 }, motion]}>
+        <View>
+          {tab.icon}
+          {tab.badge && (
+            <View style={{ position: 'absolute', right: -4, top: -1 }}>
+              <BadgeDot />
+            </View>
+          )}
+        </View>
+        <Text style={{ fontSize: 11, fontWeight: selected ? '700' : '500', color: selected ? p.accent : p.muted }}>
+          {tab.label}
+        </Text>
+      </Animated.View>
+    </NativePressable>
+  );
+}
+
 export function GlassTabBar({
   tabs,
   index,
@@ -211,28 +252,7 @@ export function GlassTabBar({
         />
       )}
       {tabs.map((tab, i) => (
-        <NativePressable
-          key={tab.label}
-          accessibilityRole="tab"
-          accessibilityLabel={tab.badge && tab.badgeLabel ? `${tab.label}. ${tab.badgeLabel}` : tab.label}
-          accessibilityState={{ selected: index === i }}
-          onPress={() => onTap(i)}
-          style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2 }}
-        >
-          <View>
-            {tab.icon}
-            {tab.badge && (
-              <View style={{ position: 'absolute', right: -4, top: -1 }}>
-                <BadgeDot />
-              </View>
-            )}
-          </View>
-          <Text
-            style={{ fontSize: 11, fontWeight: i === index ? '700' : '500', color: i === index ? p.accent : p.muted }}
-          >
-            {tab.label}
-          </Text>
-        </NativePressable>
+        <TabButton key={tab.label} tab={tab} selected={i === index} onPress={() => onTap(i)} />
       ))}
     </View>
   );

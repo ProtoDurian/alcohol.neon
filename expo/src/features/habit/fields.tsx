@@ -1,8 +1,16 @@
+import { useEffect } from 'react';
 import { Text, TextInput, View } from 'react-native';
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import type { CharityPrincipalRes, FriendWatcherRes } from '../../api/zinc';
 import { useSession } from '../../session/hooks';
-import { usePaper } from '../../theme';
-import { Glass, GlassRow, Pressable, useNavigation, useSheets } from '../../ui';
+import { glassMotion, usePaper } from '../../theme';
+import { Glass, GlassRow, Pressable, useNavigation, useReducedMotion, useSheets } from '../../ui';
 import { pickFriendWatchers } from '../friends/friendWatcherSheet';
 import { PictureButton } from './HabitPicturePicker';
 import { type HabitDraft, weekDays } from './habitDraft';
@@ -61,38 +69,52 @@ export function NameField({
     </Glass>
   );
 }
-export function Days({ draft, change }: { draft: HabitDraft; change: () => void }) {
+// One weekday button. The fill tweens between glass and accent on tap; the
+// first build shows the saved state at once.
+function Day({ day, on, onTap }: { day: string; on: boolean; onTap: () => void }) {
   const p = usePaper();
+  const still = useReducedMotion();
+  const fill = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    fill.value = withTiming(on ? 1 : 0, {
+      duration: still ? 0 : glassMotion.fast,
+      easing: Easing.bezier(...glassMotion.curve),
+    });
+  }, [fill, on, still]);
+  const tint = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(fill.value, [0, 1], [p.glass, p.accent]),
+  }));
+  return (
+    <Pressable
+      label={day}
+      onTap={onTap}
+      style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 10 }}
+    >
+      <Animated.View
+        style={[{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 10 }, tint]}
+      >
+        <Text style={{ color: on ? p.onAccent : p.ink, fontSize: 15, fontWeight: '600' }}>{day.slice(0, 3)}</Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
+export function Days({ draft, change }: { draft: HabitDraft; change: () => void }) {
   return (
     <View style={{ gap: 10 }}>
       {[0, 4].map(start => (
         <View key={start} style={{ flexDirection: 'row', gap: 8 }}>
-          {weekDays.slice(start, start + 4).map(day => {
-            const on = draft.days.has(day);
-            return (
-              <Pressable
-                label={day}
-                key={day}
-                onTap={() => {
-                  if (on) draft.days.delete(day);
-                  else draft.days.add(day);
-                  change();
-                }}
-                style={{
-                  flex: 1,
-                  minHeight: 48,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: on ? p.accent : p.glass,
-                  borderRadius: 10,
-                }}
-              >
-                <Text style={{ color: on ? p.onAccent : p.ink, fontSize: 15, fontWeight: '600' }}>
-                  {day.slice(0, 3)}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {weekDays.slice(start, start + 4).map(day => (
+            <Day
+              key={day}
+              day={day}
+              on={draft.days.has(day)}
+              onTap={() => {
+                if (draft.days.has(day)) draft.days.delete(day);
+                else draft.days.add(day);
+                change();
+              }}
+            />
+          ))}
           {start === 4 && <View style={{ flex: 1 }} />}
         </View>
       ))}

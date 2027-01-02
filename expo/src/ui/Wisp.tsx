@@ -1,8 +1,17 @@
-import { Canvas, Group, ImageShader, useImage, Vertices } from '@shopify/react-native-skia';
+import { Canvas, Group, ImageShader, LinearGradient, Rect, useImage, Vertices, vec } from '@shopify/react-native-skia';
 import { requireNativeView } from 'expo';
-import { memo, useEffect, useMemo } from 'react';
+import { memo, type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { Platform, View, type ViewProps } from 'react-native';
-import { Easing, useAnimatedReaction, useFrameCallback, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useFrameCallback,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { advance, buffers, type FileData, load, sample, update } from '../puppet';
 
@@ -30,12 +39,15 @@ type Pose = keyof typeof poses;
 type Props = { [K in Pose]: { pose: K; clip: (typeof poses)[K]['clips'][number] } }[Pose] & {
   width: number;
   still: boolean;
+  paused?: boolean;
   decorative?: boolean;
   separateBranch?: boolean;
   semanticLabel?: string;
   hide?: readonly string[];
   onLoop?: () => void;
   hill?: { awake: boolean; error: boolean };
+  bubble?: ReactNode;
+  headRight?: number;
 };
 const branch = ['branch0', 'branch1', 'branch2'];
 const butterfly = ['wingFar', 'bug', 'wingNear'];
@@ -107,15 +119,22 @@ const NativePlayer =
           error: boolean;
           notifyLoop: boolean;
           paused: boolean;
+          headRight: number;
           onLoop?: () => void;
         }
       >('Puppet')
     : null;
 
 export function Puppet(props: Props) {
-  const paused = !useMotionEnabled();
+  const enabled = useMotionEnabled();
+  const paused = !enabled || !!props.paused;
   const { pose, clip, width, still, decorative, separateBranch, hide, onLoop } = props;
   const stage = poses[pose].file.stage;
+  const previous = useRef(pose);
+  const switching = pose !== previous.current;
+  useEffect(() => {
+    previous.current = pose;
+  }, [pose]);
   const hidden = useMemo(() => (separateBranch ? [...branch, ...butterfly] : (hide ?? [])), [separateBranch, hide]);
   return (
     <View
@@ -124,23 +143,31 @@ export function Puppet(props: Props) {
       accessibilityLabel={decorative ? undefined : (props.semanticLabel ?? 'Wisp the sloth')}
       importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}
     >
-      {NativePlayer ? (
-        <NativePlayer
-          key={pose}
-          style={{ width, height: (stage.h * width) / stage.w }}
-          pose={pose}
-          clip={clip}
-          hide={hidden}
-          still={still}
-          awake={props.hill?.awake}
-          error={!!props.hill?.error}
-          notifyLoop={!!onLoop}
-          paused={paused}
-          onLoop={onLoop}
-        />
-      ) : (
-        <Player key={pose} {...props} hide={hidden} paused={paused} />
-      )}
+      <Animated.View
+        key={pose}
+        entering={!still && switching ? FadeIn.duration(300).easing(Easing.linear) : undefined}
+        exiting={still ? undefined : FadeOut.duration(300).easing(Easing.linear)}
+      >
+        {NativePlayer ? (
+          <NativePlayer
+            style={{ width, height: (stage.h * width) / stage.w }}
+            pose={pose}
+            clip={clip}
+            hide={hidden}
+            still={still}
+            awake={props.hill?.awake}
+            error={!!props.hill?.error}
+            notifyLoop={!!onLoop}
+            paused={paused}
+            headRight={props.headRight ?? 0}
+            onLoop={onLoop}
+          >
+            {props.bubble}
+          </NativePlayer>
+        ) : (
+          <Player {...props} hide={hidden} paused={paused} />
+        )}
+      </Animated.View>
     </View>
   );
 }
@@ -149,7 +176,7 @@ function Player(props: Props & { paused: boolean }) {
   const { pose, clip, width, still, hide, onLoop } = props;
   const awake = props.hill?.awake;
   const error = !!props.hill?.error;
-  const care = useSharedValue(0);
+  const care = useSharedValue(Number(!!awake));
   const woke = useSharedValue(0);
   const { file, image: asset } = poses[pose];
   const image = useImage(asset);
@@ -181,7 +208,9 @@ function Player(props: Props & { paused: boolean }) {
         return out;
       }
       const duration = rig.clips[clip].duration;
-      const before = out.clip === clip ? Math.floor(out.time / duration) : 0;
+      const before = Math.floor(
+        (out.clip === clip ? out.time : out.clip && rig.resume ? (out.stopped[clip] ?? 0) : 0) / duration,
+      );
       advance(rig, out, clip, (timeSincePreviousFrame ?? 0) / 1000, false);
       if (onLoop && Math.floor(out.time / duration) > before) scheduleOnRN(onLoop);
       return out;
@@ -221,13 +250,53 @@ function Player(props: Props & { paused: boolean }) {
   );
   const stage = rig.stage,
     scale = width / stage.w;
+  const fadeEnds = pose === 'hanging' && !hide?.includes('branch0');
+  const bubbleWidth = useSharedValue(0);
+  const headRight = props.headRight ?? 0;
+  const position = useAnimatedStyle(() => {
+    if (!headRight) return {};
+    const head = mesh.value.matrices.head;
+    if (!head) return {};
+    const x = head[0] * 676 + head[2] * 190 + head[4];
+    const y = head[1] * 676 + head[3] * 190 + head[5];
+    return {
+      transform: [
+        { translateX: Math.min((x - stage.x) * scale + 12, headRight - bubbleWidth.value) },
+        { translateY: (y - stage.y) * scale - 20 },
+      ],
+    };
+  });
   return (
-    <Canvas style={{ width, height: stage.h * scale }}>
-      <Group transform={[{ scale }, { translateX: -stage.x }, { translateY: -stage.y }]}>
-        <Vertices vertices={vertices} textures={textures} colors={colors} indices={indices} blendMode="modulate">
-          <ImageShader image={image} sampling={{ B: 0, C: 0.5 }} fit="none" tx="clamp" ty="clamp" />
-        </Vertices>
-      </Group>
-    </Canvas>
+    <>
+      <Canvas style={{ width, height: stage.h * scale }}>
+        <Group layer={fadeEnds}>
+          <Group transform={[{ scale }, { translateX: -stage.x }, { translateY: -stage.y }]}>
+            <Vertices vertices={vertices} textures={textures} colors={colors} indices={indices} blendMode="modulate">
+              <ImageShader image={image} sampling={{ B: 0, C: 0.5 }} fit="none" tx="clamp" ty="clamp" />
+            </Vertices>
+          </Group>
+          {fadeEnds && (
+            <Rect x={0} y={0} width={width} height={stage.h * scale} blendMode="dstIn">
+              <LinearGradient
+                start={vec(0, 0)}
+                end={vec(width, 0)}
+                colors={['transparent', 'white', 'white', 'transparent']}
+                positions={[0, 0.07, 0.93, 1]}
+              />
+            </Rect>
+          )}
+        </Group>
+      </Canvas>
+      {props.bubble && (
+        <Animated.View
+          style={[{ position: 'absolute', top: 0, left: 0 }, position]}
+          onLayout={event => {
+            bubbleWidth.value = event.nativeEvent.layout.width;
+          }}
+        >
+          {props.bubble}
+        </Animated.View>
+      )}
+    </>
   );
 }

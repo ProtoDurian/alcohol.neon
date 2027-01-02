@@ -107,6 +107,7 @@ export function load(file: FileData, hidden: string[] = []) {
     bones: file.bones,
     clips: file.clips,
     stage: file.stage,
+    resume: 'along' in file.params,
   };
 }
 type Rig = ReturnType<typeof load>;
@@ -189,7 +190,7 @@ export function sample(rig: Rig, out: Buffers, name: string, seconds: number, bl
       const osc = track.osc;
       value += interpolate(osc.amp, t, true) * Math.sin(2 * Math.PI * osc.hz * t + (osc.phase ?? 0));
     }
-    if (!track && out.clip) value = out.held[key];
+    if (!track && out.clip && rig.resume) value = out.held[key];
     out.pose[key] = out.held[key] + (value - out.held[key]) * blend;
   }
 }
@@ -310,10 +311,10 @@ export function advance(rig: Rig, out: Buffers, clip: string, delta: number, sti
     for (let i = 0; i < rig.names.length; i++) out.pose[rig.names[i]] = rig.rest[rig.names[i]];
   } else {
     if (out.clip !== clip) {
-      if (out.clip) out.stopped[out.clip] = out.time;
+      if (out.clip && rig.resume) out.stopped[out.clip] = out.time;
       for (let i = 0; i < rig.names.length; i++) out.held[rig.names[i]] = out.pose[rig.names[i]];
       out.blend = out.clip ? 0 : 1;
-      out.time = out.clip ? (out.stopped[clip] ?? 0) : 0;
+      out.time = out.clip && rig.resume ? (out.stopped[clip] ?? 0) : 0;
       out.clip = clip;
     }
     out.time += delta;

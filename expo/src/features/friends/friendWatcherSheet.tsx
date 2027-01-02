@@ -1,15 +1,57 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, Pressable as Touch, useWindowDimensions, View } from 'react-native';
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import type { Result } from '../../core/problem';
 import type { Friend } from '../../data/contracts';
-import { textTheme, usePaper } from '../../theme';
-import { ErrorCard, Glass, GlassButton, GlassSearchField, GlassTextButton } from '../../ui';
+import { glassMotion, textTheme, usePaper } from '../../theme';
+import { ErrorCard, Glass, GlassButton, GlassSearchField, GlassTextButton, useReducedMotion } from '../../ui';
 import { pickedFriends, pickerView, selectRows, stillFriends, togglePick } from './friendPickerRules';
 import { FriendAvatar } from './friendsView';
 
 export { friendsSummary } from './friendPickerRules';
+
+// The picker's circle: the fill and the 2 px ring trade places in 220 ms.
+function Check({ on }: { on: boolean }) {
+  const p = usePaper();
+  const still = useReducedMotion();
+  const level = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    level.value = withTiming(on ? 1 : 0, { duration: still ? 0 : glassMotion.fast, easing: Easing.linear });
+  }, [level, on, still]);
+  const style = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(level.value, [0, 1], ['#00000000', p.accent]),
+    borderWidth: 2 * (1 - level.value),
+  }));
+  return (
+    <Animated.View
+      style={[
+        {
+          width: 24,
+          height: 24,
+          borderRadius: 12,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderColor: p.muted,
+        },
+        style,
+      ]}
+    >
+      {on && (
+        <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={p.onAccent} strokeWidth={3}>
+          <Path d="M4 12l5 5L20 6" />
+        </Svg>
+      )}
+    </Animated.View>
+  );
+}
 
 type Options = { load: () => Promise<Result<Friend[]>>; initial: Set<string> };
 type Asked = Options & { settle: (picked: Friend[] | null) => void };
@@ -124,24 +166,7 @@ export function FriendPicker({
                   <Text numberOfLines={1} style={{ flex: 1, fontSize: 16, fontWeight: '500', color: p.ink }}>
                     {f.username}
                   </Text>
-                  <View
-                    style={{
-                      width: 24,
-                      height: 24,
-                      borderRadius: 12,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: on ? p.accent : undefined,
-                      borderWidth: on ? 0 : 2,
-                      borderColor: p.muted,
-                    }}
-                  >
-                    {on && (
-                      <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={p.onAccent} strokeWidth={3}>
-                        <Path d="M4 12l5 5L20 6" />
-                      </Svg>
-                    )}
-                  </View>
+                  <Check on={on} />
                 </Touch>
               </View>
             );

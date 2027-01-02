@@ -18,13 +18,22 @@ export class Summary extends Changes {
   private tier?: string | null;
   private circleRequest = 0;
   private balanceRequest = 0;
-  constructor(private session: SessionController) {
+  constructor(
+    private session: SessionController | null,
+    fixture?: Pick<Summary, 'week' | 'friends'>,
+  ) {
     super();
+    if (!session && fixture) {
+      this.circleLoaded = true;
+      this.week = fixture.week;
+      this.friends = fixture.friends;
+    }
   }
   get plan() {
     return this.plans.find(p => p.key?.toLowerCase() === this.tier?.toLowerCase());
   }
   async circle() {
+    if (!this.session) return;
     const uid = this.session.userId;
     if (!uid) return;
     const request = ++this.circleRequest;
@@ -45,6 +54,7 @@ export class Summary extends Changes {
     this.notify();
   }
   async load() {
+    if (!this.session) return;
     const uid = this.session.userId;
     if (!uid) return;
     const request = ++this.balanceRequest;

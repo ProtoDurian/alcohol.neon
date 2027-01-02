@@ -146,9 +146,17 @@ export type GlassPageProps = {
   footer?: Node;
   onRefresh?: () => Promise<void>;
   onBack?: Tap;
+  backScale?: number;
   onTitleLongPress?: Tap;
 };
-export type GlassIconButtonProps = { icon: Node; label: string; onTap: Tap; size?: number; dimension?: number };
+export type GlassIconButtonProps = {
+  icon: Node;
+  label: string;
+  onTap: Tap;
+  size?: number;
+  dimension?: number;
+  scale?: number;
+};
 export type GlassTabBarProps = { tabs: GlassTab[]; index: number; onTap: (index: number) => void };
 export type GlassSectionProps = {
   title?: string;
@@ -184,7 +192,13 @@ export type GlassButtonProps = {
   compact?: boolean;
   secondary?: boolean;
 };
-export type GlassTextButtonProps = { label: string; onPressed?: Tap; muted?: boolean; destructive?: boolean };
+export type GlassTextButtonProps = {
+  label: string;
+  onPressed?: Tap;
+  muted?: boolean;
+  destructive?: boolean;
+  scale?: number;
+};
 export type GlassMessageProps = {
   icon?: Node;
   tint?: string;
@@ -240,6 +254,7 @@ export type BrandMarkProps = { wisp?: number; wordmark?: number };
 export type AppLoaderProps = { size?: number };
 export type GlassLoadingScreenProps = { launch?: boolean };
 export type WispProps = {
+  paused?: boolean;
   clip: WispClip;
   width?: number;
   onLoop?: Tap;

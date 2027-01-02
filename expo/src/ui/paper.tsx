@@ -5,13 +5,6 @@ import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { usePaper } from '../theme';
 
 export { hand, usePaper } from '../theme';
-export const card = {
-  shadowColor: '#14304a',
-  shadowOpacity: 0.25,
-  shadowRadius: 7,
-  shadowOffset: { width: 0, height: 3 },
-  elevation: 4,
-};
 export const Paper = memo(function Paper() {
   const { width, height } = useWindowDimensions();
   const p = usePaper();

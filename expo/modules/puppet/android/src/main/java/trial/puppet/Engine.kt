@@ -227,11 +227,13 @@ private class Part(
 
 class Engine(file: JSONObject, hidden: Set<String>) {
     private val parameters: Map<String, Int>
+    private val resume = file.getJSONObject("params").has("along")
     private val rest: DoubleArray
     private val pose: DoubleArray
     private val held: DoubleArray
     private val clips: Map<String, Clip>
     private val transforms: Array<Bone>
+    private val head: Matrix?
     private val parts: Array<Part>
 
     val vertices: FloatArray
@@ -252,6 +254,7 @@ class Engine(file: JSONObject, hidden: Set<String>) {
         clips = animations.keyList().associateWith { Clip(animations.getJSONObject(it), names) }
         val bones = file.getJSONArray("bones").objects()
         val matrices = bones.associate { it.getString("name") to Matrix() }
+        head = matrices["head"]
         transforms = bones.map { Bone(it, parameters, matrices) }.toTypedArray()
 
         // Assign offsets before hiding parts so indices and mirrored sources remain stable.
@@ -284,27 +287,31 @@ class Engine(file: JSONObject, hidden: Set<String>) {
 
     internal fun parameter(name: String) = pose[parameters.getValue(name)]
 
+    // The sign-in bubble follows the same bone point as the Flutter hill.
+    fun headX() = head?.x(676.0, 190.0) ?: 676.0
+    fun headY() = head?.y(676.0, 190.0) ?: 190.0
+
     private fun sample(clip: Clip, seconds: Double, mix: Double = 1.0) {
         val duration = clip.duration
         val t = if (clip.once) seconds.coerceIn(0.0, duration)
             else ((seconds % duration) + duration) % duration
         for (i in pose.indices) {
             val track = clip.tracks[i]
-            val value = track?.at(t, rest[i]) ?: if (active == null) rest[i] else held[i]
+            val value = track?.at(t, rest[i]) ?: if (resume && active != null) held[i] else rest[i]
             pose[i] = held[i] + (value - held[i]) * mix
         }
     }
 
     private fun play(clip: Clip, delta: Double): Boolean {
         val previous = active
-        val before = if (previous === clip) (time / clip.duration).toLong() else 0L
         if (previous !== clip) {
-            previous?.stopped = time
+            if (resume) previous?.stopped = time
             pose.copyInto(held)
             blend = if (previous == null) 1.0 else 0.0
-            time = if (previous == null) 0.0 else clip.stopped
+            time = if (resume && previous != null) clip.stopped else 0.0
             active = clip
         }
+        val before = (time / clip.duration).toLong()
         time += delta
         blend = (blend + delta / 0.35).coerceAtMost(1.0)
         sample(clip, time, smooth(blend))
@@ -323,6 +330,7 @@ class Engine(file: JSONObject, hidden: Set<String>) {
 
     private fun hill(delta: Double, still: Boolean, awake: Boolean, error: Boolean) {
         if (awake != awakeTarget || still != wasStill) {
+            if (awakeTarget == null && awake) care = 1.0
             if (awake) woke = time
             awakeTarget = awake
             startCare = care

@@ -35,6 +35,16 @@ class Frames(val origin: Long) {
         appendLine("First Today frame: ${cold?.let { "$it ms" } ?: "unavailable"}")
         appendLine("Peak sampled PSS: %.1f MiB · dropped reports: %d".format(peak, dropped))
         if (pause) appendLine("200 ms test pause in Scroll")
+        val total = samples.sumOf { it.size }
+        if (total > 0) {
+            val count = late.sum()
+            appendLine("Overall · %d frames".format(total))
+            appendLine("Late %.1f%% (%d) · worst %.2f ms".format(
+                100.0 * count / total, count, samples.maxOf { it.maxOrNull() ?: 0.0 }
+            ))
+        } else {
+            appendLine("Overall: no frames")
+        }
         for (i in parts.indices) {
             val data = samples[i].sorted()
             val n = data.size
@@ -46,7 +56,7 @@ class Frames(val origin: Long) {
             val p95 = data[ceil(n * .95).toInt() - 1]
             appendLine("%s · %d frames".format(parts[i], n))
             appendLine("Median %.2f · p95 %.2f · worst %.2f ms".format(middle, p95, data.last()))
-            appendLine("Late %.1f%%".format(100.0 * late[i] / n))
+            appendLine("Late %.1f%% (%d)".format(100.0 * late[i] / n, late[i]))
         }
     }
 }

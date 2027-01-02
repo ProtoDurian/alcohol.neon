@@ -7,7 +7,8 @@
     "check": "bunx --bun tsc --noEmit",
     "lint": "bunx --bun biome check app src test",
     "test": "bun test",
-    "unused": "bunx --bun fallow dead-code"
+    "unused": "bunx --bun fallow dead-code",
+    "bench:puppet": "bun --smol ./modules/puppet/test/bench.ts"
   },
   "dependencies": {
     "@noble/curves": "^2.5.2",

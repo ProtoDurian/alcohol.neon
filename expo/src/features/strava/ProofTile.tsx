@@ -79,7 +79,9 @@ export function ProofTile({ habitId }: { habitId: string }) {
         subtitle={subtitle}
         onTap={saving ? undefined : open}
         trailing={
-          bound && !saving ? <GlassTextButton label="Stop using Strava" onPressed={() => save([])} /> : undefined
+          bound && !saving ? (
+            <GlassTextButton label="Stop using Strava" onPressed={() => save([])} scale={0.9} />
+          ) : undefined
         }
       />
       {disconnected && <GlassRow title="Connect Strava first, then choose it for this habit." onTap={open} />}

@@ -47,6 +47,7 @@ export default function StakeSheet() {
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'C'].map(key => (
           <Pressable
             key={key}
+            scale={0.94}
             onTap={() => append(key)}
             style={{
               width: '31%',
@@ -62,7 +63,7 @@ export default function StakeSheet() {
         ))}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
-        <GlassTextButton label="Cancel" muted onPressed={() => nav.pop()} />
+        <GlassTextButton label="Cancel" scale={0.97} muted onPressed={() => nav.pop()} />
         <GlassButton label="Set stake" onPressed={() => nav.pop(decimal)} />
       </View>
     </GlassPage>

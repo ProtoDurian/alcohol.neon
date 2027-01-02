@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import type { InboxItem } from '../../data/contracts';
 import { useSession } from '../../session/hooks';
 import { textTheme, usePaper } from '../../theme';
@@ -14,6 +14,7 @@ import {
   GlassSection,
   GlassTextButton,
   HabitArt,
+  Pressable,
   sportArt,
   useNavigation,
 } from '../../ui';
@@ -143,73 +144,68 @@ function Item({ n, c }: { n: InboxItem; c: InboxController }) {
   }
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={open}
-      style={({ pressed }) => ({
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 12,
-        transform: [{ scale: pressed ? 0.98 : 1 }],
-      })}
-    >
-      {art ? (
-        <HabitArt asset={art} size={38} />
-      ) : (
-        <View style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
-          <View
-            style={{
-              position: 'absolute',
-              width: 38,
-              height: 38,
-              borderRadius: 19,
-              backgroundColor: tint,
-              opacity: 0.15,
-            }}
-          />
-          <Icon name={icon} color={tint} />
-        </View>
-      )}
-      <View style={{ flex: 1 }}>
-        <Text style={[textTheme.bodyLarge, { color: p.ink, fontWeight: n.read ? '400' : '600' }]}>{n.title}</Text>
-        {!!n.body && <Text style={[textTheme.bodyMedium, { marginTop: 2, color: p.muted }]}>{n.body}</Text>}
-        {n.createdAtUtc && (
-          <Text style={[textTheme.bodySmall, { marginTop: 4, color: p.muted }]}>{ago(n.createdAtUtc, new Date())}</Text>
-        )}
-        {kind.type === 'friendRequest' && (
-          <View style={{ marginTop: 10, alignItems: 'flex-start' }}>
-            {answer ? (
-              <Text style={[textTheme.labelLarge, { color: p.ink }]}>
-                {answer === 'accepted' ? 'You’re now friends' : 'Declined'}
-              </Text>
-            ) : c.isBusy(n.id) ? (
-              <ActivityIndicator size="small" color={p.accent} />
-            ) : (
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <GlassButton
-                  label="Accept"
-                  compact
-                  onPressed={() => void c.answer(n, kind.requestId, { accept: true })}
-                />
-                <GlassButton
-                  label="Decline"
-                  compact
-                  secondary
-                  onPressed={() => void c.answer(n, kind.requestId, { accept: false })}
-                />
-              </View>
-            )}
+    <Pressable scale={0.98} onTap={open}>
+      <View
+        style={{ paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}
+      >
+        {art ? (
+          <HabitArt asset={art} size={38} />
+        ) : (
+          <View style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+            <View
+              style={{
+                position: 'absolute',
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                backgroundColor: tint,
+                opacity: 0.15,
+              }}
+            />
+            <Icon name={icon} color={tint} />
           </View>
         )}
+        <View style={{ flex: 1 }}>
+          <Text style={[textTheme.bodyLarge, { color: p.ink, fontWeight: n.read ? '400' : '600' }]}>{n.title}</Text>
+          {!!n.body && <Text style={[textTheme.bodyMedium, { marginTop: 2, color: p.muted }]}>{n.body}</Text>}
+          {n.createdAtUtc && (
+            <Text style={[textTheme.bodySmall, { marginTop: 4, color: p.muted }]}>
+              {ago(n.createdAtUtc, new Date())}
+            </Text>
+          )}
+          {kind.type === 'friendRequest' && (
+            <View style={{ marginTop: 10, alignItems: 'flex-start' }}>
+              {answer ? (
+                <Text style={[textTheme.labelLarge, { color: p.ink }]}>
+                  {answer === 'accepted' ? 'You’re now friends' : 'Declined'}
+                </Text>
+              ) : c.isBusy(n.id) ? (
+                <ActivityIndicator size="small" color={p.accent} />
+              ) : (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <GlassButton
+                    label="Accept"
+                    compact
+                    onPressed={() => void c.answer(n, kind.requestId, { accept: true })}
+                  />
+                  <GlassButton
+                    label="Decline"
+                    compact
+                    secondary
+                    onPressed={() => void c.answer(n, kind.requestId, { accept: false })}
+                  />
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+        {!n.read && (
+          <View
+            accessibilityLabel="Unread"
+            style={{ marginTop: 6, width: 9, height: 9, borderRadius: 5, backgroundColor: p.accent }}
+          />
+        )}
       </View>
-      {!n.read && (
-        <View
-          accessibilityLabel="Unread"
-          style={{ marginTop: 6, width: 9, height: 9, borderRadius: 5, backgroundColor: p.accent }}
-        />
-      )}
     </Pressable>
   );
 }
