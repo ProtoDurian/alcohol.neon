@@ -24,6 +24,7 @@ bundle | prepare-ios | archive)
     echo "Missing release build number" >&2
     exit 1
   }
+  if [[ $1 != archive ]]; then ./scripts/ci/expo-publish.sh stamp; fi
   ;;
 esac
 
@@ -50,11 +51,6 @@ node -e 'if (!process.versions.bun || process.versions.bun !== "1.4.5") process.
 
 if [[ $1 != archive ]]; then
   bun install --frozen-lockfile
-fi
-if [[ $1 == bundle || $1 == prepare-ios ]]; then
-  # Only the disposable runner's copy of the Expo config gets a store number.
-  config=$(jq --arg n "$BUILD_NUMBER" '.expo.android.versionCode = ($n | tonumber) | .expo.ios.buildNumber = $n' app.json)
-  printf '%s\n' "$config" >app.json
 fi
 case "$1" in
 checks)

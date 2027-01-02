@@ -12,9 +12,49 @@ jq -e --arg id "$PACKAGE" '.expo.android.package == $id and .expo.ios.bundleIden
   exit 1
 }
 
+# Are the files as committed? What stamp itself writes does not count.
+committed() {
+  local unstamped='del(.expo.android.versionCode, .expo.ios.buildNumber, .expo.extra.build) |
+    if .expo.extra == {} then del(.expo.extra) else . end'
+  git diff --quiet HEAD -- . ':(exclude)expo/app.json' &&
+    [[ -z $(git ls-files --others --exclude-standard -- expo) ]] &&
+    cmp -s <(git show HEAD:expo/app.json | jq -S "$unstamped") <(jq -S "$unstamped" expo/app.json)
+}
+# The app shows the commit from this same file, so it cannot name another one.
+same_commit() {
+  local config built commit
+  config=$(unzip -p "$1" "$2") || {
+    echo "No Expo config in $1" >&2
+    exit 1
+  }
+  built=$(jq -r '.extra.build.commit // ""' <<<"$config")
+  commit=$(git rev-parse HEAD)
+  if [[ ! $commit =~ ^[0-9a-f]{40}$ || $built != "$commit" ]]; then
+    echo "$1 is built from '${built:-no known commit}', not from $commit" >&2
+    exit 1
+  fi
+  echo "Built from $commit"
+}
+
 case "$1" in
 guard)
   exit 0
+  ;;
+stamp)
+  # Only the disposable runner's copy of the Expo config gets the store number
+  # and the commit. expo-constants puts that config into both finished apps.
+  commit=$(git rev-parse -q --verify HEAD || true)
+  branch=$(git symbolic-ref -q --short HEAD || git describe --tags --exact-match 2>/dev/null || true)
+  if [[ -n $commit ]] && ! committed; then
+    echo "Local build: these files are not as in $commit" >&2
+    git status --short >&2
+    commit=''
+  fi
+  config=$(jq --arg n "$BUILD_NUMBER" --arg commit "$commit" --arg branch "$branch" \
+    --arg time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+    .expo.android.versionCode = ($n | tonumber) | .expo.ios.buildNumber = $n |
+    .expo.extra.build = {commit: $commit, branch: $branch, time: $time}' expo/app.json)
+  printf '%s\n' "$config" >expo/app.json
   ;;
 number-android | number-ios)
   if [[ $1 == number-android ]]; then
@@ -36,6 +76,7 @@ number-android | number-ios)
   ;;
 sign-android)
   bundle=expo/android/app/build/outputs/bundle/release/app-release.aab
+  same_commit "$bundle" base/assets/app.config
   bundletool validate --bundle="$bundle"
   manifest=$(bundletool dump manifest --bundle="$bundle")
   grep -qF "package=\"$PACKAGE\"" <<<"$manifest"
@@ -77,13 +118,15 @@ upload-ios)
     echo "Expected one exported IPA" >&2
     exit 1
   }
+  same_commit "${files[0]}" 'Payload/*.app/EXConstants.bundle/app.config'
   scratch=$(mktemp -d)
   trap 'rm -rf "$scratch"' EXIT
   unzip -q "${files[0]}" 'Payload/*.app/Info.plist' -d "$scratch"
   plists=("$scratch"/Payload/*.app/Info.plist)
   [[ ${#plists[@]} == 1 ]]
-  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${plists[0]}") == "$PACKAGE" ]]
-  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${plists[0]}") == "$BUILD_NUMBER" ]]
+  PATH+=:/usr/libexec
+  [[ $(PlistBuddy -c 'Print :CFBundleIdentifier' "${plists[0]}") == "$PACKAGE" ]]
+  [[ $(PlistBuddy -c 'Print :CFBundleVersion' "${plists[0]}") == "$BUILD_NUMBER" ]]
   app-store-connect publish --path "${files[0]}"
   ;;
 *)

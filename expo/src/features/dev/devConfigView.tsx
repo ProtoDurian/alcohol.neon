@@ -1,5 +1,8 @@
+import { applicationId, nativeApplicationVersion, nativeBuildVersion } from 'expo-application';
+import * as Clipboard from 'expo-clipboard';
+import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
-import { BackHandler, Text, TextInput, View } from 'react-native';
+import { BackHandler, Pressable, Text, TextInput, View } from 'react-native';
 import { AppConfig } from '../../config/appConfig';
 import { DevOverrides } from '../../config/devOverrides';
 import { landscapes } from '../../config/landscapes';
@@ -20,6 +23,7 @@ import {
   useSheets,
 } from '../../ui';
 import { Icon } from '../profile/icons';
+import { buildRows, buildText } from './buildInfo';
 
 /** Asks for the dev password, then opens the developer page. */
 export async function openDevConfig(nav: Navigation, sheets: Sheets) {
@@ -83,8 +87,39 @@ function LandscapeSheet({ selected }: { selected: string | null }) {
   );
 }
 
+/** Which build is installed. A tap copies it. */
+function Build() {
+  const p = usePaper();
+  const sheets = useSheets();
+  const rows = buildRows(
+    { version: nativeApplicationVersion, build: nativeBuildVersion, id: applicationId },
+    Constants.expoConfig?.extra?.build,
+  );
+  async function copy() {
+    await Clipboard.setStringAsync(buildText(rows));
+    sheets.showGlassToast('Build copied');
+  }
+  return (
+    <GlassSection title="Build" footer="Tap to copy.">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint="Copies all of it"
+        onPress={() => void copy()}
+        style={{ paddingHorizontal: 16, paddingVertical: 10, gap: 6 }}
+      >
+        {rows.map(({ label, value }) => (
+          <View key={label} style={{ flexDirection: 'row', gap: 12 }}>
+            <Text style={[textTheme.bodyMedium, { color: p.muted }]}>{label}</Text>
+            <Text style={[textTheme.bodyMedium, { flex: 1, color: p.ink, textAlign: 'right' }]}>{value}</Text>
+          </View>
+        ))}
+      </Pressable>
+    </GlassSection>
+  );
+}
+
 /**
- * The hidden developer page: the active config, and overrides that apply on the
+ * The hidden developer page: the build, the active config, and overrides that apply on the
  * next start.
  */
 export function DevConfigView() {
@@ -153,6 +188,7 @@ export function DevConfigView() {
           action={<GlassTextButton label="Close app" onPressed={() => BackHandler.exitApp()} />}
         />
       )}
+      <Build />
       <GlassSection title="Active" dividerIndent={16}>
         {active.map(([label, value]) => (
           <View key={label} style={{ paddingHorizontal: 16, paddingVertical: 10 }}>
