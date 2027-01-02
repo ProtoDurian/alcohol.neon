@@ -19,9 +19,6 @@ Paths below start in `expo/src/`. Use `import type` for types.
 - `Problem` has `type:string`, `title:string`, `status:number`, `code:string`, `codeLabel:string|null`, `noAnswer:boolean`, `reference:string|null`, `detail`, `instance`, `traceId`, `request` (each string or null), `at:Date|null`, `retryAfter:number|null`, `data:Record<string,unknown>|null`, `errors:Record<string,string[]>|null`.
 - `ErrorWords.of` returns `{scenario, headline, line, reason, action, second, silent, level}`. Use `headline` and `line` for display, `ErrorWords.label(action)` for buttons. `second` can be null. Hide the card when `silent` is true.
 - `session.auth` is `Auth` from `auth/session`. `auth.signOut(): Promise<void>`, `auth.claims(): {sub:string, name?:string, email?:string} | null`, `auth.confirmApple(): Promise<string|null>`.
-- `auth.takeLinkNotice(): string|null` returns the account link message once.
-- `auth.signedOutNotice = 'Account deleted.'` before sign-out shows this once. `auth.nativeStore.signedInWithApple(userId)` returns `Promise<boolean>`.
-- `auth/usernameRules` exports `usernameProblem(name:string): string|null` and `isValidUsername(name:string): boolean`.
 - `session.api: ApiClient` from `api/client`. `get(path, decode, {query, requiresAuth}?)`, `post/put/patch(path, body, decode)`, `delete(path, {body, extraHeaders}?)`.
 - `session.bootstrap(): Promise<void>` retries startup.
 - `session.refreshConfig(): Promise<Result<ConfigurationPrincipalRes>>`.
@@ -44,12 +41,9 @@ Paths below start in `expo/src/`. Use `import type` for types.
 - `core/iso3166` exports `iso3166Alpha3ToAlpha2`.
 - `core/launchTimeline` exports `LaunchTimeline.start()`, `mark(label)`, `todayShown(how)`, `elapsedMs`.
 - `api/zinc` exports the Swagger model types and `decode<ModelName>(json:unknown)` functions. Dates with format date-time are Date. Other dates stay strings. Optional fields can be null or omitted.
-- `data/contracts` exports `TimezoneSettledCheck`, `ConfigurationUpdate`, `FriendDecision` ('accept', 'decline', 'cancel'), `InboxItem` (InboxNotificationRes fields with nullable dates and read:boolean).
+- `data/contracts` exports `TimezoneSettledCheck`, `ConfigurationUpdate`, `FriendDecision` ('accept', 'decline', 'cancel'), `InboxItem` (InboxNotificationRes with read:boolean).
 - `data/execution` exports `isNoOpenDay(problem:Problem): boolean`, `settledByOtherProof(r:HabitExecutionRes): string|null`.
 - `data/friend` exports `isRequestResolved(problem:Problem): boolean`.
-
-- Import `Friend`, `FriendRequest` and `FriendRequests` from `data/contracts` for nullable timestamps.
-- `data/friend` exports `maxWatchers = 20`.
 
 ### Repositories
 
@@ -69,9 +63,9 @@ Use these calls on the session. Each returns a promise of Result with the value 
 - `session.executions.undoComplete(userId: string, habitVersionId: string)` → `void`
 - `session.executions.onDate(userId: string, options?: { date?: string | null, limit?: number | null, skip?: number | null })` → `HabitExecutionRes[]`
 - `session.friends.search(userId: string, q: string, options?: { limit?: number })` → `FriendCandidateRes[]`
-- `session.friends.friends(userId: string)` → `Friend[]`
+- `session.friends.friends(userId: string)` → `FriendRes[]`
 - `session.friends.remove(userId: string, friendUserId: string)` → `void`
-- `session.friends.requests(userId: string)` → `FriendRequests`
+- `session.friends.requests(userId: string)` → `FriendRequestsRes`
 - `session.friends.sendRequest(userId: string, toUserId: string)` → `string`
 - `session.friends.resolve(userId: string, requestId: string, decision: FriendDecision)` → `void`
 - `session.friends.createInvite(userId: string)` → `FriendInviteRes`
