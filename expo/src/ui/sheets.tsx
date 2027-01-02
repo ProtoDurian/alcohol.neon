@@ -146,16 +146,8 @@ function Surface({ layer, toast, remove }: { layer: Layer; toast: ReactNode; rem
             >
               {dismissible && (
                 <GestureDetector gesture={drag}>
-                  <View style={{ height: 48, alignItems: 'center', justifyContent: 'center' }}>
-                    <View
-                      style={{
-                        width: 32,
-                        height: 4,
-                        borderRadius: 2,
-                        backgroundColor: p.muted,
-                        opacity: darkHandle ? 1 : 0.4,
-                      }}
-                    />
+                  <View>
+                    <SheetHandle dark={darkHandle} />
                   </View>
                 </GestureDetector>
               )}
@@ -166,6 +158,15 @@ function Surface({ layer, toast, remove }: { layer: Layer; toast: ReactNode; rem
         {toast}
       </GestureHandlerRootView>
     </Modal>
+  );
+}
+/** Flutter's own handle. Android's sheets have none, and the iPhone's takes no room. */
+export function SheetHandle({ dark }: { dark?: boolean }) {
+  const p = usePaper();
+  return (
+    <View style={{ height: 48, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: p.muted, opacity: dark ? 1 : 0.4 }} />
+    </View>
   );
 }
 export function SheetHost({ children }: { children: ReactNode }) {

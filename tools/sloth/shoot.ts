@@ -71,7 +71,14 @@ const server = Bun.serve({
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME ?? Bun.which('google-chrome') ?? '',
   env: { ...process.env, TZ: 'Asia/Singapore' },
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars'],
+  args: [
+    '--no-sandbox',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--hide-scrollbars',
+    // Painted by the software GPU, a part of a page with many layers stays out of the picture.
+    '--disable-gpu-rasterization',
+  ],
 });
 const frame = 1000 / 60;
 async function shoot(page: Page, scene: Scene, dark: boolean) {

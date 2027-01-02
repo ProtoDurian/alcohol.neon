@@ -13,7 +13,7 @@ import { startDeviceServices } from '../src/services/deviceServices';
 import { SessionProvider, useSession } from '../src/session/hooks';
 import { firstScreen } from '../src/startup';
 import { loadAppearance, usePaper } from '../src/theme';
-import { SheetHost, sheetPages, useScreenLifetime, useSheets } from '../src/ui';
+import { SheetHandle, SheetHost, sheetPages, useScreenLifetime, useSheets } from '../src/ui';
 import { Login, useLogin } from '../src/ui/login';
 
 ErrorLog.init(
@@ -22,11 +22,11 @@ ErrorLog.init(
 );
 
 const paperSheets = ['day', 'visit'];
-const fitted = [...paperSheets, 'stake', 'activity-chooser'];
-const sheetOptions = (name: string) => ({
+const sheetOptions = (name: string, paper?: string) => ({
   presentation: 'formSheet' as const,
-  sheetAllowedDetents: fitted.includes(name) ? ('fitToContents' as const) : [0.5, 1],
-  sheetGrabberVisible: !paperSheets.includes(name),
+  sheetAllowedDetents: 'fitToContents' as const,
+  sheetGrabberVisible: false,
+  ...(!paperSheets.includes(name) && { contentStyle: { backgroundColor: paper } }),
   // These draw their own paper, with room over it; Android's sheet under it must not show.
   ...(paperSheets.includes(name) &&
     Platform.OS === 'android' && {
@@ -85,8 +85,9 @@ function Routes() {
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.background } }}
         screenLayout={({ route, children }) => (
-          // A sheet as high as its contents takes its height from them.
-          <View style={fitted.includes(route.name) ? undefined : { flex: 1 }} onLayout={firstScreen}>
+          // A sheet takes its height from its contents.
+          <View style={sheetPages.includes(route.name) ? undefined : { flex: 1 }} onLayout={firstScreen}>
+            {sheetPages.includes(route.name) && !paperSheets.includes(route.name) && <SheetHandle />}
             {Platform.OS === 'ios' && ownArea.includes(route.name) ? (
               <SafeAreaProvider>{children}</SafeAreaProvider>
             ) : (
@@ -110,7 +111,7 @@ function Routes() {
             />
           ))}
           {sheetPages.map(name => (
-            <Stack.Screen key={name} name={name} options={sheetOptions(name)} />
+            <Stack.Screen key={name} name={name} options={sheetOptions(name, p.glass)} />
           ))}
         </Stack.Protected>
         <Stack.Protected guard={!ready}>

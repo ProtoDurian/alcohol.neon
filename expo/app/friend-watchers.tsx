@@ -1,4 +1,3 @@
-import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +14,6 @@ export default function FriendWatchers() {
   if (!asked) return null;
   return (
     <View style={{ paddingHorizontal: 18, paddingBottom: 18 + bottom }}>
-      <Stack.Screen options={{ sheetAllowedDetents: 'fitToContents' }} />
       <FriendPicker
         sheet
         load={asked.load}

@@ -56,7 +56,7 @@ import { VisitSheet } from '../../expo/src/features/visit/VisitSheet';
 import { SessionProvider, useSession } from '../../expo/src/session/hooks';
 import { setTimezoneReader } from '../../expo/src/session/timezone';
 import { usePaper } from '../../expo/src/theme';
-import { type Navigation, SheetHost, type Sheets, useNavigation, useSheets } from '../../expo/src/ui';
+import { type Navigation, SheetHandle, SheetHost, type Sheets, useNavigation, useSheets } from '../../expo/src/ui';
 import { DebtBadge } from '../../expo/src/ui/debtBadge';
 import { HomeBar } from '../../expo/src/ui/HomeBar';
 import { Login } from '../../expo/src/ui/login';
@@ -198,7 +198,10 @@ let tools: { nav: Navigation; sheets: Sheets; billing: () => Promise<Subscriptio
 const tabs = ['today', 'friends', 'me'];
 
 // Android's bottom sheet: a dimmed page, and the sheet at its content's height. It adds no room of its own.
-function Sheet({ children }: { children: ReactNode }) {
+function Sheet({ own, children }: { own: boolean; children: ReactNode }) {
+  const p = usePaper();
+  // expo/app/_layout.tsx gives the others their paper and their handle.
+  const paper = { backgroundColor: p.glass, borderTopLeftRadius: 28, borderTopRightRadius: 28 };
   return (
     <View
       style={{
@@ -208,7 +211,10 @@ function Sheet({ children }: { children: ReactNode }) {
         backgroundColor: '#0000008a',
       }}
     >
-      <View>{children}</View>
+      <View style={own ? undefined : paper}>
+        {!own && <SheetHandle />}
+        {children}
+      </View>
     </View>
   );
 }
@@ -337,7 +343,7 @@ function Open({ scene }: { scene: Scene }) {
     layers.push({
       name: route.name,
       route,
-      view: sheets[route.name] ? <Sheet>{screen}</Sheet> : screen,
+      view: sheets[route.name] ? <Sheet own={route.name === 'day' || route.name === 'visit'}>{screen}</Sheet> : screen,
     });
   }
   if (!home && !opened) return null;
