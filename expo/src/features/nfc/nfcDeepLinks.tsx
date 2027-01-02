@@ -28,7 +28,7 @@ export function NfcTapListener({ ready }: { ready: boolean }) {
   }, [links]);
   useEffect(() => {
     if (!ready || navigating.current) return;
-    if (!revision && !links.hasQuest && !links.pendingTagId && !links.pendingInviteCode) return;
+    if (!revision && !links.pendingToday && !links.pendingTagId && !links.pendingInviteCode) return;
     const target = links.consumeDestination();
     if (!target) return;
     if (target.screen === 'today') {

@@ -97,7 +97,7 @@ test('invite hosts, case and widget links', () => {
     'app://quest?code=x',
   ])
     links.receive(url);
-  expect(links.hasQuest).toBeFalse();
+  expect(links.pendingToday).toBeFalse();
   expect(links.pendingTagId).toBeNull();
   expect(links.pendingInviteCode).toBeNull();
   for (const host of ['tag.test', 'invite.test']) {
@@ -106,53 +106,15 @@ test('invite hosts, case and widget links', () => {
     expect(links.pendingInviteCode).toBeNull();
     links.receive(`https://${host}/c/k7Pq2XwT9a`);
     expect(links.pendingInviteCode).toBeNull();
-    expect(links.consumeQuest()).toEqual({ code: 'k7Pq2XwT9a', id: null });
-    expect(links.hasQuest).toBeFalse();
+    expect(links.consumeDestination()).toEqual({ screen: 'today' });
+    expect(links.pendingToday).toBeFalse();
   }
   links.receive('app://quest?code=k7Pq2XwT9a');
-  expect(links.consumeQuest()).toEqual({ code: 'k7Pq2XwT9a', id: null });
+  expect(links.consumeDestination()).toEqual({ screen: 'today' });
   links.receive('app://quest?id=q1');
-  expect(links.consumeQuest()).toEqual({ code: null, id: 'q1' });
+  expect(links.consumeDestination()).toEqual({ screen: 'today' });
   links.receive('app://scan?v=v1');
   expect(links.consumeScan()).toBe('v1');
-});
-test('cold quest waits for switch, off drops links, tags still work', () => {
-  let notify = () => {};
-  const feature = {
-    known: false,
-    value: false,
-    subscribe: (fn: () => void) => {
-      notify = fn;
-      return () => {};
-    },
-  };
-  const links = new NfcDeepLinkService(base, undefined, feature);
-  const answer = (value: boolean) => {
-    feature.known = true;
-    feature.value = value;
-    notify();
-  };
-  links.receive('https://tag.test/c/k7Pq2XwT9a');
-  expect(links.hasQuest).toBeFalse();
-  expect(links.consumeQuest()).toEqual({ code: null, id: null });
-  answer(true);
-  expect(links.hasQuest).toBeTrue();
-  expect(links.consumeQuest()).toEqual({ code: 'k7Pq2XwT9a', id: null });
-  links.receive('app://quest?id=q1');
-  answer(false);
-  expect(links.hasQuest).toBeFalse();
-  links.receive('https://tag.test/c/k7Pq2XwT9a');
-  links.receive('app://quest?id=q1');
-  links.receive(base + id);
-  expect(links.pendingTagId).toBe(id);
-  answer(true);
-  expect(links.hasQuest).toBeFalse();
-  feature.known = false;
-  links.receive('app://quest?id=q1');
-  answer(false);
-  answer(true);
-  expect(links.hasQuest).toBeFalse();
-  links.dispose();
 });
 test('server date is dd-MM-yyyy, including Sunday and malformed dates', () => {
   expect(scheduledOnDate(['Saturday'], '11-07-2026')).toBeTrue();

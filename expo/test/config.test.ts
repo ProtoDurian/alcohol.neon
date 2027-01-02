@@ -34,8 +34,8 @@ test('overrides persist and an empty resource means no resource', async () => {
   expect((await DevOverrides.load()).isEmpty).toBeTrue();
 });
 test('a failed refresh keeps a saved answer, a missing feature turns it off', async () => {
-  let raw: string | null = JSON.stringify({ quests: true });
-  const feature = new FeatureSwitch('quests', {
+  let raw: string | null = JSON.stringify({ stakes: true });
+  const feature = new FeatureSwitch('stakes', {
     read: async () => raw,
     write: async (_, value) => {
       raw = value;
@@ -59,5 +59,5 @@ test('a failed refresh keeps a saved answer, a missing feature turns it off', as
   expect(feature.value).toBeTrue();
   expect(await feature.refresh(api(404))).toBeFalse();
   expect(calls).toBe(2);
-  expect(raw).toBe('{"quests":false}');
+  expect(raw).toBe('{"stakes":false}');
 });

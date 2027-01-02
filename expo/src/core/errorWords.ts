@@ -181,8 +181,6 @@ function entry(p: Problem, { thing, name, planName, stakes = StakesFeature.value
   const reason = data.reason;
   const it = thing ?? 'item';
   const fields = Object.keys(p.errors ?? {}).length > 0;
-  if (p.code === 'strava_not_allowed' && reason === 'quest')
-    return { scenario: 'notNow', headline: 'Strava is off in this quest', line: 'You can tick by hand.' };
   if (p.code === 'nudge_not_allowed' && reason === 'done')
     return { scenario: 'alreadyDone', headline: 'They’re already done', line: 'No nudge needed.' };
   if (p.code === 'account_deletion_blocked' && !stakes)
@@ -259,8 +257,6 @@ function entry(p: Problem, { thing, name, planName, stakes = StakesFeature.value
       return _gone(it);
     case 'invite_expired':
       return { scenario: 'gone', headline: 'This link has expired', line: 'Ask your friend for a new one.' };
-    case 'quest_ended':
-      return { scenario: 'gone', headline: 'This quest has ended' };
     case 'validation_error':
       // Fields to mark: the person can fix it. None: an app bug.
       return fields ? { scenario: 'fix' } : { scenario: 'unknown' };
@@ -286,14 +282,6 @@ function entry(p: Problem, { thing, name, planName, stakes = StakesFeature.value
       return { scenario: 'notNow', headline: 'That day is closed', line: 'It can’t be changed now.' };
     case 'completion_not_undoable':
       return { scenario: 'notNow', headline: 'This tick can’t be undone' };
-    case 'quest_locked':
-      return { scenario: 'notNow', headline: 'The quest has started', line: 'Goal and length stay the same now.' };
-    case 'quest_full':
-      return { scenario: 'notNow', headline: 'This quest is full', line: 'Ask your friend to start another.' };
-    case 'challenge_habit_locked':
-      return { scenario: 'notNow', headline: 'This habit is part of a quest', line: 'Leave the quest to remove it.' };
-    case 'not_host':
-      return { scenario: 'notNow', headline: 'Only the host can do this' };
     case 'friend_request_wrong_role':
     case 'unauthorized':
       return _forbidden;

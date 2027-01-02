@@ -4,7 +4,7 @@ Paths below start in `expo/src/`. Use `import type` for types.
 
 - `session/hooks` exports `useSession(): SessionController`. Call in a screen below `SessionProvider`. Changes redraw the screen.
 - `session/hooks` exports `SessionProvider` with props `{login: ReturnType<typeof useAuth>, children: ReactNode}`. Wrap the app once with the same login as `SignIn`. It starts the session on sign-in.
-- `session/hooks` exports `useFeatures(): {stakes:boolean, quests:boolean, stakesKnown:boolean, questsKnown:boolean}`.
+- `session/hooks` exports `useFeatures(): {stakes:boolean, stakesKnown:boolean}`.
 - `auth/SignIn` exports `useAuth()` and `SignIn({login})`. Use one login at the root.
 - `session/controller` exports `SessionController`. The fields and methods below are on the object returned by `useSession()`.
 - `session.phase` is `'idle' | 'bootstrapping' | 'ready' | 'error'`. A cached launch can be ready while refreshing.
@@ -36,7 +36,7 @@ Paths below start in `expo/src/`. Use `import type` for types.
 - `config/appConfig` exports `AppConfig.current` with `landscape` (lapras, pichu, pikachu, raichu), `zincBaseUrl`, `logtoEndpoint`, `logtoAppId`, `zincResource`, `airwallexEnv`, `nfcTagBaseUrl`, `inviteLinkBaseUrl`, `redirectUri`, `revenueCatAppleKey`, `revenueCatGoogleKey`, `googleServerClientId` as strings.
 - `AppConfig.current` also has `socialSignIn:boolean`, `scopes:string[]`, `apiResources:string[]`, `socialConnectorIds:Record<string,string>`, `firebase:FirebaseConfig|null`.
 - `config/devOverrides` exports `DevOverrides` with `new DevOverrides(landscape?:string|null, fields?:Record<string,string>)`, `isEmpty`, `save()`, static `load()` and `clear()`. Changes apply at next launch.
-- `config/features` exports `StakesFeature` and `QuestsFeature` with `value`, `known`, `answer(on:boolean)`, `load()` and `refresh(api:ApiClient)`. Also exports `NoStakeWords` with the Flutter keys.
+- `config/features` exports `StakesFeature` with `value`, `known`, `answer(on:boolean)`, `load()` and `refresh(api:ApiClient)`. Also exports `NoStakeWords` with the Flutter keys.
 - `core/dateFormat` exports `formatStandardDate(date:Date): string`, `tryParseStandardDate(value?:string|null): Date|null`.
 - `core/iso3166` exports `iso3166Alpha3ToAlpha2`.
 - `core/launchTimeline` exports `LaunchTimeline.start()`, `mark(label)`, `todayShown(how)`, `elapsedMs`.
@@ -98,24 +98,6 @@ Use these calls on the session. Each returns a promise of Result with the value 
 - `session.proofs.bind(userId: string, habitId: string, options: { pluginKey: string, settings: string })` → `ProofBindingRes`
 - `session.proofs.unbind(userId: string, habitId: string)` → `void`
 - `session.protections.balance(userId: string)` → `ProtectionBalanceRes`
-- `session.quests.list(userId: string)` → `ChallengeRes[]`
-- `session.quests.get(userId: string, id: string)` → `ChallengeRes`
-- `session.quests.create(userId: string, req: CreateChallengeReq)` → `ChallengeRes`
-- `session.quests.update(userId: string, id: string, req: UpdateChallengeReq)` → `ChallengeRes`
-- `session.quests.updateMe(userId: string, id: string, req: UpdateMeReq)` → `ChallengeRes`
-- `session.quests.history(userId: string, id: string)` → `HistoryRes`
-- `session.quests.link(userId: string, id: string)` → `LinkRes`
-- `session.quests.letIn(userId: string, id: string, asker: string)` → `ChallengeRes`
-- `session.quests.notNow(userId: string, id: string, asker: string)` → `ChallengeRes`
-- `session.quests.leave(userId: string, id: string)` → `void`
-- `session.quests.cancel(userId: string, id: string)` → `void`
-- `session.quests.goAgain(userId: string, id: string)` → `GoAgainRes`
-- `session.quests.nudge(userId: string, id: string, target: string)` → `NudgeRes`
-- `session.quests.preview(userId: string, code: string)` → `JoinPreviewRes`
-- `session.quests.join(userId: string, req: JoinReq)` → `JoinRes`
-- `session.quests.askFriends(userId: string, id: string, ids: string[])` → `number`
-- `session.quests.asks(userId: string)` → `QuestAskRes[]`
-- `session.quests.notNowAsk(userId: string, askId: string)` → `void`
 - `session.strava.connectUrl(userId: string)` → `StravaConnectUrlRes`
 - `session.strava.status(userId: string)` → `StravaConnectionRes`
 - `session.strava.disconnect(userId: string)` → `void`

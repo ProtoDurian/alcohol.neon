@@ -7,7 +7,7 @@ export class FeatureSwitch {
   private current = false;
   private answered = false;
   constructor(
-    readonly name: 'stakes' | 'quests',
+    readonly name: 'stakes',
     private storage: Storage = files,
   ) {}
   get known() {
@@ -53,7 +53,6 @@ export class FeatureSwitch {
   }
 }
 export const StakesFeature = new FeatureSwitch('stakes');
-export const QuestsFeature = new FeatureSwitch('quests');
 // fallow-ignore-next-line unused-export
 export const NoStakeWords = {
   accountability: 'Accountability',

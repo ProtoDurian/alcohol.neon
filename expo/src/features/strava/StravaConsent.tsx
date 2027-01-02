@@ -40,7 +40,7 @@ export default function StravaConsent() {
         />
         <GlassRow
           title="What friends see"
-          subtitle="Nothing from Strava. Friends you tell about a habit only hear that you missed it. In a quest they see only Done or Not yet, and only if you say yes."
+          subtitle="Nothing from Strava. Friends you tell about a habit only hear that you missed it."
         />
         <GlassRow
           title="Disconnect any time"
