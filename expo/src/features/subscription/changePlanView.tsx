@@ -62,8 +62,8 @@ export function ChangePlanView({
     <GlassPage
       title="Change plan"
       dock={
-        <View style={{ gap: 10 }}>
-          <Text style={{ textAlign: 'center', fontSize: 15, lineHeight: 21, color: p.ink }}>
+        <View>
+          <Text style={{ marginBottom: 10, textAlign: 'center', fontSize: 15, lineHeight: 21, color: p.ink }}>
             {up ? `${next} costs ` : `${next} starts on ${when}. It costs `}
             <Text style={{ fontWeight: '700' }}>{price ?? '…'} a month</Text>
             {up ? '. It' : ' and'} renews each month until you cancel. Cancel in {c.ios ? 'App Store' : 'Google Play'}{' '}
@@ -88,22 +88,34 @@ export function ChangePlanView({
       />
       <CompareCard plans={c.paidPlans} lit={to.key} />
       {(up || over || lose) && (
-        <PlanPanel>
-          {up && <PlanFact title="Starts right away" subtitle={`${c.company} shows today’s charge before you pay`} />}
-          {bonus > 0 && <PlanFact title={`+${bonus} freeze${bonus === 1 ? '' : 's'} on your first upgrade`} />}
-          {over && (
-            <PlanFact
-              title={`You can keep ${preview.habitsMax} habits`}
-              subtitle={`You have ${preview.habits?.length}. You choose which ones.`}
-            />
-          )}
-          {lose && (
-            <PlanFact
-              title={`You can hold ${cap} freeze${cap === 1 ? '' : 's'}`}
-              subtitle={`You have ${freezes}. You lose ${freezes - cap}.`}
-            />
-          )}
-        </PlanPanel>
+        <View style={{ marginTop: 12 }}>
+          <PlanPanel>
+            {up && (
+              <PlanFact
+                icon="clockRound"
+                title="Starts right away"
+                subtitle={`${c.company} shows today’s charge before you pay`}
+              />
+            )}
+            {bonus > 0 && (
+              <PlanFact icon="snowRound" title={`+${bonus} freeze${bonus === 1 ? '' : 's'} on your first upgrade`} />
+            )}
+            {over && (
+              <PlanFact
+                icon="taskRound"
+                title={`You can keep ${preview.habitsMax} habits`}
+                subtitle={`You have ${preview.habits?.length}. You choose which ones.`}
+              />
+            )}
+            {lose && (
+              <PlanFact
+                icon="snowRound"
+                title={`You can hold ${cap} freeze${cap === 1 ? '' : 's'}`}
+                subtitle={`You have ${freezes}. You lose ${freezes - cap}.`}
+              />
+            )}
+          </PlanPanel>
+        </View>
       )}
     </GlassPage>
   );

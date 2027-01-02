@@ -1,19 +1,22 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Image, Linking, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../../session/hooks';
-import { hand, usePaper } from '../../theme';
+import { hand, textTheme, usePaper } from '../../theme';
 import {
   AmbientBackdrop,
   Glass,
   GlassBanner,
   GlassIconButton,
   GlassTextButton,
+  isCupertino,
+  PageBack,
   PaperCard,
   useNavigation,
   useSheets,
 } from '../../ui';
 import { wispPicture } from '../../ui/art';
+import { Icon } from '../profile/icons';
 export type WispPose = 'cheer' | 'hello' | 'nap' | 'puzzled' | 'search' | 'sit' | 'wave';
 export function WispPicture({ pose, height = 200 }: { pose: WispPose; height?: number }) {
   return <Image accessible={false} source={wispPicture(pose)} resizeMode="contain" style={{ width: '100%', height }} />;
@@ -51,45 +54,76 @@ export function BillingMessagePage({
   actions?: ReactNode;
 }) {
   const p = usePaper(),
-    nav = useNavigation();
+    nav = useNavigation(),
+    { top } = useSafeAreaInsets();
   return (
     <AmbientBackdrop>
       <SafeAreaView style={{ flex: 1 }}>
         {back && (
-          <View style={{ padding: 16, alignItems: 'flex-start' }}>
-            <GlassIconButton
-              label="Back"
-              icon={<Text style={{ fontSize: 24, color: p.ink }}>‹</Text>}
-              onTap={() => nav.pop()}
-            />
+          <View
+            style={{ position: 'absolute', top, left: isCupertino() ? 16 : 4, height: 56, justifyContent: 'center' }}
+          >
+            <PageBack onTap={() => nav.pop()} />
           </View>
         )}
         <ScrollView
+          style={{ marginTop: 56 }}
           contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16, paddingBottom: 24 }}
         >
-          <View style={{ marginBottom: wisp === 'nap' ? -20 : -14, zIndex: 1 }}>
+          {/* He stands behind the card's top edge. */}
+          <View style={{ marginBottom: wisp === 'nap' ? -20 : -14 }}>
             <WispPicture pose={wisp} height={wisp === 'nap' ? 150 : 200} />
           </View>
-          <Glass radius={28} padding={20}>
-            <View style={{ gap: 10, paddingTop: 10 }}>
+          <Glass radius={28}>
+            <View style={{ gap: 8, paddingHorizontal: 20, paddingTop: 30, paddingBottom: 14 }}>
               <Text
                 style={[
-                  { fontSize: 23, textAlign: 'center', fontWeight: '700', color: p.ink },
-                  happy && { ...hand, fontSize: 36 },
+                  {
+                    fontSize: 23,
+                    lineHeight: 27.6,
+                    letterSpacing: -0.4,
+                    textAlign: 'center',
+                    fontWeight: '700',
+                    color: p.ink,
+                  },
+                  happy && { ...hand, fontSize: 36, lineHeight: 37.8 },
                 ]}
               >
                 {title}
               </Text>
-              <Text style={{ fontSize: 17, textAlign: 'center', color: p.muted }}>{body}</Text>
-              {busy && <ActivityIndicator color={p.accent} />}
-              {ticks.map(tick => (
-                <Text key={tick} style={{ color: p.ink, fontSize: 16, paddingVertical: 5 }}>
-                  <Text style={{ color: p.accent }}>✓ </Text>
-                  {tick}
-                </Text>
-              ))}
-              {note && <Text style={{ textAlign: 'center', color: p.ink }}>{note}</Text>}
-              {actions && <View style={{ marginTop: 8 }}>{actions}</View>}
+              <Text
+                style={{ fontSize: 17, lineHeight: 25.5, letterSpacing: -0.2, textAlign: 'center', color: p.muted }}
+              >
+                {body}
+              </Text>
+              {busy && (
+                <View style={{ height: 26, marginTop: 4, marginBottom: 8, justifyContent: 'center' }}>
+                  <ActivityIndicator color={p.accent} size={26} />
+                </View>
+              )}
+              {ticks.length > 0 && (
+                <View style={{ marginTop: 6 }}>
+                  {ticks.map(tick => (
+                    <View
+                      key={tick}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 12,
+                        paddingHorizontal: 6,
+                        paddingVertical: 9,
+                      }}
+                    >
+                      <Icon name="checkRound" size={22} color={p.accent} />
+                      <Text style={[textTheme.bodyMedium, { flex: 1, color: p.ink }]}>{tick}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {note && (
+                <Text style={[textTheme.bodyMedium, { marginTop: 2, textAlign: 'center', color: p.ink }]}>{note}</Text>
+              )}
+              {actions && <View style={{ marginTop: 10 }}>{actions}</View>}
             </View>
           </Glass>
         </ScrollView>
@@ -177,7 +211,7 @@ export function LegalLinks({ onRestore }: { onRestore?: () => void }) {
             accessibilityRole="link"
             accessibilityLabel={hint}
             onPress={onTap}
-            style={{ color: p.muted, padding: 12, fontSize: 14 }}
+            style={{ color: p.muted, paddingVertical: 12, paddingHorizontal: 10, fontSize: 14, lineHeight: 20 }}
           >
             {label}
           </Text>

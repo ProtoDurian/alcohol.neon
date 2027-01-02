@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   interpolateColor,
@@ -7,10 +7,13 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { PlanRes } from '../../api/zinc';
 import { glassMotion, hand, usePaper } from '../../theme';
+import { alpha } from '../../theme/tokens';
 import { PaperCard, Pressable, useReducedMotion, Wisp, type WispClip } from '../../ui';
+import { useSheetInk } from '../../ui/DaySheet';
+import { Icon } from '../profile/icons';
 import { compareRows } from './planPerks';
 import { tierLabel } from './tier';
 
@@ -33,6 +36,16 @@ function HandTick({ size }: { size: number }) {
   );
 }
 
+/** Under a perk: dashes of 4.5 that take no room, as Flutter paints them. */
+function Dashes() {
+  const p = usePaper();
+  return (
+    <Svg width="100%" height={1.5} style={{ position: 'absolute', bottom: 0, left: 0 }}>
+      <Line x1={0} x2="100%" y1={0.75} y2={0.75} stroke={p.separator} strokeWidth={1.5} strokeDasharray="4.5 4.5" />
+    </Svg>
+  );
+}
+
 export function PlanNote({
   tier,
   title,
@@ -46,31 +59,36 @@ export function PlanNote({
   perks?: string[];
   ps?: string | null;
 }) {
-  const p = usePaper();
+  const p = usePaper(),
+    { low } = useSheetInk();
   return (
     <View style={{ paddingTop: 84 }}>
-      <PaperCard padding={20} color={p.glass} radius={5} style={{ paddingTop: 24, borderBottomRightRadius: 26 }}>
-        <Text style={{ ...hand, fontSize: 34, color: p.ink }}>{title}</Text>
-        {line && <Text style={{ color: p.muted, fontSize: 15 }}>{line}</Text>}
-        <View style={{ marginTop: 12 }}>
+      <PaperCard
+        padding={20}
+        color={p.glass}
+        radius={5}
+        style={{ paddingTop: 24, borderTopWidth: 0, borderBottomRightRadius: 26, boxShadow: low }}
+      >
+        <Text style={{ ...hand, fontSize: 34, lineHeight: 37.4, color: p.ink }}>{title}</Text>
+        {line && <Text style={{ color: p.muted, fontSize: 15, lineHeight: 21 }}>{line}</Text>}
+        <View style={{ marginTop: perks.length ? 12 : 0 }}>
           {perks.map(perk => (
             <View
               key={perk}
               style={{
                 flexDirection: 'row',
+                alignItems: 'center',
                 gap: 12,
                 paddingVertical: 7,
-                borderBottomWidth: 1.5,
-                borderStyle: 'dashed',
-                borderColor: p.separator,
               }}
             >
+              <Dashes />
               <HandTick size={22} />
-              <Text style={{ ...hand, fontSize: 25, color: p.ink, flex: 1 }}>{perk}</Text>
+              <Text style={{ ...hand, fontSize: 25, lineHeight: 27.5, color: p.ink, flex: 1 }}>{perk}</Text>
             </View>
           ))}
         </View>
-        {ps && <Text style={{ ...hand, fontSize: 22, color: p.link, marginTop: 14 }}>{ps}</Text>}
+        {ps && <Text style={{ ...hand, fontSize: 22, lineHeight: 24.2, color: p.link, marginTop: 14 }}>{ps}</Text>}
       </PaperCard>
       <View pointerEvents="none" style={{ position: 'absolute', left: 44, top: 109 - (220 * 540) / 860 }}>
         <Wisp clip={planClip(tier)} width={220} />
@@ -128,20 +146,29 @@ export function PlanCards({ plans, lit, mine, lead, price, onSelect }: PlanCards
           on = key === lit;
         return (
           <View key={key} style={{ flex: 1 }}>
-            <View style={{ height: 84, justifyContent: 'flex-end', padding: 6 }}>
-              {!on && lead && <Text style={{ color: p.muted, fontSize: 16 }}>{lead}</Text>}
+            <View style={{ height: 84, justifyContent: 'flex-end', paddingHorizontal: 6, paddingBottom: 10 }}>
+              {!on && lead && <Text style={{ color: p.muted, fontSize: 16, lineHeight: 20.8 }}>{lead}</Text>}
             </View>
             <Pressable label={tierLabel(key)} onTap={onSelect ? () => onSelect(key) : undefined} style={{ flex: 1 }}>
               <PlanCardFrame on={on}>
-                <Text style={{ ...hand, fontSize: 27, color: p.ink }}>{tierLabel(key)}</Text>
-                {price && <Text style={{ fontSize: 22, fontWeight: '700', color: p.ink }}>{price(plan) ?? '…'}</Text>}
+                <Text style={{ ...hand, fontSize: 27, lineHeight: 29.7, color: p.ink }}>{tierLabel(key)}</Text>
+                {price && (
+                  <Text
+                    style={{ fontSize: 22, lineHeight: 28.6, letterSpacing: -0.5, fontWeight: '700', color: p.ink }}
+                  >
+                    {price(plan) ?? '…'}
+                  </Text>
+                )}
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
-                  {price && <Text style={{ fontSize: 14, color: p.muted }}>a month</Text>}
+                  {price && <Text style={{ fontSize: 14, lineHeight: 20, color: p.muted }}>a month</Text>}
                   {key === mine && (
                     <Text
                       style={{
-                        color: p.accent,
-                        fontWeight: '700',
+                        color: p.link,
+                        fontSize: 13,
+                        lineHeight: 18.6,
+                        fontWeight: '600',
+                        marginTop: price ? 0 : 6,
                         backgroundColor: p.dark ? '#215078' : '#d4efff',
                         borderRadius: 7,
                         paddingHorizontal: 8,
@@ -196,20 +223,25 @@ export function CompareCard({ plans, lit, why }: { plans: PlanRes[]; lit?: strin
     ...compareRows(plans),
   ];
   return (
-    <PaperCard style={{ overflow: 'hidden' }}>
+    <PlanPanel>
       {rows.map(row => (
         <View
           key={row.key}
-          style={{ flexDirection: 'row', borderTopWidth: row.key === 'header' ? 0 : 0.5, borderColor: p.separator }}
+          style={{ flexDirection: 'row', alignItems: 'center', height: row.key === 'header' ? 44 : 37 }}
         >
+          {row.key !== 'header' && (
+            <View
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 0.5, backgroundColor: p.separator }}
+            />
+          )}
           <Text
             style={{
               flex: 1,
               paddingLeft: 14,
               color: p.ink,
               fontWeight: why === row.key ? '700' : '400',
-              paddingVertical: 9,
               fontSize: 15,
+              lineHeight: 18,
             }}
           >
             {row.label}
@@ -219,10 +251,10 @@ export function CompareCard({ plans, lit, why }: { plans: PlanRes[]; lit?: strin
               key={plans[i].key ?? i}
               style={{
                 width: plans.length < 3 ? 86 : i === plans.length - 1 ? 76 : 60,
-                minHeight: row.key === 'header' ? 44 : 37,
+                height: '100%',
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: plans[i].key === lit ? p.highlight : undefined,
+                backgroundColor: plans[i].key === lit ? alpha(p.pop, 0.42) : undefined,
               }}
             >
               {value === true ? (
@@ -233,7 +265,7 @@ export function CompareCard({ plans, lit, why }: { plans: PlanRes[]; lit?: strin
                     textAlign: 'center',
                     color: row.key === 'header' && plans[i].key !== lit ? p.muted : p.ink,
                     fontWeight: plans[i].key === lit ? '700' : row.key === 'header' ? '600' : '400',
-                    fontSize: 14,
+                    fontSize: row.key === 'header' ? 14 : 15,
                   }}
                 >
                   {value === false ? '–' : value}
@@ -243,18 +275,66 @@ export function CompareCard({ plans, lit, why }: { plans: PlanRes[]; lit?: strin
           ))}
         </View>
       ))}
-    </PaperCard>
+    </PlanPanel>
   );
 }
-export function PlanPanel({ children }: { children: ReactNode }) {
-  return <PaperCard padding={14}>{children}</PaperCard>;
+/** A raised card. Flutter draws its shadow under the see-through paper too, so the middle is a little darker. */
+export function PlanPanel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const p = usePaper(),
+    { card } = useSheetInk();
+  const shade = p.dark ? '#00000099' : '#14304a38';
+  return (
+    <View style={{ borderRadius: 22, boxShadow: card }}>
+      <View style={{ borderRadius: 22, overflow: 'hidden' }}>
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { margin: 16, backgroundColor: shade, boxShadow: `0px ${p.dark ? 6 : 5}px 16px 8px ${shade}` },
+          ]}
+        />
+        <View style={[{ backgroundColor: p.fill }, style]}>{children}</View>
+      </View>
+    </View>
+  );
 }
-export function PlanFact({ title, subtitle }: { title: string; subtitle?: string }) {
+export function PlanFact({
+  icon,
+  title,
+  subtitle,
+}: {
+  icon: 'clockRound' | 'snowRound' | 'taskRound';
+  title: string;
+  subtitle?: string;
+}) {
   const p = usePaper();
   return (
-    <View style={{ paddingVertical: 10 }}>
-      <Text style={{ fontSize: 17, color: p.ink, fontWeight: '500' }}>{title}</Text>
-      {subtitle && <Text style={{ color: p.muted }}>{subtitle}</Text>}
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        minHeight: 54,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+      }}
+    >
+      <View
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: 10,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: p.dark ? '#215078' : '#d4efff',
+        }}
+      >
+        <Icon name={icon} size={20} color={p.link} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 17, lineHeight: 22.1, color: p.ink, fontWeight: '500' }}>{title}</Text>
+        {subtitle && <Text style={{ fontSize: 14, lineHeight: 20, color: p.muted }}>{subtitle}</Text>}
+      </View>
     </View>
   );
 }

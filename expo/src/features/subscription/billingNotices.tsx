@@ -121,6 +121,7 @@ export class BillingNoticeMemory {
 }
 export function BillingNotices({ controller }: { controller?: SubscriptionController | null }) {
   const { useEffect, useState } = require('react') as typeof import('react');
+  const { View } = require('react-native') as typeof import('react-native');
   const { useNavigation, useSheets, PaperButton } = require('../../ui') as typeof import('../../ui');
   const { useSubscriptionController } =
     require('./subscriptionController') as typeof import('./subscriptionController');
@@ -166,16 +167,18 @@ export function BillingNotices({ controller }: { controller?: SubscriptionContro
   const memory: BillingNoticeMemory = c.memory;
   const until = s.graceEndsAt ?? s.accessEndsAt;
   return (
-    <StatusCard
-      warn
-      title="Payment failed"
-      body={`You have ${tierLabel(s.planTier ?? s.tier)}${until ? ` until ${dayMonth(until)}` : ''}.`}
-      onClose={() => {
-        void memory.closePaymentCard();
-        c.today.showing = false;
-        redraw(n => n + 1);
-      }}
-      action={<PaperButton label="Fix payment" onPressed={() => nav.push('subscription')} />}
-    />
+    <View style={{ paddingBottom: 10 }}>
+      <StatusCard
+        warn
+        title="Payment failed"
+        body={`You have ${tierLabel(s.planTier ?? s.tier)}${until ? ` until ${dayMonth(until)}` : ''}.`}
+        onClose={() => {
+          void memory.closePaymentCard();
+          c.today.showing = false;
+          redraw(n => n + 1);
+        }}
+        action={<PaperButton label="Fix payment" onPressed={() => nav.push('subscription')} />}
+      />
+    </View>
   );
 }

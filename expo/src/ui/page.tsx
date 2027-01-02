@@ -18,8 +18,35 @@ import { GlassIconButton, GlassTextButton } from './controls';
 import { BadgeDot } from './list';
 import { useNavigation } from './navigation';
 import { useModalClose } from './sheets';
-import { AmbientBackdrop, isCupertino, usePressScale, useTabTarget } from './surfaces';
+import { AmbientBackdrop, isCupertino, Pressable, usePressScale, useTabTarget } from './surfaces';
 import type { GlassPageProps, GlassTabBarProps } from './types';
+
+// Google's Material icons (Apache 2.0), the rounded ones Flutter uses.
+const marks = {
+  back: 'M18.98 11.02L7.83 11.02L12.70 6.14C13.08 5.72 13.08 5.11 12.70 4.69C12.33 4.31 11.67 4.31 11.30 4.69L4.69 11.30C4.31 11.67 4.31 12.33 4.69 12.70L11.30 19.31C11.67 19.69 12.33 19.69 12.70 19.31C13.08 18.89 13.08 18.28 12.70 17.86L7.83 12.98L18.98 12.98C19.55 12.98 20.02 12.56 20.02 12C20.02 11.44 19.55 11.02 18.98 11.02Z',
+  close:
+    'M18.28 5.72C17.91 5.30 17.30 5.30 16.88 5.72L12 10.59L7.13 5.72C6.70 5.30 6.09 5.30 5.72 5.72C5.30 6.09 5.30 6.70 5.72 7.13L10.59 12L5.72 16.88C5.30 17.30 5.30 17.91 5.72 18.28C6.09 18.70 6.70 18.70 7.13 18.28L12 13.41L16.88 18.28C17.30 18.70 17.91 18.70 18.28 18.28C18.70 17.91 18.70 17.30 18.28 16.88L13.41 12L18.28 7.13C18.70 6.75 18.70 6.09 18.28 5.72Z',
+  chevron:
+    'M14.72 6.70C14.30 6.33 13.69 6.33 13.31 6.70L8.72 11.30C8.30 11.67 8.30 12.33 8.72 12.70L13.31 17.30C13.69 17.67 14.30 17.67 14.72 17.30C15.09 16.92 15.09 16.27 14.72 15.89L10.83 12L14.72 8.11C15.09 7.73 15.09 7.08 14.72 6.70Z',
+};
+/** The way back: a plain arrow on Android, a round glass button on iPhone. */
+export function PageBack({ modal, onTap, scale }: { modal?: boolean; onTap: () => void; scale?: number }) {
+  const p = usePaper();
+  const ios = isCupertino();
+  const size = ios ? 26 : 24;
+  const label = modal ? 'Close' : 'Back';
+  const icon = (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path fill={p.ink} d={marks[modal ? 'close' : ios ? 'chevron' : 'back']} />
+    </Svg>
+  );
+  if (ios) return <GlassIconButton label={label} onTap={onTap} scale={scale} icon={icon} />;
+  return (
+    <Pressable label={label} onTap={onTap} scale={scale}>
+      <View style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
+    </Pressable>
+  );
+}
 
 export function GlassPage({
   title,
@@ -132,25 +159,9 @@ export function GlassPage({
             {ios && modal ? (
               <GlassTextButton label="Cancel" onPressed={close} scale={backScale} />
             ) : (
-              <GlassIconButton
-                label={modal ? 'Close' : 'Back'}
-                onTap={close}
-                scale={backScale}
-                icon={
-                  <Svg width={24} height={24}>
-                    <Path
-                      stroke={p.ink}
-                      strokeWidth={2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      fill="none"
-                      d={modal ? 'M6 6L18 18M18 6L6 18' : ios ? 'M15 4L7 12L15 20' : 'M20 12H4M12 4L4 12L12 20'}
-                    />
-                  </Svg>
-                }
-              />
+              <PageBack modal={modal} onTap={close} scale={backScale} />
             )}
-            <Animated.View style={[{ flex: 1, marginHorizontal: 16 }, folded]}>
+            <Animated.View style={[{ flex: 1, marginLeft: ios ? 16 : 20, marginRight: 16 }, folded]}>
               <Text
                 numberOfLines={1}
                 style={{

@@ -57,8 +57,8 @@ export function PlanPickerView({
     else setNotice(result);
   }
   const dock = plan && (
-    <View style={{ gap: 6 }}>
-      <Text style={{ textAlign: 'center', color: p.ink, fontSize: 15, lineHeight: 21 }}>
+    <View>
+      <Text style={{ marginBottom: 10, textAlign: 'center', color: p.ink, fontSize: 15, lineHeight: 21 }}>
         {dead ? (
           `We can’t show the ${name} price right now.`
         ) : (
@@ -69,7 +69,9 @@ export function PlanPickerView({
         )}
       </Text>
       {dead && c.showStoreErrors && c.pricesError && (
-        <Text style={{ fontSize: 13, color: p.muted, textAlign: 'center' }}>{c.pricesError}</Text>
+        <Text style={{ marginTop: -6, marginBottom: 10, fontSize: 13, color: p.muted, textAlign: 'center' }}>
+          {c.pricesError}
+        </Text>
       )}
       {dead ? (
         <PaperButton label="Reload prices" onPressed={() => c.loadPrices()} />
@@ -89,7 +91,9 @@ export function PlanPickerView({
           onPressed={price && actions.canBuy ? buy : undefined}
         />
       )}
-      {web && !dead && <Text style={{ textAlign: 'center', color: p.muted }}>Opens in your browser.</Text>}
+      {web && !dead && (
+        <Text style={{ marginTop: 6, textAlign: 'center', fontSize: 14, color: p.muted }}>Opens in your browser.</Text>
+      )}
       <BillingTextButton label="Stay on Free" onPressed={() => nav.pop(false)} />
       <LegalLinks onRestore={() => openRestore(nav, c)} />
     </View>
@@ -108,8 +112,8 @@ export function PlanPickerView({
       />
       <CompareCard plans={[...c.plans.filter(item => item.priceCents === 0), ...paid]} lit={plan?.key} why={why} />
       {email && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 }}>
-          <Text numberOfLines={1} style={{ flex: 1, color: p.muted }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingVertical: 10 }}>
+          <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, color: p.muted }}>
             LazyTax account: {email}
           </Text>
           <GlassTextButton label="Switch" onPressed={switchAccount} />
@@ -126,7 +130,8 @@ export function WebPlansView({ controller: c }: Props) {
     <GlassPage title="Plans" footer={<LegalLinks onRestore={() => openRestore(nav, c)} />}>
       <PlanCards plans={c.paidPlans} lit={mine} mine={mine} />
       <CompareCard plans={c.plans} lit={mine} />
-      <PlanPanel>
+      <View style={{ height: 14 }} />
+      <PlanPanel style={{ paddingHorizontal: 16, paddingVertical: 14 }}>
         <Text style={{ fontWeight: '700', fontSize: 17, color: p.ink }}>You subscribed on the web</Text>
         <Text style={{ fontSize: 16, color: p.ink }}>
           You can’t change plan here. Want another one? Cancel first. When {tierLabel(mine ?? '')} ends, you can pick a
