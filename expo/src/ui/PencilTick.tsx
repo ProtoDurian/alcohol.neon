@@ -1,5 +1,5 @@
-import { Canvas, Circle, Group, LinearGradient, Path, Shadow, vec } from '@shopify/react-native-skia';
-import { useEffect, useRef } from 'react';
+import { Canvas, Circle, Group, Image, LinearGradient, Path, Skia, vec } from '@shopify/react-native-skia';
+import { memo, useEffect, useRef } from 'react';
 import { Pressable } from 'react-native-gesture-handler';
 import {
   cancelAnimation,
@@ -12,14 +12,18 @@ import {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { circles, wash } from '../pencilPaths';
+import { circles, wash as washPath } from '../pencilPaths';
 import { useMotionEnabled } from './motion';
+import { usePencilPaper } from './pencilPaper';
 
-const mark = 'M4 13.5 C6 14.7 7.5 16.5 8.6 18.8 C11 12.5 14.5 8 20.5 4.5';
+const path = (d: string) => Skia.Path.MakeFromSVGString(d) ?? d;
+const mark = path('M4 13.5 C6 14.7 7.5 16.5 8.6 18.8 C11 12.5 14.5 8 20.5 4.5');
+const wash = path(washPath);
+const shapes = circles.map(pair => pair.map(path));
 const ease = Easing.bezierFn(0.25, 0.1, 0.25, 1);
 const growCurve = Easing.bezierFn(0.22, 1, 0.36, 1);
 const drawCurve = Easing.bezierFn(0.33, 1, 0.68, 1);
-const arc = 'M41.5 24 A17.5 17.5 0 0 1 23.489 41.493';
+const arc = path('M41.5 24 A17.5 17.5 0 0 1 23.489 41.493');
 
 type Props = {
   id?: string | null;
@@ -30,7 +34,8 @@ type Props = {
   dark: boolean;
   onPress: () => void;
 };
-export function PencilTick({ id, name, done, busy, still, dark, onPress }: Props) {
+export const PencilTick = memo(function PencilTick({ id, name, done, busy, still, dark, onPress }: Props) {
+  const paper = usePencilPaper(dark);
   const active = useMotionEnabled();
   const ink = useSharedValue(done ? 550 : 0);
   const wasDone = useRef(done);
@@ -63,20 +68,11 @@ export function PencilTick({ id, name, done, busy, still, dark, onPress }: Props
     { scale: 0.3 + 0.7 * growCurve(interpolate(ink.value, [120, 500], [0, 1], 'clamp')) },
   ]);
   const transform = useDerivedValue(() => [{ translateY: press.value }, { scale: 1 - 0.03 * press.value }]);
-  const shadow = useDerivedValue(() =>
-    dark ? `rgba(0,0,0,${0.5 * (1 - press.value)})` : `rgba(20,48,74,${0.28 * (1 - press.value)})`,
-  );
-  const highlight = useDerivedValue(() => `rgba(255,255,255,${(dark ? 0.12 : 1) * (1 - press.value)})`);
-  const shade = useDerivedValue(
-    () => `rgba(${dark ? '0,0,0' : '20,48,74'},${(dark ? 0.14 : 0.05) * (1 - press.value)})`,
-  );
-  const inset = useDerivedValue(() => `rgba(${dark ? '0,0,0' : '20,48,74'},${(dark ? 0.24 : 0.09) * press.value})`);
-  const washShade = useDerivedValue(() => `rgba(${dark ? '0,0,0' : '20,48,74'},${(dark ? 0.45 : 0.28) * fill.value})`);
-  const hairline = useDerivedValue(() => `rgba(20,48,74,${0.12 * press.value})`);
+  const raised = useDerivedValue(() => 1 - press.value);
   const fade = useDerivedValue(() => (saving.value ? 0.3 : 1));
   const turn = useDerivedValue(() => [{ rotate: 2 * Math.PI * spin.value }]);
   const line = dark ? '#85caff' : '#416078';
-  const shape = circles[(id ?? '').split('').reduce((sum, c) => sum + c.charCodeAt(0), 0) % 3];
+  const shape = shapes[(id ?? '').split('').reduce((sum, c) => sum + c.charCodeAt(0), 0) % 3];
   return (
     <Pressable
       accessibilityRole="button"
@@ -92,25 +88,25 @@ export function PencilTick({ id, name, done, busy, still, dark, onPress }: Props
     >
       <Canvas style={{ width: 48, height: 48 }} importantForAccessibility="no-hide-descendants">
         <Group origin={vec(24, 24)} transform={transform}>
-          <Circle cx={24} cy={24} r={17.5}>
-            <LinearGradient
-              start={vec(24, 6)}
-              end={vec(24, 42)}
-              colors={dark ? ['#48485c', '#3f3f52'] : ['#fff', '#fffaee']}
-            />
-            <Shadow dx={0} dy={1.5} blur={1.5} color={shadow} />
-            <Shadow dx={0} dy={0} blur={0.5} color={hairline} />
-            <Shadow inner dx={0} dy={3} blur={0.75} color={highlight} />
-            <Shadow inner dx={0} dy={-3} blur={2} color={shade} />
-            <Shadow inner dx={0} dy={2} blur={1.25} color={inset} />
-          </Circle>
+          {paper ? (
+            <>
+              <Image image={paper.pressed} width={48} height={48} />
+              <Image image={paper.raised} width={48} height={48} opacity={raised} />
+            </>
+          ) : (
+            <Circle cx={24} cy={24} r={17.5}>
+              <LinearGradient
+                start={vec(24, 6)}
+                end={vec(24, 42)}
+                colors={dark ? ['#48485c', '#3f3f52'] : ['#fff', '#fffaee']}
+              />
+            </Circle>
+          )}
           <Group origin={vec(24, 24)} transform={grow} opacity={fill}>
             <Path path={wash} color={dark ? '#215078' : '#b3e3ff'} />
           </Group>
           <Path path={wash} style="stroke" strokeWidth={1.6} color={dark ? '#3b77a6' : '#8fcbec'} opacity={edge} />
-          <Circle cx={24} cy={24} r={17.5} color="transparent">
-            <Shadow inner dx={0} dy={2.5} blur={1.5} color={washShade} />
-          </Circle>
+          {paper && <Image image={paper.shade} width={48} height={48} opacity={fill} />}
           <Group color={line} style="stroke" strokeCap="round" strokeJoin="round">
             <Group opacity={fade}>
               <Path path={shape[0]} strokeWidth={2.3} />
@@ -127,4 +123,4 @@ export function PencilTick({ id, name, done, busy, still, dark, onPress }: Props
       </Canvas>
     </Pressable>
   );
-}
+});
