@@ -14,6 +14,8 @@ export type Scene = {
   visits: 'none' | 'yesterday' | 'today';
   tier: string;
   reduce: boolean;
+  /** Answers that never come, so the loader stays. */
+  waits: string[];
 };
 // The clock of both sides starts here: a Wednesday, 10:00 in Singapore.
 export const start = '2026-12-23T02:00:00Z';
@@ -94,8 +96,8 @@ const base: Record<string, Json> = {
   Feature: { stakes: true, quests: false },
   'Payment/user-1/consent': { hasPaymentConsent: false },
   'Habit/user-1/overview': habits(1),
-  'Habit/user-1/h1/executions': done,
-  'Habit/user-1/h2/executions': done,
+  'Habit/user-1/v1/executions': done,
+  'Habit/user-1/v2/executions': done,
   'Protection/user-1': { balance: 2, cap: 5 },
   'Protection/user-1/perfect-week': week([
     'perfect',
@@ -161,12 +163,13 @@ const scene = (name: string, page: string, times: number[], { data, ...more }: G
   visits: 'today',
   tier: 'free',
   reduce: false,
+  waits: [],
   ...more,
   data: { ...base, ...plan(more.tier ?? 'free'), ...data },
 });
 const tap = (at: number, to: string): Act => ({ at, act: 'tap', to });
 // The page never gets its answer, so its loader stays.
-const waits = (...paths: string[]) => ({ data: Object.fromEntries(paths.map(p => [p, 'pending'])) });
+const waits = (...waits: string[]) => ({ waits });
 const loading = [0, 300, 400, 600, 1000, 1900, 3000, 3600];
 const sheet = [600, 800, 1000, 1500, 2500, 4000, 6000];
 const clips = [

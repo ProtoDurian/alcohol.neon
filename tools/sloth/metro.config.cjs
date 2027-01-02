@@ -39,6 +39,8 @@ config.resolver.resolveRequest = (context, name, platform) => {
   if (stubs[name] && app) return stub(stubs[name]);
   // One React for the app and for the browser's half.
   if (/^(react|react-dom|scheduler)(\/|$)/.test(name)) return { type: 'sourceFile', filePath: require.resolve(name) };
+  if (name === 'react-native-web/dist/cjs/exports/StyleSheet/preprocess.js')
+    return { type: 'sourceFile', filePath: path.join(__dirname, 'stubs/preprocess.js') };
   if (name.startsWith('react-native-web/dist/cjs/'))
     return { type: 'sourceFile', filePath: require.resolve(name.replace('/cjs/', '/')) };
   if (name.startsWith('node:') || name === 'fs' || name === 'path' || name === 'buffer') return { type: 'empty' };

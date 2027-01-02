@@ -13,6 +13,7 @@ import 'package:alcohol_neon/auth/native/native_sign_in.dart';
 import 'package:alcohol_neon/config/stakes_feature.dart';
 import 'package:alcohol_neon/core/navigation.dart';
 import 'package:alcohol_neon/data/charity_repository.dart';
+import 'package:alcohol_neon/features/auth/wisp_hill.dart';
 import 'package:alcohol_neon/features/charity/charity_detail_view.dart';
 import 'package:alcohol_neon/features/dashboard/dashboard_view.dart';
 import 'package:alcohol_neon/features/dashboard/row_hint.dart';
@@ -29,6 +30,7 @@ import 'package:alcohol_neon/features/subscription/change_plan_view.dart';
 import 'package:alcohol_neon/features/subscription/plan_picker_view.dart';
 import 'package:alcohol_neon/features/subscription/subscription_controller.dart';
 import 'package:alcohol_neon/features/subscription/subscription_view.dart';
+import 'package:alcohol_neon/features/vacation/vacation_controller.dart';
 import 'package:alcohol_neon/features/vacation/vacation_create_view.dart';
 import 'package:alcohol_neon/features/vacation/vacation_list_view.dart';
 import 'package:alcohol_neon/features/dev/flight_demo_view.dart';
@@ -212,9 +214,11 @@ class _Scene {
       answers.addAll((answers['then'] as Map<String, dynamic>?) ?? {});
     }
     final body = answers[path];
-    if (body == 'pending' && holding) return Completer<Never>().future;
+    if (holding && (scene['waits'] as List).contains(path)) {
+      return Completer<Never>().future;
+    }
     return Future.value(
-      body == null || body == 'pending'
+      body == null
           ? jsonResponse({'title': 'Not found', 'status': 404}, 404)
           : jsonResponse(body as Object),
     );
@@ -325,8 +329,12 @@ class _Scene {
     );
     semantics.dispose();
     debugDisableShadows = true;
+    // Answers that never come give up while their page still stands.
+    await tester.pump(const Duration(seconds: 30));
+    await _rest();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 30));
+    tester.takeException();
     session.dispose();
   }
 
@@ -387,7 +395,10 @@ class _Scene {
       ),
       'inbox' => const InboxView(),
       'vacations' => const VacationListView(),
-      'new-vacation' => const VacationCreateView(),
+      'new-vacation' => ChangeNotifierProvider(
+        create: (_) => VacationController(session)..load(),
+        child: const VacationCreateView(),
+      ),
       'charity' => CharityDetailView(
         repository: CharityRepository(auth.makeApiClient()),
         charityId: 'ch1',
@@ -467,6 +478,31 @@ class _Scene {
           ..._box(e),
           'time': _time(w, now),
           'controls': {...now},
+        });
+      } else if (w is WispHill && !w.hidden) {
+        // The hill draws its own puppets: where they rest, from its numbers.
+        final box = _box(e);
+        final k = w.width / 860, left = 70 * (box['w']! as double) / 402;
+        final sitting = w.width * 1.05;
+        final crawls = {
+          'x': left - 85 * k,
+          'y': w.crest + WispHill.sink - 448 * k,
+          'w': w.width,
+          'h': 540 * k,
+        };
+        list.add({
+          'kind': 'wisp',
+          'pose': w.cheer ? 'sitting' : 'crawling',
+          'clip': w.cheer ? 'cheer' : 'rest',
+          'opacity': .94,
+          ...w.cheer
+              ? {
+                  'x': left - 85 * k + 300 * k - .22 * sitting,
+                  'y': w.crest + WispHill.sink - .925 * sitting,
+                  'w': sitting,
+                  'h': sitting,
+                }
+              : crawls,
         });
       } else if (w is WispBranch) {
         list.add({'kind': 'branch', ..._box(e)});

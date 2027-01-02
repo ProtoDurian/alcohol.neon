@@ -43,8 +43,9 @@ const uid = 'user-1';
 AppConfig.initialize('cloud.durian.pichu.alcohol.neon.app', null, false);
 StakesFeature.answer(true);
 
-// zinc, made up: the scene's answer for a path, "pending" never answers.
+// zinc, made up: the scene's answer for a path, or none at all where the scene waits.
 let answers: Record<string, unknown> = {};
+let waits: string[] = [];
 let holding = false;
 w.answer = (url: string, init: RequestInit) => {
   const at = String(url);
@@ -52,9 +53,9 @@ w.answer = (url: string, init: RequestInit) => {
   const path = new URL(at).pathname.replace('/api/v1.0/', '');
   if (init?.method === 'POST' && path.endsWith('/executions')) Object.assign(answers, answers.then);
   const body = answers[path];
-  if (body === 'pending' && holding) return new Promise(() => {});
+  if (holding && waits.includes(path)) return new Promise(() => {});
   return Promise.resolve(
-    body === undefined || body === 'pending'
+    body === undefined
       ? new Response('{"title":"Not found","status":404}', { status: 404 })
       : new Response(JSON.stringify(body)),
   );
@@ -233,6 +234,7 @@ const date = (back: number) => {
 };
 w.open_ = (scene: Scene) => {
   answers = { ...scene.data };
+  waits = scene.waits;
   holding = scene.page === 'launch';
   const back = scene.visits === 'today' ? 0 : 1;
   const visits = {
@@ -292,7 +294,12 @@ w.act_ = (act: string, to?: string) => {
 };
 
 // The box of every sloth and butterfly, and what the sloth plays.
-type Fiber = { type?: { name?: string } | string; memoizedProps?: Record<string, unknown>; return?: Fiber };
+type Fiber = {
+  type?: { name?: string } | string;
+  memoizedProps?: Record<string, unknown>;
+  return?: Fiber;
+  alternate?: Fiber;
+};
 const fiberOf = (e: Element) =>
   (e as unknown as Record<string, Fiber>)[Object.keys(e).find(k => k.startsWith('__reactFiber$')) ?? ''];
 const nameOf = (f: Fiber) => (typeof f.type === 'function' ? (f.type as { name: string }).name : '');
@@ -312,12 +319,22 @@ w.boxes_ = () => {
     if (!r.width) continue;
     const box = { x: r.x, y: r.y, w: r.width, h: r.height, opacity: opacity(e) };
     if (p?.pose) {
+      // React keeps two copies of a component and the canvas may point at the older one.
+      const clips = [p.clip, f?.alternate?.memoizedProps?.clip];
       const now = notes
-        .filter(n => n.clip === p.clip && n.pose === p.pose)
+        .filter(n => clips.includes(n.clip) && n.pose === p.pose)
         .sort((a, b) => Number(b.at) - Number(a.at))[0];
-      list.push({ kind: 'wisp', pose: p.pose, clip: p.clip, ...box, time: now?.time, controls: now?.controls });
-    } else list.push({ kind: 'branch', ...box });
+      list.push({
+        kind: 'wisp',
+        pose: p.pose,
+        clip: now?.clip ?? p.clip,
+        ...box,
+        time: now?.time,
+        controls: now?.controls,
+      });
+    } else if (f) list.push({ kind: 'branch', ...box });
   }
+  // The browser shows the picture of the box around an img, and hides the img itself.
   for (const e of document.querySelectorAll('img')) {
     const r = e.getBoundingClientRect();
     const src = decodeURIComponent(e.src);
@@ -325,7 +342,14 @@ w.boxes_ = () => {
       /(wisp[\w]*|visit_\w+|butterfly\w*|hold\w*|gaegu\d|wing\w*)(?:@\w+)?(?:\.\w+)?\.webp|gaegu\d\.png/,
     )?.[0];
     if (name && r.width)
-      list.push({ kind: name.replace(/\..*/, ''), x: r.x, y: r.y, w: r.width, h: r.height, opacity: opacity(e) });
+      list.push({
+        kind: name.replace(/\..*/, ''),
+        x: r.x,
+        y: r.y,
+        w: r.width,
+        h: r.height,
+        opacity: opacity(e.parentElement),
+      });
   }
   return list;
 };

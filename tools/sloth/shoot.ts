@@ -57,7 +57,11 @@ const server = Bun.serve({
         ? join(expo, 'node_modules/canvaskit-wasm/bin/full', path.slice(11))
         : path === '/app.js'
           ? join(resolve(web), 'app.js')
-          : join(expo, url.searchParams.get('unstable_path') ?? path.replace(/^\/assets/, ''));
+          : join(
+              expo,
+              url.searchParams.get('unstable_path') ??
+                path.replace(/^.*\/expo\/assets|^\/assets/, m => (m === '/assets' ? '' : '/assets')),
+            );
     for (const file of [inside, inside.replace('/bin/full/', '/bin/')])
       if (await Bun.file(file).exists()) return new Response(Bun.file(file));
     console.log('404', path);
