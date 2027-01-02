@@ -1,4 +1,14 @@
-import { Canvas, Group, ImageShader, LinearGradient, Rect, useImage, Vertices, vec } from '@shopify/react-native-skia';
+import {
+  Canvas,
+  Group,
+  ImageShader,
+  LinearGradient,
+  Rect,
+  Skia,
+  useImage,
+  Vertices,
+  vec,
+} from '@shopify/react-native-skia';
 import { requireNativeView } from 'expo';
 import { memo, type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { Platform, View, type ViewProps } from 'react-native';
@@ -49,6 +59,9 @@ type Props = { [K in Pose]: { pose: K; clip: (typeof poses)[K]['clips'][number] 
   bubble?: ReactNode;
   headRight?: number;
 };
+// Vertices gives its blendMode to the paint too, where "modulate" on an empty canvas
+// draws nothing. A paint of its own keeps the mesh on top of what is there.
+const over = Skia.Paint();
 const branch = ['branch0', 'branch1', 'branch2'];
 const butterfly = ['wingFar', 'bug', 'wingNear'];
 const hanging = poses.hanging.file;
@@ -95,6 +108,7 @@ export const Branch = memo(function Branch({
                 colors={twig.colors}
                 indices={twig.indices}
                 blendMode="modulate"
+                paint={over}
               >
                 <ImageShader image={image} sampling={{ B: 0, C: 0.5 }} fit="none" tx="clamp" ty="clamp" />
               </Vertices>
@@ -271,7 +285,14 @@ function Player(props: Props & { paused: boolean }) {
       <Canvas style={{ width, height: stage.h * scale }}>
         <Group layer={fadeEnds}>
           <Group transform={[{ scale }, { translateX: -stage.x }, { translateY: -stage.y }]}>
-            <Vertices vertices={vertices} textures={textures} colors={colors} indices={indices} blendMode="modulate">
+            <Vertices
+              vertices={vertices}
+              textures={textures}
+              colors={colors}
+              indices={indices}
+              blendMode="modulate"
+              paint={over}
+            >
               <ImageShader image={image} sampling={{ B: 0, C: 0.5 }} fit="none" tx="clamp" ty="clamp" />
             </Vertices>
           </Group>

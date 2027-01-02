@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useReducer, useRef, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import { hand, usePaper } from '../../theme';
-import { PaperButton, Pressable, useNavigation } from '../../ui';
+import { Grain, PaperButton, Pressable, useNavigation } from '../../ui';
 import type { HintStore } from '../subscription/hintStore';
 import { openPlanPicker } from '../subscription/planPickerView';
 import type { SubscriptionController } from '../subscription/subscriptionController';
@@ -131,11 +131,7 @@ function PlanSign({ tier }: { tier: keyof typeof signs }) {
         boxShadow: p.dark ? '0px 2px 4px #00000088' : '0px 2px 4px #14304a24, 0px 5px 12px -5px #14304a52',
       }}
     >
-      <Image
-        source={require('../../../assets/grain.png')}
-        resizeMode="repeat"
-        style={{ position: 'absolute', top: 0, left: 0, width: 146, height: 58, opacity: 0.45 }}
-      />
+      <Grain opacity={0.45} />
       <View
         style={{
           flex: 1,

@@ -9,7 +9,7 @@ export * from './navigation';
 export * from './PaperRows';
 export { PencilTick } from './PencilTick';
 export * from './page';
-export { Paper } from './paper';
+export { Grain, Paper } from './paper';
 export * from './sheets';
 export * from './surfaces';
 export type * from './types';

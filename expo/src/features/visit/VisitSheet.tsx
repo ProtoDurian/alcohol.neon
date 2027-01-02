@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Image, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSession } from '../../session/hooks';
 import { hand, usePaper } from '../../theme';
-import { Paper, useReducedMotion, useScreenParams, Wisp } from '../../ui';
+import { Grain, Paper, useReducedMotion, useScreenParams, Wisp } from '../../ui';
 import { VisitController } from './visitController';
 import { visitNumber, visitNumberSize, visitSheetState } from './visitStreak';
 
@@ -172,18 +172,7 @@ export function VisitSheet() {
               transform: [{ rotate: '-3deg' }],
             }}
           >
-            <Image
-              source={require('../../../assets/grain.png')}
-              resizeMode="repeat"
-              style={{
-                position: 'absolute',
-                width: '100%',
-                height: '100%',
-                opacity: 0.4,
-                borderRadius: 7,
-                borderBottomRightRadius: 30,
-              }}
-            />
+            <Grain opacity={0.4} style={{ borderRadius: 7, borderBottomRightRadius: 30 }} />
             <View
               style={{
                 height: 50,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 import { Pressable as NativePressable } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -10,6 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { alpha, textTheme, usePaper } from '../theme';
 import { useReducedMotion } from './motion';
+import { Grain } from './paper';
 import { Glass, Pressable } from './surfaces';
 import type {
   GlassButtonProps,
@@ -119,13 +120,7 @@ export function PaperButton({
           justifyContent: 'center',
         }}
       >
-        {kind !== 'apple' && kind !== 'google' && !off && (
-          <Image
-            source={require('../../assets/grain.png')}
-            resizeMode="repeat"
-            style={[StyleSheet.absoluteFill, { opacity: 0.45, borderRadius: radius }]}
-          />
-        )}
+        {kind !== 'apple' && kind !== 'google' && !off && <Grain opacity={0.45} style={{ borderRadius: radius }} />}
         {!disabled && !pressed && (
           <View
             pointerEvents="none"

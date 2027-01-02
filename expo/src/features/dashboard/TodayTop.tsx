@@ -1,6 +1,6 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { type ComponentRef, useEffect, useState } from 'react';
-import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { Pressable as GesturePressable } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -8,6 +8,7 @@ import { glassMotion, hand, usePaper } from '../../theme';
 import {
   BadgeDot,
   GlassIconButton,
+  Grain,
   Landing,
   ProgressRing,
   useNavigation,
@@ -344,11 +345,7 @@ export function TodayTop({
                   },
                 ]}
               >
-                <Image
-                  source={require('../../../assets/grain.png')}
-                  resizeMode="repeat"
-                  style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.4, borderRadius: 13 }}
-                />
+                <Grain opacity={0.4} style={{ borderRadius: 13 }} />
                 <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...hand, fontSize: 34, color: p.ink }}>
                   Day {visitNumber(count)}
                 </Text>
@@ -376,11 +373,7 @@ export function TodayTop({
               },
             ]}
           >
-            <Image
-              source={require('../../../assets/grain.png')}
-              resizeMode="repeat"
-              style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.4, borderRadius: 13 }}
-            />
+            <Grain opacity={0.4} style={{ borderRadius: 13 }} />
             <View ref={takeoff} collapsable={false}>
               <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...hand, fontSize: 22, color: p.ink }}>
                 {leftToGo(left, total, !!g && g.count === 1 && g.streak.best <= 1)}
