@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, type TextProps, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -61,6 +61,37 @@ export function Hand({
   );
 }
 
+function DashedOutline({ radius }: { radius: ViewStyle }) {
+  const p = usePaper();
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const right = size.width - 0.75;
+  const bottom = size.height - 0.75;
+  const r = Number(radius.borderRadius) - 0.75;
+  const fold = Number(radius.borderBottomRightRadius ?? radius.borderRadius) - 0.75;
+  return (
+    <View
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+      onLayout={({ nativeEvent }) => setSize(nativeEvent.layout)}
+    >
+      {size.width > 0 && (
+        <Svg width={size.width} height={size.height}>
+          <Path
+            d={`M${r + 0.75} 0.75 H${right - r} A${r} ${r} 0 0 1 ${right} ${r + 0.75}
+              V${bottom - fold} A${fold} ${fold} 0 0 1 ${right - fold} ${bottom}
+              H${r + 0.75} A${r} ${r} 0 0 1 0.75 ${bottom - r}
+              V${r + 0.75} A${r} ${r} 0 0 1 ${r + 0.75} 0.75 Z`}
+            fill="none"
+            stroke={p.dash}
+            strokeWidth={1.5}
+            strokeDasharray={[4.5, 3]}
+          />
+        </Svg>
+      )}
+    </View>
+  );
+}
+
 /** A piece of paper: fill, shadow, faint grain and a light rim on top; or a dashed outline. */
 export function Sheet({
   radius,
@@ -82,17 +113,9 @@ export function Sheet({
   style?: ViewStyle;
   children?: ReactNode;
 }) {
-  const p = usePaper(),
-    ink = useSheetInk();
+  const ink = useSheetInk();
   return (
-    <View
-      style={[
-        radius,
-        { backgroundColor: color, boxShadow: shadow && ink[shadow] },
-        dashed && { borderWidth: 1.5, borderStyle: 'dashed', borderColor: p.dash },
-        style,
-      ]}
-    >
+    <View style={[radius, { backgroundColor: color, boxShadow: shadow && ink[shadow] }, style]}>
       {(grain || under) && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, radius, { overflow: 'hidden' }]}>
           {grain && <Grain opacity={0.4} />}
@@ -100,7 +123,9 @@ export function Sheet({
         </View>
       )}
       {children}
-      {!dashed && (
+      {dashed ? (
+        <DashedOutline radius={radius} />
+      ) : (
         <View
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, radius, { borderTopWidth: 1, borderTopColor: ink.rim }]}
@@ -259,8 +284,7 @@ export function CardDay({
         dashed={open}
         style={{ flex: 1 }}
       >
-        {/* The dashed line takes its own room; the words stand where they do on a whole card. */}
-        <View style={{ alignItems: 'center', margin: open ? -1.5 : 0 }}>
+        <View style={{ alignItems: 'center' }}>
           {state && (
             <View
               style={{

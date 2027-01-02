@@ -189,12 +189,15 @@ function Empty({ add, follow, label }: { add: () => void; follow: boolean; label
             color: p.muted,
             fontSize: 15,
             lineHeight: 21.4,
-            letterSpacing: -0.1,
+            letterSpacing: -0.23,
+            width: '100%',
             textAlign: 'center',
             marginTop: -5,
           }}
         >
-          Choose what to do and on which days.{follow ? ' Your timezone already follows your phone.' : ''}
+          {follow
+            ? 'Choose what to do and on which days. Your timezone already follows your phone.'
+            : 'Choose what to do and on which days.'}
         </Text>
         <Pressable
           onPress={add}
