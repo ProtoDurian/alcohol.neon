@@ -1,4 +1,4 @@
-import { Canvas, Fill, ImageShader, RadialGradient, type SkImage, useImage, vec } from '@shopify/react-native-skia';
+import { Canvas, Fill, ImageShader, type SkImage, useImage } from '@shopify/react-native-skia';
 import { memo } from 'react';
 import { Image, type ImageStyle, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -21,6 +21,9 @@ export function Grain({ opacity, style }: { opacity: number; style?: ImageStyle 
   );
 }
 
+const glow = (color: string, x: number, y: number, r: number) =>
+  `radial-gradient(circle ${r}px at ${x}px ${y}px, ${color}, ${color}00)`;
+
 export const Paper = memo(function Paper() {
   const { width, height } = useWindowDimensions();
   const p = usePaper();
@@ -31,16 +34,20 @@ export const Paper = memo(function Paper() {
       pointerEvents="none"
       renderToHardwareTextureAndroid
       shouldRasterizeIOS
-      style={[StyleSheet.absoluteFill, { backgroundColor: p.background }]}
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          backgroundColor: p.background,
+          // The view draws these itself: a canvas has its surface one frame after the page opens.
+          backgroundImage: [
+            glow(p.cool, width * 0.98, height * 0.21, width * 0.8),
+            glow(p.warm, width * 0.05, height * 0.72, width * 0.9),
+          ].join(', '),
+        },
+      ]}
       importantForAccessibility="no-hide-descendants"
     >
       <Canvas style={StyleSheet.absoluteFill}>
-        <Fill>
-          <RadialGradient c={vec(width * 0.05, height * 0.72)} r={width * 0.9} colors={[p.warm, `${p.warm}00`]} />
-        </Fill>
-        <Fill>
-          <RadialGradient c={vec(width * 0.98, height * 0.21)} r={width * 0.8} colors={[p.cool, `${p.cool}00`]} />
-        </Fill>
         {loadedGrain && (
           <Fill>
             <ImageShader image={loadedGrain} fit="none" tx="repeat" ty="repeat" transform={[{ scale: 0.5 }]} />

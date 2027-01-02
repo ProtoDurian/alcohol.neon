@@ -316,7 +316,8 @@ export function TodayTop({
               <PressTarget
                 onPressIn={visitPress.onPressIn}
                 onPressOut={visitPress.onPressOut}
-                entering={still ? undefined : FadeIn.duration(glassMotion.fast).easing(Easing.linear)}
+                // Only a sign later than the branch fades in; else it hangs there from the start.
+                entering={still || !waited ? undefined : FadeIn.duration(glassMotion.fast).easing(Easing.linear)}
                 onPress={visit}
                 accessibilityLabel={`Visit streak, day ${visitNumber(g.count)}`}
                 accessibilityHint="Opens your visit streak"
