@@ -274,11 +274,11 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
           )}
         </View>
       )}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
         <Text style={{ color: p.ink, fontWeight: '600' }}>Results</Text>
         <Pressable
           accessibilityRole="button"
-          style={{ minHeight: 48, justifyContent: 'center' }}
+          style={{ minHeight: 50, justifyContent: 'center' }}
           onPress={() => {
             setOpen(null);
             s.clearAll();

@@ -245,7 +245,7 @@ export function GlassPill({ label, on, icon, onTap }: GlassPillProps) {
           backgroundColor: on ? p.accent : p.fill,
         }}
       >
-        <Text numberOfLines={1} style={{ fontWeight: '600', color: on ? p.onAccent : p.ink }}>
+        <Text numberOfLines={1} style={{ fontWeight: '600', lineHeight: 20, color: on ? p.onAccent : p.ink }}>
           {label}
         </Text>
         {icon}

@@ -34,7 +34,7 @@ export function ConnectWithStrava({ connect }: { connect?: () => void }) {
         justifyContent: 'center',
       }}
     >
-      <Text style={{ fontWeight: '700', fontSize: 16, color: connect ? 'white' : '#ffffffb3' }}>
+      <Text style={{ fontWeight: '700', fontSize: 16, lineHeight: 16, color: connect ? 'white' : '#ffffffb3' }}>
         Connect with Strava
       </Text>
     </Pressable>
@@ -47,7 +47,7 @@ function ConsentPoint({ icon, title, subtitle }: { icon: IconName; title: string
       <Icon name={icon} size={22} color={p.muted} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[textTheme.bodyLarge, { color: p.ink, fontWeight: '600' }]}>{title}</Text>
-        <Text style={[textTheme.bodyMedium, { color: p.muted }]}>{subtitle}</Text>
+        <Text style={[textTheme.bodyMedium, { color: p.muted, minHeight: 56 }]}>{subtitle}</Text>
       </View>
     </View>
   );
@@ -68,7 +68,7 @@ export default function StravaConsent() {
           LazyTax uses Strava only to check off the habits you bind to it.
         </Text>
       </Glass>
-      <Glass style={{ marginTop: 12 }}>
+      <Glass style={{ marginTop: 8 }}>
         <View style={{ paddingBottom: 16 }}>
           <ConsentPoint
             icon="eye"
@@ -93,7 +93,7 @@ export default function StravaConsent() {
         </View>
       </Glass>
       <GlassFooter text="Strava’s own terms and privacy policy apply to your Strava account." />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, paddingHorizontal: 4 }}>
         <GlassPill
           label="Email support"
           icon={<Icon name="mailOutline" size={18} />}
