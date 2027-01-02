@@ -165,9 +165,29 @@ function Details({
         {!all && (
           <>
             <Text style={{ ...hand, color: p.ink, fontSize: 32 }}>Your day</Text>
-            <PaperCard padding={16}>
-              <Friend f={me} />
-              <Text style={{ color: p.link }}>{me.rest ? 'Rest day' : `${me.done} of ${me.counted}`}</Text>
+            <PaperCard padding={0} style={{ overflow: 'hidden' }}>
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  bottom: 0,
+                  left: 0,
+                  width: `${me.percent}%`,
+                  backgroundColor: p.pop,
+                }}
+              />
+              <View style={{ padding: 16 }}>
+                <Text style={{ ...hand, fontSize: 36, color: p.ink }} numberOfLines={1} adjustsFontSizeToFit>
+                  {me.rest ? 'Rest day' : me.percent === 100 ? 'All done!' : `${me.done} of ${me.counted} done`}
+                </Text>
+                <Text style={{ color: p.ink }}>
+                  {me.rest
+                    ? 'Nothing due today.'
+                    : me.percent === 100
+                      ? 'Rest up. See you tomorrow.'
+                      : `${(me.counted ?? 0) - (me.done ?? 0)} to go today`}
+                </Text>
+              </View>
             </PaperCard>
             <Week summary={summary} />
           </>

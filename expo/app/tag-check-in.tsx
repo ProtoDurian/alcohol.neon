@@ -1,4 +1,1 @@
-// S1
-export default function TagCheckInSheet() {
-  return null;
-}
+export { TagCheckIn as default } from '../src/features/dashboard/TagCheckIn';
