@@ -17,6 +17,7 @@ import {
   useSheets,
 } from '../../ui';
 import { ConsentService } from '../payment/consentService';
+import { consentSheets } from '../payment/consentSheets';
 import { formatMoney, owedFromRes } from './owed';
 
 export function OwedView() {
@@ -54,7 +55,8 @@ export function OwedView() {
   async function fix() {
     if (busy) return;
     setBusy(true);
-    const saved = await new ConsentService(session).ensureConsent({ replace: session.hasPaymentConsent });
+    const consent = new ConsentService(session, consentSheets(sheets));
+    const saved = await consent.ensureConsent({ replace: session.hasPaymentConsent });
     setBusy(false);
     if (saved.ok) {
       changed.current = true;
