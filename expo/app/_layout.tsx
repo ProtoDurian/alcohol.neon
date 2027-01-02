@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useAuth } from '../src/auth/SignIn';
 import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
+import { startDeviceServices } from '../src/services/deviceServices';
 import { SessionProvider, useSession } from '../src/session/hooks';
 import { loadAppearance, usePaper } from '../src/theme';
 import { SheetHost, useScreenLifetime, useSheets } from '../src/ui';
@@ -57,6 +58,7 @@ function Routes() {
   const { showGlassToast } = useSheets();
   const ready = login.state.status === 'signedIn' && session.phase === 'ready';
   useScreenLifetime();
+  useEffect(() => startDeviceServices(session), [session]);
   useEffect(() => {
     if (!ready) return;
     const notice = login.auth.takeLinkNotice();
