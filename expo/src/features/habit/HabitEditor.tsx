@@ -20,6 +20,7 @@ import {
   useSheets,
 } from '../../ui';
 import { useLinkTag } from '../nfc/linkTagFlow';
+import { ConsentService } from '../payment/consentService';
 import { ProofTile } from '../strava/ProofTile';
 import { Days, NameField, usePickers } from './fields';
 import { clock, HabitDraft, leadFromClocks, parseTime, reminderSummary } from './habitDraft';
@@ -134,7 +135,7 @@ export default function HabitEditor() {
     if (value !== undefined) setStake(value);
   }
   async function charity() {
-    const selected = await pickCharity();
+    const selected = await pickCharity(draft.charityId);
     if (selected) {
       draft.charityId = selected.id ?? null;
       draft.charityName = selected.name ?? null;
@@ -175,9 +176,10 @@ export default function HabitEditor() {
     setInvalid(undefined);
     setError(undefined);
     if (stakes && money && !session.hasPaymentConsent) {
-      await nav.open('settings');
-      await session.refreshConsent();
-      if (!session.hasPaymentConsent) {
+      const consent = await new ConsentService(session).ensureConsent();
+      if (!consent.ok) {
+        if (consent.problem !== ConsentService.cancelled)
+          setError({ problem: consent.problem, doing: 'set up your card', retry: save });
         setSaving(false);
         return;
       }

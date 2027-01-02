@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Problem } from '../../core/problem';
 import { useSession } from '../../session/hooks';
 import { ErrorCard, Glass, GlassRow, GlassTextButton, useNavigation } from '../../ui';
+import { tierLabel, tierMeets } from '../subscription/tier';
 import { activityLabel } from './activities';
 import { loadProof, saveProof } from './proof';
 
@@ -31,7 +32,7 @@ export function ProofTile({ habitId }: { habitId: string }) {
       <ErrorCard problem={proof.problem} screen="strava_proof" doing="load Strava" thing="Strava" onRetry={load} />
     );
   const bound = proof.selected.length > 0;
-  const allowed = proof.tier?.toLowerCase() !== 'free' || !proof.minTier || proof.minTier.toLowerCase() === 'free';
+  const allowed = tierMeets(proof.tier, proof.minTier);
   async function save(types: string[]) {
     if (!uid || !proof || proof.problem || saving) return;
     setSaving(true);
@@ -67,7 +68,7 @@ export function ProofTile({ habitId }: { habitId: string }) {
   const subtitle = bound
     ? `Checks off when you record: ${proof.selected.map(activityLabel).join(', ')}`
     : !allowed
-      ? 'Part of Pro and Ultimate. Tap to see plans.'
+      ? `Part of ${tierLabel(proof.minTier ?? 'pro')} and Ultimate. Tap to see plans.`
       : !proof.connected
         ? 'Connect Strava to check this habit off from your activities'
         : 'Off. Tap to pick the activities that count.';

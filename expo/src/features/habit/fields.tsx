@@ -3,6 +3,7 @@ import type { CharityPrincipalRes, FriendWatcherRes } from '../../api/zinc';
 import { useSession } from '../../session/hooks';
 import { usePaper } from '../../theme';
 import { Glass, GlassRow, Pressable, useNavigation, useSheets } from '../../ui';
+import { pickFriendWatchers } from '../friends/friendWatcherSheet';
 import { PictureButton } from './HabitPicturePicker';
 import { type HabitDraft, weekDays } from './habitDraft';
 
@@ -102,13 +103,17 @@ export function usePickers() {
   async function pickFriends(friends: FriendWatcherRes[]) {
     const uid = session.userId;
     if (!uid) return;
-    return nav.open<FriendWatcherRes[]>('friend-watchers', {
-      initial: new Set(friends.map(f => f.userId)),
+    return pickFriendWatchers({
+      initial: new Set(friends.flatMap(f => (f.userId ? [f.userId] : []))),
       load: () => session.friends.friends(uid),
     });
   }
-  async function pickCharity() {
-    return nav.open<CharityPrincipalRes>('charity-picker', { savedId: session.config?.defaultCharityId });
+  async function pickCharity(selectedId: string | null) {
+    return nav.open<CharityPrincipalRes>('charity-picker', {
+      repository: session.charities,
+      causeRepository: session.causes,
+      selectedId,
+    });
   }
   async function chooseStake(money: boolean, friends: boolean) {
     return sheets.showGlassSheet<string>(

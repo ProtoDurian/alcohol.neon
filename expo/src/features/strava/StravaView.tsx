@@ -18,6 +18,7 @@ import {
   useNavigation,
   useSheets,
 } from '../../ui';
+import { tierMeets } from '../subscription/tier';
 import { ConnectWithStrava } from './StravaConsent';
 import { messages, onStravaResult } from './stravaLink';
 
@@ -108,7 +109,7 @@ export default function StravaView() {
     void load();
   }
   const connected = status && !(status instanceof Problem) && status.connected;
-  const allowed = tier?.toLowerCase() !== 'free';
+  const allowed = tierMeets(tier, 'pro');
   return (
     <GlassPage title="Strava" onRefresh={load}>
       {!status ? (

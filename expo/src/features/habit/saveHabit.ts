@@ -73,7 +73,7 @@ export async function checkLimit(session: SessionController, uid: string) {
   return {
     active,
     limit: {
-      limit: 'habits',
+      limit: 'habits' as const,
       title: `You have ${plan.habitsMax} habits`,
       message: `That is the most on ${name.slice(0, 1).toUpperCase()}${name.slice(1)}.`,
       note: 'Your new habit is saved. Come back to it any time.',
