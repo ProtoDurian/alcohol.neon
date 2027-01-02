@@ -4,6 +4,7 @@ import Animated, {
   cancelAnimation,
   Easing,
   type SharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -135,11 +136,16 @@ export function VisitSheet() {
     if (still) clock.value = end;
     if (still || !placed || !active) return;
     // Under something else the flight waits, and goes on from the same place.
-    clock.value = withTiming(end, { duration: end - clock.value, easing: Easing.linear }, finished => {
-      if (finished) scheduleOnRN(setLanded, true);
-    });
+    clock.value = withTiming(end, { duration: end - clock.value, easing: Easing.linear });
     return () => cancelAnimation(clock);
   }, [clock, placed, still, active]);
+  // The news takes two frames to reach the sloth, so it leaves two frames before the landing.
+  useAnimatedReaction(
+    () => clock.value >= wait + fly - 33,
+    (now, before) => {
+      if (now && !before) scheduleOnRN(setLanded, true);
+    },
+  );
 
   return (
     <View>

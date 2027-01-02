@@ -10,3 +10,13 @@ export const butterflyRest = (weekTop: number, row: Place, spot: Place): Place =
   x: side + row.x + spot.x,
   y: weekTop + row.y + spot.y,
 });
+
+/**
+ * If the week's butterfly flies, and the sloth below holds still for it. The flight runs to `rest`, and comes again
+ * from 6000 to 7300 after it. The word reaches the sloth two frames late, so it is given two frames early.
+ */
+export function weekFlies(ms: number, rest: number) {
+  'worklet';
+  const then = ms + 33;
+  return then < rest || (then > rest + 6000 && then < rest + 7300);
+}

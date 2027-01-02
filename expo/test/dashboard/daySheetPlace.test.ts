@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { butterflyRest } from '../../src/features/dashboard/daySheetPlace';
+import { butterflyRest, weekFlies } from '../../src/features/dashboard/daySheetPlace';
 
 test("the butterfly rests on today's card, not on the sloth", () => {
   // Flutter, 412 wide, Wednesday not done: 201.5, 271.2 in the sheet (tools/sloth, scene day at 4000 ms).
@@ -9,4 +9,17 @@ test("the butterfly rests on today's card, not on the sloth", () => {
   const rest = butterflyRest(weekTop, row, { x: wednesday + 19, y: 18 });
   expect(rest.x).toBeCloseTo(201.5, 1);
   expect(rest.y).toBeCloseTo(271.2, 1);
+});
+
+test('the sloth holds still while the butterfly flies, and hears of a change two frames early', () => {
+  const rest = 3700;
+  expect(weekFlies(0, rest)).toBe(true);
+  expect(weekFlies(rest - 50, rest)).toBe(true);
+  expect(weekFlies(rest - 33, rest)).toBe(false);
+  expect(weekFlies(rest + 5900, rest)).toBe(false);
+  expect(weekFlies(rest + 5983, rest)).toBe(true);
+  expect(weekFlies(rest + 7250, rest)).toBe(true);
+  // The round ends, and begins again at rest.
+  expect(weekFlies(rest + 7283, rest)).toBe(false);
+  expect(weekFlies(rest, rest)).toBe(false);
 });

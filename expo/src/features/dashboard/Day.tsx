@@ -43,7 +43,7 @@ import { useMotionEnabled } from '../../ui/motion';
 import { Icon } from '../profile/icons';
 import { type CircleMember, circleFriendLabel, circleOrder, myMember, weekLine, weekTitle } from './circleWeek';
 import type { DashboardController } from './dashboardController';
-import { butterflyRest } from './daySheetPlace';
+import { butterflyRest, weekFlies } from './daySheetPlace';
 import type { Summary } from './summary';
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -340,7 +340,8 @@ function Details({
   const [weekTop, setWeekTop] = useState<number>();
   const [point, setPoint] = useState<{ x: number; y: number }>();
   const clock = useSharedValue(rest);
-  const [busy, setBusy] = useState(false);
+  // With the week there, the flight starts as soon as all is laid out: the sloth holds still from the first picture on.
+  const [busy, setBusy] = useState(!still && !!week);
   const flown = useRef(false);
   const ready = !!week && !!point && weekTop !== undefined && row.width > 0;
   const showList = all && !!friends;
@@ -366,9 +367,9 @@ function Details({
     return () => sub.remove();
   });
   useAnimatedReaction(
-    () => !showList && (clock.value < rest || clock.value > rest + 6000),
+    () => !showList && weekFlies(clock.value, rest),
     (moving, previous) => {
-      if (moving !== previous) scheduleOnRN(setBusy, moving);
+      if (previous !== null && moving !== previous) scheduleOnRN(setBusy, moving);
     },
   );
   useAnimatedReaction(
