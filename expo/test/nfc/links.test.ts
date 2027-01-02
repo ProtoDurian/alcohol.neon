@@ -1,0 +1,144 @@
+import { expect, test } from 'bun:test';
+import { NfcDeepLinks } from '../../src/features/nfc/deepLinks';
+import { decodeNdefUriPayload, tagIdFromUrl } from '../../src/features/nfc/ndefUri';
+import { inspectRecords } from '../../src/features/nfc/scan';
+import { scheduledOnDate } from '../../src/features/nfc/tapComplete';
+
+const base = 'https://tag.test/t/';
+const id = '3f9c2b7e-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
+const payload = (code: number, rest: string) => Uint8Array.from([code, ...new TextEncoder().encode(rest)]);
+test('URI payload expands HTTPS and accepts uncompressed URLs', () => {
+  expect(decodeNdefUriPayload(payload(4, `tag.test/t/${id}`))).toBe(base + id);
+  expect(decodeNdefUriPayload(payload(0, base + id))).toBe(base + id);
+  expect(decodeNdefUriPayload(new Uint8Array())).toBeNull();
+});
+test('only the tag host, path and valid id', () => {
+  for (const url of [base + id, `${base + id}/`, `http://tag.test/t/${id}`, `https://www.tag.test/t/${id}`])
+    expect(tagIdFromUrl(url, base)).toBe(id);
+  for (const url of [
+    `https://evil.test/t/${id}`,
+    `https://other.test/t/${id}`,
+    `https://tag.test/x/${id}`,
+    base,
+    `${base}ab`,
+    `${base + id}/extra`,
+    'not a url at all ://',
+    `${base}abc_def_ghi`,
+  ])
+    expect(tagIdFromUrl(url, base)).toBeNull();
+});
+test('reuse our tags, read blanks and require permission before overwriting', () => {
+  const ours = { tnf: 1 as const, type: [85], payload: [...payload(4, `tag.test/t/${id}`)] };
+  const foreign = { ...ours, payload: [...payload(4, `other.test/t/${id}`)] };
+  expect(inspectRecords([foreign, ours], base, true, 'candidate', true)).toEqual({
+    kind: 'lazytax',
+    tagId: id,
+    provisioned: false,
+  });
+  expect(inspectRecords([], base, true)).toEqual({ kind: 'blank' });
+  expect(inspectRecords([], base, false, 'candidate')).toEqual({ kind: 'unusable' });
+  expect(inspectRecords([foreign], base, false, 'candidate', true)).toEqual({ kind: 'unusable' });
+  expect(inspectRecords([foreign], base, true, 'candidate')).toEqual({ kind: 'foreignWritable' });
+  for (const records of [[], [foreign]])
+    expect(inspectRecords(records, base, true, 'candidate', true)).toEqual({
+      kind: 'lazytax',
+      tagId: 'candidate',
+      provisioned: true,
+    });
+});
+test('notify and consume a parked tag once, ignore unrelated URLs, keep newest', () => {
+  const links = new NfcDeepLinks(base);
+  let notifications = 0;
+  links.subscribe(() => notifications++);
+  for (const url of ['https://tag.test/billing', `https://other.test/t/${id}`, `${base}x`]) links.receive(url);
+  expect(notifications).toBe(0);
+  expect(links.pendingTagId).toBeNull();
+  links.receive(base + id);
+  expect(links.pendingTagId).toBe(id);
+  expect(notifications).toBe(1);
+  expect(links.consume()).toBe(id);
+  expect(links.pendingTagId).toBeNull();
+  expect(links.consume()).toBeNull();
+  links.receive(base + id);
+  links.receive(`${base}aaaabbbb-cccc-dddd`);
+  expect(links.pendingTagId).toBe('aaaabbbb-cccc-dddd');
+});
+test('invite hosts, case and widget links', () => {
+  const links = new NfcDeepLinks(base, 'https://invite.test/');
+  for (const url of [
+    'https://other.test/f/abc123',
+    'https://tag.test/x/abc123',
+    `https://invite.test/t/${id}`,
+    'https://other.test/c/Quest123',
+    'https://tag.test/quest?code=Quest123',
+    'https://tag.test/quest?id=q1',
+    'app://quest?code=x',
+  ])
+    links.receive(url);
+  expect(links.hasQuest).toBeFalse();
+  expect(links.pendingTagId).toBeNull();
+  expect(links.pendingInviteCode).toBeNull();
+  for (const host of ['tag.test', 'invite.test']) {
+    links.receive(`https://${host}/f/AB23cdefgh/`);
+    expect(links.consumeInvite()).toBe('ab23cdefgh');
+    expect(links.pendingInviteCode).toBeNull();
+    links.receive(`https://${host}/c/k7Pq2XwT9a`);
+    expect(links.pendingInviteCode).toBeNull();
+    expect(links.consumeQuest()).toEqual({ code: 'k7Pq2XwT9a', id: null });
+    expect(links.hasQuest).toBeFalse();
+  }
+  links.receive('app://quest?code=k7Pq2XwT9a');
+  expect(links.consumeQuest()).toEqual({ code: 'k7Pq2XwT9a', id: null });
+  links.receive('app://quest?id=q1');
+  expect(links.consumeQuest()).toEqual({ code: null, id: 'q1' });
+  links.receive('app://scan?v=v1');
+  expect(links.consumeScan()).toBe('v1');
+});
+test('cold quest waits for switch, off drops links, tags still work', () => {
+  let notify = () => {};
+  const feature = {
+    known: false,
+    value: false,
+    subscribe: (fn: () => void) => {
+      notify = fn;
+      return () => {};
+    },
+  };
+  const links = new NfcDeepLinks(base, undefined, feature);
+  const answer = (value: boolean) => {
+    feature.known = true;
+    feature.value = value;
+    notify();
+  };
+  links.receive('https://tag.test/c/k7Pq2XwT9a');
+  expect(links.hasQuest).toBeFalse();
+  expect(links.consumeQuest()).toEqual({ code: null, id: null });
+  answer(true);
+  expect(links.hasQuest).toBeTrue();
+  expect(links.consumeQuest()).toEqual({ code: 'k7Pq2XwT9a', id: null });
+  links.receive('app://quest?id=q1');
+  answer(false);
+  expect(links.hasQuest).toBeFalse();
+  links.receive('https://tag.test/c/k7Pq2XwT9a');
+  links.receive('app://quest?id=q1');
+  links.receive(base + id);
+  expect(links.pendingTagId).toBe(id);
+  answer(true);
+  expect(links.hasQuest).toBeFalse();
+  feature.known = false;
+  links.receive('app://quest?id=q1');
+  answer(false);
+  answer(true);
+  expect(links.hasQuest).toBeFalse();
+});
+test('server date is dd-MM-yyyy, including Sunday and malformed dates', () => {
+  expect(scheduledOnDate(['Saturday'], '11-07-2026')).toBeTrue();
+  expect(scheduledOnDate(['Monday', 'Friday'], '11-07-2026')).toBeFalse();
+  expect(
+    scheduledOnDate(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], '11-07-2026'),
+  ).toBeTrue();
+  expect(scheduledOnDate(['Saturday', 'Sunday'], '09-08-2026')).toBeTrue();
+  expect(scheduledOnDate([], '11-07-2026')).toBeFalse();
+  expect(scheduledOnDate(['Saturday'], 'not-a-date')).toBeFalse();
+  expect(scheduledOnDate(['Saturday'], '2026-07-11')).toBeFalse();
+});
