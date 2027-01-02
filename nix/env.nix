@@ -51,6 +51,7 @@ with packages;
   expo = [
     bun-node
     bun
+    pkgs.jq
   ];
   expo-android = [
     expo-androidsdk

@@ -13,6 +13,11 @@ on:
       - 'v*.*.*'
   workflow_dispatch:
     inputs:
+      app:
+        description: App to publish (Expo is Pichu only)
+        type: choice
+        default: flutter
+        options: [flutter, expo]
       flavor:
         description: Flavor to publish (manual runs only)
         type: choice
@@ -30,6 +35,7 @@ jobs:
   # All 3 flavors on a tag, just the chosen one on a manual run — filtered in the
   # matrix itself, since a job-level `if` can't reference the matrix.
   setup:
+    if: github.event_name == 'push' || inputs.app == 'flutter'
     name: Resolve matrix
     runs-on: ubuntu-latest
     outputs:
@@ -45,6 +51,7 @@ jobs:
         run: echo "matrix=$(./scripts/ci/cd-matrix.sh)" >> "$GITHUB_OUTPUT"
 
   build-ios:
+    if: github.event_name == 'push' || inputs.app == 'flutter'
     name: Build
     uses: ./.github/workflows/⚡reusable-build-ios.yaml
     secrets: inherit
@@ -52,6 +59,7 @@ jobs:
   # No `secrets: inherit` — the Android donor build is deliberately secret-free
   # (debug-signed; the publish jobs re-sign with the upload key).
   build-android:
+    if: github.event_name == 'push' || inputs.app == 'flutter'
     name: Build
     uses: ./.github/workflows/⚡reusable-build-android.yaml
 
@@ -77,3 +85,98 @@ jobs:
       flavor: ${{ matrix.flavor }}
       package-name: ${{ matrix.package_name }}
     secrets: inherit
+
+  expo-android:
+    name: Expo to Play internal
+    if: github.event_name == 'workflow_dispatch' && inputs.app == 'expo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PACKAGE: cloud.durian.${{ inputs.flavor }}.alcohol.neon.app
+      TRACK: internal
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: ./scripts/ci/expo-publish.sh guard
+      - uses: AtomiCloud/actions.setup-nix@v3
+        with:
+          namespacelabs: 'false'
+          attic: 'false'
+      - id: number
+        name: Get the next Play version code
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: nix develop .#publish-android -c ./scripts/ci/expo-publish.sh number-android
+      - name: Build the Expo bundle with Bun
+        env:
+          BUILD_NUMBER: ${{ steps.number.outputs.number }}
+        run: nix develop .#expo-android -c ./scripts/ci/expo.sh bundle
+      - name: Sign and verify the bundle
+        env:
+          BUILD_NUMBER: ${{ steps.number.outputs.number }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: nix develop .#publish-android -c ./scripts/ci/expo-publish.sh sign-android
+      - name: Publish to Play internal track
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ env.PACKAGE }}
+          releaseFiles: expo/android/app/build/outputs/bundle/release/app-release.aab
+          track: ${{ env.TRACK }}
+          status: completed
+
+  expo-ios:
+    name: Expo to TestFlight internal
+    if: github.event_name == 'workflow_dispatch' && inputs.app == 'expo'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      PACKAGE: cloud.durian.${{ inputs.flavor }}.alcohol.neon.app
+      TRACK: internal
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: ./scripts/ci/expo-publish.sh guard
+      - uses: AtomiCloud/actions.setup-nix@v3
+        with:
+          namespacelabs: 'false'
+          attic: 'false'
+      - name: Select newest Xcode
+        run: |
+          set -euo pipefail
+          XCODE=$(printf '%s\n' /Applications/Xcode*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"
+      - id: number
+        name: Get the next TestFlight build number
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: nix develop .#publish-ios -c ./scripts/ci/expo-publish.sh number-ios
+      - name: Prepare the Expo project with Bun
+        env:
+          BUILD_NUMBER: ${{ steps.number.outputs.number }}
+        run: nix develop .#expo-ios -c ./scripts/ci/expo.sh prepare-ios
+      - name: Configure Pichu signing
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+        run: nix develop .#expo-publish-ios -c ./scripts/ci/expo-publish.sh profiles
+      - name: Archive and export the signed IPA
+        env:
+          BUILD_NUMBER: ${{ steps.number.outputs.number }}
+        run: nix develop .#expo-ios -c ./scripts/ci/expo.sh archive
+      - name: Upload to TestFlight
+        env:
+          BUILD_NUMBER: ${{ steps.number.outputs.number }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: nix develop .#publish-ios -c ./scripts/ci/expo-publish.sh upload-ios

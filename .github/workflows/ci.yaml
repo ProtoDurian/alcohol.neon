@@ -35,7 +35,7 @@ jobs:
       - id: diff
         run: |
           base=$(git merge-base origin/main HEAD)
-          if git diff --quiet "$base" HEAD -- expo/ nix/ flake.nix flake.lock scripts/ci/expo.sh .github/workflows/ci.yaml '.github/workflows/⚡reusable-expo-*.yaml'; then
+          if git diff --quiet "$base" HEAD -- expo/ nix/ flake.nix flake.lock 'scripts/ci/expo*.sh' .github/workflows/ci.yaml .github/workflows/cd.yaml '.github/workflows/⚡reusable-expo-*.yaml'; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
           else
             echo 'changed=true' >> "$GITHUB_OUTPUT"

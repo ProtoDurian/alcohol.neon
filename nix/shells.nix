@@ -24,6 +24,14 @@ with env;
     inherit shellHook;
   };
 
+  expo-publish-ios = pkgs.mkShellNoCC {
+    buildInputs = [
+      packages.codemagic-cli-tools
+      packages.ruby-xcodeproj
+      pkgs.jq
+    ];
+  };
+
   cd = pkgs.mkShell {
     buildInputs = main ++ system;
     inherit shellHook;

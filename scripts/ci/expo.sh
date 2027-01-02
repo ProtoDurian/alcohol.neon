@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+case "$1" in
+bundle | prepare-ios | archive)
+  ./scripts/ci/expo-publish.sh guard
+  [[ ${BUILD_NUMBER:-} =~ ^[1-9][0-9]*$ ]] || {
+    echo "Missing release build number" >&2
+    exit 1
+  }
+  ;;
+esac
+
 cd expo
 export CI=1 EXPO_NO_TELEMETRY=1
 # Nix inherits the runner's PATH. Keep only our shim and directories without Node.
@@ -22,7 +32,14 @@ export PATH NODE_BINARY="$shim/node"
 echo "📝 Node command: $NODE_BINARY"
 node -e 'if (!process.versions.bun || process.versions.bun !== "1.4.5") process.exit(1); console.log("Bun", process.versions.bun, process.execPath)'
 
-bun install --frozen-lockfile
+if [[ $1 != archive ]]; then
+  bun install --frozen-lockfile
+fi
+if [[ $1 == bundle || $1 == prepare-ios ]]; then
+  # Only the disposable runner's copy of the Expo config gets a store number.
+  config=$(jq --arg n "$BUILD_NUMBER" '.expo.android.versionCode = ($n | tonumber) | .expo.ios.buildNumber = $n' app.json)
+  printf '%s\n' "$config" >app.json
+fi
 case "$1" in
 checks)
   bun run check
@@ -30,7 +47,7 @@ checks)
   bun test
   bun run unused
   ;;
-android)
+android | bundle)
   export NODE_ENV=production
   proof_dir=$(mktemp -d)
   kotlinc modules/measure/android/src/main/java/trial/measure/Frames.kt \
@@ -38,6 +55,10 @@ android)
   java -jar "$proof_dir/proof.jar"
   bunx --bun expo prebuild --platform android --no-install
   cd android
+  if [[ $1 == bundle ]]; then
+    ./gradlew --no-daemon --max-workers=4 bundleRelease -PreactNativeArchitectures=arm64-v8a
+    exit 0
+  fi
   # Replace the template's shared debug key with a fresh key on each runner.
   if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     key_dir=$(mktemp -d)
@@ -50,22 +71,43 @@ android)
   "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify app/build/outputs/apk/release/app-release.apk
   wc -c app/build/outputs/apk/release/app-release.apk
   ;;
-ios)
+ios | prepare-ios | archive)
   export NODE_ENV=production
-  bunx --bun expo prebuild --platform ios --no-install
-  cd ios
-  printf 'export NODE_BINARY="%s"\n' "$NODE_BINARY" >.xcode.env
-  pod install
-  # CocoaPods can generate a local override from process.argv[0].
-  cp .xcode.env .xcode.env.local
+  if [[ $1 != archive ]]; then
+    bunx --bun expo prebuild --platform ios --no-install
+    cd ios
+    printf 'export NODE_BINARY="%s"\n' "$NODE_BINARY" >.xcode.env
+    pod install
+    # CocoaPods can generate a local override from process.argv[0].
+    cp .xcode.env .xcode.env.local
+  else
+    cd ios
+  fi
+  shopt -s nullglob
+  workspaces=(*.xcworkspace)
+  schemes=(*.xcodeproj/xcshareddata/xcschemes/*.xcscheme)
+  if [[ ${#workspaces[@]} != 1 || ${#schemes[@]} != 1 ]]; then
+    echo "Expected exactly one Expo workspace and one shared app scheme" >&2
+    exit 1
+  fi
+  scheme=$(basename "${schemes[0]}" .xcscheme)
+  xcode_args=(-workspace "${workspaces[0]}" -scheme "$scheme" -configuration Release -destination 'generic/platform=iOS')
+  if [[ $1 == prepare-ios ]]; then
+    exit 0
+  fi
+  if [[ $1 == archive ]]; then
+    xcodebuild "${xcode_args[@]}" -archivePath "$PWD/build/Pichu.xcarchive" archive
+    xcodebuild -exportArchive -archivePath "$PWD/build/Pichu.xcarchive" \
+      -exportPath "$PWD/build/ipa" -exportOptionsPlist "$HOME/export_options.plist"
+    exit 0
+  fi
   build_log=$(mktemp)
-  xcodebuild -workspace NeonTrial.xcworkspace -scheme NeonTrial -configuration Release \
-    -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | tee "$build_log"
+  xcodebuild "${xcode_args[@]}" CODE_SIGNING_ALLOWED=NO build | tee "$build_log"
   echo "📝 Swift compilation of modules/measure/ios/MeasureModule.swift"
   grep -E 'SwiftCompile .*MeasureModule\.swift.*target .Measure.' "$build_log"
   ;;
 *)
-  echo "❌ Expected checks, android or ios" >&2
+  echo "❌ Expected checks, android, ios, bundle, prepare-ios or archive" >&2
   exit 1
   ;;
 esac
