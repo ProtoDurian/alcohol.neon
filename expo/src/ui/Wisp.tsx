@@ -272,6 +272,7 @@ function Player(props: Props & { paused: boolean }) {
   });
   const mesh = useSharedValue(initial);
   const last = useSharedValue<number | null>(() => performance.now());
+  const resting = useRef(false);
   const loop = useRef(onLoop);
   const notify = useCallback(() => loop.current?.(), []);
   const notifyLoop = !!onLoop;
@@ -336,8 +337,11 @@ function Player(props: Props & { paused: boolean }) {
         return out;
       });
     }
-    if (still || props.paused) last.value = null;
-    frame.setActive(!still && !props.paused);
+    const active = !still && !props.paused;
+    // Start the clock again only now: a last tick can still come after the pause.
+    if (active && resting.current) last.value = null;
+    resting.current = !active;
+    frame.setActive(active);
   }, [awake, clip, error, frame, last, mesh, notifyLoop, playback, rig, still, props.paused]);
   const vertices = useSharedValue(initial.vertices);
   const textures = useSharedValue(initial.textures);
