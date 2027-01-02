@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '../src/auth/SignIn';
 import { ErrorLog } from '../src/core/errorLog';
 import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
@@ -36,7 +37,6 @@ const pages = [
   'vacations',
   'new-vacation',
   'edit-habit',
-  'habit-picture',
   'tap-complete',
   'tag-inspector',
   'strava',
@@ -59,6 +59,9 @@ const pages = [
   'inbox',
 ];
 
+// On iPhone these start below the status bar, so their safe area is their own, not the window's.
+const ownArea = [...modals, 'stake', 'activity-chooser'];
+
 function Routes() {
   const login = useLogin();
   const session = useSession();
@@ -76,7 +79,16 @@ function Routes() {
     <>
       <StatusBar style={p.dark ? 'light' : 'dark'} />
       <NfcTapListener ready={ready && session.todayShown} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.background } }}>
+      <Stack
+        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.background } }}
+        screenLayout={({ route, children }) =>
+          Platform.OS === 'ios' && ownArea.includes(route.name) ? (
+            <SafeAreaProvider>{children}</SafeAreaProvider>
+          ) : (
+            children
+          )
+        }
+      >
         <Stack.Protected guard={ready}>
           <Stack.Screen name="(home)" />
           <Stack.Screen name="measure" />
@@ -84,7 +96,12 @@ function Routes() {
             <Stack.Screen key={name} name={name} />
           ))}
           {modals.map(name => (
-            <Stack.Screen key={name} name={name} options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen
+              key={name}
+              name={name}
+              // A page sheet over the page below on iPhone, as in Flutter; a full page on Android.
+              options={{ presentation: Platform.OS === 'ios' ? 'modal' : 'fullScreenModal' }}
+            />
           ))}
           {sheets.map(name => (
             <Stack.Screen

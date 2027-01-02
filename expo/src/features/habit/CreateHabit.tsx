@@ -1,6 +1,6 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { AppState, BackHandler, Keyboard, Linking, Share, Text, View } from 'react-native';
+import { AppState, BackHandler, Keyboard, Linking, Platform, Share, Text, View } from 'react-native';
 import type { CharityPrincipalRes } from '../../api/zinc';
 import { NoStakeWords } from '../../config/features';
 import type { Problem } from '../../core/problem';
@@ -93,6 +93,7 @@ export default function CreateHabit() {
   const [nfc, setNfc] = useState<NfcState>('none');
   const [last, setLast] = useState<CharityPrincipalRes>();
   const [panel, setPanel] = useState<PanelKind | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const [search] = useState(
     () =>
       new CharitySearch({
@@ -164,6 +165,13 @@ export default function CreateHabit() {
     if (!draft.dirty) return nav.pop();
     openPanel('discard');
   }
+  // On iPhone a swipe down asks first once there are answers, as Cancel does.
+  usePreventRemove(Platform.OS === 'ios' && !leaving && !created && (draft.dirty || !!panel || busy), () =>
+    panel ? setPanel(null) : close(),
+  );
+  useEffect(() => {
+    if (leaving) nav.pop();
+  }, [leaving, nav]);
   function back() {
     if (busy) return;
     if (panel) return setPanel(null);
@@ -201,7 +209,7 @@ export default function CreateHabit() {
                 label="Discard"
                 onTap={() => {
                   setPanel(null);
-                  nav.pop();
+                  setLeaving(true);
                 }}
               >
                 <View style={{ minHeight: 48, justifyContent: 'center', alignItems: 'center' }}>
