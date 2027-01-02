@@ -112,16 +112,27 @@ function fixture(reply?: (path: string, init: RequestInit) => Response | Promise
   });
   return { auth, session, paths, cache };
 }
-test('cold launch starts overview and reads together, takes prefetch once', async () => {
+test('cold launch prefetches Today once and waits for the first frame to fetch consent', async () => {
   const gate = Promise.withResolvers<Response>();
   const { auth, session, paths } = fixture(path => (path.endsWith('/Me/All') ? gate.promise : undefined));
   await auth.restore();
+  let cleanups = 0;
+  session.registerDeviceCleanup(async () => {
+    cleanups++;
+  });
   const started = session.bootstrap();
   await Bun.sleep(1);
-  expect(paths).toHaveLength(4);
+  expect(cleanups).toBe(0);
+  expect(paths).toHaveLength(3);
+  expect(paths.some(p => p.endsWith('consent'))).toBeFalse();
   gate.resolve(Response.json({ principal: { active: true, emailVerified: true } }));
   await started;
   expect(session.phase).toBe('ready');
+  expect(session.hasPaymentConsent).toBeFalse();
+  session.markTodayShown();
+  session.markTodayShown();
+  await Bun.sleep(1);
+  expect(paths.filter(p => p.endsWith('consent'))).toHaveLength(1);
   expect(session.hasPaymentConsent).toBeTrue();
   expect((await session.takeOverviewPrefetch())?.ok).toBeTrue();
   expect(session.takeOverviewPrefetch()).toBeNull();

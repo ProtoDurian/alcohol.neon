@@ -14,12 +14,12 @@ async function signedOut() {
 
 /** Starts push, registers this phone once per sign-in and clears the phone on sign-out. */
 export function startDeviceServices(session: SessionController) {
-  void PushService.instance.init(AppConfig.current.firebase);
   const stopCleanup = session.registerDeviceCleanup(signedOut);
   let registered: number | null = null;
   const register = () => {
     const { userId, generation } = session;
-    if (session.phase !== 'ready' || !userId || registered === generation) return;
+    if (!session.todayShown || session.phase !== 'ready' || !userId || registered === generation) return;
+    void PushService.instance.init(AppConfig.current.firebase);
     registered = generation;
     void session.syncDevice(generation, () => PushService.instance.register(userId, session.devices));
   };

@@ -29,23 +29,34 @@ export function SessionProvider({ login, children }: { login: ReturnType<typeof 
     LaunchTimeline.start();
     session.start();
     let active = true;
+    const cached = Promise.all(features.map(feature => feature.load()));
+    let refreshed = false;
     const refresh = async () => {
-      await Promise.all(features.map(feature => feature.load()));
+      await cached;
       if (active) await Promise.all(features.map(feature => feature.refresh(session.api)));
     };
-    void refresh();
+    const afterToday = () => {
+      if (refreshed || (!session.todayShown && login.auth.status !== 'signedOut')) return;
+      refreshed = true;
+      void refresh();
+    };
+    const stop = session.subscribe(afterToday);
+    const stopAuth = login.auth.subscribe(afterToday);
+    afterToday();
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') return;
+      if (state !== 'active' || !session.todayShown) return;
       void session.api.warmUp();
       void refresh();
       if (session.phase === 'ready') void session.syncDeviceTimezone();
     });
     return () => {
       active = false;
+      stop();
+      stopAuth();
       subscription.remove();
       session.dispose();
     };
-  }, [session]);
+  }, [session, login.auth]);
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
 }
 export function useSession() {

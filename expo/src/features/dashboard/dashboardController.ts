@@ -42,6 +42,7 @@ export class DashboardController extends Changes {
   private readonly generation: number;
   private readonly uid: string | null;
   private disposed = false;
+  private canSync = false;
   constructor(private session: Session) {
     super();
     this.generation = session.generation;
@@ -55,6 +56,11 @@ export class DashboardController extends Changes {
   }
   dispose() {
     this.disposed = true;
+  }
+  startDeviceSync() {
+    if (this.canSync || !this.current) return;
+    this.canSync = true;
+    if (this.overview && !this.fromCache) this.syncIntegrations();
   }
   private get current() {
     return !this.disposed && this.session.generation === this.generation && this.uid === this.session.userId;
@@ -120,8 +126,7 @@ export class DashboardController extends Changes {
       this.phase = 'ready';
       void this.session.cache.saveOverview(uid, res.value);
       LaunchTimeline.mark('today-refreshed');
-      this.syncReminders();
-      this.syncSchedule();
+      if (this.canSync) this.syncIntegrations();
     } else if (this.overview) {
       this.refreshError = res.problem;
       this.phase = 'ready';
@@ -130,6 +135,10 @@ export class DashboardController extends Changes {
       this.phase = 'error';
     }
     this.notify();
+  }
+  private syncIntegrations() {
+    this.syncReminders();
+    this.syncSchedule();
   }
   private syncReminders() {
     const service: NotificationService = NotificationService.instance;
@@ -219,7 +228,7 @@ export class DashboardController extends Changes {
       this.notify();
       await this.load(true);
       if (!this.current) return;
-      if (!undo && this.refreshError) this.syncReminders();
+      if (this.canSync && !undo && this.refreshError) this.syncReminders();
       const by = res.value && !skip ? settledByOtherProof(res.value) : null;
       const now = find();
       if (by != null) this.undoOffer = { id, by: proofLabel(h) ?? '' };

@@ -53,7 +53,6 @@ export type FriendDecision = 'accept' | 'decline' | 'cancel';
 export type Friend = { userId: string; username: string; sinceUtc: Date | null };
 type FriendRequest = { userId: string; username: string; requestId: string; createdAtUtc: Date | null };
 export type FriendRequests = { incoming: FriendRequest[]; outgoing: FriendRequest[] };
-// fallow-ignore-next-line unused-type
 export type InboxItem = {
   id: string;
   kind: string;

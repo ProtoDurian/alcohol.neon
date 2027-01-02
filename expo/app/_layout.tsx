@@ -73,7 +73,7 @@ function Routes() {
   return (
     <>
       <StatusBar style={p.dark ? 'light' : 'dark'} />
-      <NfcTapListener ready={ready} />
+      <NfcTapListener ready={ready && session.todayShown} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.background } }}>
         <Stack.Protected guard={ready}>
           <Stack.Screen name="(home)" />
