@@ -9,6 +9,7 @@ export function owedFromRes(res: OwedRes) {
       /^\d{4}-\d\d-\d\d$/.test(i.localDate ?? '') ? `${i.localDate}T00:00:00` : (i.localDate ?? ''),
     );
     return {
+      habitId: i.habitId,
       habitName: i.habitName ?? 'Habit',
       date: Number.isNaN(date.getTime()) ? null : date,
       amount: parseMoney(i.amount),
