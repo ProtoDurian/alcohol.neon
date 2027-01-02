@@ -34,6 +34,7 @@ import {
   useSheets,
   Wisp,
 } from '../../ui';
+import { useDebtBadge } from '../../ui/debtBadge';
 import { useNfcDeepLinkService } from '../nfc/nfcDeepLinks';
 import { scanTag } from '../nfc/nfcService';
 import { BillingNotices } from '../subscription/billingNotices';
@@ -113,6 +114,7 @@ function Dashboard() {
   const [summary] = useState(() => new Summary(session));
   const [visits] = useState(() => new VisitController(session));
   useSyncExternalStore(c.subscribe, c.snapshot);
+  useDebtBadge(c.overview?.totalDebt);
   useSyncExternalStore(summary.subscribe, summary.snapshot);
   useSyncExternalStore(visits.subscribe, visits.snapshot);
   const [unread, setUnread] = useState(0),
