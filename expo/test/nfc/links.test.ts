@@ -198,7 +198,7 @@ test('check-in recovers a lost response without sending a second completion', as
       },
     },
   } as unknown as SessionController;
-  expect((await completeTag(session, id)).title).toBe('Done!');
-  expect((await completeTag(session, id)).title).toBe('Already done today');
+  expect(await completeTag(session, id)).toMatchObject({ title: 'Done!' });
+  expect(await completeTag(session, id)).toMatchObject({ title: 'Already done today' });
   expect(attempts).toBe(1);
 });
