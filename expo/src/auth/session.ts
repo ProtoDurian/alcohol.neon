@@ -8,6 +8,7 @@ import {
   type Device,
   Logto,
   type Method,
+  Offline,
   parse,
   Rejected,
   redirect,
@@ -15,11 +16,21 @@ import {
   zinc,
 } from './logto';
 
-type Session = { idToken: string; refresh: string; access: string; expires: number; web: boolean; name?: string };
+type Session = {
+  idToken: string;
+  refresh: string;
+  access: string;
+  expires: number;
+  web: boolean;
+  name?: string;
+  provisioned?: boolean;
+};
 type Store = { read(): Promise<string | null>; save(session: string): Promise<void>; clear(): Promise<void> };
 type Status = 'loading' | 'signedOut' | 'busy' | 'retry' | 'failed';
-export type State = { status: Status } | { status: 'signedIn'; name: string };
+export type State = { status: Status; offline?: boolean } | { status: 'signedIn'; name: string };
 type Timing = { method: 'apple' | 'google'; ms: number };
+
+class DeadGrant extends Error {}
 
 export class Auth {
   private session?: Session;
@@ -27,6 +38,7 @@ export class Auth {
   private cleanup?: Promise<void>;
   private writing?: Promise<void>;
   private generation = 0;
+  private apple?: { code: string; expires: number; timer: ReturnType<typeof setTimeout> };
   private state: State = { status: 'loading' };
   constructor(
     private device: Device,
@@ -38,7 +50,11 @@ export class Auth {
     this.state = state;
     this.change(state);
   }
-  private async grant(api: Logto, previous: Session) {
+  private dropApple() {
+    if (this.apple) clearTimeout(this.apple.timer);
+    this.apple = undefined;
+  }
+  private async grant(api: Logto, previous: Session, version: number) {
     const config = await api.discovery();
     const form = new URLSearchParams({
       client_id: client,
@@ -46,25 +62,39 @@ export class Auth {
       refresh_token: previous.refresh,
       resource,
     });
-    const result = await api.api(config.token_endpoint, 'POST', form);
+    const result = await api.api(config.token_endpoint, 'POST', form).catch(error => {
+      if (error instanceof ApiError && [400, 401].includes(error.status)) throw new DeadGrant();
+      throw error;
+    });
+    // The old grant has been spent. Persist the replacement before any key
+    // lookup, keeping the previous verified identity until validation succeeds.
+    if (result.refresh_token) {
+      previous.refresh = result.refresh_token;
+      previous.expires = 0;
+      if (version === this.generation) await this.save(previous);
+    }
+    if (version !== this.generation) return previous;
     const idToken = result.id_token ?? previous.idToken;
     if (result.id_token) {
       const id = await api.identity(idToken, config);
-      if (id.sub !== claims(previous.idToken.split('.')[1]).sub) throw new Rejected();
+      if (id.sub !== claims(previous.idToken.split('.')[1]).sub) throw new DeadGrant();
     }
-    if (!result.access_token || !(result.expires_in > 0)) throw new Rejected();
+    if (!result.access_token || !(result.expires_in > 0)) throw new Error('Missing access token');
     return {
       ...previous,
       idToken,
-      refresh: result.refresh_token ?? previous.refresh,
       access: result.access_token,
       expires: Date.now() + result.expires_in * 1000,
     };
   }
-  private async profile(session: Session, appleCode?: string) {
+  private async profile(session: Session) {
     const headers = { Authorization: `Bearer ${session.access}`, 'Content-Type': 'application/json' };
     const request = async (path: string, method: string, data?: object) => {
-      const result = await this.device.request(zinc + path, method, headers, data ? JSON.stringify(data) : null);
+      const result = await this.device
+        .request(zinc + path, method, headers, data ? JSON.stringify(data) : null)
+        .catch(() => {
+          throw new Offline();
+        });
       if (result.status >= 300) throw new ApiError(result.status, 'profile');
       return parse(result.body);
     };
@@ -76,7 +106,13 @@ export class Auth {
       const { access, idToken } = session;
       profile = { principal: await request('', 'POST', { idToken, accessToken: access }) };
     }
-    if (appleCode) void request('/Me/Apple', 'PUT', { authorizationCode: appleCode }).catch(() => {});
+    const apple = this.apple;
+    if (apple && apple.expires > Date.now()) {
+      await request('/Me/Apple', 'PUT', { authorizationCode: apple.code }).catch(error => {
+        if (error instanceof ApiError && error.status === 401) throw error;
+      });
+      if (this.apple === apple) this.dropApple();
+    }
     const id = claims(session.idToken.split('.')[1]);
     return id.name || profile.principal?.username || id.username || '';
   }
@@ -84,19 +120,25 @@ export class Auth {
     this.writing = this.store.save(JSON.stringify(session));
     return this.writing;
   }
-  private async finish(session: Session, version: number, appleCode?: string) {
+  private async finish(session: Session, version: number) {
     if (version !== this.generation) return;
     this.session = session;
     await this.save(session);
     if (version !== this.generation) return;
-    if (!session.name || appleCode) {
+    if (!session.provisioned || this.apple) {
       try {
-        session.name = await this.profile(session, appleCode);
-      } catch {
-        const id = claims(session.idToken.split('.')[1]);
-        session.name = id.name || id.username;
+        session.name = await this.profile(session);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401 || version !== this.generation) throw error;
+        session = await this.grant(new Logto(this.device), session, version);
+        if (version !== this.generation) return;
+        this.session = session;
+        await this.save(session);
+        if (version !== this.generation) return;
+        session.name = await this.profile(session);
       }
       if (version !== this.generation) return;
+      session.provisioned = true;
       await this.save(session);
     }
     if (version === this.generation) this.publish({ status: 'signedIn', name: session.name ?? '' });
@@ -108,17 +150,18 @@ export class Auth {
       .catch(async error => {
         if (version !== this.generation) return;
         if (error instanceof Cancelled) this.publish({ status: 'signedOut' });
-        else if (
-          (restore || this.session) &&
-          (error instanceof Rejected || (error instanceof ApiError && [400, 401].includes(error.status)))
-        ) {
+        else if (error instanceof DeadGrant) {
           this.session = undefined;
-          this.publish({ status: 'signedOut' });
-          await this.store.clear();
-        } else this.publish({ status: restore || this.session ? 'retry' : 'failed' });
+          this.dropApple();
+          await this.store.clear().catch(() => {});
+          if (version === this.generation) this.publish({ status: restore ? 'signedOut' : 'failed' });
+        } else {
+          const status = restore || this.session ? 'retry' : 'failed';
+          this.publish(error instanceof Offline ? { status, offline: true } : { status });
+        }
       })
       .finally(() => {
-        this.work = undefined;
+        if (version === this.generation) this.work = undefined;
       });
     return this.work;
   }
@@ -131,11 +174,16 @@ export class Auth {
         this.publish({ status: 'signedOut' });
         return;
       }
-      const session: Session = parse(raw);
-      if (!session.refresh || !session.idToken) throw new Rejected();
+      let session: Session;
+      try {
+        session = parse(raw);
+        if (!session?.refresh || !session.idToken || !claims(session.idToken.split('.')[1]).sub) throw new DeadGrant();
+      } catch {
+        throw new DeadGrant();
+      }
       this.session = session;
       const api = new Logto(this.device);
-      const fresh = session.expires > Date.now() && session.access ? session : await this.grant(api, session);
+      const fresh = session.expires > Date.now() && session.access ? session : await this.grant(api, session, version);
       await this.finish(fresh, version);
     }, true);
   }
@@ -169,34 +217,52 @@ export class Auth {
       if (!refresh) throw new Rejected();
       const initial = { refresh, idToken, web, access: '', expires: 0 };
       // A temporary outage during the resource grant must leave a retryable session.
+      if (version !== this.generation) return;
       this.session = initial;
       await this.save(initial);
-      const session = await this.grant(api, initial);
-      await this.finish(session, version, result.appleCode);
+      if (result.appleCode && result.appleCode.expires > Date.now()) {
+        this.apple = {
+          ...result.appleCode,
+          timer: setTimeout(() => this.dropApple(), result.appleCode.expires - Date.now()),
+        };
+      }
+      const session = await this.grant(api, initial, version);
+      await this.finish(session, version);
       if (method !== 'email' && version === this.generation)
         this.timing({ method, ms: Math.round(performance.now() - start) });
     }, false);
   }
   signOut() {
     const old = this.session;
+    const pending = this.work;
+    const writing = this.writing;
+    this.work = undefined;
+    this.dropApple();
     this.generation++;
     this.session = undefined;
     this.publish({ status: 'signedOut' });
-    const pending = this.writing;
     this.cleanup = (async () => {
+      await writing?.catch(() => {});
+      const cleared = await this.store.clear().then(
+        () => true,
+        () => false,
+      );
       await pending?.catch(() => {});
-      await this.store.clear();
-      if (!old) return;
-      const api = new Logto(this.device);
-      const config = await api.discovery();
-      await api
-        .api(config.revocation_endpoint, 'POST', new URLSearchParams({ client_id: client, token: old.refresh }))
-        .catch(() => {});
-      if (old.web) {
-        const url = new URL(config.end_session_endpoint);
-        if (url.origin !== new URL(config.issuer).origin) return;
-        url.search = new URLSearchParams({ client_id: client, post_logout_redirect_uri: redirect }).toString();
-        await this.device.browser(url.href);
+      try {
+        if (!old) return;
+        const api = new Logto(this.device);
+        const config = await api.discovery();
+        await api
+          .api(config.revocation_endpoint, 'POST', new URLSearchParams({ client_id: client, token: old.refresh }))
+          .catch(() => {});
+        if (old.web) {
+          const url = new URL(config.end_session_endpoint);
+          if (url.origin !== new URL(config.issuer).origin) return;
+          url.search = new URLSearchParams({ client_id: client, post_logout_redirect_uri: redirect }).toString();
+          await this.device.browser(url.href);
+        }
+      } finally {
+        if (!cleared) await this.store.clear();
       }
     })().catch(() => {});
 

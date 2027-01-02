@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Paper, usePaper } from '../paper';
 import { device, store } from './device';
 import type { Prompt } from './experience';
-import { Cancelled } from './logto';
+import { Cancelled, offlineText } from './logto';
 import { Auth, type State } from './session';
 
 type Question = Prompt & { answer: (value: string) => void; cancel: () => void };
@@ -57,9 +57,16 @@ function Action({ label, press }: { label: string; press: () => void }) {
 function Field({ question }: { question: Question }) {
   const p = usePaper();
   const [value, setValue] = useState('');
+  const [now, setNow] = useState(Date.now);
+  const wait = Math.max(0, Math.ceil(((question.resendAt ?? 0) - now) / 1000));
+  useEffect(() => {
+    if (!wait) return;
+    const timer = setTimeout(() => setNow(Date.now()), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
   const code = question.kind === 'code';
   const email = question.kind === 'email';
-  const valid = code ? /^[0-9]{6}$/.test(value) : value.trim().length > 0;
+  const valid = code ? !question.unsent && /^[0-9]{6}$/.test(value) : value.trim().length > 0;
   const title = email
     ? 'What’s your email?'
     : code
@@ -70,7 +77,7 @@ function Field({ question }: { question: Question }) {
   return (
     <>
       <Text style={{ color: p.text, fontSize: 25, fontWeight: '600' }}>{title}</Text>
-      {question.email && <Text style={{ color: p.text }}>We sent a code to {question.email}</Text>}
+      {question.email && !question.unsent && <Text style={{ color: p.text }}>We sent a code to {question.email}</Text>}
       <TextInput
         autoFocus
         accessibilityLabel={title}
@@ -89,7 +96,13 @@ function Field({ question }: { question: Question }) {
         </Text>
       )}
       {valid && <Action label={email ? 'Send code' : 'Continue'} press={() => question.answer(value)} />}
-      {code && <Action label="Send a new code" press={() => question.answer('')} />}
+      {code &&
+        (wait > 0 ? (
+          <Text style={{ color: p.muted }}>Send a new code in {wait}s</Text>
+        ) : (
+          <Action label={question.unsent ? 'Send code' : 'Send a new code'} press={() => question.answer('')} />
+        ))}
+      {code && !question.linking && <Action label="Change email" press={() => question.answer('change')} />}
       <Action label="Cancel" press={question.cancel} />
     </>
   );
@@ -117,13 +130,21 @@ export function SignIn({ login }: { login: ReturnType<typeof useAuth> }) {
         ) : (
           <>
             <Text style={{ fontSize: 32, fontWeight: '700', color: p.text }}>LazyTax</Text>
+            {'offline' in state && state.offline && (
+              <Text accessibilityRole="alert" style={{ color: p.text }}>
+                {offlineText}
+              </Text>
+            )}
             {state.status === 'retry' ? (
-              <Action label="Retry session" press={() => void auth.restore()} />
+              <>
+                <Action label="Retry session" press={() => void auth.restore()} />
+                <Action label="Sign in again" press={() => void auth.signOut()} />
+              </>
             ) : state.status === 'busy' || state.status === 'loading' ? (
               <Text style={{ color: p.text }}>{state.status === 'loading' ? 'Checking session…' : 'Signing in…'}</Text>
             ) : (
               <>
-                {state.status === 'failed' && (
+                {state.status === 'failed' && !state.offline && (
                   <Text accessibilityRole="alert" style={{ color: p.text }}>
                     Sign-in failed. Try again.
                   </Text>

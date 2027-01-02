@@ -23,6 +23,8 @@ export type Device = {
 };
 export class Cancelled extends Error {}
 export class Rejected extends Error {}
+export class Offline extends Error {}
+export const offlineText = 'You’re offline. Check your connection and try again.';
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -74,19 +76,18 @@ export class Logto {
     if (this.cookies.size) headers.Cookie = Array.from(this.cookies, ([key, value]) => `${key}=${value}`).join('; ');
     const form = body instanceof URLSearchParams;
     if (body) headers['Content-Type'] = form ? 'application/x-www-form-urlencoded' : 'application/json';
-    const result = await this.device.request(
-      url.href,
-      method,
-      headers,
-      body ? (form ? body.toString() : JSON.stringify(body)) : null,
-    );
+    const result = await this.device
+      .request(url.href, method, headers, body ? (form ? body.toString() : JSON.stringify(body)) : null)
+      .catch(() => {
+        throw new Offline();
+      });
     for (const cookie of result.cookies) {
       const pair = cookie.split(';')[0];
       const index = pair.indexOf('=');
       if (index > 0) this.cookie(pair.slice(0, index), pair.slice(index + 1));
     }
     if (result.status >= 400) {
-      const error = parse(result.body);
+      const error = /^\s*\{/.test(result.body) ? parse(result.body) : {};
       throw new ApiError(result.status, error.code ?? error.error, error.data);
     }
     return result;
@@ -94,7 +95,8 @@ export class Logto {
   async api(path: string, method = 'GET', body?: object | URLSearchParams) {
     const result = await this.send(path, method, body);
     if (result.status >= 300) throw new Rejected();
-    return parse(result.body);
+    // Some Experience endpoints acknowledge creation with plain text.
+    return /^\s*[[{]/.test(result.body) ? parse(result.body) : {};
   }
   async discovery() {
     const config = await this.api('/oidc/.well-known/openid-configuration');
