@@ -29,6 +29,7 @@ const sheets = [
   'invite-code',
   'upgrade',
 ];
+const paperSheets = ['day', 'visit'];
 const modals = ['new-habit', 'keep-habits'];
 const pages = [
   'owed',
@@ -91,8 +92,14 @@ function Routes() {
               name={name}
               options={{
                 presentation: 'formSheet',
-                sheetAllowedDetents: name === 'day' ? [0.85] : name === 'visit' ? 'fitToContents' : [0.5, 1],
-                sheetGrabberVisible: name !== 'day' && name !== 'visit',
+                sheetAllowedDetents: paperSheets.includes(name) ? 'fitToContents' : [0.5, 1],
+                sheetGrabberVisible: !paperSheets.includes(name),
+                // These draw their own paper, with room over it; Android's sheet under it must not show.
+                ...(paperSheets.includes(name) &&
+                  Platform.OS === 'android' && {
+                    contentStyle: { backgroundColor: 'transparent' },
+                    sheetElevation: 0,
+                  }),
               }}
             />
           ))}

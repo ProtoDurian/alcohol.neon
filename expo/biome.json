@@ -1,5 +1,10 @@
 {
   "formatter": { "indentStyle": "space", "lineWidth": 120 },
   "javascript": { "formatter": { "quoteStyle": "single", "arrowParentheses": "asNeeded" } },
-  "linter": { "rules": { "preset": "recommended" } }
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "correctness": { "noReactNativeRawText": { "level": "error", "options": { "skip": ["Hand"] } } }
+    }
+  }
 }

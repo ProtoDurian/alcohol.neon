@@ -164,9 +164,9 @@ export function SheetFlight({
     <Animated.View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[{ width: 38, height: 33, position: 'absolute', top: 0, left: 0 }, style]}
+      style={[{ width: 38, height: 32.7, position: 'absolute', top: 0, left: 0 }, style]}
     >
-      <Animated.Image source={image} style={[{ width: 38, height: 33, transformOrigin: '14% 110%' }, squash]} />
+      <Animated.Image source={image} style={[{ width: 38, height: 32.7, transformOrigin: '32% 80%' }, squash]} />
     </Animated.View>
   );
 }

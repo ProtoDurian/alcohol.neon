@@ -239,6 +239,29 @@ export const scenes: Scene[] = [
     do: [{ at: 300, act: 'open-day' }],
     ...waits('Protection/user-1/perfect-week', 'Friend/user-1/today'),
   }),
+  scene('day-list', 'today', [1000, 4400, 4560, 4700, 5000, 6000, 8000], {
+    do: [{ at: 300, act: 'open-day' }, tap(4500, 'See all 7')],
+    data: {
+      'Friend/user-1/today': (
+        [
+          ['sam', 3, 4],
+          ['robin', 1, 2],
+          ['kim', 2, 2],
+          ['lee', 0, 3],
+          ['noa', 0, 0],
+          ['max', 1, 4],
+          ['ira', 5, 5],
+        ] as const
+      ).map(([username, doneCount, scheduledCount]) => ({
+        userId: username,
+        username,
+        isSelf: false,
+        date: day(0),
+        doneCount,
+        scheduledCount,
+      })),
+    },
+  }),
   scene('visit-load', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }], ...waits('Visit/user-1') }),
   scene('visit-first', 'today', sheet, { do: [{ at: 300, act: 'open-visit' }], data: visited(1, 1), visits: 'none' }),
   scene('visit-back', 'today', sheet, {

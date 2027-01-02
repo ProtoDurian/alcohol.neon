@@ -4,7 +4,7 @@ import { Image, type ImageStyle, StyleSheet, useWindowDimensions, View } from 'r
 
 import { usePaper } from '../theme';
 
-export { hand, usePaper } from '../theme';
+export { usePaper } from '../theme';
 
 const grain = require('../../assets/grain.png');
 // Kept, so only the first page of a run waits for it.
