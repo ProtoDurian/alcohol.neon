@@ -1,6 +1,8 @@
+import { useEffect, useRef } from 'react';
 import { AppConfig } from '../../config/appConfig';
 import { Err, Ok, Problem, type Result } from '../../core/problem';
 import type { SessionController } from '../../session/controller';
+import type { Sheets } from '../../ui';
 import { AirwallexConsentCollector, type PaymentConsentCollector } from './paymentConsentCollector';
 
 type Session = Pick<SessionController, 'userId' | 'hasPaymentConsent' | 'generation' | 'refreshConsent'> & {
@@ -8,8 +10,9 @@ type Session = Pick<SessionController, 'userId' | 'hasPaymentConsent' | 'generat
 };
 type Options = {
   collectorFactory?: () => PaymentConsentCollector;
-  confirm: () => Promise<boolean | undefined>;
-  showConfirming: () => () => void;
+  confirm?: () => Promise<boolean | undefined>;
+  showConfirming?: () => () => void;
+  sheets?: Sheets;
   mounted?: () => boolean;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -21,7 +24,7 @@ export class ConsentService {
   });
   constructor(
     private readonly session: Session,
-    private readonly options: Options,
+    private readonly options: Options = {},
   ) {}
   async ensureConsent({ replace = false }: { replace?: boolean } = {}): Promise<Result<void>> {
     const { session, options } = this;
@@ -31,7 +34,12 @@ export class ConsentService {
     const current = () =>
       session.userId === userId && session.generation === generation && (options.mounted?.() ?? true);
     try {
-      if (!(await options.confirm())) return new Err(ConsentService.cancelled);
+      const ui =
+        options.confirm && options.showConfirming
+          ? null
+          : (await import('./consentSheets')).consentSheets(options.sheets);
+      const confirm = options.confirm ?? ui?.confirm;
+      if (!confirm || !(await confirm())) return new Err(ConsentService.cancelled);
       if (!current()) return new Err(Problem.unauthenticated);
       const customer = await session.payments.ensureCustomer(userId);
       if (!customer.ok) return customer;
@@ -50,12 +58,12 @@ export class ConsentService {
       if (result.isFailed)
         return new Err(result.problem ?? Problem.local('Payment setup failed', { type: 'neon:payment' }));
       if (!current()) return new Err(Problem.unauthenticated);
-      const hide = options.showConfirming();
+      const hide = (options.showConfirming ?? ui?.showConfirming)?.();
       let consent: Result<void>;
       try {
         consent = await this.poll(userId, current);
       } finally {
-        hide();
+        hide?.();
       }
       if (consent.ok) await session.refreshConsent();
       return consent;
@@ -90,4 +98,19 @@ export class ConsentService {
       await sleep(Math.min(interval, remaining));
     }
   }
+}
+
+export function useConsentService(options: Pick<Options, 'collectorFactory'> = {}) {
+  const { useSession } = require('../../session/hooks') as typeof import('../../session/hooks');
+  const { useSheets } = require('../../ui') as typeof import('../../ui');
+  const session = useSession();
+  const sheets = useSheets();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return new ConsentService(session, { ...options, sheets, mounted: () => mounted.current });
 }
