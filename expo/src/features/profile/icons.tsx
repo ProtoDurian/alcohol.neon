@@ -5,6 +5,11 @@ import { PaperTile } from '../../ui';
 
 // Google's Material icons (Apache 2.0), the ones the Flutter screens use.
 const paths = {
+  pauseRound:
+    'M6 5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zm8 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1z',
+  badge:
+    'M4 5h6V2h4v3h6a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v13h16V7h-6v2h-4V7zm4 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-3 8v-1c0-2 6-2 6 0v1zm8-7h5v2h-5zm0 4h5v2h-5z',
+  flag: 'M4 3h9l1 2h7v11h-9l-1-2H6v7H4zm2 2v7h6l1 2h6V7h-6l-1-2z',
   payments: 'M2 4h18v12H2V4zm2 2v8h14V6H4zm18 2v12H6v-2h14V8h2zM11 7a3 3 0 1 0 0 6 3 3 0 1 0 0-6z',
   shield:
     'M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5L12 1zm0 2.2 7 3.1V11c0 4.5-3 8.7-7 9.9-4-1.2-7-5.4-7-9.9V6.3z',

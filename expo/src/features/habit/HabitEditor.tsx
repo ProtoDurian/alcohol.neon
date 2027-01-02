@@ -339,6 +339,7 @@ export default function HabitEditor() {
           <GlassFooter text="Proof saves as soon as you change it." />
           <GlassSection title="Status">
             <GlassRow
+              leading={<Icon name="pauseRound" size={24} />}
               title="Pause this habit"
               subtitle={stakes ? 'No checks or charges while paused' : 'No checks while paused'}
               trailing={<GlassSwitch value={!enabled} onChanged={paused => setEnabled(!paused)} />}

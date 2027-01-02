@@ -15,6 +15,7 @@ import {
   useNavigation,
   useSheets,
 } from '../../ui';
+import { Icon } from '../profile/icons';
 
 function CharityLogo({ url, size = 40 }: { url?: string | null; size?: number }) {
   const p = usePaper();
@@ -84,10 +85,10 @@ export function CharityDetailView({
     }
   }
   const facts = [
-    ['Countries', c?.countries?.join(', ')],
-    ['Registration number', c?.primaryRegistrationNumber],
-    ['Registered in', c?.primaryRegistrationCountry],
-  ].filter(([, value]) => value);
+    ['globe', 'Countries', c?.countries?.join(', ')],
+    ['badge', 'Registration number', c?.primaryRegistrationNumber],
+    ['flag', 'Registered in', c?.primaryRegistrationCountry],
+  ] as const;
   return (
     <GlassPage
       title="Charity"
@@ -108,16 +109,24 @@ export function CharityDetailView({
             </Text>
             {!!c.mission && <Text style={[textTheme.bodyMedium, { color: p.ink, marginTop: 8 }]}>{c.mission}</Text>}
           </Glass>
-          {facts.length > 0 && (
+          {facts.some(([, , value]) => value) && (
             <GlassSection title="About">
-              {facts.map(([label, value]) => (
-                <GlassRow key={label} title={label ?? ''} subtitle={value ?? ''} />
-              ))}
+              {facts
+                .filter(([, , value]) => value)
+                .map(([name, label, value]) => (
+                  <GlassRow key={label} leading={<Icon name={name} />} title={label} subtitle={value ?? ''} />
+                ))}
             </GlassSection>
           )}
           {website && (
             <Glass>
-              <GlassRow title="Visit website" accent chevron={false} onTap={openWebsite} />
+              <GlassRow
+                leading={<Icon name="openInNew" color={p.accent} />}
+                title="Visit website"
+                accent
+                chevron={false}
+                onTap={openWebsite}
+              />
             </Glass>
           )}
         </>
