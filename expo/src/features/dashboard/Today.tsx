@@ -174,14 +174,20 @@ function Dashboard() {
   const zone = session.config?.timezone;
   const lastZone = useRef(zone);
   const ready = c.phase === 'ready';
-  const reload = useCallback(async () => {
+  const loadExtras = useCallback(async () => {
     const uid = session.userId;
     if (uid)
       void session.inbox.unreadCount(uid).then(r => {
         if (r.ok) setUnread(r.value);
       });
-    await Promise.all([c.load(true), summary.load()]);
-  }, [c, session, summary]);
+    await summary.load();
+  }, [session, summary]);
+  const reload = useCallback(async () => {
+    if (c.fromCache && !session.todayShown) return;
+    const overview = c.load(true);
+    if (session.todayShown) await Promise.all([overview, loadExtras()]);
+    else await overview;
+  }, [session, c, loadExtras]);
   useEffect(() => {
     const push: PushService = PushService.instance;
     const open = () => {
@@ -222,9 +228,8 @@ function Dashboard() {
     }, [reload]),
   );
   useEffect(() => {
-    void visits.open();
     const sub = AppState.addEventListener('change', state => {
-      if (state === 'active') {
+      if (state === 'active' && session.todayShown) {
         void visits.open();
         void reload();
       }
@@ -235,7 +240,7 @@ function Dashboard() {
       c.dispose();
       for (const t of pending) clearTimeout(t);
     };
-  }, [c, visits, reload]);
+  }, [c, visits, reload, session]);
   useEffect(() => {
     if (lastZone.current && zone && lastZone.current !== zone) void c.load(true);
     lastZone.current = zone;
@@ -243,19 +248,40 @@ function Dashboard() {
     if (notice) sheets.showGlassToast(notice, 8000);
   }, [zone, c, session, sheets]);
   useEffect(() => {
-    if (c.overview) void summary.circle();
-  }, [c.overview, summary]);
+    if (session.todayShown && c.overview) void summary.circle();
+  }, [c.overview, session.todayShown, summary]);
   useEffect(() => {
-    if (ready) LaunchTimeline.todayShown(c.fromCache ? 'cache' : 'server');
-  }, [ready, c]);
+    if (!ready && !c.error) return;
+    const generation = session.generation;
+    // The first callback runs before paint. Start optional work on the next frame.
+    let next = 0;
+    const first = requestAnimationFrame(() => {
+      next = requestAnimationFrame(() => {
+        if (generation !== session.generation) return;
+        if (ready) LaunchTimeline.todayShown(c.fromCache ? 'cache' : 'server');
+        if (!session.todayShown) {
+          session.markTodayShown();
+          if (c.fromCache) void c.load(true);
+          void loadExtras();
+          void visits.open();
+        }
+        c.startDeviceSync();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(next);
+    };
+  }, [ready, c, c.error, session, loadExtras, visits]);
   useEffect(() => {
+    if (!session.todayShown) return;
     void files.read('row_hint').then(
       raw => {
         if (raw === 'seen') setHint(false);
       },
       () => {},
     );
-  }, []);
+  }, [session.todayShown]);
   function dismissHint() {
     setHint(false);
     void files.write('row_hint', 'seen').catch(() => {});

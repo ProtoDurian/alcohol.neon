@@ -62,11 +62,14 @@ function fake(stale = false) {
       return new Ok({ habitIds: ids });
     },
   };
+  let deviceWrites = 0;
   const session = {
     userId: 'qa',
     generation: 1,
     auth: { zincAccessToken: async () => null },
-    syncDevice: async () => {},
+    syncDevice: async () => {
+      deviceWrites++;
+    },
     habits,
     executions: { complete, skip: complete, undoComplete: async () => new Ok(undefined) },
     takeCachedOverview: () => (stale ? overview() : null),
@@ -78,11 +81,24 @@ function fake(stale = false) {
   return {
     data,
     c,
+    writes: () => deviceWrites,
     answer: (r: Result<HabitExecutionRes>) => {
       result = r;
     },
   };
 }
+test('device work waits for the first frame and uses the latest overview once', async () => {
+  const f = fake();
+  await f.c.load();
+  await f.c.load(true);
+  expect(f.writes()).toBe(0);
+  f.c.startDeviceSync();
+  f.c.startDeviceSync();
+  expect(f.writes()).toBe(3);
+  await f.c.load(true);
+  expect(f.writes()).toBe(6);
+});
+
 for (const type of ['entity_not_found', 'habit_day_not_open', 'different']) {
   test(`404 ${type}`, async () => {
     const f = fake();

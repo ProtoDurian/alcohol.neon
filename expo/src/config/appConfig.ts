@@ -2,7 +2,6 @@ import { DevOverrides } from './devOverrides';
 import { landscapes } from './landscapes';
 // fallow-ignore-next-line unused-type
 export type Landscape = keyof typeof landscapes;
-// fallow-ignore-next-line unused-type
 export type FirebaseConfig = typeof landscapes.pichu.firebase;
 const defines = {
   landscape: process.env.EXPO_PUBLIC_NEON_LANDSCAPE,

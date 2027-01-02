@@ -86,6 +86,8 @@ export class SessionController {
   private listeners = new Set<() => void>();
   private cleanups = new Set<DeviceAction>();
   private deviceWork = Promise.resolve();
+  private shown = false;
+  private consentPending = false;
   private timezoneSync?: Promise<boolean>;
   private timezoneNotice: string | null = null;
   private cachedOverview: HabitOverviewResponse | null = null;
@@ -138,6 +140,7 @@ export class SessionController {
         if (this.phase === 'idle') void this.bootstrap();
       } else if (this.phase !== 'idle') {
         this.reset();
+        for (const action of this.cleanups) this.enqueue(action);
         void this.cache.clear();
         this.notify();
       }
@@ -149,6 +152,20 @@ export class SessionController {
     this.unsubscribe = undefined;
     this.generation++;
     if (this.phase === 'bootstrapping') this.phase = 'idle';
+  }
+  get todayShown() {
+    return this.shown;
+  }
+  markTodayShown() {
+    if (this.shown || this.phase !== 'ready') return;
+    this.shown = true;
+    this.notify();
+    this.loadPendingConsent();
+  }
+  private loadPendingConsent() {
+    if (!this.shown || !this.consentPending) return;
+    this.consentPending = false;
+    void this.refreshConsent();
   }
   registerDeviceCleanup(action: DeviceAction) {
     this.cleanups.add(action);
@@ -174,12 +191,13 @@ export class SessionController {
     this.config = null;
     this.error = null;
     this.consent = null;
+    this.shown = false;
+    this.consentPending = false;
     this.timezoneNotice = null;
     this.timezoneSync = undefined;
     this.cachedOverview = null;
     this.cachedOverviewStale = false;
     this.overviewPrefetch = null;
-    for (const action of this.cleanups) this.enqueue(action);
   }
   takeCachedOverview() {
     const value = this.cachedOverview;
@@ -240,7 +258,6 @@ export class SessionController {
     if (!snapshot) this.overviewPrefetch = this.habits.overview(uid);
     const meRequest = this.users.me();
     let configRequest = this.configs.mine();
-    const consentRequest = this.payments.consent(uid);
     const followRequest = this.timezonePreference.loadFollowPhone();
     const me = await meRequest;
     if (generation !== this.generation) return;
@@ -278,9 +295,9 @@ export class SessionController {
       this.overviewPrefetch = null;
       return this.fail(config.problem);
     }
-    const consent = await consentRequest;
     if (generation !== this.generation) return;
-    if (consent.ok) this.consent = consent.value;
+    this.consentPending = true;
+    this.loadPendingConsent();
     if (this.config) void this.cache.saveConfig(uid, this.config);
     LaunchTimeline.mark('bootstrap-ready');
     this.phase = 'ready';
@@ -290,6 +307,7 @@ export class SessionController {
     const uid = this.userId;
     const generation = this.generation;
     if (!uid) return new Err(Problem.unauthenticated);
+    this.consentPending = false;
     const result = await this.payments.consent(uid);
     if (generation !== this.generation) return new Err(Problem.unauthenticated);
     if (result.ok) {
