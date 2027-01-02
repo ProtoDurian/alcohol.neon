@@ -1,16 +1,20 @@
 import type { HabitOverviewHabitRes as Habit, HabitOverviewResponse } from '../../api/zinc';
-import { tryParseStandardDate } from '../../core/dateFormat';
+import { AppConfig } from '../../config/appConfig';
 import { LaunchTimeline } from '../../core/launchTimeline';
 import { Problem } from '../../core/problem';
 import { isNoOpenDay, settledByOtherProof } from '../../data/execution';
+import { LiveActivityService } from '../../services/liveActivityService';
+import { NotificationService } from '../../services/notificationService';
+import { WidgetService } from '../../services/widgetService';
 import type { SessionController } from '../../session/controller';
 import { Changes } from './changes';
 import { buildTodayPlan, proofLabel, todayStateOf, userOrder } from './todayPlan';
 
 type Session = Pick<
   SessionController,
-  'userId' | 'generation' | 'takeOverviewPrefetch' | 'takeCachedOverview' | 'cachedOverviewStale'
+  'userId' | 'generation' | 'takeOverviewPrefetch' | 'takeCachedOverview' | 'cachedOverviewStale' | 'syncDevice'
 > & {
+  auth: Pick<SessionController['auth'], 'zincAccessToken'>;
   habits: Pick<SessionController['habits'], 'overview' | 'reorder'>;
   executions: Pick<SessionController['executions'], 'complete' | 'skip' | 'undoComplete'>;
   cache: Pick<SessionController['cache'], 'saveOverview'>;
@@ -57,9 +61,6 @@ export class DashboardController extends Changes {
   }
   get habits() {
     return this.overview?.habits ?? [];
-  }
-  get today() {
-    return this.habits.map(h => tryParseStandardDate(h.status.today)).find(Boolean) ?? new Date();
   }
   get totalSkip() {
     return this.overview?.totalSkip ?? 0;
@@ -119,6 +120,8 @@ export class DashboardController extends Changes {
       this.phase = 'ready';
       void this.session.cache.saveOverview(uid, res.value);
       LaunchTimeline.mark('today-refreshed');
+      this.syncReminders();
+      this.syncSchedule();
     } else if (this.overview) {
       this.refreshError = res.problem;
       this.phase = 'ready';
@@ -127,6 +130,28 @@ export class DashboardController extends Changes {
       this.phase = 'error';
     }
     this.notify();
+  }
+  private syncReminders() {
+    const service: NotificationService = NotificationService.instance;
+    void this.session.syncDevice(this.generation, async () => {
+      if (!this.current) return;
+      await service.syncHabits(this.habits, { isCurrent: () => this.current, todayStatus: this.todayStatus });
+    });
+  }
+  private syncSchedule() {
+    const plan = this.plan;
+    const widget: WidgetService = WidgetService.instance;
+    const activity: LiveActivityService = LiveActivityService.instance;
+    void this.session.syncDevice(this.generation, async () => {
+      if (this.current) await activity.show(plan);
+    });
+    void this.session.syncDevice(this.generation, async () => {
+      if (!this.current) return;
+      const token = await this.session.auth.zincAccessToken();
+      if (!this.current) return;
+      await widget.sync(plan);
+      if (this.current) await widget.cacheAuth({ baseUrl: AppConfig.current.zincBaseUrl, token, userId: this.uid });
+    });
   }
   get canReorder() {
     return !!this.habits.length && this.habits.every(h => h.id != null && h.sortOrder != null);
@@ -194,6 +219,7 @@ export class DashboardController extends Changes {
       this.notify();
       await this.load(true);
       if (!this.current) return;
+      if (!undo && this.refreshError) this.syncReminders();
       const by = res.value && !skip ? settledByOtherProof(res.value) : null;
       const now = find();
       if (by != null) this.undoOffer = { id, by: proofLabel(h) ?? '' };

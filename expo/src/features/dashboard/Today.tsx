@@ -14,11 +14,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { HabitOverviewHabitRes as Habit } from '../../api/zinc';
 import { files } from '../../config/storage';
 import { LaunchTimeline } from '../../core/launchTimeline';
-import { useFeatures, useSession } from '../../session/hooks';
+import { PushService } from '../../services/pushService';
+import { useSession } from '../../session/hooks';
 import { usePaper } from '../../theme';
 import {
   ErrorCard,
   ErrorPage,
+  Glass,
   GlassBanner,
   GlassLoadingScreen,
   GlassTextButton,
@@ -32,6 +34,12 @@ import {
   useSheets,
   Wisp,
 } from '../../ui';
+import { useNfcDeepLinkService } from '../nfc/nfcDeepLinks';
+import { scanTag } from '../nfc/nfcService';
+import { BillingNotices } from '../subscription/billingNotices';
+import { PlanHint } from '../subscription/planHint';
+import { tierLabel } from '../subscription/tier';
+import { showUpgradeSheet } from '../subscription/upgradeSheet';
 import { VisitController } from '../visit/visitController';
 import { Flight } from './Celebration';
 import { DashboardController } from './dashboardController';
@@ -44,42 +52,47 @@ import { skipConfirmMessage, sortTimeOf, type TodayItem } from './todayPlan';
 const playedWeeks = new Set<string>();
 const key = (i: TodayItem) => i.habit.id ?? i.habit.name ?? '';
 type HabitRowData = { kind: 'habit'; item: TodayItem; group: TodayItem[]; index: number };
-type Row = HabitRowData | { kind: 'finished' | 'quests' | 'todo' };
+type Row = HabitRowData | { kind: 'finished' };
 function section(group: TodayItem[]): Row[] {
   return group.map((item, index) => ({ kind: 'habit', item, index, group }));
 }
-function Empty({ add, follow }: { add: () => void; follow: boolean }) {
+function Empty({ add, follow, label }: { add: () => void; follow: boolean; label: string }) {
   const p = usePaper();
   const [waved, setWaved] = useState(false);
   return (
-    <View style={{ margin: 16, alignItems: 'center', gap: 12 }}>
-      <View style={{ height: 142, width: 240 }}>
-        <View style={{ position: 'absolute', left: 0, top: 12 }}>
-          <Wisp width={130} clip={waved ? 'daydream' : 'wave'} onLoop={() => setWaved(true)} />
+    <Glass radius={24} padding={14} style={{ marginTop: 10, alignItems: 'center', gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', width: '100%', justifyContent: 'center' }}>
+        <View style={{ height: 74, width: 156 }}>
+          {['run', 'read', 'water'].map((name, i) => {
+            const asset = habitArt(name);
+            return asset == null ? null : (
+              <View
+                key={name}
+                style={{
+                  position: 'absolute',
+                  left: i * 47,
+                  top: i === 1 ? 0 : 6,
+                  borderWidth: 3,
+                  borderRadius: 15,
+                  borderColor: p.glass,
+                  transform: [{ rotate: `${[-7, 6, 15][i]}deg` }],
+                }}
+              >
+                <HabitArt asset={asset} size={56} />
+              </View>
+            );
+          })}
         </View>
-        {['run', 'read', 'water'].map((name, i) => {
-          const asset = habitArt(name);
-          return asset == null ? null : (
-            <View
-              key={name}
-              style={{
-                position: 'absolute',
-                left: 110 + i * 34,
-                top: 48 + (i === 1 ? 6 : 0),
-                transform: [{ rotate: `${[-7, 6, 15][i]}deg` }],
-              }}
-            >
-              <HabitArt asset={asset} />
-            </View>
-          );
-        })}
+        <Wisp width={130} clip={waved ? 'daydream' : 'wave'} onLoop={() => setWaved(true)} />
       </View>
-      <Text style={{ color: p.ink, fontSize: 22, fontWeight: '700' }}>Make your first habit</Text>
-      <Text style={{ color: p.muted, fontSize: 16, textAlign: 'center' }}>
+      <Text accessibilityRole="header" style={{ color: p.ink, fontSize: 18, letterSpacing: -0.45, fontWeight: '700' }}>
+        Make your first habit
+      </Text>
+      <Text style={{ color: p.muted, fontSize: 15, textAlign: 'center' }}>
         Choose what to do and on which days.{follow ? ' Your timezone already follows your phone.' : ''}
       </Text>
-      <PaperButton label="Add a habit" onPressed={add} />
-    </View>
+      <PaperButton label="Add a habit" semanticLabel={label} onPressed={add} />
+    </Glass>
   );
 }
 export function Today() {
@@ -92,7 +105,7 @@ function Dashboard() {
     sheets = useSheets(),
     router = useRouter(),
     p = usePaper();
-  const { quests } = useFeatures(),
+  const links = useNfcDeepLinkService(),
     { top, bottom } = useSafeAreaInsets(),
     focused = useIsFocused(),
     still = useReducedMotion();
@@ -136,6 +149,40 @@ function Dashboard() {
       });
     await Promise.all([c.load(true), summary.load()]);
   }, [c, session, summary]);
+  useEffect(() => {
+    const push: PushService = PushService.instance;
+    const open = () => {
+      if (!push.takeOpenToday()) return;
+      nav.selectTab('today');
+      void reload();
+    };
+    const stop = push.subscribe(open);
+    const stopArrivals = push.arrivals.subscribe(() => void c.load(true));
+    open();
+    return () => {
+      stop();
+      stopArrivals();
+    };
+  }, [nav, reload, c]);
+  useEffect(() => {
+    const scan = async () => {
+      if (!c.overview || !links.pendingScan) return;
+      const version = links.consumeScan();
+      const habit = c.plan.todo.find(i => i.habit.version.id === version)?.habit;
+      if (!habit) {
+        sheets.showGlassToast('That habit isn’t open today.');
+        return;
+      }
+      void impactAsync(ImpactFeedbackStyle.Medium);
+      const result = await scanTag();
+      if (!result.ok) sheets.showErrorToast({ screen: 'today', problem: result.problem, thing: 'tag' });
+      else if (result.value.kind === 'lazytax') nav.push('tap-complete', { tagId: result.value.tagId });
+      else sheets.showGlassToast(`That isn’t a LazyTax tag. Scan the tag for ${habit.name ?? 'this habit'}.`);
+    };
+    const stop = links.subscribe(() => void scan());
+    void scan();
+    return stop;
+  }, [c, c.overview, links, sheets, nav]);
   useFocusEffect(
     useCallback(() => {
       void reload();
@@ -251,7 +298,7 @@ function Dashboard() {
       const limit = () => {
         const today = new Date(),
           next = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-        nav.push('upgrade', {
+        void showUpgradeSheet({
           limit: 'skips',
           title: 'No skips left this month',
           message: `You used all ${c.totalSkip}. They come back on 1 ${next.toLocaleDateString('en-US', { month: 'long' })}.`,
@@ -299,23 +346,16 @@ function Dashboard() {
   if (c.error) return <ErrorPage problem={c.error} screen="today" doing="open Today" onRetry={() => c.load()} />;
   if (!ready) return <GlassLoadingScreen launch />;
   const add = () => nav.push('new-habit');
-  const quest = plan.items.filter(i => quests && i.habit.challengeId != null);
-  const habits = plan.items.filter(i => !quest.includes(i));
-  const first = habits.filter(i => !i.closed || linger[key(i)]),
-    later = habits.filter(i => i.closed && !linger[key(i)]);
-  const rows: Row[] = [];
-  if (quest.length) {
-    rows.push({ kind: 'quests' }, ...section(quest));
-    if (first.length) rows.push({ kind: 'todo' });
-  }
-  rows.push(...section(first));
+  const first = plan.items.filter(i => !i.closed || linger[key(i)]),
+    later = plan.items.filter(i => i.closed && !linger[key(i)]);
+  const rows = section(first);
   if (later.length) rows.push({ kind: 'finished' });
   if (expanded) rows.push(...section(later));
   const label = later.every(i => i.state === 'done') ? 'Done today' : 'Finished today';
   const error = c.actionError;
   const max = summary.plan?.habitsMax,
     remaining = max == null ? null : max - c.habits.length;
-  const tier = summary.plan?.key;
+  const tier = tierLabel(summary.plan?.key ?? '');
   const addLabel =
     remaining == null || !tier
       ? 'Add habit'
@@ -363,8 +403,9 @@ function Dashboard() {
             <ErrorCard screen="today" problem={c.refreshError} doing="refresh Today" onRetry={() => c.load(true)} />
           )
         )}
+        <BillingNotices />
         {empty ? (
-          <Empty add={add} follow={session.followPhoneTimezone} />
+          <Empty add={add} label={addLabel} follow={session.followPhoneTimezone} />
         ) : (
           hint &&
           first.some(i => i.open) && (
@@ -397,14 +438,6 @@ function Dashboard() {
         >
           <Text style={{ color: p.ink, fontSize: 18, fontWeight: '600' }}>{label}</Text>
           <Text style={{ color: p.link, fontSize: 18 }}>{expanded ? '⌃' : '⌄'}</Text>
-        </Pressable>
-      );
-    if (row.kind !== 'habit')
-      return (
-        <Pressable style={{ margin: 16 }} onPress={row.kind === 'quests' ? () => nav.push('quests') : undefined}>
-          <Text style={{ color: p.ink, fontSize: 18, fontWeight: '600' }}>
-            {row.kind === 'quests' ? 'Quests' : 'To do'}
-          </Text>
         </Pressable>
       );
     const { item, group, index } = row;
@@ -454,7 +487,14 @@ function Dashboard() {
         keyExtractor={row => (row.kind === 'habit' ? key(row.item) : row.kind)}
         renderItem={({ item }) => render(item)}
         ListHeaderComponent={header}
-        ListFooterComponent={<SafetyNets c={c} summary={summary} />}
+        ListFooterComponent={
+          <>
+            {!plan.next && plan.scheduled > 0 && session.userId && (
+              <PlanHint user={session.userId} daysUsed={visits.daysUsed} />
+            )}
+            <SafetyNets c={c} summary={summary} />
+          </>
+        }
         contentContainerStyle={{ paddingTop: top, paddingBottom: bottom + 84 + (empty ? 0 : 62) + (offer ? 60 : 0) }}
         refreshControl={
           <RefreshControl

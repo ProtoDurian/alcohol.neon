@@ -17,6 +17,7 @@ import {
   useNavigation,
   useScreenParams,
 } from '../../ui';
+import { showUpgradeSheet } from '../subscription/upgradeSheet';
 import { dateOnly, plusDays } from '../visit/visitStreak';
 import { dateRange, days, daysLabel, longDate, timezoneLabel } from './dates';
 import { VacationController } from './vacationController';
@@ -124,7 +125,8 @@ export function VacationCreate() {
     nav = useNavigation();
   const { stakes } = useFeatures();
   const params = useScreenParams<{ controller?: VacationController }>();
-  const [c] = useState(() => params.controller ?? new VacationController(session));
+  const [fallback] = useState(() => new VacationController(session));
+  const c: VacationController = params.controller ?? fallback;
   const [start, setStart] = useState<Date>(),
     [end, setEnd] = useState<Date>();
   const [timezone, setTimezone] = useState<string>(),
@@ -165,7 +167,7 @@ export function VacationCreate() {
     setBusy(false);
     if (res.ok) nav.pop(true);
     else if (res.problem.code === 'tier_insufficient' && res.problem.data?.limitKey !== 'ent.vacation.days.max')
-      nav.push('upgrade', {
+      void showUpgradeSheet({
         limit: 'vacations',
         title: 'No vacations left this year',
         message: 'You have used all the vacations your plan gives this year.',

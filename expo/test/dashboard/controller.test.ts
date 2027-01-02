@@ -65,6 +65,8 @@ function fake(stale = false) {
   const session = {
     userId: 'qa',
     generation: 1,
+    auth: { zincAccessToken: async () => null },
+    syncDevice: async () => {},
     habits,
     executions: { complete, skip: complete, undoComplete: async () => new Ok(undefined) },
     takeCachedOverview: () => (stale ? overview() : null),

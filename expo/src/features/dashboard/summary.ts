@@ -14,7 +14,7 @@ export class Summary extends Changes {
   vacationOn: boolean | null = null;
   loading = false;
   error: Problem | null = null;
-  private plans: PlanRes[] = [];
+  plans: PlanRes[] = [];
   private tier?: string | null;
   private circleRequest = 0;
   private balanceRequest = 0;

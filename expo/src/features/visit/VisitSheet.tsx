@@ -42,7 +42,8 @@ export function VisitSheet() {
   const session = useSession(),
     p = usePaper(),
     still = useReducedMotion();
-  const [visits] = useState(() => params.visits ?? new VisitController(session));
+  const [fallback] = useState(() => new VisitController(session));
+  const visits: VisitController = params.visits ?? fallback;
   useSyncExternalStore(visits.subscribe, visits.snapshot);
   useEffect(() => {
     void visits.refresh();

@@ -16,6 +16,7 @@ import {
   useNavigation,
   useSheets,
 } from '../../ui';
+import { ConsentService } from '../payment/consentService';
 import { formatMoney, owedFromRes } from './owed';
 
 export function OwedView() {
@@ -53,12 +54,20 @@ export function OwedView() {
   async function fix() {
     if (busy) return;
     setBusy(true);
-    const saved = await nav.open<boolean>('subscription', { replace: session.hasPaymentConsent, addCard: true });
+    const saved = await new ConsentService(session).ensureConsent({ replace: session.hasPaymentConsent });
     setBusy(false);
-    if (saved) {
+    if (saved.ok) {
       changed.current = true;
       sheets.showGlassToast('Card saved. We’ll try again soon.');
       await load();
+    } else if (saved.problem !== ConsentService.cancelled) {
+      await sheets.showErrorSheet({
+        screen: 'owed',
+        problem: saved.problem,
+        doing: 'save your card',
+        onRetry: fix,
+        actions: { changeCard: fix, addCard: fix },
+      });
     }
   }
   const count = owed?.items.length ?? 0,

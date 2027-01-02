@@ -17,6 +17,8 @@ import {
   useNavigation,
   useSheets,
 } from '../../ui';
+import { tierLabel } from '../subscription/tier';
+import { showUpgradeSheet } from '../subscription/upgradeSheet';
 import { dateOnly, plusDays } from '../visit/visitStreak';
 import { days, longDate, vacationDates } from './dates';
 import { VacationController } from './vacationController';
@@ -67,9 +69,9 @@ export function VacationList() {
   }, [c]);
   const allowed = c.allowedThisYear;
   const showLimit = () => {
-    const key = c.plan?.key ?? '';
-    const plan = key ? `Your ${key[0].toUpperCase()}${key.slice(1)} plan` : 'Your plan';
-    nav.push('upgrade', {
+    const key = tierLabel(c.plan?.key ?? '');
+    const plan = key ? `Your ${key} plan` : 'Your plan';
+    void showUpgradeSheet({
       limit: 'vacations',
       title: allowed === 0 ? 'Vacations need a paid plan' : 'No vacations left this year',
       message:

@@ -8,7 +8,7 @@ import { GlassTextButton, HabitArt, habitArt, PaperButton, PencilTick, useSheets
 import { shownPicture } from '../habit/habitPicture';
 import { formatMoney } from './owed';
 import { TagGlyph } from './TagCheckIn';
-import { proofLabel, sortTimeOf, type TodayItem } from './todayPlan';
+import { proofLabel, rowStreak, sortTimeOf, type TodayItem } from './todayPlan';
 
 type Action = 'skip' | 'edit' | 'tick' | 'undo';
 type Props = {
@@ -66,7 +66,7 @@ export function HabitRow({ item, busy, undo, still, revealed, reveal, act, move,
       ? 'Anytime'
       : new Date(2026, 0, 1, 0, minutes).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const stake = stakes && h.stake.amount > 0 ? formatMoney(h.stake.amount, h.stake.currency) : null;
-  const days = ['done', 'todo', 'vacation', 'skipped', 'frozen'].includes(state) ? h.status.currentStreak : 0;
+  const days = rowStreak(item);
   const below = width < 360 || fontScale >= 1.3;
   const x = useSharedValue(0),
     fold = useSharedValue(1),
@@ -276,7 +276,8 @@ export function HabitRow({ item, busy, undo, still, revealed, reveal, act, move,
             ) : open || state === 'done' ? (
               <View
                 pointerEvents={enabled || undo ? 'auto' : 'none'}
-                importantForAccessibility={enabled || undo ? 'auto' : 'no-hide-descendants'}
+                accessibilityLabel={state === 'done' && !undo ? 'Done' : undefined}
+                accessible={state === 'done' && !undo}
               >
                 <PencilTick name={name} done={!open} dark={p.dark} still={still} onPress={tick} />
               </View>
@@ -285,7 +286,9 @@ export function HabitRow({ item, busy, undo, still, revealed, reveal, act, move,
                 {labels[state]}
               </Text>
             ) : (
-              <Text style={{ color: p.link, fontSize: 22 }}>{state === 'frozen' ? '❄' : '–'}</Text>
+              <Text accessibilityLabel={labels[state]} style={{ color: p.link, fontSize: 22 }}>
+                {state === 'frozen' ? '❄' : '–'}
+              </Text>
             )}
           </Animated.View>
         </Pressable>

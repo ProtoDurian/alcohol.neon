@@ -11,6 +11,9 @@ const states: Record<string, State> = {
   failed: 'settled',
 };
 export type TodayItem = { habit: Habit; state: State; deadline: Date | null; open: boolean; closed: boolean };
+export function rowStreak({ habit, state }: TodayItem) {
+  return ['done', 'todo', 'vacation', 'skipped', 'frozen'].includes(state) ? habit.status.currentStreak : 0;
+}
 export type TodayPlan = {
   items: TodayItem[];
   todo: TodayItem[];

@@ -14,6 +14,7 @@ import {
   buildTodayPlan,
   leftToGo,
   proofLabel,
+  rowStreak,
   skipConfirmMessage,
   sortTimeLabel,
   sortTimeOf,
@@ -42,6 +43,40 @@ function habit(id: string, habitTime?: string, status = 'not_applicable', enable
   };
 }
 const loadedAt = new Date(2026, 10, 9, 18);
+
+test('server weekday wins over device day and legacy completion fields', () => {
+  const deviceDay = new Date().getDay();
+  const serverDay = (deviceDay + 1) % 7;
+  const h = habit('read');
+  h.days = Array.from({ length: 7 }, (_, i) => i === serverDay);
+  h.status.today = `${String(4 + serverDay).padStart(2, '0')}-01-2026`;
+  h.status.isCompleteToday = true;
+  h.status.week = {
+    sunday: 'skip',
+    monday: 'skip',
+    tuesday: 'skip',
+    wednesday: 'skip',
+    thursday: 'skip',
+    friday: 'skip',
+    saturday: 'skip',
+  };
+  expect(buildTodayPlan([h], loadedAt).todo).toHaveLength(1);
+  h.days = Array.from({ length: 7 }, (_, i) => i === deviceDay);
+  expect(buildTodayPlan([h], loadedAt).items).toHaveLength(0);
+  h.status.today = null;
+  expect(buildTodayPlan([h], loadedAt).items[0].state).toBe('unknown');
+});
+
+test('streak stays visible on protected days and hides on misses and pauses', () => {
+  const rows = ['not_applicable', 'succeeded', 'vacation', 'skip', 'frozen', 'failed', 'not_applicable'].map(
+    (status, i) => {
+      const h = habit(String(i), undefined, status, i !== 6);
+      h.status.currentStreak = 11 + i;
+      return h;
+    },
+  );
+  expect(buildTodayPlan(rows, loadedAt).items.map(rowStreak)).toEqual([11, 12, 13, 14, 15, 0, 0]);
+});
 const ids = (items: ReturnType<typeof buildTodayPlan>['items']) => items.map(i => i.habit.id);
 test('clock, proof and stake labels', () => {
   for (const [time, m] of [

@@ -4,6 +4,7 @@ import { NoStakeWords } from '../../config/features';
 import { useFeatures } from '../../session/hooks';
 import { appColors, usePaper } from '../../theme';
 import { GlassTextButton, PaperCard, useNavigation, useSheets } from '../../ui';
+import { freezeRules, isStarterWeekly } from '../subscription/freezePolicy';
 import type { DashboardController } from './dashboardController';
 import type { Summary } from './summary';
 
@@ -23,9 +24,7 @@ function Details({ summary }: { summary: Summary }) {
     ? stakes
       ? 'Automatic. If you miss a scheduled day, a freeze is spent for you. Your streak survives and you’re not charged. You earn them over time, and the cap grows as your streak grows.'
       : NoStakeWords.freezes
-    : b.freezePolicy === 'starter-weekly-v1'
-      ? 'One freeze automatically covers all missed habits on the same day. Starter freezes are once per account, not every renewal. Earn 1 for a perfect Sunday–Saturday week, up to your cap. Complete every due habit; vacation days are excused, but skips, frozen days and misses do not qualify. A week with nothing completed earns nothing. Earning starts with your first full week. Downgrading cuts any freezes above your new cap.'
-      : 'Automatic protection for missed days. Availability depends on your plan.';
+    : freezeRules(b.freezePolicy, summary.plans);
   return (
     <View style={{ padding: 20, gap: 10 }}>
       <Text style={{ color: p.ink, fontWeight: '700', fontSize: 22 }}>Your safety nets</Text>
@@ -36,7 +35,7 @@ function Details({ summary }: { summary: Summary }) {
           <GlassTextButton label="Retry" onPressed={() => summary.load()} />
         </>
       )}
-      {b?.freezePolicy === 'starter-weekly-v1' && (
+      {isStarterWeekly(b?.freezePolicy) && (
         <Text style={{ color: p.ink, fontWeight: '600' }}>Start once, then earn</Text>
       )}
       <Text style={{ color: p.muted }}>{rules}</Text>
