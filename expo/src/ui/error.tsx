@@ -172,7 +172,7 @@ function ErrorView({
           fontSize: big ? 24 : 19,
           lineHeight: big ? 29 : 24,
           fontWeight: big ? '700' : '600',
-          letterSpacing: big ? -0.24 : 0,
+          letterSpacing: big ? -0.24 : -0.2,
           color: p.ink,
           textAlign: big ? 'center' : 'left',
         }}

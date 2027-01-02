@@ -120,7 +120,13 @@ export default function StravaView() {
         </View>
       ) : status instanceof Problem ? (
         status.status === 404 ? (
-          <GlassBanner title="Strava isn’t available yet" body="Check back soon." />
+          <View style={{ paddingTop: 8 }}>
+            <GlassBanner
+              icon={<Icon name="run" color={p.muted} size={24} />}
+              title="Strava isn’t available yet"
+              body="Check back soon."
+            />
+          </View>
         ) : (
           <ErrorPage problem={status} screen="strava" doing="open Strava" onRetry={load} />
         )
@@ -143,7 +149,7 @@ export default function StravaView() {
               onDismiss={() => setError(undefined)}
             />
           )}
-          <Glass padding={18} style={{ marginTop: 8 }}>
+          <Glass padding={18} style={{ marginTop: 4 }}>
             <StravaGlyph />
             <Text style={[textTheme.labelLarge, { fontWeight: '600', color: connected ? p.accent : p.muted }]}>
               {connected ? 'Connected' : 'Not connected'}

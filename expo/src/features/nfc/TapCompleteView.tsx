@@ -20,7 +20,6 @@ export default function TapCompleteView() {
   }, [run]);
   return (
     <GlassPage title="NFC tag">
-      <View style={{ height: 16 }} />
       {result && 'problem' in result ? (
         <ErrorPage
           problem={result.problem}
@@ -30,12 +29,14 @@ export default function TapCompleteView() {
           onRetry={run}
         />
       ) : (
-        <GlassMessage
-          title={result?.title ?? 'Checking your tag…'}
-          body={result?.body}
-          visual={!result ? <LoadingRing size={30} stroke={3} color={p.accent} /> : undefined}
-          actions={result ? <GlassButton label="Back to dashboard" onPressed={() => nav.pop()} /> : undefined}
-        />
+        <View style={{ marginTop: 16 }}>
+          <GlassMessage
+            title={result?.title ?? 'Checking your tag…'}
+            body={result?.body}
+            visual={!result ? <LoadingRing size={30} stroke={3} color={p.accent} /> : undefined}
+            actions={result ? <GlassButton label="Back to dashboard" onPressed={() => nav.pop()} /> : undefined}
+          />
+        </View>
       )}
     </GlassPage>
   );

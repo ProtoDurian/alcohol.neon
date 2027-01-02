@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from 'react';
-import { Text } from 'react-native';
 import type { CharityPrincipalRes } from '../../api/zinc';
 import type { CauseRepository, CharityRepository } from '../../data/contracts';
 import { usePaper } from '../../theme';
 import { GlassIconButton, GlassPage, useNavigation } from '../../ui';
+import { Icon } from '../profile/icons';
 import { CharityFinder } from './charityFinder';
 import { CharitySearch } from './charitySearch';
 
@@ -42,7 +42,7 @@ export function CharityBrowse({
                 c.id ? (
                   <GlassIconButton
                     label={`About ${c.name ?? 'this charity'}`}
-                    icon={<Text style={{ color: p.muted, fontSize: 20 }}>ⓘ</Text>}
+                    icon={<Icon name="info" size={24} color={p.muted} />}
                     onTap={() => detail(c)}
                   />
                 ) : null

@@ -246,15 +246,17 @@ export default function HabitEditor() {
         <>
           {invalid && <GlassBanner title={invalid} error />}
           {error && (
-            <ErrorCard
-              problem={error.problem}
-              screen="habit_editor"
-              doing={error.doing}
-              thing="habit"
-              name={name}
-              onRetry={error.retry}
-              onDismiss={() => setError(undefined)}
-            />
+            <View style={{ paddingTop: 8 }}>
+              <ErrorCard
+                problem={error.problem}
+                screen="habit_editor"
+                doing={error.doing}
+                thing="habit"
+                name={name}
+                onRetry={error.retry}
+                onDismiss={() => setError(undefined)}
+              />
+            </View>
           )}
           <NameField
             draft={draft}
@@ -339,16 +341,14 @@ export default function HabitEditor() {
           <GlassFooter text="Proof saves as soon as you change it." />
           <GlassSection title="Status">
             <GlassRow
+              leading={<Icon name="pauseRound" size={24} />}
               title="Pause this habit"
               subtitle={stakes ? 'No checks or charges while paused' : 'No checks while paused'}
               trailing={<GlassSwitch value={!enabled} onChanged={paused => setEnabled(!paused)} />}
             />
-            <GlassRow
-              leading={<Icon name="trash" size={24} color={p.error} />}
-              title="Delete habit"
-              destructive
-              onTap={remove}
-            />
+          </GlassSection>
+          <GlassSection>
+            <GlassRow title="Delete habit" destructive centered chevron={false} onTap={saving ? undefined : remove} />
           </GlassSection>
         </>
       )}

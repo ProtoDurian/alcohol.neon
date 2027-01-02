@@ -91,12 +91,18 @@ async function shoot(page: Page, scene: Scene, dark: boolean) {
   );
   await page.evaluate('settle()');
   const boxes: Record<string, unknown> = {};
+  const words: Record<string, unknown> = {};
   const acts = [...scene.do];
   let frames = 0;
   for (const time of scene.times) {
     for (;;) {
       while (acts.length && acts[0].at <= frames * frame + 0.5) {
         const { act, to } = acts.shift() as Act;
+        if (act === 'type-habit' && to) {
+          await page.type('input', to);
+          await page.evaluate('settle()');
+          continue;
+        }
         const place = (await page.evaluate(`act_(${JSON.stringify(act)}, ${JSON.stringify(to)})`)) as
           | { x: number; y: number }
           | undefined;
@@ -108,10 +114,37 @@ async function shoot(page: Page, scene: Scene, dark: boolean) {
       frames++;
     }
     boxes[time] = await page.evaluate('boxes_()');
+    if (process.env.SLOTH_WORDS === '1') {
+      words[time] = await page.evaluate(() => {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const rows = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const parent = node.parentElement;
+          if (!parent || !node.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const { x, y, width: w, height: h } = range.getBoundingClientRect();
+          if (!w || !h || y >= innerHeight || y + h <= 0) continue;
+          const style = getComputedStyle(parent);
+          const lines = new Set([...range.getClientRects()].map(r => Math.round(r.y))).size;
+          rows.push({
+            text: node.textContent,
+            x,
+            y,
+            w,
+            h,
+            lines,
+            color: style.color,
+          });
+        }
+        return rows;
+      });
+    }
     await page.screenshot({ path: join(folder, `${time}.png`) as `${string}.png` });
   }
   if (process.env.PROBE) console.log(JSON.stringify(await page.evaluate(process.env.PROBE)));
   await Bun.write(join(folder, 'boxes.json'), JSON.stringify(boxes, null, 1));
+  if (process.env.SLOTH_WORDS === '1') await Bun.write(join(folder, 'words.json'), JSON.stringify(words));
   console.log(scene.name, dark ? 'dark' : 'light', 'done');
 }
 const page = await browser.newPage();

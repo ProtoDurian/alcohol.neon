@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import type { NfcTagResolutionRes } from '../../api/zinc';
 import { AppConfig } from '../../config/appConfig';
 import { ErrorWords } from '../../core/errorWords';
 import { Problem } from '../../core/problem';
 import { useSession } from '../../session/hooks';
+import { usePaper } from '../../theme';
 import {
   ErrorCard,
   ErrorPage,
@@ -16,6 +18,7 @@ import {
   useNavigation,
   useSheets,
 } from '../../ui';
+import { Icon } from '../profile/icons';
 import { NfcService } from './nfcService';
 
 type Phase = 'idle' | 'scanning' | 'blank' | 'unusable' | 'notYours' | Problem | NfcTagResolutionRes;
@@ -26,6 +29,7 @@ const subtitles: Record<string, string> = {
   frozen: 'Covered by a freeze today',
 };
 export default function TagInspectorView() {
+  const p = usePaper();
   const session = useSession();
   const nav = useNavigation();
   const sheets = useSheets();
@@ -108,10 +112,14 @@ export default function TagInspectorView() {
         />
       )}
       {(phase === 'idle' || scanning) && (
-        <GlassMessage
-          title={scanning ? 'Hold your phone near the tag' : 'What does this tag do?'}
-          body="Scan a tag to see which habit it completes. Scanning here never completes the habit."
-        />
+        <View style={{ marginTop: 16 }}>
+          <GlassMessage
+            tint={p.accent}
+            icon={<Icon name="nfc" color={p.accent} size={36} />}
+            title={scanning ? 'Hold your phone near the tag' : 'What does this tag do?'}
+            body="Scan a tag to see which habit it completes. Scanning here never completes the habit."
+          />
+        </View>
       )}
       {resolution && (
         <>

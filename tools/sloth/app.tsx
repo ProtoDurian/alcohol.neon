@@ -5,6 +5,24 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createRoot } from 'react-dom/client';
 import Inbox from '../../expo/app/inbox';
+import NewHabit from '../../expo/app/new-habit';
+import Timezone from '../../expo/app/timezone';
+import CharityPicker from '../../expo/app/charity-picker';
+import CharityFinder from '../../expo/app/charity-finder';
+import KeepHabits from '../../expo/app/keep-habits';
+import WebPlans from '../../expo/app/web-plans';
+import DeleteWarning from '../../expo/app/delete-warning';
+import BillingSuccess from '../../expo/app/billing-success';
+import CheckingPurchase from '../../expo/app/checking-purchase';
+import StatusCheck from '../../expo/app/status-check';
+import OtherAccount from '../../expo/app/other-account';
+import Restore from '../../expo/app/restore';
+import TagCheckIn from '../../expo/app/tag-check-in';
+import ActivityChooser from '../../expo/app/activity-chooser';
+import FriendWatchers from '../../expo/app/friend-watchers';
+import Stake from '../../expo/app/stake';
+import Upgrade from '../../expo/app/upgrade';
+import { pickFriendWatchers } from '../../expo/src/features/friends/friendWatcherSheet';
 import Charity from '../../expo/app/charity';
 import ChangePlan from '../../expo/app/change-plan';
 import EditHabit from '../../expo/app/edit-habit';
@@ -15,16 +33,12 @@ import Owed from '../../expo/app/owed';
 import PlanPicker from '../../expo/app/plan-picker';
 import Settings from '../../expo/app/settings';
 import Strava from '../../expo/app/strava';
+import StravaConsent from '../../expo/app/strava-consent';
+import TagInspector from '../../expo/app/tag-inspector';
 import Subscription from '../../expo/app/subscription';
 import TapComplete from '../../expo/app/tap-complete';
 import Vacations from '../../expo/app/vacations';
 import WispGallery from '../../expo/app/wisp-gallery';
-import BillingSuccess from '../../expo/app/billing-success';
-import CheckingPurchase from '../../expo/app/checking-purchase';
-import DeleteWarning from '../../expo/app/delete-warning';
-import KeepHabits from '../../expo/app/keep-habits';
-import OtherAccount from '../../expo/app/other-account';
-import StatusCheck from '../../expo/app/status-check';
 import { Problem } from '../../expo/src/core/problem';
 import { showBillingEnd } from '../../expo/src/features/subscription/billingPages';
 import { showKeepHabitsNotice } from '../../expo/src/features/subscription/keepHabitsView';
@@ -74,7 +88,7 @@ w.answer = (url: string, init: RequestInit) => {
   if ((holding || body === undefined) && waits.includes(path)) return new Promise(() => {});
   if (lost.includes(path)) return Promise.reject(new TypeError('Network request failed'));
   return Promise.resolve(
-    body === undefined
+    body == null
       ? new Response('{"title":"Not found","status":404}', { status: 404 })
       : new Response(JSON.stringify(body)),
   );
@@ -119,8 +133,28 @@ const signIn: Record<string, () => Partial<LoginValue>> = {
 };
 let setLogin: (change: Partial<LoginValue>) => void = () => {};
 
-const sheets: Record<string, ComponentType> = { day: Day as ComponentType, visit: VisitSheet as ComponentType };
+const sheets: Record<string, ComponentType> = {
+  day: Day as ComponentType,
+  visit: VisitSheet as ComponentType,
+  'tag-check-in': TagCheckIn,
+  'activity-chooser': ActivityChooser,
+  'friend-watchers': FriendWatchers,
+  stake: Stake,
+  upgrade: Upgrade,
+};
 const pages: Record<string, ComponentType> = {
+  'new-habit': NewHabit,
+  timezone: Timezone,
+  'charity-picker': CharityPicker,
+  'charity-finder': CharityFinder,
+  'keep-habits': KeepHabits,
+  'web-plans': WebPlans,
+  'delete-warning': DeleteWarning,
+  'billing-success': BillingSuccess,
+  'checking-purchase': CheckingPurchase,
+  'status-check': StatusCheck,
+  'other-account': OtherAccount,
+  restore: Restore,
   inbox: Inbox,
   charity: Charity,
   'change-plan': ChangePlan,
@@ -131,6 +165,8 @@ const pages: Record<string, ComponentType> = {
   'plan-picker': PlanPicker,
   settings: Settings,
   strava: Strava,
+  'strava-consent': StravaConsent,
+  'tag-inspector': TagInspector,
   subscription: Subscription,
   'tap-complete': TapComplete,
   vacations: Vacations,
@@ -164,7 +200,14 @@ const tabs = ['today', 'friends', 'me'];
 // Android's bottom sheet: a dimmed page, and the sheet at its content's height. It adds no room of its own.
 function Sheet({ children }: { children: ReactNode }) {
   return (
-    <View style={{ position: 'absolute', inset: 0, justifyContent: 'flex-end', backgroundColor: '#0000008a' }}>
+    <View
+      style={{
+        position: 'absolute',
+        inset: 0,
+        justifyContent: 'flex-end',
+        backgroundColor: '#0000008a',
+      }}
+    >
       <View>{children}</View>
     </View>
   );
@@ -219,12 +262,55 @@ function Open({ scene }: { scene: Scene }) {
         setOpened(true);
         return;
       }
-      if (page === 'keep-habits' || page === 'delete-warning') params = { controller: await billing() };
-      if (page === 'plan-picker' || page === 'change-plan') {
+      if (page === 'timezone')
+        params = {
+          timezones: ['Asia/Singapore', 'Asia/Tokyo', 'Europe/London'],
+        };
+      if (page === 'tag-check-in') params = { name: 'Read a chapter' };
+      if (page === 'charity-picker') params = { causeRepository: session.causes };
+      if (page === 'friend-watchers') {
+        void pickFriendWatchers({
+          initial: new Set(),
+          load: () => session.friends.friends(uid),
+        });
+        setOpened(true);
+        return;
+      }
+      if (
+        [
+          'plan-picker',
+          'change-plan',
+          'web-plans',
+          'keep-habits',
+          'delete-warning',
+          'billing-success',
+          'checking-purchase',
+          'status-check',
+          'other-account',
+          'restore',
+          'upgrade',
+        ].includes(page)
+      ) {
         const controller = await billing();
         const [, pro, ultimate] = controller.plans;
         params =
           scene.tier === 'pro' ? { controller, from: pro, to: ultimate } : { controller, from: ultimate, to: pro };
+        if (page === 'billing-success') params = { controller, tier: scene.tier };
+        if (page === 'status-check')
+          params = {
+            controller,
+            wisp: 'nap',
+            title: 'Payment pending',
+            body: 'Follow the steps in Google Play to finish. You keep Free until then.',
+            secondLabel: 'Done',
+          };
+        if (page === 'upgrade')
+          params = {
+            controller,
+            limit: 'habits',
+            title: 'You have 5 habits',
+            message: 'That is the most on Free.',
+          };
       }
       nav.push(page as never, params);
       setOpened(true);
@@ -235,8 +321,15 @@ function Open({ scene }: { scene: Scene }) {
     if (ready) holding = true;
   }, [ready]);
   if (!ready) return scene.page === 'launch' ? <Gate /> : null;
-  const layers: { name: string; route: (typeof routes)[number] | null; view: ReactNode }[] = [];
-  if (home) layers.push({ name: scene.page, route: null, view: <Home tab={scene.page} /> });
+  const layers: {
+    name: string;
+    route: (typeof routes)[number] | null;
+    view: ReactNode;
+  }[] = [];
+  if (home || sheets[scene.page]) {
+    const tab = home ? scene.page : 'today';
+    layers.push({ name: tab, route: null, view: <Home tab={tab} /> });
+  }
   for (const route of routes) {
     const Screen = sheets[route.name] ?? pages[route.name];
     if (!Screen) continue;
@@ -340,7 +433,7 @@ w.act_ = (act: string, to?: string) => {
     void tools?.billing().then(c => tools && showKeepHabitsNotice(tools.nav, tools.sheets, c));
   else {
     const text = to ?? words[act];
-    const all = [...document.querySelectorAll<HTMLElement>('[aria-label],[role=button],div')];
+    const all = [...document.querySelectorAll<HTMLElement>('[aria-label],[role=button],div,span')];
     const found =
       all.find(e => e.getAttribute('aria-label')?.includes(text) && e.getBoundingClientRect().width) ??
       all.find(e => !e.children.length && e.textContent?.trim() === text);
@@ -348,6 +441,7 @@ w.act_ = (act: string, to?: string) => {
       throw new Error(
         `Nothing to tap says ${text}: ${all.flatMap(e => e.getAttribute('aria-label') ?? []).join(' | ')}`,
       );
+    if (text === 'Complete with Strava') found.scrollIntoView({ block: 'start' });
     const r = found.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   }

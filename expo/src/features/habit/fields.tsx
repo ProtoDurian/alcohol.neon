@@ -34,33 +34,35 @@ export function NameField({
 }) {
   const p = usePaper();
   return (
-    <Glass padding={14}>
-      <HabitPicturePicker
-        name={draft.name}
-        picture={draft.picture}
-        suggested={suggested}
-        error={error}
-        summary={summary}
-        change={key => {
-          draft.picture = key;
-          onPictureChange?.();
-          change();
-        }}
-      >
-        <TextInput
-          style={{ flex: 1, fontSize: 20, fontWeight: '700', color: p.ink }}
-          accessibilityLabel="Habit name"
-          autoFocus={!editing}
-          maxLength={256}
-          value={draft.name}
-          placeholder={editing ? 'Name your habit' : 'Walk for 10 minutes'}
-          placeholderTextColor={p.muted}
-          onChangeText={text => {
-            draft.name = text;
+    <Glass>
+      <View style={{ paddingHorizontal: 14, paddingVertical: 12 }}>
+        <HabitPicturePicker
+          name={draft.name}
+          picture={draft.picture}
+          suggested={suggested}
+          error={error}
+          summary={summary}
+          change={key => {
+            draft.picture = key;
+            onPictureChange?.();
             change();
           }}
-        />
-      </HabitPicturePicker>
+        >
+          <TextInput
+            style={{ flex: 1, fontSize: 20, fontWeight: '700', color: p.ink }}
+            accessibilityLabel="Habit name"
+            autoFocus={!editing}
+            maxLength={256}
+            value={draft.name}
+            placeholder={editing ? 'Name your habit' : 'Walk for 10 minutes'}
+            placeholderTextColor={p.muted}
+            onChangeText={text => {
+              draft.name = text;
+              change();
+            }}
+          />
+        </HabitPicturePicker>
+      </View>
     </Glass>
   );
 }

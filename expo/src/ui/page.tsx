@@ -70,6 +70,7 @@ export function GlassPage({
   footer,
   onRefresh,
   onBack,
+  modalBack,
   backScale,
   onTitleLongPress,
 }: GlassPageProps) {
@@ -214,7 +215,9 @@ export function GlassPage({
               paddingHorizontal: ios ? 16 : 4,
             }}
           >
-            {ios && modal ? (
+            {modalBack ? (
+              <PageBack onTap={modalBack} scale={backScale} />
+            ) : ios && modal ? (
               <GlassTextButton label="Cancel" onPressed={close} scale={backScale} />
             ) : (
               <PageBack modal={modal} onTap={close} scale={backScale} />
@@ -223,9 +226,9 @@ export function GlassPage({
               <Text
                 numberOfLines={1}
                 style={{
-                  fontSize: ios ? 17 : 22,
+                  fontSize: ios ? 17 : modalBack ? 20 : 22,
                   textAlign: ios ? 'center' : 'left',
-                  fontWeight: ios ? '600' : '400',
+                  fontWeight: ios ? '600' : modalBack ? '500' : '400',
                   color: p.ink,
                 }}
               >

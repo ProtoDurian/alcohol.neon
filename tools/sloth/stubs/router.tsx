@@ -35,10 +35,17 @@ export function RouteView({
     </Current.Provider>
   );
 }
-const router = {
+export const router = {
   push(href: string | { pathname: string; params?: Params }) {
     const to = typeof href === 'string' ? { pathname: href } : href;
-    set([...routes, { key: String(++next), name: to.pathname.slice(1), params: ('params' in to && to.params) || {} }]);
+    set([
+      ...routes,
+      {
+        key: String(++next),
+        name: to.pathname.slice(1),
+        params: ('params' in to && to.params) || {},
+      },
+    ]);
   },
   navigate() {},
   replace() {},
@@ -46,6 +53,7 @@ const router = {
   back: () => set(routes.slice(0, -1)),
 };
 export const useRouter = () => router;
+export const usePreventRemove = () => {};
 export const useLocalSearchParams = () => useContext(Current)?.params ?? {};
 export const useGlobalSearchParams = useLocalSearchParams;
 export const useIsFocused = () => useContext(Focus);
@@ -60,5 +68,5 @@ export function useRootNavigationState() {
   const list = useRoutes();
   return useMemo(() => ({ routes: list }), [list]);
 }
-export const Stack = ({ children }: { children?: ReactNode }) => children;
+export const Stack = Object.assign(({ children }: { children?: ReactNode }) => children, { Screen: () => null });
 export const Tabs = Stack;

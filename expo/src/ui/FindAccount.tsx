@@ -19,8 +19,15 @@ export function FindAccount({ apple = false }: { apple?: boolean }) {
     void Linking.openURL(`mailto:${support}?subject=${subject}`).catch(() => setStep('help'));
   };
   return (
-    <View style={{ padding: 24, paddingTop: 0, gap: 16 }}>
-      <Text style={[textTheme.headlineSmall, { color: p.ink }]}>{title}</Text>
+    <View style={{ paddingHorizontal: 24, paddingBottom: 6, gap: step === 'apple' ? 0 : 16 }}>
+      <Text
+        style={[
+          textTheme.headlineSmall,
+          { color: p.ink, fontWeight: '600', letterSpacing: -0.4, marginBottom: step === 'apple' ? 8 : 0 },
+        ]}
+      >
+        {title}
+      </Text>
       {step === 'choose' ? (
         <>
           <Text style={[textTheme.bodyLarge, { color: p.muted }]}>How did you join LazyTax?</Text>
@@ -31,23 +38,52 @@ export function FindAccount({ apple = false }: { apple?: boolean }) {
         </>
       ) : step === 'apple' ? (
         <>
-          <Text style={[textTheme.bodyLarge, { color: p.muted }]}>Apple may have hidden your real email.</Text>
-          <Text style={[textTheme.bodyLarge, { color: p.ink }]}>
-            1. On your iPhone, open Settings.{'\n'}2. Tap your name. Then tap Sign in with Apple.{'\n'}3. Tap LazyTax.
-            Copy the email.
+          <Text style={[textTheme.bodyLarge, { color: p.muted, letterSpacing: -0.2 }]}>
+            Apple may have hidden your real email.
           </Text>
-          <Text style={[textTheme.bodyLarge, { color: p.muted }]}>
+          {[
+            ['On your iPhone, open ', 'Settings', '.'],
+            ['Tap your name. Then tap ', 'Sign in with Apple', '.'],
+            ['Tap ', 'LazyTax', '. Copy the email.'],
+          ].map(([before, key, after], index) => (
+            <View key={key} style={{ flexDirection: 'row', gap: 12, marginTop: index === 0 ? 18 : 14 }}>
+              <View
+                style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 13,
+                  backgroundColor: p.dark ? '#21507899' : '#b3e3ff66',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ color: p.ink, fontWeight: '600', fontSize: 15 }}>{index + 1}</Text>
+              </View>
+              <Text
+                style={[
+                  textTheme.bodyLarge,
+                  { flex: 1, lineHeight: 22, letterSpacing: -0.2, paddingTop: 2, color: p.ink },
+                ]}
+              >
+                {before}
+                <Text style={{ fontWeight: '600' }}>{key}</Text>
+                {after}
+              </Text>
+            </View>
+          ))}
+          <Text style={[textTheme.bodyLarge, { color: p.muted, letterSpacing: -0.2, marginTop: 14, marginBottom: 20 }]}>
             No iPhone? Look on{' '}
             <Text
-              style={{ color: p.link, textDecorationLine: 'underline' }}
+              style={{ color: p.accent, fontWeight: '600' }}
               onPress={() => void Linking.openURL('https://account.apple.com')}
             >
               account.apple.com
             </Text>
-            .
           </Text>
           <PaperButton label="Type that email" onPressed={() => close('appleEmail')} />
-          <GlassTextButton label="Get help" onPressed={help} />
+          <View style={{ marginTop: 6 }}>
+            <GlassTextButton label="Get help" onPressed={help} />
+          </View>
         </>
       ) : (
         <>

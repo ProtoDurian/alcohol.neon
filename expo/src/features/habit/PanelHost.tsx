@@ -1,10 +1,11 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { alpha, glassMotion, usePaper } from '../../theme';
 import { type Tap, useReducedMotion, useSheets } from '../../ui';
+import { useKeyboardHeight } from '../../ui/motion';
 
 export type Panel = { key: string; floating?: boolean; children: ReactNode };
 
@@ -15,23 +16,6 @@ export function usePanelClose(): Tap {
   const inline = useContext(Close);
   const sheets = useSheets();
   return inline ?? (() => sheets.close());
-}
-
-function useKeyboardHeight() {
-  const [height, setHeight] = useState(0);
-  useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', event =>
-      setHeight(event.endCoordinates.height),
-    );
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () =>
-      setHeight(0),
-    );
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return height;
 }
 
 const glass = Easing.bezier(...glassMotion.curve);

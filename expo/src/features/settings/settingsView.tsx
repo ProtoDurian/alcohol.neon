@@ -1,10 +1,11 @@
 import { requireNativeModule } from 'expo';
 import { useCallback, useEffect, useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import type { ConfigurationPrincipalRes, PaymentConsentRes } from '../../api/zinc';
 import type { Problem } from '../../core/problem';
 import { useFeatures, useSession } from '../../session/hooks';
 import { deviceTimezone, timezoneSettledMessage } from '../../session/timezone';
+import { textTheme, usePaper } from '../../theme';
 import {
   ErrorCard,
   ErrorPage,
@@ -15,8 +16,8 @@ import {
   GlassRow,
   GlassSection,
   GlassSwitch,
-  GlassTextButton,
   LoadingRing,
+  Pressable,
   useNavigation,
   useSheets,
 } from '../../ui';
@@ -38,6 +39,7 @@ async function platformTimezones() {
  * asks first, because it can settle days that already ended in the new zone.
  */
 export function SettingsView() {
+  const p = usePaper();
   const card = useConsentService();
   const session = useSession();
   const { stakes } = useFeatures();
@@ -296,7 +298,14 @@ export function SettingsView() {
           icon={<Icon name="globeOff" />}
           title="Timezone list unavailable"
           body={timezoneDiscoveryNotice}
-          action={<GlassTextButton label="Retry" onPressed={() => void loadTimezones()} />}
+          action={
+            <Pressable
+              onTap={() => void loadTimezones()}
+              style={{ minHeight: 44, minWidth: 44, justifyContent: 'center' }}
+            >
+              <Text style={[textTheme.labelLarge, { color: p.accent, textAlign: 'center' }]}>Retry</Text>
+            </Pressable>
+          }
         />
       )}
       <GlassSection
@@ -323,10 +332,18 @@ export function SettingsView() {
         <GlassRow
           leading={<Tile name="phone" tint="sky" />}
           title="Follow phone"
-          trailing={<GlassSwitch value={followPhone} onChanged={busy ? undefined : v => void changeFollowPhone(v)} />}
+          trailing={
+            <View style={{ minHeight: 40, justifyContent: 'center' }}>
+              <GlassSwitch value={followPhone} onChanged={busy ? undefined : v => void changeFollowPhone(v)} />
+            </View>
+          }
         />
         <GlassRow
-          leading={<Tile name="globe" tint="sky" />}
+          leading={
+            <View style={{ minHeight: 40, justifyContent: 'center' }}>
+              <Tile name="globe" tint="sky" />
+            </View>
+          }
           title="Timezone"
           value={timezone ? timezoneCity(timezone) : 'Not set'}
           onTap={followPhone || busy ? undefined : () => void pickTimezone()}

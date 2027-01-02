@@ -23,7 +23,10 @@ ErrorLog.init(
 const paperSheets = ['day', 'visit'];
 const sheetOptions = (name: string) => ({
   presentation: 'formSheet' as const,
-  sheetAllowedDetents: paperSheets.includes(name) ? ('fitToContents' as const) : [0.5, 1],
+  sheetAllowedDetents:
+    paperSheets.includes(name) || name === 'stake' || name === 'activity-chooser'
+      ? ('fitToContents' as const)
+      : [0.5, 1],
   sheetGrabberVisible: !paperSheets.includes(name),
   // These draw their own paper, with room over it; Android's sheet under it must not show.
   ...(paperSheets.includes(name) &&
@@ -61,7 +64,7 @@ const pages = [
 ];
 
 // On iPhone these start below the status bar, so their safe area is their own, not the window's.
-const ownArea = [...modals, 'stake', 'activity-chooser'];
+const ownArea = [...modals, 'stake', 'activity-chooser', 'friend-watchers'];
 
 function Routes() {
   const login = useLogin();

@@ -19,7 +19,7 @@ const stubs = {
   'expo-web-browser': 'native',
   'expo-clipboard': 'native',
   'expo-application': 'native',
-  'react-native-nfc-manager': 'native',
+  'react-native-nfc-manager': 'nfc',
   'react-native-purchases': 'native',
   'airwallex-payment-react-native': 'native',
   'expo-blur': 'blur',

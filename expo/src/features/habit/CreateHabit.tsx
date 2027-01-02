@@ -20,6 +20,7 @@ import { useFeatures, useSession } from '../../session/hooks';
 import { usePaper } from '../../theme';
 import {
   ErrorCard,
+  Glass,
   GlassButton,
   GlassFooter,
   GlassPage,
@@ -27,6 +28,7 @@ import {
   GlassRow,
   GlassSection,
   GlassTextButton,
+  PageBack,
   Pressable,
   useNavigation,
   useSheets,
@@ -155,6 +157,7 @@ export default function CreateHabit() {
   const allowed = ready && tierMeets(ready.tier, ready.minTier);
   const friends = friendsSummary(draft.friends.map(f => f.username ?? ''));
   const review = step === 4;
+  const showStamp = (step === 0 && !editing) || created;
   const needsCard = draft.staked && !session.hasPaymentConsent;
   const load = useCallback(async () => {
     if (!uid) return null;
@@ -453,11 +456,8 @@ export default function CreateHabit() {
           modal
           onBack={close}
           backScale={0.97}
-          actions={
-            !created && (step > 0 || editing) ? (
-              <GlassTextButton label="Back" onPressed={back} scale={0.97} />
-            ) : undefined
-          }
+          modalBack={created ? undefined : back}
+          actions={created ? undefined : <PageBack modal onTap={close} scale={0.97} />}
           dock={
             <View style={{ gap: 8 }}>
               {error && (
@@ -484,7 +484,7 @@ export default function CreateHabit() {
             </View>
           }
         >
-          <View key={step} style={{ gap: 14 }}>
+          <View key={step} style={{ gap: review ? 0 : 14 }}>
             {step < 4 && (
               <>
                 {!editing && (
@@ -497,20 +497,20 @@ export default function CreateHabit() {
                     ))}
                   </View>
                 )}
-                <Text style={{ color: p.dark ? '#d2d7df' : '#454954', fontWeight: '600' }}>
+                <Text style={{ color: p.flowMuted, fontWeight: '600' }}>
                   {editing
                     ? `Edit ${labels[step]}`
                     : `${step + 1} of 4 · ${labels[step]}${step === 2 ? ' · Optional extras' : ''}`}
                 </Text>
               </>
             )}
-            {((step === 0 && !editing) || created) && <HabitStamp />}
+            {showStamp && <HabitStamp />}
             <Text
               style={{
                 fontSize: 24,
                 lineHeight: 28.8,
                 letterSpacing: -0.4,
-                marginTop: 8,
+                marginTop: review ? 34 : showStamp ? 0 : 8,
                 fontWeight: '600',
                 color: p.ink,
                 textAlign: created ? 'center' : 'left',
@@ -602,38 +602,54 @@ export default function CreateHabit() {
             )}
             {review && (
               <>
-                <GlassFooter
-                  text={
-                    (today ? 'Today counts' : 'Starts') +
+                <Text style={{ color: p.flowMuted, fontSize: 15, lineHeight: 21.3, marginTop: 20, marginBottom: 24 }}>
+                  {(today ? 'Today counts' : 'Starts') +
                     ' · ' +
                     dayDate(first) +
                     '\nCheck in by midnight in ' +
                     zoneCity(zone) +
-                    '.'
-                  }
-                />
+                    '.'}
+                </Text>
                 {today && draft.staked && <Text style={{ color: p.ink, fontWeight: '700' }}>{leftToday(now)}</Text>}
-                <GlassSection>
+                <Glass>
                   {rows.map((value, i) => (
-                    <GlassRow
-                      title={labels[i]}
-                      subtitle={value}
-                      leading={i === 0 ? <Picture keyName={shownPicture(draft.picture, draft.name)} /> : undefined}
+                    <Pressable
+                      label={`Edit ${labels[i]}: ${value}`}
                       key={labels[i]}
+                      style={{ borderTopWidth: i ? 1 : 0, borderColor: p.separator }}
                       onTap={() => {
                         previous.current = draft.name;
                         go(i, true);
                       }}
-                    />
+                    >
+                      <View
+                        style={{
+                          minHeight: 54,
+                          paddingLeft: 12,
+                          paddingRight: 8,
+                          paddingVertical: 11,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 10,
+                        }}
+                      >
+                        {i === 0 && <Picture keyName={shownPicture(draft.picture, draft.name)} size={32} radius={8} />}
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={{ color: p.ink, fontSize: 16, lineHeight: 23, fontWeight: '700' }}>
+                            {labels[i]}
+                          </Text>
+                          <Text style={{ color: p.flowMuted, fontSize: 13, lineHeight: 19 }}>{value}</Text>
+                        </View>
+                        <Text style={{ color: p.accent, fontSize: 15, fontWeight: '700' }}>Edit</Text>
+                      </View>
+                    </Pressable>
                   ))}
-                </GlassSection>
-                <GlassFooter
-                  text={
-                    ready?.tier?.toLowerCase() === 'free'
-                      ? 'A skip covers a missed day.'
-                      : 'A skip or freeze covers a missed day.'
-                  }
-                />
+                </Glass>
+                <Text style={{ color: p.flowMuted, fontSize: 15, lineHeight: 21.3, marginTop: 20 }}>
+                  {ready?.tier?.toLowerCase() === 'free'
+                    ? 'A skip covers a missed day.'
+                    : 'A skip or freeze covers a missed day.'}
+                </Text>
               </>
             )}
             {created && (
