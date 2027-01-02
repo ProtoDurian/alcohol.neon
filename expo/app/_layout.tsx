@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useAuth } from '../src/auth/SignIn';
 import { ErrorLog } from '../src/core/errorLog';
 import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
@@ -113,12 +114,14 @@ export default function Layout() {
     void loadAppearance();
   }, []);
   return (
-    <Login.Provider value={login}>
-      <SessionProvider login={login}>
-        <SheetHost key={login.state.status === 'signedIn' && !login.cheering ? 'signedIn' : 'signedOut'}>
-          <Routes />
-        </SheetHost>
-      </SessionProvider>
-    </Login.Provider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Login.Provider value={login}>
+        <SessionProvider login={login}>
+          <SheetHost key={login.state.status === 'signedIn' && !login.cheering ? 'signedIn' : 'signedOut'}>
+            <Routes />
+          </SheetHost>
+        </SessionProvider>
+      </Login.Provider>
+    </GestureHandlerRootView>
   );
 }

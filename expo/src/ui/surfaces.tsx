@@ -1,7 +1,8 @@
 import { Canvas, Fill, Group, RadialGradient, vec } from '@shopify/react-native-skia';
 import { BlurView } from 'expo-blur';
 import { useEffect, useState } from 'react';
-import { Pressable as NativePressable, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable as NativePressable } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   useAnimatedProps,

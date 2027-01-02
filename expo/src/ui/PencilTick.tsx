@@ -1,6 +1,6 @@
 import { Canvas, Circle, Group, LinearGradient, Path, Shadow, vec } from '@shopify/react-native-skia';
 import { useEffect } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable } from 'react-native-gesture-handler';
 import { Easing, interpolate, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { circles, wash } from '../pencilPaths';
 

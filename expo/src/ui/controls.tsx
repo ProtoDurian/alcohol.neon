@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable as NativePressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable as NativePressable } from 'react-native-gesture-handler';
 import { alpha, textTheme, usePaper } from '../theme';
 import { Glass, Pressable } from './surfaces';
 import type {

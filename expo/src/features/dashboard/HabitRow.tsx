@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { ActivityIndicator, PanResponder, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, PanResponder, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useFeatures } from '../../session/hooks';

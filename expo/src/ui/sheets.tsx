@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type ErrorScenario, ErrorWords } from '../core/errorWords';
 import { Problem } from '../core/problem';
@@ -47,37 +48,39 @@ function Surface({ layer, close, toast }: { layer: Layer; close: Tap; toast: Rea
         if (dismissible) close();
       }}
     >
-      {modal ? (
-        <ModalClose.Provider value={close}>
-          <View style={{ flex: 1, backgroundColor: p.background }}>{child}</View>
-        </ModalClose.Provider>
-      ) : (
-        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000055' }}>
-          <Pressable
-            accessibilityLabel="Close"
-            disabled={!dismissible}
-            onPress={close}
-            style={StyleSheet.absoluteFill}
-          />
-          <View
-            style={{
-              maxHeight: '94%',
-              borderTopLeftRadius: radius,
-              borderTopRightRadius: radius,
-              backgroundColor: p.sheet,
-              paddingBottom: bottom,
-            }}
-          >
-            {dismissible && (
-              <View {...drag.panHandlers} style={{ height: 28, alignItems: 'center', justifyContent: 'center' }}>
-                <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: p.muted }} />
-              </View>
-            )}
-            {child}
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        {modal ? (
+          <ModalClose.Provider value={close}>
+            <View style={{ flex: 1, backgroundColor: p.background }}>{child}</View>
+          </ModalClose.Provider>
+        ) : (
+          <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000055' }}>
+            <Pressable
+              accessibilityLabel="Close"
+              disabled={!dismissible}
+              onPress={close}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              style={{
+                maxHeight: '94%',
+                borderTopLeftRadius: radius,
+                borderTopRightRadius: radius,
+                backgroundColor: p.sheet,
+                paddingBottom: bottom,
+              }}
+            >
+              {dismissible && (
+                <View {...drag.panHandlers} style={{ height: 28, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: 32, height: 4, borderRadius: 2, backgroundColor: p.muted }} />
+                </View>
+              )}
+              {child}
+            </View>
           </View>
-        </View>
-      )}
-      {toast}
+        )}
+        {toast}
+      </GestureHandlerRootView>
     </Modal>
   );
 }
