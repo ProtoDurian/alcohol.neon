@@ -9,6 +9,9 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.functions.Coroutine
+import android.util.AtomicFile
+import java.io.File
+import java.io.FileNotFoundException
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +20,32 @@ import kotlinx.coroutines.withContext
 class AuthModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("PichuAuth")
+        Property("timezone") { java.util.TimeZone.getDefault().id }
+        Property("packageName") { checkNotNull(appContext.reactContext).packageName }
+        Function("readPrivate") { key: String ->
+            try {
+                privateFile(key).readFully().decodeToString()
+            } catch (_: FileNotFoundException) {
+                null
+            }
+        }
+        AsyncFunction("writePrivate") Coroutine { key: String, value: String? ->
+            withContext(Dispatchers.IO) {
+                val file = privateFile(key)
+                if (value == null) {
+                    file.delete()
+                } else {
+                    val stream = file.startWrite()
+                    try {
+                        stream.write(value.encodeToByteArray())
+                        file.finishWrite(stream)
+                    } catch (error: Exception) {
+                        file.failWrite(stream)
+                        throw error
+                    }
+                }
+            }
+        }
         AsyncFunction("google") Coroutine { client: String ->
             val activity = checkNotNull(appContext.currentActivity)
             val option = GetSignInWithGoogleOption.Builder(client).build()
@@ -40,6 +69,11 @@ class AuthModule : Module() {
                 }
             }
         }
+    }
+
+    private fun privateFile(key: String): AtomicFile {
+        require(key.matches(Regex("[a-z_]+")))
+        return AtomicFile(File(checkNotNull(appContext.reactContext).filesDir, "$key.json"))
     }
 
     // Keep redirects and cookies inside this one interaction. A browser or

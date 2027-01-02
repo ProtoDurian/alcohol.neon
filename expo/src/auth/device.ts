@@ -1,3 +1,4 @@
+import '../config/native';
 import { fromByteArray } from 'base64-js';
 import { requireNativeModule } from 'expo';
 import * as Apple from 'expo-apple-authentication';
@@ -5,6 +6,7 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import * as Browser from 'expo-web-browser';
 import { Platform } from 'react-native';
+import { AppConfig } from '../config/appConfig';
 import { type Device, googleClient, redirect } from './logto';
 
 const native = requireNativeModule<Pick<Device, 'request'> & { google(client: string): Promise<string | null> }>(
@@ -27,12 +29,14 @@ export const device: Device = {
   google: googleClient ? () => native.google(googleClient) : undefined,
   apple:
     Platform.OS === 'ios'
-      ? async (nonce, state) => {
+      ? async (nonce, state, scopes = true) => {
           try {
             const result = await Apple.signInAsync({
               nonce,
               state,
-              requestedScopes: [Apple.AppleAuthenticationScope.FULL_NAME, Apple.AppleAuthenticationScope.EMAIL],
+              requestedScopes: scopes
+                ? [Apple.AppleAuthenticationScope.FULL_NAME, Apple.AppleAuthenticationScope.EMAIL]
+                : [],
             });
             if (!result.identityToken || !result.authorizationCode) throw new Error('Incomplete Apple response');
             return {
@@ -49,7 +53,7 @@ export const device: Device = {
         }
       : undefined,
 };
-const key = 'pichu.logto.session';
+const key = `${AppConfig.current.landscape}.logto.session`;
 const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 export const store = {
   read: () => SecureStore.getItemAsync(key, options),

@@ -1,3 +1,4 @@
+import { AppConfig } from '../config/appConfig';
 import { type Ask, Experience } from './experience';
 import {
   ApiError,
@@ -15,6 +16,7 @@ import {
   resource,
   zinc,
 } from './logto';
+import { NativeSignInStore } from './nativeStore';
 
 type Session = {
   idToken: string;
@@ -34,6 +36,89 @@ class DeadGrant extends Error {}
 
 export class Auth {
   private session?: Session;
+  readonly nativeStore = new NativeSignInStore();
+  private renewedAt = 0;
+  signedOutNotice: string | null = null;
+  private linkNotice: string | null = null;
+  // fallow-ignore-next-line unused-class-member
+  takeLinkNotice() {
+    const notice = this.linkNotice;
+    this.linkNotice = null;
+    return notice;
+  }
+  // fallow-ignore-next-line unused-class-member
+  takeSignedOutNotice() {
+    const notice = this.signedOutNotice;
+    this.signedOutNotice = null;
+    return notice;
+  }
+  private listeners = new Set<(state: State) => void>();
+  subscribe(listener: (state: State) => void) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  get status() {
+    return this.state.status;
+  }
+  claims(): { sub: string; name?: string; email?: string } | null {
+    return this.session && this.status === 'signedIn' ? claims(this.session.idToken.split('.')[1]) : null;
+  }
+  idToken() {
+    return this.status === 'signedIn' ? (this.session?.idToken ?? null) : null;
+  }
+  // fallow-ignore-next-line unused-class-member
+  async confirmApple() {
+    try {
+      return (await this.device.apple?.(await this.device.random(), await this.device.random(), false))?.code ?? null;
+    } catch {
+      return null;
+    }
+  }
+  async zincAccessToken(refused?: string): Promise<string | null> {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new DOMException('Token request timed out', 'TimeoutError')), 20000);
+    });
+    // The grant stays in flight after the caller times out. Never spend it twice.
+    try {
+      return await Promise.race([this.accessToken(refused), deadline]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  private async accessToken(refused?: string): Promise<string | null> {
+    const version = this.generation;
+    if (this.status !== 'signedIn' || !resource) return null;
+    if (this.work) {
+      await this.work;
+      if (version !== this.generation || !this.session) return null;
+      if (this.session.expires <= Date.now()) throw new Offline();
+    }
+    const session = this.session;
+    if (!session || version !== this.generation) return null;
+    if (session.expires > Date.now() && (!refused || refused !== session.access || Date.now() - this.renewedAt < 60000))
+      return session.access;
+    if (refused) this.renewedAt = Date.now();
+    let failure: unknown;
+    const work = this.run(async () => {
+      try {
+        const fresh = await this.grant(new Logto(this.device), session, version);
+        if (version !== this.generation) return;
+        this.session = fresh;
+        await this.save(fresh);
+      } catch (error) {
+        failure = error;
+        throw error;
+      }
+    }, true);
+    await work;
+    if (version !== this.generation || !this.session) return null;
+    if (failure) throw failure;
+    return this.session.access;
+  }
+
   private work?: Promise<void>;
   private cleanup?: Promise<void>;
   private writing?: Promise<void>;
@@ -49,6 +134,7 @@ export class Auth {
   private publish(state: State) {
     this.state = state;
     this.change(state);
+    for (const listener of this.listeners) listener(state);
   }
   private dropApple() {
     if (this.apple) clearTimeout(this.apple.timer);
@@ -60,7 +146,7 @@ export class Auth {
       client_id: client,
       grant_type: 'refresh_token',
       refresh_token: previous.refresh,
-      resource,
+      ...(resource ? { resource } : {}),
     });
     const result = await api.api(config.token_endpoint, 'POST', form).catch(error => {
       if (error instanceof ApiError && [400, 401].includes(error.status)) throw new DeadGrant();
@@ -116,6 +202,7 @@ export class Auth {
     if (apple && apple.expires > Date.now()) {
       // Consume the one-use code once. The upload must not delay Today or its timing.
       this.dropApple();
+      void this.nativeStore.markSignedInWithApple(claims(session.idToken.split('.')[1]).sub);
       void request('/Me/Apple', 'PUT', { authorizationCode: apple.code }).catch(() => {});
     }
     const id = claims(session.idToken.split('.')[1]);
@@ -146,6 +233,7 @@ export class Auth {
       session.provisioned = true;
       await this.save(session);
     }
+    if (version === this.generation) void this.nativeStore.saveSignedInInApp(!session.web);
     if (version === this.generation) this.publish({ status: 'signedIn', name: session.name ?? '' });
   }
   private run(action: (version: number) => Promise<void>, restore: boolean) {
@@ -157,6 +245,8 @@ export class Auth {
         if (error instanceof Cancelled) this.publish({ status: 'signedOut' });
         else if (error instanceof DeadGrant) {
           this.session = undefined;
+          this.renewedAt = 0;
+          void this.nativeStore.saveSignedInInApp(false);
           this.dropApple();
           await this.store.clear().catch(() => {});
           if (version === this.generation) this.publish({ status: restore ? 'signedOut' : 'failed' });
@@ -197,16 +287,17 @@ export class Auth {
     if (this.state.status !== 'signedOut' && this.state.status !== 'failed') return;
     const start = performance.now();
     if (this.work) return this.work;
+    this.linkNotice = null;
     this.publish({ status: 'busy' });
     return this.run(async version => {
       await this.cleanup;
       if (version !== this.generation) return;
       const api = new Logto(this.device);
-      const web = method !== 'email' && !this.device[method];
+      const web = !AppConfig.current.socialSignIn || (method !== 'email' && !this.device[method]);
       const { url, state, verifier, nonce, config } = await api.authorize(method, web);
       const result = web
         ? { callback: await this.device.browser(url), appleCode: undefined }
-        : await new Experience(api, ask).run(method, url);
+        : await new Experience(api, ask, this.nativeStore).run(method, url);
       if (!result.callback) throw new Cancelled();
       const code = callbackCode(result.callback, state);
       const form = new URLSearchParams({
@@ -226,6 +317,8 @@ export class Auth {
       if (version !== this.generation) return;
       this.session = initial;
       await this.save(initial);
+      if (version !== this.generation) return;
+      if ('linkNotice' in result) this.linkNotice = result.linkNotice;
       if (result.appleCode && result.appleCode.expires > Date.now()) {
         this.apple = {
           ...result.appleCode,
@@ -245,6 +338,9 @@ export class Auth {
     this.work = undefined;
     this.dropApple();
     this.generation++;
+    this.renewedAt = 0;
+    this.linkNotice = null;
+    void this.nativeStore.saveSignedInInApp(false);
     this.session = undefined;
     this.publish({ status: 'signedOut' });
     this.cleanup = (async () => {
