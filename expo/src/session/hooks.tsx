@@ -2,12 +2,12 @@
 import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import type { useAuth } from '../auth/SignIn';
-import { QuestsFeature, StakesFeature } from '../config/features';
+import { StakesFeature } from '../config/features';
 import { LaunchTimeline } from '../core/launchTimeline';
 import { SessionController } from './controller';
 
 const SessionContext = createContext<SessionController | null>(null);
-const features = [StakesFeature, QuestsFeature];
+const features = [StakesFeature];
 function observeFeatures(listener: () => void) {
   const stop = features.map(feature => feature.subscribe(listener));
   return () => {
@@ -21,9 +21,7 @@ export function useFeatures() {
   useSyncExternalStore(observeFeatures, featureSnapshot);
   return {
     stakes: StakesFeature.value,
-    quests: QuestsFeature.value,
     stakesKnown: StakesFeature.known,
-    questsKnown: QuestsFeature.known,
   };
 }
 export function SessionProvider({ login, children }: { login: ReturnType<typeof useAuth>; children: ReactNode }) {

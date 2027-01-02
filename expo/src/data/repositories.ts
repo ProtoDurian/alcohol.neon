@@ -8,7 +8,6 @@ import { candidate, friend, optionalDate, requests, watchers } from './friend';
 
 const base = '/api/v1.0';
 const habit = `${base}/Habit`;
-const challenge = `${base}/Challenge`;
 const subscription = `${base}/Subscription`;
 const publicCall = { requiresAuth: false };
 const empty = () => {};
@@ -174,30 +173,6 @@ export function repositories(api: ApiClient) {
     webHandoff: ({ platform, storefront }) =>
       api.post(`${base}/Auth/web-handoff`, z.decodeWebHandoffReq({ platform, storefront }), z.decodeWebHandoffRes),
   };
-  const quests: contracts.QuestRepository = {
-    list: uid => api.get(`${challenge}/${uid}`, j => z.decodeChallengeListRes(j).quests ?? []),
-    get: (uid, id) => api.get(`${challenge}/${uid}/${id}`, z.decodeChallengeRes),
-    create: (uid, req) => api.post(`${challenge}/${uid}`, z.decodeCreateChallengeReq(req), z.decodeChallengeRes),
-    update: (uid, id, req) =>
-      api.put(`${challenge}/${uid}/${id}`, z.decodeUpdateChallengeReq(req), z.decodeChallengeRes),
-    updateMe: (uid, id, req) => api.put(`${challenge}/${uid}/${id}/me`, z.decodeUpdateMeReq(req), z.decodeChallengeRes),
-    history: (uid, id) => api.get(`${challenge}/${uid}/${id}/history`, z.decodeHistoryRes),
-    link: (uid, id) => api.get(`${challenge}/${uid}/${id}/link`, z.decodeLinkRes),
-    letIn: (uid, id, asker) =>
-      api.post(`${challenge}/${uid}/${id}/requests/${asker}/let-in`, null, z.decodeChallengeRes),
-    notNow: (uid, id, asker) =>
-      api.post(`${challenge}/${uid}/${id}/requests/${asker}/not-now`, null, z.decodeChallengeRes),
-    leave: (uid, id) => api.post(`${challenge}/${uid}/${id}/leave`, null, empty),
-    cancel: (uid, id) => api.post(`${challenge}/${uid}/${id}/cancel`, null, empty),
-    goAgain: (uid, id) => api.post(`${challenge}/${uid}/${id}/again`, null, z.decodeGoAgainRes),
-    nudge: (uid, id, targetUserId) => api.post(`${challenge}/${uid}/${id}/nudge`, { targetUserId }, z.decodeNudgeRes),
-    preview: (uid, code) => api.get(`${challenge}/${uid}/link/${code}`, z.decodeJoinPreviewRes),
-    join: (uid, req) => api.post(`${challenge}/${uid}/join`, z.decodeJoinReq(req), z.decodeJoinRes),
-    askFriends: (uid, id, userIds) =>
-      api.post(`${challenge}/${uid}/${id}/ask`, { userIds }, j => z.decodeAskFriendsRes(j).asked),
-    asks: uid => api.get(`${challenge}/${uid}/asks`, j => z.decodeQuestAsksRes(j).asks ?? []),
-    notNowAsk: (uid, id) => api.post(`${challenge}/${uid}/asks/${id}/not-now`, null, empty),
-  };
   const friends: contracts.FriendRepository = {
     search: (uid, q, { limit = 20 } = {}) =>
       api.get(`${base}/Friend/${uid}/search`, list(candidate), { query: { q, limit } }),
@@ -274,7 +249,6 @@ export function repositories(api: ApiClient) {
     vacations,
     payments,
     subscriptions,
-    quests,
     friends,
     friendStakes,
     inbox,

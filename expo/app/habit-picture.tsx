@@ -1,4 +1,1 @@
-// S2
-export default function HabitPicturePicker() {
-  return null;
-}
+export { default } from '../src/features/habit/HabitPicturePicker';
