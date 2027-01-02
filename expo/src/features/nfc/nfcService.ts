@@ -56,7 +56,7 @@ export async function scanTag(
   let requested = false;
   let reading = false;
   async function read(): Promise<Result<Scan>> {
-    if ((await nfcState()) !== 'on')
+    if (!(await new NfcService().isAvailable()))
       return failure(
         'NFC is not available',
         'This device cannot scan NFC tags (or NFC is turned off in system settings).',
@@ -124,7 +124,7 @@ export async function scanSticker(session: SessionController, overwrite = false)
   return { kind: 'error' } as const;
 }
 
-export type NfcScanResult = Scan;
+type NfcScanResult = Scan;
 export class NfcService {
   static newTagId() {
     return randomUUID();
