@@ -4,10 +4,12 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTimi
 import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { hand, usePaper } from '../theme';
 import { useReducedMotion } from './motion';
+import { hillPosition } from './signInRules';
 import { Puppet } from './Wisp';
 
 const tufts = ['tuft0', 'tuft1', 'tuft2', 'tuft3', 'tuft4', 'tuft5', 'shadow'];
 const hill = 'M-10 46C40 14 90 0 160 0C230 0 330 12 412 52';
+const tuft = 'M-4 0Q-5 -8 -9 -11.2Q-4 -8 -3 0ZM-1 0Q-2 -9.6 0 -16Q3 -9.6 2 0ZM2 0Q3 -8 8 -12Q5 -7.2 5 0Z';
 const ground = (x: number) => (x < 160 ? 46 * ((160 - x) / 170) ** 1.9 : 52 * ((x - 160) / 252) ** 2);
 const grass = [
   [24, 15],
@@ -40,7 +42,7 @@ function Meadow() {
     ? ['#3c5f58', '#203a40', '#2a464c', '#6f9c86', '#6b9a80', '#4b7568', '#d99a86', '#ffe2b0']
     : ['#bfdcae', '#a5cfc0', '#cfe5d3', '#e2f0c9', '#7fae78', '#93bf92', '#f0a68d', '#fff3cf'];
   return (
-    <Svg width="100%" height="100%" viewBox="0 -22 402 600" preserveAspectRatio="xMidYMin slice">
+    <Svg width="100%" height="100%" viewBox="0 -22 402 622" preserveAspectRatio="xMidYMin meet">
       <Defs>
         <LinearGradient id="hill" x1="0" y1="0" x2="0" y2="430" gradientUnits="userSpaceOnUse">
           <Stop offset="0" stopColor={a} />
@@ -48,15 +50,21 @@ function Meadow() {
         </LinearGradient>
       </Defs>
       <Path d="M180 40C250 2 320 -20 412 -22V600H180Z" fill={far} />
+      {grass.map(
+        ([x, y, h], i) =>
+          i % 3 === 1 && (
+            <Path key={x} transform={`translate(${x + 9} ${y - 1}) scale(1 ${h / 20})`} fill={blade2} d={tuft} />
+          ),
+      )}
       <Path d={`${hill}V600H-10Z`} fill="url(#hill)" />
       <Path d={hill} stroke={rim} strokeWidth={2.5} fill="none" opacity={0.8} />
       <Path d="M-10 150C80 96 210 120 412 190V600H-10Z" fill={rim} opacity={dark ? 0.1 : 0.28} />
-      {[...grass, ...lower].map(([x, y, h]) => (
+      {[...grass, ...lower].map(([x, y, h], i) => (
         <Path
           key={x}
           transform={`translate(${x} ${y}) scale(1 ${h / 16})`}
-          fill={x < 70 ? blade : blade2}
-          d="M-4 0Q-5 -8 -9 -11Q-4 -8 -3 0ZM-1 0Q-2 -10 0 -16Q3 -10 2 0ZM2 0Q3 -8 8 -12Q5 -7 5 0Z"
+          fill={i < grass.length && i % 2 === 0 ? blade : blade2}
+          d={tuft}
         />
       ))}
       {flowers.map(([x, y, h]) => (
@@ -86,10 +94,13 @@ function useKeyboardTop(code: boolean, active: boolean) {
     if (!keyboard && height > screen) setScreen(height);
   }, [height, keyboard, screen]);
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', ({ endCoordinates }) => {
-      if (active) keyboardHeights[code ? 'code' : 'email'] = endCoordinates.height;
-      setKeyboard(endCoordinates.height);
-    });
+    const show = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow',
+      ({ endCoordinates }) => {
+        if (active) keyboardHeights[code ? 'code' : 'email'] = endCoordinates.height;
+        setKeyboard(endCoordinates.height);
+      },
+    );
     const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
     return () => {
       show.remove();
@@ -120,11 +131,10 @@ export function WispHill({
 }) {
   const { width } = useWindowDimensions();
   const p = usePaper();
-  const size = width * (code ? 0.411 : 0.4756);
   const still = useReducedMotion();
   const keyboardTop = useKeyboardTop(code, active);
-  const target = Math.max(keyboardTop - 20, formBottom + 8 + (size * 298) / 860 - 4);
-  const hide = hidden || target + 4 - (size * 150) / 860 > keyboardTop - 4;
+  const { size, crest: target, hidden: crowded } = hillPosition(width, code, keyboardTop, formBottom);
+  const hide = hidden || crowded;
   const crest = useSharedValue(target);
   useEffect(() => {
     crest.value = still ? target : withTiming(target, { duration: 600, easing: glide });
@@ -176,7 +186,7 @@ export function WispHill({
   const sitSize = size * 1.05;
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, hillStyle]}>
-      <View style={{ position: 'absolute', left: 0, right: 0, top: (-width * 22) / 402, height: width * 1.4 }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, top: (-width * 22) / 402, height: (width * 622) / 402 }}>
         <Meadow />
       </View>
       {!hide && (

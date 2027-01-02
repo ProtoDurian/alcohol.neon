@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentRef, type Ref, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   Keyboard,
@@ -20,21 +20,64 @@ import { type Method, offlineText } from '../auth/logto';
 import { isValidUsername, usernameProblem } from '../auth/usernameRules';
 import { AppConfig } from '../config/appConfig';
 import { NoStakeWords } from '../config/features';
-import { hand, textTheme, usePaper } from '../theme';
+import { alpha, hand, textTheme, usePaper } from '../theme';
 import { HabitArt } from './art';
-import { GlassButton, GlassTextButton, PaperButton } from './controls';
+import { GlassButton, GlassIconButton, GlassTextButton, PaperButton } from './controls';
 import { OpenEmailApp } from './emailApp';
 import { FindAccount } from './FindAccount';
 import { useLogin } from './login';
 import { BrandMark, Wisp } from './mascot';
 import { useSheets } from './sheets';
-import { logoTaps, resendTime, validEmail } from './signInRules';
+import { codeBox, logoTaps, resendTime, stepCurves, stepDuration, validEmail } from './signInRules';
 import { AmbientBackdrop } from './surfaces';
+import type { AmbientBackdropProps } from './types';
 import { WispHill } from './WispHill';
 
 type Login = ReturnType<typeof useLogin>;
 type Question = NonNullable<Login['question']>;
 type Switch = Method | 'appleEmail';
+const lightSky: AmbientBackdropProps['glows'] = [{ at: [-0.3, 0.6], size: [840, 660], color: '#2bb7e347' }];
+const darkSky: AmbientBackdropProps['glows'] = [
+  { at: [0, 0.72], size: [1240, 880], color: '#203451' },
+  { at: [-0.1, 0.64], size: [760, 600], color: '#5bd3f51f' },
+];
+
+function StepBack({ back }: { back: () => void }) {
+  const p = usePaper();
+  if (Platform.OS === 'ios') {
+    return (
+      <GlassIconButton
+        label="Back"
+        dimension={44}
+        onTap={back}
+        icon={
+          <Svg width={26} height={26} viewBox="0 0 24 24">
+            <Path d="M15 6L9 12L15 18" stroke={p.ink} strokeWidth={2.5} strokeLinecap="round" fill="none" />
+          </Svg>
+        }
+      />
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      onPress={back}
+      style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Svg width={24} height={24}>
+        <Path
+          d="M20 12H4M11 5L4 12L11 19"
+          stroke={p.ink}
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+      </Svg>
+    </Pressable>
+  );
+}
 
 function SignedOutNotice({ notice }: { notice: string | null }) {
   const p = usePaper();
@@ -175,42 +218,55 @@ function SignInLanding({
 }
 
 function CodeField({
+  input,
   value,
   change,
   disabled,
+  focused,
+  bad,
   focus,
 }: {
+  input: Ref<ComponentRef<typeof TextInput>>;
   value: string;
   change: (value: string) => void;
   disabled: boolean;
+  focused: boolean;
+  bad: boolean;
   focus: (focused: boolean) => void;
 }) {
   const p = usePaper();
+  const { height } = useWindowDimensions();
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
-      {['a', 'b', 'c', 'd', 'e', 'f'].map((key, index) => (
-        <View
-          key={key}
-          style={{
-            flex: 1,
-            maxWidth: 48,
-            aspectRatio: 0.8,
-            marginLeft: index === 3 ? 8 : 0,
-            borderRadius: 10,
-            backgroundColor: p.strongFill,
-            borderColor: index === value.length ? p.accent : p.edge,
-            borderWidth: 1.5,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text style={{ color: p.ink, fontSize: 26, fontWeight: '600' }}>{value[index]}</Text>
-        </View>
-      ))}
+    <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 7 }}>
+      {['a', 'b', 'c', 'd', 'e', 'f'].map((key, index) => {
+        const { on, ...box } = codeBox(index, value.length, focused && !disabled, bad, height < 700);
+        return (
+          <View
+            key={key}
+            style={{
+              flex: 1,
+              ...box,
+              borderRadius: 14,
+              backgroundColor: p.dark ? '#1c1c1eb8' : '#ffffffc7',
+              borderColor: bad ? p.raisedError : on ? p.accent : alpha(p.ink, p.dark ? 0.4 : 0.7),
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {value[index] ? (
+              <Text style={{ color: p.ink, fontSize: 27, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
+                {value[index]}
+              </Text>
+            ) : (
+              on && <View style={{ width: 2, height: 26, backgroundColor: p.accent, borderRadius: 1 }} />
+            )}
+          </View>
+        );
+      })}
       <TextInput
+        ref={input}
         accessibilityLabel="6-digit code"
         value={value}
-        autoFocus={!disabled}
         editable={!disabled}
         maxLength={6}
         keyboardType="number-pad"
@@ -238,12 +294,14 @@ function hillWord(problem: string, code: boolean) {
 function PromptView({
   question,
   active,
+  entering,
   method,
   switchTo,
   hint,
 }: {
   question: Question;
   active: boolean;
+  entering: boolean;
   method?: Method;
   switchTo: (method: Switch) => void;
   hint: boolean;
@@ -251,7 +309,7 @@ function PromptView({
   const p = usePaper();
   const sheets = useSheets();
   const { top, bottom } = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height } = useWindowDimensions();
   const { checking, cheering, sending } = useLogin();
   const { kind, linking, unsent, answer, cancel, resendAt } = question;
   const code = kind === 'code';
@@ -263,6 +321,11 @@ function PromptView({
   const [now, setNow] = useState(Date.now);
   const [invalid, setInvalid] = useState(false);
   const [formHeight, setFormHeight] = useState(0);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  // Focusing a field outside the viewport can scroll the whole slide container.
+  useEffect(() => {
+    if (active && !entering && !unsent && !checking) input.current?.focus();
+  }, [active, entering, unsent, checking]);
   useEffect(() => {
     setChanged(false);
     setNow(Date.now());
@@ -336,7 +399,7 @@ function PromptView({
       </View>
     );
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+    <KeyboardAvoidingView behavior={username && Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       {!username && (
         <WispHill
           code={code}
@@ -351,8 +414,15 @@ function PromptView({
         />
       )}
       {!username && (
-        <View style={{ alignSelf: 'flex-start', paddingHorizontal: 12, marginTop: top + 4, height: 52 }}>
-          <GlassTextButton label="Back" onPressed={back} />
+        <View
+          style={{
+            alignSelf: 'flex-start',
+            marginLeft: Platform.OS === 'ios' ? 16 : 8,
+            marginTop: top + 4,
+            height: 52,
+          }}
+        >
+          <StepBack back={back} />
         </View>
       )}
       <ScrollView
@@ -360,7 +430,14 @@ function PromptView({
         contentContainerStyle={{ paddingTop: username ? top + 8 : 0, paddingBottom: bottom + 12, flexGrow: 1 }}
       >
         <View onLayout={e => setFormHeight(e.nativeEvent.layout.height)} style={{ paddingHorizontal: 24, gap: 12 }}>
-          <Text style={[textTheme.headlineMedium, { color: p.ink, fontWeight: '700' }]}>{title}</Text>
+          <Text
+            style={[
+              username ? textTheme.headlineMedium : { fontSize: 24, lineHeight: 29, letterSpacing: -0.4 },
+              { color: p.ink, fontWeight: '600' },
+            ]}
+          >
+            {title}
+          </Text>
           {username && (
             <Text style={[textTheme.bodyLarge, { color: p.muted }]}>Friends can find you by this name.</Text>
           )}
@@ -381,17 +458,20 @@ function PromptView({
                 )}
               </Text>
               <CodeField
+                input={input}
                 value={value}
                 change={change}
                 disabled={!!unsent || !!checking || !active}
+                focused={focused}
+                bad={!!problem && !problem.includes('Too many codes')}
                 focus={setFocused}
               />
             </>
           ) : (
             <>
-              {email && <Text style={[textTheme.titleSmall, { color: p.ink }]}>Email</Text>}
+              {email && <Text style={{ fontSize: 16, fontWeight: '700', color: p.ink, marginBottom: -6 }}>Email</Text>}
               <TextInput
-                autoFocus={active}
+                ref={input}
                 editable={active}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -405,14 +485,21 @@ function PromptView({
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
                 style={{
-                  backgroundColor: p.strongFill,
+                  backgroundColor: email ? (p.dark ? '#1c1c1eb8' : '#ffffffc7') : p.strongFill,
                   color: p.ink,
-                  fontSize: 18,
+                  fontSize: email ? 21 : 18,
+                  fontWeight: email ? '600' : '400',
                   paddingHorizontal: 16,
-                  minHeight: 52,
-                  borderRadius: 13,
-                  borderWidth: 1.5,
-                  borderColor: problem ? p.raisedError : p.edge,
+                  minHeight: email ? (height < 700 ? 56 : 60) : 52,
+                  borderRadius: email ? 18 : 13,
+                  borderWidth: email ? (problem || focused ? 2 : 1) : 1.5,
+                  borderColor: problem
+                    ? p.raisedError
+                    : email
+                      ? focused
+                        ? p.accent
+                        : alpha(p.ink, p.dark ? 0.4 : 0.7)
+                      : p.edge,
                 }}
               />
               {username && (
@@ -480,18 +567,14 @@ function PromptView({
   );
 }
 
-function PromptStep({
-  entering,
-  leaving,
-  ...props
-}: React.ComponentProps<typeof PromptView> & { entering: boolean; leaving: boolean }) {
+function PromptStep({ entering, leaving, ...props }: React.ComponentProps<typeof PromptView> & { leaving: boolean }) {
   const { width } = useWindowDimensions();
   const side = props.question.kind === 'code' ? 1 : -1;
   const offset = useSharedValue(entering ? side : 0);
   useEffect(() => {
     offset.value = withTiming(leaving ? side : 0, {
-      duration: 280,
-      easing: leaving ? Easing.bezier(0.55, 0.055, 0.675, 0.19) : Easing.bezier(0.215, 0.61, 0.355, 1),
+      duration: stepDuration,
+      easing: leaving ? Easing.bezier(...stepCurves.leave) : Easing.bezier(...stepCurves.enter),
       reduceMotion: ReduceMotion.Never,
     });
   }, [leaving, offset, side]);
@@ -503,7 +586,7 @@ function PromptStep({
       importantForAccessibility={leaving ? 'no-hide-descendants' : 'auto'}
       style={[{ position: 'absolute', inset: 0 }, slide]}
     >
-      <PromptView {...props} />
+      <PromptView {...props} entering={entering} />
     </Animated.View>
   );
 }
@@ -524,7 +607,7 @@ export function SignInView({ stakes = false }: { stakes?: boolean }) {
   }
   useEffect(() => {
     if (!outgoing) return;
-    const timer = setTimeout(() => setOutgoing(undefined), 280);
+    const timer = setTimeout(() => setOutgoing(undefined), stepDuration);
     return () => clearTimeout(timer);
   }, [outgoing]);
   const p = usePaper();
@@ -541,7 +624,7 @@ export function SignInView({ stakes = false }: { stakes?: boolean }) {
     setTimeout(() => start(pick), 0);
   }
   return (
-    <AmbientBackdrop accent={p.accent}>
+    <AmbientBackdrop accent={p.accent} glows={p.dark ? darkSky : lightSky}>
       {current ? (
         <View style={{ flex: 1, overflow: 'hidden' }}>
           {outgoing && (
