@@ -4,6 +4,7 @@ set -euo pipefail
 # build: two x86_64 release apps, one with the native Wisp player, one with Skia.
 # run:   starts them on the booted emulator, takes pictures, counts late frames.
 # ios:   builds for the simulator, opens the same screens and saves the iOS report.
+#        Then the list scrolls with three kinds of rows, all in the same app.
 # Called by the Expo motion workflows, on a disposable checkout only:
 # the edits below open the measurement screen without a sign-in and must never
 # reach a published app.
@@ -186,9 +187,205 @@ first_page() {
   }
 }
 
+# The kinds of rows that one app shows one after the other:
+#   canvas  as in 16bfc9d: the picture is a canvas, the ring has no view of its own
+#   image   as now: the picture is an image, React Native cuts its corners round
+#   bare    the same image, not cut
+# There and back, so a machine that gets slower does not favour one of them.
+row_kinds=(canvas image bare bare image canvas)
+row_sources() {
+  local svg name
+  mkdir -p expo/assets/rows
+  {
+    cat <<'ROWS'
+import { Canvas, Group, ImageSVG, rect, rrect, useSVG } from '@shopify/react-native-skia';
+import { Asset } from 'expo-asset';
+import { File, Paths } from 'expo-file-system';
+
+const canvases: Record<string, number> = {
+ROWS
+    for svg in assets/habit_art/*.svg; do
+      name=$(basename "$svg" .svg)
+      cp "$svg" "expo/assets/rows/$name.svg"
+      echo "  $name: require('./assets/rows/$name.svg'),"
+    done
+    cat <<'ROWS'
+};
+let kind = 'image';
+export const rows = () => kind;
+export const canvasOf = (name?: string): number | undefined => (name ? canvases[name] : undefined);
+export function CanvasArt({ asset, size, radius }: { asset: number; size: number; radius: number }) {
+  const svg = useSVG(Asset.fromModule(asset).uri || asset);
+  return (
+    <Canvas style={{ width: size, height: size }} importantForAccessibility="no-hide-descendants">
+      <Group clip={rrect(rect(0, 0, size, size), radius, radius)}>
+        <ImageSVG svg={svg} x={0} y={0} width={size} height={size} />
+      </Group>
+    </Canvas>
+  );
+}
+
+type List = {
+  getFirstItemOffset(): number;
+  getChildContainerDimensions(): { height: number };
+  getWindowSize(): { height: number };
+  scrollToOffset(to: { offset: number; animated: boolean }): void;
+};
+type Meter = { start(pause: boolean): Promise<void>; finish(): Promise<string> };
+const document = (name: string) => new File(Paths.document, name + '.txt');
+const sleep = (ms: number) => new Promise(done => setTimeout(done, ms));
+async function told(name: string) {
+  while (!document(name).exists) await sleep(200);
+  return document(name).textSync().trim();
+}
+/** The same four times two seconds as in the long run. */
+function scroll(list: { current: List | null }) {
+  const start = performance.now();
+  return new Promise<void>(done => {
+    const draw = () => {
+      const t = (performance.now() - start) / 2000;
+      const view = list.current;
+      if (view) {
+        const content = view.getFirstItemOffset() + view.getChildContainerDimensions().height;
+        const extent = Math.max(0, content - view.getWindowSize().height);
+        const part = t < 4 ? t % 1 : 1;
+        const down = Math.floor(Math.min(t, 3.99)) % 2 === 0;
+        view.scrollToOffset({ offset: extent * (down ? part : 1 - part), animated: false });
+      }
+      if (t < 4) requestAnimationFrame(draw);
+      else done();
+    };
+    draw();
+  });
+}
+/** The runner names the kind, looks at the machine and says go: nothing else runs beside a round. */
+export async function run(list: { current: List | null }, show: (step: number) => void, meter: Meter) {
+  for (let round = 1; ; round++) {
+    kind = await told('rows-' + round + '-kind');
+    // No step of the long run: the page shows the whole list, and a new one each time.
+    show(100 + round);
+    await sleep(3000);
+    document('rows-' + round + '-ready').writeSync('ready');
+    await told('rows-' + round + '-go');
+    await meter.start(false);
+    await scroll(list);
+    const lines = (await meter.finish()).split('\n');
+    const first = lines.findIndex(line => line.startsWith('Wisp ·'));
+    const processor = lines.filter(line => line.startsWith('Processor'));
+    document('rows-' + round).writeSync(
+      [...lines.slice(first, first + 3), ...processor].join('\n').replace('Wisp', 'Rows') + '\n',
+    );
+  }
+}
+ROWS
+  } >expo/row-rounds.tsx
+  change expo/src/ui/art.tsx "import type { HabitArtProps } from './types';" "import { CanvasArt, canvasOf, rows } from '../../row-rounds';
+import type { HabitArtProps } from './types';"
+  change expo/src/ui/art.tsx 'export function HabitArt({ asset, size = 52, radius = 12 }: HabitArtProps) {' 'export function HabitArt({ asset, size = 52, radius = 12 }: HabitArtProps) {
+  const canvas = rows() === "canvas" && canvasOf(Object.keys(habits).find(name => habits[name] === asset));
+  if (canvas) return <CanvasArt asset={canvas} size={size} radius={radius} />;'
+  change expo/src/ui/art.tsx 'style={{ width: size, height: size, borderRadius: radius }}' 'style={[{ width: size, height: size }, rows() === "bare" ? { overflow: "visible" } : { borderRadius: radius }]}'
+  change expo/src/features/dashboard/HabitRow.tsx 'collapsable={false}' 'collapsable={require("../../../row-rounds").rows() === "canvas" ? undefined : false}'
+  change expo/app/measure.tsx '<Today measurement={run} />' '<Today key={run.step < 100 ? 0 : run.step} measurement={run} />'
+  change expo/src/Measure.tsx 'setReport(`Expo ' 'void require("../row-rounds").run(list, setStep, meter);
+          setReport(`Expo '
+  # How long the app itself was at work: counts also while no frame is late.
+  change expo/modules/measure/ios/Meter.swift 'private var ready = false' 'private var ready = false
+    private var mainStart: UInt64 = 0
+    private var appStart: UInt64 = 0'
+  change expo/modules/measure/ios/Meter.swift 'origin = CACurrentMediaTime()' 'mainStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        appStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        origin = CACurrentMediaTime()'
+  change expo/modules/measure/ios/Meter.swift 'if planted { lines' 'let mainWork = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - mainStart) / 1e6
+        let appWork = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - appStart) / 1e6
+        lines.append(String(format: "Processor: main thread %.0f ms, app %.0f ms", mainWork, appWork))
+        if planted { lines'
+}
+
+# A fixed small sum, three times, in ms. The same on every machine and for every app.
+machine() {
+  perl -MTime::HiRes=time -e '
+    for (1 .. 3) {
+      my ($start, $x) = (time, 0);
+      $x = ($x * 31 + $_) % 1000003 for 1 .. 5e6;
+      push @ms, int((time - $start) * 1000);
+    }
+    print join(" ", sort { $a <=> $b } @ms), "\n"'
+}
+
+# Processor time of every process so far: pid, seconds, name.
+processes() {
+  ps -Ao pid=,time=,comm= | awk '{
+    n = split($2, part, ":"); seconds = 0
+    for (i = 1; i <= n; i++) seconds = seconds * 60 + part[i]
+    name = $0; sub(/^ *[0-9]+ +[^ ]+ +/, "", name); sub(/.*\//, "", name)
+    print $1, seconds, name
+  }'
+}
+
+row_rounds() {
+  local i round kind
+  for i in "${!row_kinds[@]}"; do
+    round=$((i + 1)) kind=${row_kinds[i]}
+    echo "$kind" >"$documents/rows.tmp"
+    mv "$documents/rows.tmp" "$documents/rows-$round-kind.txt"
+    wait_for "rows-$round-ready"
+    # One picture of each kind, before its round and never in it.
+    if ((round <= 3)); then capture "rows-$kind"; fi
+    echo "kind $kind" >"$out/rows-$round.txt"
+    echo "load $(machine)" >>"$out/rows-$round.txt"
+    processes >"$out/processes-before.txt"
+    echo go >"$documents/rows.tmp"
+    mv "$documents/rows.tmp" "$documents/rows-$round-go.txt"
+    wait_for "rows-$round"
+    processes >"$out/processes-after.txt"
+    cat "$documents/rows-$round.txt" >>"$out/rows-$round.txt"
+    echo "=== Round $round ==="
+    cat "$out/rows-$round.txt"
+    echo "Most processor time in this round, in seconds:"
+    awk 'NR == FNR { before[$1] = $2; next }
+      { used = $2 - before[$1]; $1 = ""; $2 = ""; if (used >= 0.1) printf "%.1f%s\n", used, $0 }
+    ' "$out/processes-before.txt" "$out/processes-after.txt" | sort -rn | awk 'NR <= 6'
+  done
+  compare_rows "$out"/rows-[1-6].txt
+}
+
+# A kind is worse only when both its rounds are worse than both of the other.
+compare_rows() {
+  echo "=== Rows, late frames in % ==="
+  awk '
+    $1 == "kind" { kind = $2; n[kind]++ }
+    $1 == "load" { load[++loads] = $3; printf "round %d, %s, load %d ms", loads, kind, $3 }
+    /^Median / { median = $2 }
+    /^Late / { value = $2 + 0; late[kind, n[kind]] = value; printf ", median %.1f ms, late %.1f", median, value }
+    /^Processor/ { main[kind] += $4; app[kind] += $7; printf ", main thread %d ms, app %d ms\n", $4, $7 }
+    function low(kind) { return late[kind, 1] < late[kind, 2] ? late[kind, 1] : late[kind, 2] }
+    function high(kind) { return late[kind, 1] > late[kind, 2] ? late[kind, 1] : late[kind, 2] }
+    function worse(a, b) { return low(a) > high(b) + 5 }
+    function work(kind) {
+      printf "%s: main thread %d ms, app %d ms a round\n", kind, main[kind] / 2, app[kind] / 2
+    }
+    END {
+      if (loads != 6 || n["canvas"] != 2 || n["image"] != 2 || n["bare"] != 2) { print "Rounds are missing"; exit 1 }
+      work("canvas"); work("image"); work("bare")
+      least = most = load[1]
+      for (i = 2; i <= 6; i++) { if (load[i] < least) least = load[i]; if (load[i] > most) most = load[i] }
+      if (most > least * 1.3) printf "The machine changed while it ran: load %d to %d ms\n", least, most
+      if (worse("image", "canvas")) {
+        print "Verdict: our change. Images scroll worse than canvases on the same machine."
+        if (worse("image", "bare")) print "The round cut of the image costs it: bare images scroll better."
+        else print "Not the round cut: bare images are no better."
+      } else if (worse("canvas", "image")) print "Verdict: not our change. Images scroll better than canvases."
+      else if (high("image") <= 5 && high("canvas") <= 5) print "Verdict: fine. Both scroll well."
+      else if (low("canvas") > 5) print "Verdict: the machine. Canvases are late too, and images are not clearly worse."
+      else print "Verdict: open. The rounds of one kind differ too much."
+    }' "$@"
+}
+
 simulator() {
   prepare
   trace_start
+  row_sources
   # The runner acknowledges each picture before the app changes screens.
   # A slow simulated device can take any number of frames to open a route.
   change expo/app/_layout.tsx "import { Stack } from 'expo-router';" "import { router, Stack } from 'expo-router';"
@@ -264,6 +461,8 @@ import { type NativeStackNavigationProp, router, useNavigation } from 'expo-rout
   xcrun simctl boot "$udid"
   trap 'xcrun simctl shutdown "$udid" || true' EXIT
   xcrun simctl bootstatus "$udid" -b
+  echo "Machine: $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) processors, load $(machine) ms"
+  local build_start=$SECONDS
 
   # Reuse the repository's Bun shim, prebuild, pods and Release build.
   change scripts/ci/expo.sh 'generic/platform=iOS' "platform=iOS Simulator,id=$udid"
@@ -285,7 +484,11 @@ import { type NativeStackNavigationProp, router, useNavigation } from 'expo-rout
       exit 1
     fi
   done
+  # Mostly React Native's own code, so the machine and not our change.
+  awk -v s="$((SECONDS - build_start))" 'BEGIN {
+    printf "Built in %d s: %.1f times trial 6 (602 s). Trial 8 took 1750 and 1893 s\n", s, s / 602 }'
   xcrun simctl install "$udid" "${app[0]}"
+  echo "Machine before the app: load $(machine) ms"
   local now launch_ms
   # EXIT may run after the function's local variables have gone out of scope.
   run=cold
@@ -383,6 +586,11 @@ import { type NativeStackNavigationProp, router, useNavigation } from 'expo-rout
   # The twelve clips take two seconds each; then scroll, pencil and sheet.
   for i in 01 03 05 07 09 11 13 15 17 19 21 23 26 29 32 35 38 41 44 47 50 53 56 59; do
     at "$((10#$i))"
+    # On a slow machine pictures queue up and run without a pause beside the numbers.
+    if ((SECONDS - begin > 10#$i + 1)); then
+      echo "No picture measure-$i: $((SECONDS - begin - 10#$i)) s late"
+      continue
+    fi
     capture "measure-$i"
   done
   wait_for motion
@@ -390,6 +598,7 @@ import { type NativeStackNavigationProp, router, useNavigation } from 'expo-rout
   cp "$container/Documents/motion.txt" "$out/motion.txt"
   grep -q 'iOS CADisplayLink' "$out/motion.txt"
   report "$out/motion.txt"
+  row_rounds
 }
 
 if [[ $1 == ios ]]; then
