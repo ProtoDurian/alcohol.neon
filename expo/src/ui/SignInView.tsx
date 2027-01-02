@@ -182,6 +182,16 @@ function CodeField({ value, change, disabled }: { value: string; change: (value:
   );
 }
 
+function hillWord(problem: string, code: boolean) {
+  if (problem === offlineText) return "You're offline.";
+  if (problem === 'Check your email address.') return 'Check that email?';
+  if (problem.includes('expired')) return 'Code ran out.';
+  if (problem.includes('Too many tries')) return 'Too many tries.';
+  if (problem.includes('Too many codes')) return 'Wait 10 minutes.';
+  if (problem === 'Wrong code.') return problem;
+  return code ? "That didn't work." : "It didn't send.";
+}
+
 function PromptView({
   question,
   method,
@@ -197,6 +207,7 @@ function PromptView({
   const sheets = useSheets();
   const { top, bottom } = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
+  const { checking, cheering } = useLogin();
   const { kind, linking, unsent, answer, cancel, resendAt } = question;
   const code = kind === 'code';
   const username = kind === 'username';
@@ -225,7 +236,9 @@ function PromptView({
       : linking
         ? `Link ${method === 'apple' ? 'Apple' : 'Google'} to your account`
         : 'Enter your code';
-  const back = () => (code && !linking ? answer('change') : cancel());
+  const back = () => {
+    if (!checking) code && !linking ? answer('change') : cancel();
+  };
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       back();
@@ -282,8 +295,9 @@ function PromptView({
         {!username && (
           <WispHill
             code={code}
+            cheer={cheering}
             hidden={height < 460 || fontScale >= 1.5}
-            word={problem ?? (focused ? (code ? 'Code' : 'Email') : undefined)}
+            word={problem ? hillWord(problem, code) : focused ? (code ? 'Code' : 'Email') : undefined}
             error={!!problem}
           />
         )}
@@ -308,7 +322,7 @@ function PromptView({
                   </Text>
                 )}
               </Text>
-              <CodeField value={value} change={change} disabled={!!unsent} />
+              <CodeField value={value} change={change} disabled={!!unsent || !!checking} />
             </>
           ) : (
             <>
@@ -364,7 +378,9 @@ function PromptView({
               </Text>
             </Text>
           )}
-          {code ? (
+          {checking ? (
+            <Text style={[textTheme.bodyMedium, { color: p.ink }]}>Checking your code</Text>
+          ) : code ? (
             <>
               {retry && value.length === 6 && <GlassButton label="Check code again" onPressed={() => answer(value)} />}
               {wait > 0 ? (
@@ -401,7 +417,8 @@ function PromptView({
 }
 
 export function SignInView({ stakes = false }: { stakes?: boolean }) {
-  const { question, auth, ask } = useLogin();
+  const { question, checking, auth, ask } = useLogin();
+  const current = question ?? checking;
   const p = usePaper();
   const [method, setMethod] = useState<Method>();
   const [hint, setHint] = useState(false);
@@ -417,8 +434,8 @@ export function SignInView({ stakes = false }: { stakes?: boolean }) {
   }
   return (
     <AmbientBackdrop accent={p.accent}>
-      {question ? (
-        <PromptView key={question.kind} question={question} method={method} switchTo={switchTo} hint={hint} />
+      {current ? (
+        <PromptView key={current.kind} question={current} method={method} switchTo={switchTo} hint={hint} />
       ) : (
         <SignInLanding start={start} method={method} stakes={stakes} />
       )}

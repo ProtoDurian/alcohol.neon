@@ -55,7 +55,7 @@ function Routes() {
   const session = useSession();
   const p = usePaper();
   const { showGlassToast } = useSheets();
-  const ready = login.state.status === 'signedIn' && session.phase === 'ready';
+  const ready = login.state.status === 'signedIn' && !login.cheering && session.phase === 'ready';
   useScreenLifetime();
   useEffect(() => {
     if (!ready) return;
@@ -101,7 +101,7 @@ export default function Layout() {
   return (
     <Login.Provider value={login}>
       <SessionProvider login={login}>
-        <SheetHost key={login.state.status === 'signedIn' ? 'signedIn' : 'signedOut'}>
+        <SheetHost key={login.state.status === 'signedIn' && !login.cheering ? 'signedIn' : 'signedOut'}>
           <Routes />
         </SheetHost>
       </SessionProvider>

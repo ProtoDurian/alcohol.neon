@@ -7,11 +7,11 @@ import { useLogin } from '../src/ui/login';
 import { SignInView } from '../src/ui/SignInView';
 
 export default function Gate() {
-  const { state, auth } = useLogin();
+  const { state, auth, cheering } = useLogin();
   const { stakes } = useFeatures();
   const session = useSession();
   if (state.status === 'loading') return <GlassLoadingScreen launch />;
-  if (state.status !== 'signedIn') return <SignInView stakes={stakes} />;
+  if (state.status !== 'signedIn' || cheering) return <SignInView stakes={stakes} />;
   if (session.phase !== 'error') return <GlassLoadingScreen launch />;
   const problem = session.error ?? Problem.local('Session bootstrap failed', { type: 'neon:bootstrap' });
   const signOut = () => void auth.signOut();

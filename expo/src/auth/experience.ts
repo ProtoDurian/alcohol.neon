@@ -24,7 +24,7 @@ export type Prompt = {
   resendAt?: number;
   unsent?: boolean;
 };
-export type Ask = (prompt: Prompt) => Promise<string>;
+export type Ask = ((prompt: Prompt) => Promise<string>) & { onCodeVerified?: () => void };
 const path = '/api/experience';
 const errors: Record<string, string> = {
   'verification_code.code_mismatch': 'Wrong code.',
@@ -165,6 +165,7 @@ export class Experience {
         try {
           const result = await this.post(`${route}/verify`, { identifier, verificationId, code });
           verified = result.verificationId;
+          this.ask.onCodeVerified?.();
           if (!link) void this.store?.saveEmailDraft(null);
         } catch (error) {
           if (error instanceof Offline) message = offlineText;
