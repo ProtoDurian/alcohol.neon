@@ -116,8 +116,9 @@ private func hiddenParts() throws {
     }
     let file = try rig("hanging")
     let hidden: Set<String> = ["branch0", "branch1", "branch2", "wingFar", "bug", "wingNear"]
-    let full = try Engine(data: file, hidden: [])
-    let filtered = try Engine(data: file, hidden: hidden)
+    let source = try Engine.Source(data: file)
+    let full = try Engine(source: source, hidden: [])
+    let filtered = try Engine(source: source, hidden: hidden)
     full.tick("swing", delta: 0, still: false, awake: nil, error: false)
     filtered.tick("swing", delta: 0, still: false, awake: nil, error: false)
     let parts = try JSONDecoder().decode(Parts.self, from: file).parts
@@ -137,6 +138,12 @@ private func hiddenParts() throws {
             precondition(filtered.textures[offset] == full.textures[offset])
         }
     }
+    // A second player must not move the first player's bones or clip clock.
+    filtered.tick("climb", delta: 3, still: false, awake: nil, error: false)
+    full.tick("swing", delta: 0.5, still: false, awake: nil, error: false)
+    let fresh = try Engine(data: file, hidden: [])
+    fresh.tick("swing", delta: 0.5, still: false, awake: nil, error: false)
+    precondition(full.vertices == fresh.vertices && full.indices == fresh.indices)
 }
 
 private func timing(_ pose: String, _ clip: String, awake: Bool? = nil) throws {

@@ -337,19 +337,37 @@ final class Engine {
     private(set) var indices: [UInt16]
     private(set) var count = 0
 
-    init(data: Data, hidden: Set<String>) throws {
-        struct Parameters: Decodable { let params: [String: Rig.Parameter] }
-        let decoder = JSONDecoder()
-        let params = try decoder.decode(Parameters.self, from: data).params
-        let names = params.keys.sorted()
-        let ids = Dictionary(uniqueKeysWithValues: names.enumerated().map { ($1, $0) })
-        decoder.userInfo[.parameters] = ids
-        let rig = try decoder.decode(Rig.self, from: data)
+    // Decode the immutable tracks and packed artwork once. Bones, clip clocks
+    // and mesh buffers below still belong to the individual player.
+    struct Source {
+        fileprivate let rig: Rig
+        fileprivate let names: [String]
+        fileprivate let ids: [String: Int]
+
+        init(data: Data) throws {
+            struct Parameters: Decodable { let params: [String: Rig.Parameter] }
+            let decoder = JSONDecoder()
+            let params = try decoder.decode(Parameters.self, from: data).params
+            names = params.keys.sorted()
+            ids = Dictionary(uniqueKeysWithValues: names.enumerated().map { ($1, $0) })
+            decoder.userInfo[.parameters] = ids
+            rig = try decoder.decode(Rig.self, from: data)
+        }
+    }
+
+    convenience init(data: Data, hidden: Set<String>) throws {
+        try self.init(source: Source(data: data), hidden: hidden)
+    }
+
+    init(source: Source, hidden: Set<String>) throws {
+        let rig = source.rig
+        let params = rig.params
+        let names = source.names
         stageX = rig.stage.x
         stageY = rig.stage.y
         stageWidth = rig.stage.w
         stageHeight = rig.stage.h
-        parameters = ids
+        parameters = source.ids
         resume = params["along"] != nil
         rest = names.map { params[$0]!.rest }
         pose = rest

@@ -7,6 +7,7 @@ public final class PuppetModule: Module {
     public func definition() -> ModuleDefinition {
         Name("Puppet")
         Constant("metal") { PuppetMetal.shared != nil }
+        OnCreate { Artwork.preload() }
         View(PuppetView.self) {
             Events("onLoop")
             Prop("pose") { (view, pose: String) in view.pose = pose }
@@ -32,19 +33,31 @@ private struct RigKey: Equatable {
 // but each has its own engine, playback state and in-flight buffers.
 private enum Artwork {
     static let worker = DispatchQueue(label: "trial.puppet.load", qos: .userInitiated)
-    private static var cache: [String: (Data, MTLTexture)] = [:]
+    private static var cache: [String: (Engine.Source, MTLTexture)] = [:]
 
-    static func load(_ key: RigKey) -> MetalPlayer? {
+    static func preload() {
+        for pose in ["hanging", "sitting", "crawling"] {
+            worker.async { _ = artwork(pose) }
+        }
+    }
+
+    private static func artwork(_ pose: String) -> (Engine.Source, MTLTexture)? {
         guard let metal = PuppetMetal.shared else { return nil }
-        let name = "wisp-\(key.pose)"
+        let name = "wisp-\(pose)"
         if cache[name] == nil {
             guard let json = Bundle.main.url(forResource: name, withExtension: "puppet.json"),
                   let data = try? Data(contentsOf: json),
+                  let source = try? Engine.Source(data: data),
                   let image = Bundle.main.url(forResource: name, withExtension: "webp"),
                   let texture = metal.texture(from: image) else { return nil }
-            cache[name] = (data, texture)
+            cache[name] = (source, texture)
         }
-        guard let (data, texture) = cache[name], let rig = try? Engine(data: data, hidden: key.hidden) else {
+        return cache[name]
+    }
+
+    static func load(_ key: RigKey) -> MetalPlayer? {
+        guard let metal = PuppetMetal.shared, let (source, texture) = artwork(key.pose),
+              let rig = try? Engine(source: source, hidden: key.hidden) else {
             return nil
         }
         return MetalPlayer(metal: metal, texture: texture, engine: rig,
@@ -78,6 +91,7 @@ public final class PuppetView: ExpoView {
     private var key: RigKey?
     private var generation = 0
     private var display: CADisplayLink?
+    private var started: CFTimeInterval?
     private var last: CFTimeInterval?
     private var dirty = true
     private var observations: [NSKeyValueObservation] = []
@@ -104,6 +118,7 @@ public final class PuppetView: ExpoView {
 
     @objc private func resigned() {
         foreground = false
+        started = nil
         stop()
     }
 
@@ -114,6 +129,7 @@ public final class PuppetView: ExpoView {
     }
 
     func refresh() {
+        if paused || still { started = nil }
         let requested = RigKey(pose: pose, hidden: hidden)
         if requested == key {
             dirty = true
@@ -123,6 +139,8 @@ public final class PuppetView: ExpoView {
         key = requested
         player = nil
         stop()
+        // Include the first load and the sign's grace period only once.
+        started = paused || still || !foreground ? nil : CACurrentMediaTime()
         generation += 1
         let ticket = generation
         Artwork.worker.async { [weak self] in
@@ -140,7 +158,10 @@ public final class PuppetView: ExpoView {
         super.didMoveToWindow()
         stop()
         observations.removeAll()
-        guard window != nil else { return }
+        guard window != nil else {
+            started = nil
+            return
+        }
         foreground = UIApplication.shared.applicationState == .active
         // A stopped display link cannot poll for a view that scrolls back in.
         // Observe only its enclosing scroll views, never the entire tree.
@@ -228,7 +249,13 @@ public final class PuppetView: ExpoView {
         clock.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, rate), maximum: rate, preferred: rate)
         clock.add(to: .main, forMode: .common)
         display = clock
-        if dirty { render(0) }
+        if dirty {
+            let now = CACurrentMediaTime()
+            let delta = started.map { max(0, now - $0) } ?? 0
+            started = nil
+            last = now
+            render(delta)
+        }
     }
 
     fileprivate func tickDisplay(_ clock: CADisplayLink) {

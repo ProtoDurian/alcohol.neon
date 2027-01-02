@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, Text } from 'react-native';
+import { AppState, Linking, Text, View } from 'react-native';
 import type { StravaConnectionRes, StravaConnectUrlRes } from '../../api/zinc';
 import { Problem } from '../../core/problem';
 import { useSession } from '../../session/hooks';
@@ -113,7 +113,9 @@ export default function StravaView() {
   return (
     <GlassPage title="Strava" onRefresh={load}>
       {!status ? (
-        <AppLoader />
+        <View style={{ height: 320 }}>
+          <AppLoader />
+        </View>
       ) : status instanceof Problem ? (
         status.status === 404 ? (
           <GlassBanner title="Strava isn’t available yet" body="Check back soon." />

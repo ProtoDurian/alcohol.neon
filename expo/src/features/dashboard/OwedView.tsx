@@ -81,7 +81,7 @@ export function OwedView() {
         error ? (
           <ErrorPage {...failure} problem={error} />
         ) : (
-          <View style={{ height: 320 }}>
+          <View style={{ height: 240 }}>
             <AppLoader />
           </View>
         )

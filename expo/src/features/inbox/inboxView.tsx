@@ -5,11 +5,11 @@ import { useSession } from '../../session/hooks';
 import { textTheme, usePaper } from '../../theme';
 import { appColors } from '../../theme/tokens';
 import {
+  AppLoader,
   ErrorCard,
   ErrorPage,
   Glass,
   GlassButton,
-  GlassLoadingScreen,
   GlassPage,
   GlassSection,
   GlassTextButton,
@@ -35,7 +35,6 @@ export function InboxView() {
   useSyncExternalStore(c.subscribe, c.snapshot);
   useEffect(() => void c.load(), [c]);
 
-  if (c.phase === 'loading') return <GlassLoadingScreen />;
   const ready = c.phase === 'ready';
   const now = new Date();
   const isToday = (n: InboxItem) => n.createdAtUtc?.toDateString() === now.toDateString();
@@ -53,6 +52,11 @@ export function InboxView() {
         ) : undefined
       }
     >
+      {c.phase === 'loading' && (
+        <View style={{ height: 320 }}>
+          <AppLoader />
+        </View>
+      )}
       {c.error && <ErrorPage problem={c.error} screen="inbox" doing="open your inbox" onRetry={() => void c.load()} />}
       {ready && c.actionError && (
         <ErrorCard
