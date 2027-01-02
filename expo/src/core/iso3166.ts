@@ -1,4 +1,3 @@
-// fallow-ignore-file unused-file
 /// ISO 3166-1 alpha-3 → alpha-2 country code mapping.
 ///
 /// Apple's StoreKit reports the storefront as alpha-3 ("USA", "SGP"), while
