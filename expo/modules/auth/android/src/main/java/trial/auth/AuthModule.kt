@@ -1,5 +1,7 @@
 package trial.auth
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -22,6 +24,22 @@ class AuthModule : Module() {
         Name("PichuAuth")
         Property("timezone") { java.util.TimeZone.getDefault().id }
         Property("packageName") { checkNotNull(appContext.reactContext).packageName }
+        Function("hasMailApp") {
+            val mail = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL)
+            appContext.reactContext?.packageManager?.queryIntentActivities(mail, 0)?.isNotEmpty() == true
+        }
+        Function("openMailApp") {
+            val context = appContext.reactContext
+            if (context == null) false else try {
+                val mail = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_EMAIL)
+                context.startActivity(mail.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+        }
         Function("readPrivate") { key: String ->
             try {
                 privateFile(key).readFully().decodeToString()

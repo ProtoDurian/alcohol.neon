@@ -4,7 +4,6 @@ import {
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -23,6 +22,7 @@ import { NoStakeWords } from '../config/features';
 import { hand, textTheme, usePaper } from '../theme';
 import { HabitArt } from './art';
 import { GlassButton, GlassTextButton, PaperButton } from './controls';
+import { OpenEmailApp } from './emailApp';
 import { FindAccount } from './FindAccount';
 import { useLogin } from './login';
 import { BrandMark, Wisp } from './mascot';
@@ -372,12 +372,7 @@ function PromptView({
               ) : (
                 <GlassButton label={unsent ? 'Send code' : 'Send a new code'} onPressed={() => answer('')} />
               )}
-              {Platform.OS === 'ios' && (
-                <GlassTextButton
-                  label="Open email app"
-                  onPressed={() => void Linking.openURL('message://').catch(() => {})}
-                />
-              )}
+              <OpenEmailApp />
               <Text style={{ color: p.muted, textAlign: 'center' }}>No email? Check your spam folder.</Text>
             </>
           ) : (
