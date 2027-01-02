@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useState } from 'react';
+import { View } from 'react-native';
 import type { FriendWatcherRes } from '../../api/zinc';
 import type { Problem } from '../../core/problem';
 import { useFeatures, useSession } from '../../session/hooks';
@@ -235,7 +236,9 @@ export default function HabitEditor() {
       }
     >
       {loading ? (
-        <AppLoader />
+        <View style={{ height: 240 }}>
+          <AppLoader />
+        </View>
       ) : (
         <>
           {invalid && <GlassBanner title={invalid} error />}

@@ -2,7 +2,6 @@ import { useContext, useEffect, useState } from 'react';
 import { Image, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
-  FadeIn,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
@@ -82,11 +81,21 @@ export function AppLoader({ size = 140 }: AppLoaderProps) {
   const active = useContext(MotionEnabled);
   const still = useReducedMotion();
   const [show, setShow] = useState(false);
+  const opacity = useSharedValue(0);
+  const fade = useAnimatedStyle(() => ({ opacity: opacity.value }));
   const clock = useSharedValue(0);
   useEffect(() => {
     const timer = setTimeout(() => setShow(true), 300);
     return () => clearTimeout(timer);
   }, []);
+  useEffect(() => {
+    if (show)
+      opacity.value = withTiming(1, {
+        duration: 200,
+        easing: Easing.bezier(0, 0, 0.58, 1),
+        reduceMotion: ReduceMotion.Never,
+      });
+  }, [show, opacity]);
   useEffect(() => {
     clock.value =
       active && show && !still ? withRepeat(withTiming(1, { duration: 3200, easing: Easing.linear }), -1) : 0;
@@ -122,13 +131,10 @@ export function AppLoader({ size = 140 }: AppLoaderProps) {
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
       {show && (
         <Animated.View
-          entering={FadeIn.duration(200)
-            .easing(Easing.bezier(0, 0, 0.58, 1))
-            .reduceMotion(ReduceMotion.Never)}
           accessible
           accessibilityRole="image"
           accessibilityLabel="Loading"
-          style={{ width: 140, height: 140, transform: [{ scale: size / 140 }] }}
+          style={[{ width: 140, height: 140, transform: [{ scale: size / 140 }] }, fade]}
         >
           <Animated.Image
             source={require('../../assets/wisp_loader_body.webp')}

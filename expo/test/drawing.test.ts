@@ -25,3 +25,22 @@ test('a repeated picture is given its size', () => {
   expect(repeated.map(t => t.path)).toEqual(['src/ui/paper.tsx']);
   expect(repeated[0].tag).toMatch(/width: '100%', height: '100%'/);
 });
+
+test('page loaders sit below their own header at the same height as Flutter', () => {
+  for (const [page, height] of [
+    ['inbox/inboxView', 320],
+    ['strava/StravaView', 320],
+    ['dashboard/OwedView', 240],
+    ['habit/HabitEditor', 240],
+  ] as const) {
+    const source = files.find(f => f.path === `src/features/${page}.tsx`)?.text ?? '';
+    expect(source.indexOf('<GlassPage')).toBeGreaterThan(-1);
+    const loader = source.match(/<View style=\{\{ height: (\d+) \}\}>\s*<AppLoader \/>/);
+    expect(loader?.[1]).toBe(String(height));
+    expect(loader?.index).toBeGreaterThan(source.indexOf('<GlassPage'));
+  }
+  const tag = files.find(f => f.path.endsWith('/TapCompleteView.tsx'))?.text ?? '';
+  expect(tag).toContain('width={30} height={30}');
+  expect(tag).toContain('strokeWidth={3}');
+  expect(tag).not.toContain('<AppLoader');
+});
