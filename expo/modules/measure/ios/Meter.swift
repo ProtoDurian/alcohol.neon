@@ -89,6 +89,14 @@ final class Meter: NSObject {
         lines.append("First Today frame: " + (cold.map { String(format: "%.0f ms", $0) } ?? "unavailable"))
         lines.append(String(format: "Peak sampled footprint: %.1f MiB", peak))
         if planted { lines.append("200 ms test pause in Scroll") }
+        let total = samples.reduce(0) { $0 + $1.count }
+        if let worst = samples.compactMap({ $0.max() }).max() {
+            let count = late.reduce(0, +)
+            lines.append("Overall · \(total) frames")
+            lines.append(String(format: "Late %.1f%% (%d) · worst %.2f ms", 100 * Double(count) / Double(total), count, worst))
+        } else {
+            lines.append("Overall: no frames")
+        }
         for (i, name) in ["Wisp", "Scroll", "Pencil", "Sheet"].enumerated() {
             let values = samples[i].sorted()
             let n = values.count
@@ -96,7 +104,7 @@ final class Meter: NSObject {
             let median = (values[(n-1)/2] + values[n/2]) / 2
             lines.append("\(name) · \(n) frames")
             lines.append(String(format: "Median %.2f · p95 %.2f · worst %.2f ms", median, values[Int(ceil(Double(n) * 0.95))-1], values[n-1]))
-            lines.append(String(format: "Late %.1f%%", 100 * Double(late[i]) / Double(n)))
+            lines.append(String(format: "Late %.1f%% (%d)", 100 * Double(late[i]) / Double(n), late[i]))
         }
         return lines.joined(separator: "\n")
     }

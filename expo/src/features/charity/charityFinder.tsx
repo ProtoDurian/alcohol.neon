@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect, useReducer, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { CharityPrincipalRes } from '../../api/zinc';
-import { usePaper } from '../../theme';
-import { ErrorCard } from '../../ui';
+import { glassMotion, usePaper } from '../../theme';
+import { ErrorCard, usePressScale, useReducedMotion } from '../../ui';
 import { CharityCause, type CharitySearch, countryName } from './charitySearch';
 
 function SearchField({ hint, value, onChanged }: { hint: string; value: string; onChanged: (value: string) => void }) {
@@ -57,36 +58,54 @@ function SearchField({ hint, value, onChanged }: { hint: string; value: string; 
 function FilterChip({ label, open, on, onTap }: { label: string; open: boolean; on: boolean; onTap: () => void }) {
   const p = usePaper();
   const color = open || on ? p.accent : p.ink;
+  const { motion, ...handlers } = usePressScale(0.96);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      onPress={onTap}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        minHeight: 48,
-        paddingHorizontal: 11,
-        paddingVertical: 8,
-        borderRadius: 16,
-        borderColor: open || on ? p.accent : p.edge,
-        backgroundColor: p.glass,
-        borderWidth: open || on ? 1.5 : 1,
-        gap: 5,
-      }}
-    >
-      <Text style={{ color, fontSize: 14, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
-      <Svg width={16} height={16}>
-        <Path
-          d={open ? 'M4 10L8 6L12 10' : 'M4 6L8 10L12 6'}
-          stroke={color}
-          strokeWidth={2}
-          fill="none"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onTap} {...handlers}>
+      <Animated.View
+        style={[
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            minHeight: 48,
+            paddingHorizontal: 11,
+            paddingVertical: 8,
+            borderRadius: 16,
+            borderColor: open || on ? p.accent : p.edge,
+            backgroundColor: p.glass,
+            borderWidth: open || on ? 1.5 : 1,
+            gap: 5,
+          },
+          motion,
+        ]}
+      >
+        <Text style={{ color, fontSize: 14, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
+        <Svg width={16} height={16}>
+          <Path
+            d={open ? 'M4 10L8 6L12 10' : 'M4 6L8 10L12 6'}
+            stroke={color}
+            strokeWidth={2}
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      </Animated.View>
     </Pressable>
+  );
+}
+
+// The last answer stays, dimmed and locked, until the new one comes.
+function Results({ busy, children }: { busy: boolean; children: ReactNode }) {
+  const still = useReducedMotion();
+  const level = useSharedValue(busy ? 0.45 : 1);
+  useEffect(() => {
+    level.value = withTiming(busy ? 0.45 : 1, { duration: still ? 0 : glassMotion.fast, easing: Easing.linear });
+  }, [busy, level, still]);
+  const style = useAnimatedStyle(() => ({ opacity: level.value }));
+  return (
+    <Animated.View pointerEvents={busy ? 'none' : 'auto'} style={style}>
+      {children}
+    </Animated.View>
   );
 }
 
@@ -283,7 +302,7 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
             </View>
           )}
           {results && (
-            <View pointerEvents={s.busy ? 'none' : 'auto'} style={{ opacity: s.busy ? 0.45 : 1 }}>
+            <Results busy={s.busy}>
               {s.more && results.length > 0 && (
                 <Text style={{ color: p.muted, marginBottom: 12 }}>Showing 50. Add a name or filter.</Text>
               )}
@@ -303,7 +322,7 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
                   )}
                 </View>
               )}
-            </View>
+            </Results>
           )}
         </>
       )}

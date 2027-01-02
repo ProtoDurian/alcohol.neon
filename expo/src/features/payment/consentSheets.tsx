@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { ActivityIndicator, Modal, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { textTheme, usePaper } from '../../theme';
 import { Glass, GlassButton, GlassTextButton, type Sheets, useSheets } from '../../ui';
 
@@ -30,9 +32,17 @@ function ConsentExplainer() {
 }
 export function ConsentConfirming() {
   const p = usePaper();
+  // The route's own 150 ms transition: scrim and card fade in together.
+  const fade = useSharedValue(0);
+  useEffect(() => {
+    fade.value = withTiming(1, { duration: 150, easing: Easing.linear });
+  }, [fade]);
+  const style = useAnimatedStyle(() => ({ opacity: fade.value }));
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={() => {}}>
-      <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 40, backgroundColor: '#0000008a' }}>
+    <Modal transparent visible animationType="none" onRequestClose={() => {}}>
+      <Animated.View
+        style={[{ flex: 1, justifyContent: 'center', paddingHorizontal: 40, backgroundColor: '#0000008a' }, style]}
+      >
         <Glass blur strong padding={24}>
           <ActivityIndicator size="large" color={p.accent} />
           <Text style={[textTheme.titleMedium, { color: p.ink, textAlign: 'center', marginTop: 18 }]}>
@@ -42,7 +52,7 @@ export function ConsentConfirming() {
             Please stay on this screen. This can take up to two minutes.
           </Text>
         </Glass>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }

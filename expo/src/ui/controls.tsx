@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Switch, Text, View } from 'react-native';
 import { Pressable as NativePressable } from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useDerivedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { alpha, textTheme, usePaper } from '../theme';
+import { useReducedMotion } from './motion';
 import { Glass, Pressable } from './surfaces';
 import type {
   GlassButtonProps,
@@ -53,80 +61,107 @@ export function PaperButton({
 }: PaperButtonProps) {
   const p = usePaper();
   const [down, setDown] = useState(false);
+  const still = useReducedMotion();
   const { ink, fill, edge, rim } = paperInk(kind, p);
   const pressed = down || busy;
   const disabled = !onPressed && !busy;
   const provider = kind === 'apple' || kind === 'google' || kind === 'email';
   const off = disabled && !provider;
   const color = off ? (offInk ?? p.muted) : ink;
-  const shadow = off
-    ? 'none'
-    : pressed
-      ? '0px 1px 3px #00000054'
-      : p.dark
-        ? '0px 2px 4px #00000099, 0px 12px 24px -8px #000000cc'
-        : '0px 2px 4px #14304a26, 0px 10px 24px -10px #14304a80, 0px 6px 12px -4px #14304a2e';
+  const radius = small ? 10 : 13;
+  const lift = p.dark
+    ? '0px 2px 4px #00000099, 0px 12px 24px -8px #000000cc'
+    : '0px 2px 4px #14304a26, 0px 10px 24px -10px #14304a80, 0px 6px 12px -4px #14304a2e';
+  const rest = off ? alpha(fill, 0.22) : fill;
+  const amount = useDerivedValue(() =>
+    withTiming(pressed ? 1 : 0, { duration: still ? 0 : 120, easing: Easing.linear }),
+  );
+  const motion = useAnimatedStyle(() => ({
+    transform: [{ translateY: 1.5 * amount.value }],
+    backgroundColor: provider
+      ? fill
+      : interpolateColor(amount.value * 0.05, [0, 1], [rest, '#000000'], 'RGB', { gamma: 1 }),
+  }));
+  const raised = useAnimatedStyle(() => ({ opacity: 1 - amount.value }));
+  const lowered = useAnimatedStyle(() => ({ opacity: amount.value }));
   return (
-    <NativePressable
-      accessibilityRole="button"
-      accessibilityLabel={semanticLabel ?? label}
-      accessibilityState={{ busy, disabled: !onPressed || !!busy }}
-      disabled={!onPressed || busy}
-      onPress={onPressed}
-      onPressIn={() => setDown(true)}
-      onPressOut={() => setDown(false)}
-      style={{
-        alignSelf: small || !expand ? 'center' : 'stretch',
-        minHeight: small ? 36 : 50,
-        borderRadius: small ? 10 : 13,
-        backgroundColor: off ? alpha(fill, 0.22) : fill,
-        boxShadow: shadow,
-        borderColor: off ? p.separator : edge,
-        borderWidth: off ? 1 : 0,
-        borderBottomWidth: pressed ? 0 : 1.5,
-        borderTopColor: rim,
-        borderTopWidth: pressed ? 0 : 1,
-        transform: [{ translateY: pressed ? 1.5 : 0 }],
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      {kind !== 'apple' && kind !== 'google' && !off && (
-        <Image
-          source={require('../../assets/grain.png')}
-          resizeMode="repeat"
-          style={[StyleSheet.absoluteFill, { opacity: 0.45, borderRadius: small ? 10 : 13 }]}
-        />
+    <Animated.View style={[{ alignSelf: small || !expand ? 'center' : 'stretch', borderRadius: radius }, motion]}>
+      {!off && (
+        <>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { borderRadius: radius, boxShadow: `0px 1.5px 0px ${edge}, ${lift}` },
+              raised,
+            ]}
+          />
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { borderRadius: radius, boxShadow: '0px 1px 3px #00000054' }, lowered]}
+          />
+        </>
       )}
-      <View
+      <NativePressable
+        accessibilityRole="button"
+        accessibilityLabel={semanticLabel ?? label}
+        accessibilityState={{ busy, disabled: !onPressed || !!busy }}
+        disabled={!onPressed || busy}
+        onPress={onPressed}
+        onPressIn={() => setDown(true)}
+        onPressOut={() => setDown(false)}
         style={{
-          flexDirection: 'row',
-          gap: small ? 6 : 10,
-          paddingHorizontal: small ? 14 : expand ? 40 : 22,
-          paddingVertical: small ? 5 : 8,
+          minHeight: small ? 36 : 50,
+          borderRadius: radius,
+          borderColor: off ? p.separator : edge,
+          borderWidth: off ? 1 : 0,
           alignItems: 'center',
           justifyContent: 'center',
         }}
       >
-        {leading ?? icon}
-        <Text
+        {kind !== 'apple' && kind !== 'google' && !off && (
+          <Image
+            source={require('../../assets/grain.png')}
+            resizeMode="repeat"
+            style={[StyleSheet.absoluteFill, { opacity: 0.45, borderRadius: radius }]}
+          />
+        )}
+        {!disabled && !pressed && (
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { borderRadius: radius, borderTopWidth: 1, borderTopColor: rim }]}
+          />
+        )}
+        <View
           style={{
-            color,
-            fontFamily: kind === 'google' ? 'GoogleSans-Medium' : undefined,
-            fontSize: small ? 14 : 16,
-            lineHeight: small ? 18 : 21,
-            fontWeight: provider ? '500' : '600',
-            textAlign: 'center',
-            flexShrink: 1,
-            letterSpacing: kind === 'apple' ? -0.3 : -0.1,
+            flexDirection: 'row',
+            gap: small ? 6 : 10,
+            paddingHorizontal: small ? 14 : expand ? 40 : 22,
+            paddingVertical: small ? 5 : 8,
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
-          {label}
-        </Text>
-        {external && <Text style={{ fontSize: 18, color }}>↗</Text>}
-      </View>
-      {busy && <ActivityIndicator color={ink} size="small" style={{ position: 'absolute', right: 14 }} />}
-    </NativePressable>
+          {leading ?? icon}
+          <Text
+            style={{
+              color,
+              fontFamily: kind === 'google' ? 'GoogleSans-Medium' : undefined,
+              fontSize: small ? 14 : 16,
+              lineHeight: small ? 18 : 21,
+              fontWeight: provider ? '500' : '600',
+              textAlign: 'center',
+              flexShrink: 1,
+              letterSpacing: kind === 'apple' ? -0.3 : -0.1,
+            }}
+          >
+            {label}
+          </Text>
+          {external && <Text style={{ fontSize: 18, color }}>↗</Text>}
+        </View>
+        {busy && <ActivityIndicator color={ink} size="small" style={{ position: 'absolute', right: 14 }} />}
+      </NativePressable>
+    </Animated.View>
   );
 }
 export function GlassButton({ label, onPressed, busy, compact, secondary }: GlassButtonProps) {
@@ -140,10 +175,10 @@ export function GlassButton({ label, onPressed, busy, compact, secondary }: Glas
     />
   );
 }
-export function GlassTextButton({ label, onPressed, muted, destructive }: GlassTextButtonProps) {
+export function GlassTextButton({ label, onPressed, muted, destructive, scale = 0.94 }: GlassTextButtonProps) {
   const p = usePaper();
   return (
-    <Pressable onTap={onPressed} scale={0.94} label={label}>
+    <Pressable onTap={onPressed} scale={scale} label={label}>
       <View
         style={{
           minHeight: 44,
@@ -165,9 +200,9 @@ export function GlassTextButton({ label, onPressed, muted, destructive }: GlassT
     </Pressable>
   );
 }
-export function GlassIconButton({ icon, label, onTap, dimension = 36 }: GlassIconButtonProps) {
+export function GlassIconButton({ icon, label, onTap, dimension = 36, scale = 0.92 }: GlassIconButtonProps) {
   return (
-    <Pressable label={label} onTap={onTap} scale={0.92}>
+    <Pressable label={label} onTap={onTap} scale={scale}>
       <Glass radius={dimension / 2} blur>
         <View style={{ height: dimension, width: dimension, justifyContent: 'center', alignItems: 'center' }}>
           {icon}

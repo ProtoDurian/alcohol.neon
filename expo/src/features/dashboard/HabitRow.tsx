@@ -1,8 +1,16 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import { ActivityIndicator, Text, useWindowDimensions, View } from 'react-native';
+import { ImpactFeedbackStyle, impactAsync, selectionAsync } from 'expo-haptics';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, Pressable, useCompetingGestures, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useFeatures } from '../../session/hooks';
 import { usePaper } from '../../theme';
@@ -25,7 +33,30 @@ type Props = {
   first: boolean;
   last: boolean;
   leaving: boolean;
+  onDragChange?: (active: boolean) => void;
+  minStep?: number;
+  maxStep?: number;
 };
+const easeInOut = Easing.bezierFn(0.42, 0, 0.58, 1);
+const easeOut = Easing.bezierFn(0, 0, 0.58, 1);
+const swipeCurve = Easing.bezierFn(0.22, 1, 0.36, 1);
+
+function settle(from: number, target: number, speed: number, still: boolean) {
+  'worklet';
+  const distance = Math.abs(target - from);
+  if (still || distance < 0.1) return target;
+  const k = Math.min(1, Math.max(0, distance / 84 - Math.abs(speed) / 3000));
+  return withTiming(target, { duration: 100 + 70 * k, easing: swipeCurve });
+}
+
+function stretch(x: number, dx: number) {
+  'worklet';
+  const next = x + dx;
+  if (Math.abs(next) <= 84 || Math.sign(next) !== Math.sign(dx)) return next;
+  const from = Math.max(84, Math.abs(x));
+  return Math.sign(next) * Math.min(90, from + 0.18 * (Math.abs(next) - from));
+}
+
 const labels = {
   skipped: 'Skipped',
   frozen: 'Frozen',
@@ -58,7 +89,22 @@ export function HabitRow(props: Props) {
   return <HabitContent key={habit.id ?? habit.name ?? ''} {...props} />;
 }
 
-function HabitContent({ item, busy, undo, still, revealed, reveal, act, move, first, last, leaving }: Props) {
+function HabitContent({
+  item,
+  busy,
+  undo,
+  still,
+  revealed,
+  reveal,
+  act,
+  move,
+  first,
+  last,
+  leaving,
+  onDragChange,
+  minStep = -Infinity,
+  maxStep = Infinity,
+}: Props) {
   const p = usePaper(),
     sheets = useSheets(),
     { stakes } = useFeatures(),
@@ -76,36 +122,122 @@ function HabitContent({ item, busy, undo, still, revealed, reveal, act, move, fi
   const stake = stakes && h.stake.amount > 0 ? formatMoney(h.stake.amount, h.stake.currency) : null;
   const days = rowStreak(item);
   const below = width < 360 || fontScale >= 1.3;
-  const x = useSharedValue(0),
-    fold = useSharedValue(1),
-    drag = useSharedValue(0);
-  const rowHeight = useSharedValue(76);
+  const x = useSharedValue(revealed * 84);
+  const target = useSharedValue(revealed * 84);
+  const swiping = useSharedValue(false);
   const downX = useSharedValue(0);
-  const start = useSharedValue(0);
-  const latest = useRef<{ reveal: Props['reveal']; move: Props['move']; enabled: boolean } | null>(null);
+  const fold = useSharedValue(1);
+  const opacity = useSharedValue(1);
+  const rowHeight = useSharedValue(76);
+  const drag = useSharedValue(0);
+  const lift = useSharedValue(0);
+  const slot = useSharedValue(0);
+  const dropFrom = useSharedValue(0);
+  const dropTo = useSharedValue(0);
+  const dropStart = useSharedValue(0);
+  const dark = p.dark;
+  const latest = useRef<{
+    reveal: Props['reveal'];
+    move: Props['move'];
+    enabled: boolean;
+    onDragChange: Props['onDragChange'];
+  } | null>(null);
   useLayoutEffect(() => {
-    latest.current = { reveal, move, enabled };
+    latest.current = { reveal, move, enabled, onDragChange };
     return () => {
       latest.current = null;
     };
-  }, [reveal, move, enabled]);
+  }, [reveal, move, enabled, onDragChange]);
+  useAnimatedReaction(
+    () => ({ side: enabled ? revealed : 0, enabled, still }),
+    (current, previous) => {
+      const to = current.side * 84;
+      if (!current.enabled) {
+        swiping.value = false;
+        target.value = 0;
+        x.value = 0;
+      } else if (!swiping.value && (to !== target.value || (previous && current.still !== previous.still))) {
+        target.value = to;
+        x.value = settle(x.value, to, 0, current.still);
+      }
+    },
+  );
   useEffect(() => {
-    x.value = still ? revealed * 84 : withTiming(revealed * 84, { duration: 160, easing: Easing.out(Easing.cubic) });
-  }, [revealed, x, still]);
-  useEffect(() => {
-    fold.value = still || !leaving ? 1 : withTiming(0, { duration: 260 });
-  }, [leaving, still, fold]);
-  const shift = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value }, { translateY: drag.value }],
-    borderRadius: Math.min(24, Math.abs(x.value)),
+    const end = leaving ? 0 : 1;
+    fold.value = still ? end : withTiming(end, { duration: 220, easing: easeInOut });
+    opacity.value = still ? end : withTiming(end, { duration: 220, easing: Easing.linear });
+  }, [leaving, still, fold, opacity]);
+  const collapse = useAnimatedStyle(() => ({
+    height: fold.value === 1 ? undefined : rowHeight.value * fold.value,
+    opacity: opacity.value,
+    overflow: fold.value < 1 ? 'hidden' : 'visible',
+  }));
+  const raised = useAnimatedStyle(() => {
+    const progress = easeOut(lift.value);
+    const y =
+      dropStart.value > 0 ? dropTo.value + ((dropFrom.value - dropTo.value) * progress) / dropStart.value : drag.value;
+    return {
+      transform: [{ translateY: y }, { scale: still ? 1 : 1 + 0.03 * progress }],
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: still ? 0 : 0.25 * progress,
+      shadowRadius: 6,
+      elevation: still ? 0 : 6 * progress,
+      zIndex: lift.value > 0 ? 1 : 0,
+    };
+  });
+  const shift = useAnimatedStyle(() => {
+    const amount = Math.min(1, Math.abs(x.value) / 22);
+    const left = x.value > 0 ? 24 * amount : 0;
+    const right = x.value < 0 ? 24 * amount : 0;
+    return {
+      transform: [{ translateX: x.value }],
+      borderTopLeftRadius: x.value === 0 && first ? 22 : left,
+      borderBottomLeftRadius: x.value === 0 && last ? 22 : left,
+      borderTopRightRadius: x.value === 0 && first ? 22 : right,
+      borderBottomRightRadius: x.value === 0 && last ? 22 : right,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowRadius: 2.6,
+      shadowOpacity: still ? 0 : (dark ? 0.68 : 0.19) * amount,
+      elevation: still ? 0 : 3 * amount,
+    };
+  });
+  const trail = useAnimatedStyle(() => ({ transform: [{ translateX: Math.max(0, -0.24 * x.value) }] }));
+  const mask = useAnimatedStyle(() => ({
+    opacity: Number(x.value > 8),
+    transform: [{ translateX: 92 - x.value }],
   }));
   const fade = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (48 - Math.abs(x.value)) / 40)) }));
-  const collapse = useAnimatedStyle(() => ({ opacity: fold.value, transform: [{ scaleY: fold.value }] }));
+  const pill = useAnimatedStyle(() => ({
+    transform: [{ scaleX: still ? 1 : 0.55 + 0.45 * Math.min(1, Math.abs(x.value) / 84) }],
+  }));
+  const skip = useAnimatedStyle(() => ({ opacity: Number(x.value > 0) }));
+  const edit = useAnimatedStyle(() => ({ opacity: Number(x.value < 0) }));
+  const label = useAnimatedStyle(() => ({
+    opacity: still ? 1 : Math.max(0, Math.min(1, (Math.abs(x.value) - 18) / 42)),
+  }));
+  const [ready, setReady] = useState(0);
+  useAnimatedReaction(
+    () => (swiping.value || Math.abs(x.value) !== 84 || x.value !== target.value ? 0 : Math.sign(x.value)),
+    (side, previous) => {
+      if (side !== previous) scheduleOnRN(setReady, side);
+    },
+  );
   function showSide(side: number) {
     const current = latest.current;
     if (current?.enabled) current.reveal(side);
   }
-  function reorder(steps: number) {
+  function beginDrag() {
+    latest.current?.onDragChange?.(true);
+    void impactAsync(ImpactFeedbackStyle.Medium);
+  }
+  function dropHaptic() {
+    if (latest.current?.onDragChange) void impactAsync(ImpactFeedbackStyle.Light);
+  }
+  function finishDrag(steps: number, canceled: boolean) {
+    latest.current?.onDragChange?.(false);
+    if (canceled) return;
     if (steps) latest.current?.move?.(steps);
   }
   const swipe = usePanGesture({
@@ -120,23 +252,25 @@ function HabitContent({ item, busy, undo, still, revealed, reveal, act, move, fi
     onActivate: event => {
       'worklet';
       // Native pans reset translation at activation. Count the initial travel too.
-      start.value = revealed * 84 + event.absoluteX - downX.value - event.translationX;
+      cancelAnimation(x);
+      swiping.value = true;
+      x.value = stretch(x.value, event.absoluteX - downX.value);
+      downX.value = event.absoluteX;
       if (!revealed) scheduleOnRN(showSide, 0);
     },
     onUpdate: event => {
       'worklet';
-      const dx = start.value + event.translationX;
-      x.value = Math.sign(dx) * Math.min(90, Math.min(84, Math.abs(dx)) + Math.max(0, Math.abs(dx) - 84) * 0.18);
+      if (!swiping.value) return;
+      x.value = stretch(x.value, event.absoluteX - downX.value);
+      downX.value = event.absoluteX;
     },
     onDeactivate: event => {
       'worklet';
-      if (event.canceled) {
-        x.value = revealed * 84;
-        return;
-      }
-      const dx = start.value + event.translationX;
-      const side = Math.abs(dx) > 32 ? Math.sign(dx) : 0;
-      x.value = still ? side * 84 : withTiming(side * 84, { duration: 160 });
+      if (!swiping.value) return;
+      const side = Math.abs(x.value) > 32 ? Math.sign(x.value) : 0;
+      target.value = side * 84;
+      x.value = settle(x.value, target.value, event.canceled ? 0 : event.velocityX, still);
+      swiping.value = false;
       scheduleOnRN(showSide, side);
     },
   });
@@ -144,14 +278,42 @@ function HabitContent({ item, busy, undo, still, revealed, reveal, act, move, fi
     enabled: !!move,
     maxPointers: 1,
     activateAfterLongPress: 500,
+    onActivate: () => {
+      'worklet';
+      slot.value = 0;
+      dropStart.value = 0;
+      lift.value = still ? 1 : withTiming(1, { duration: 250, easing: Easing.linear });
+      scheduleOnRN(beginDrag);
+    },
     onUpdate: event => {
       'worklet';
       drag.value = event.translationY;
+      const next = Math.min(maxStep, Math.max(minStep, Math.round(drag.value / rowHeight.value)));
+      if (slot.value !== next) {
+        slot.value = next;
+        scheduleOnRN(selectionAsync);
+      }
     },
     onDeactivate: event => {
       'worklet';
-      drag.value = 0;
-      if (!event.canceled) scheduleOnRN(reorder, Math.round(event.translationY / rowHeight.value));
+      const steps = event.canceled ? 0 : slot.value;
+      if (!event.canceled) scheduleOnRN(dropHaptic);
+      if (still || event.canceled || lift.value === 0) {
+        lift.value = 0;
+        drag.value = 0;
+        scheduleOnRN(finishDrag, steps, event.canceled);
+        return;
+      }
+      dropFrom.value = drag.value;
+      dropTo.value = steps * rowHeight.value;
+      dropStart.value = easeOut(lift.value);
+      lift.value = withTiming(0, { duration: 250 * lift.value, easing: Easing.linear }, finished => {
+        if (finished) {
+          drag.value = 0;
+          dropStart.value = 0;
+          scheduleOnRN(finishDrag, steps, false);
+        }
+      });
     },
   });
   const pan = useCompetingGestures(swipe, hold);
@@ -201,135 +363,181 @@ function HabitContent({ item, busy, undo, still, revealed, reveal, act, move, fi
     else if (enabled || undo) act(open ? 'tick' : 'undo');
   };
   return (
-    <Animated.View
-      style={[
-        {
-          marginHorizontal: 16,
-          backgroundColor: p.glass,
-          borderTopLeftRadius: first ? 22 : 0,
-          borderTopRightRadius: first ? 22 : 0,
-          borderBottomLeftRadius: last ? 22 : 0,
-          borderBottomRightRadius: last ? 22 : 0,
-          overflow: 'hidden',
-        },
-        collapse,
-      ]}
-      onLayout={e => {
-        rowHeight.value = e.nativeEvent.layout.height;
-      }}
-    >
-      {revealed !== 0 && (
-        <View
-          style={{
-            position: 'absolute',
-            top: 0,
-            bottom: 0,
-            justifyContent: 'center',
-            left: revealed > 0 ? 3 : undefined,
-            right: revealed < 0 ? 3 : undefined,
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            style={{
-              width: 72,
-              height: fontScale >= 1.3 ? 68 : 60,
-              borderRadius: 36,
-              backgroundColor: p.dark ? '#2a3c4a' : '#cbd2db',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-            onPress={() => {
-              reveal(0);
-              act(revealed > 0 ? 'skip' : 'edit');
-            }}
+    <Animated.View style={[{ marginHorizontal: 10 }, collapse, raised]}>
+      <View
+        onLayout={e => {
+          rowHeight.value = e.nativeEvent.layout.height;
+        }}
+      >
+        {([1, -1] as const).map(side => (
+          <Animated.View
+            key={side}
+            pointerEvents={ready === side && revealed === side ? 'auto' : 'none'}
+            style={[
+              side > 0 ? skip : edit,
+              {
+                position: 'absolute',
+                top: 4,
+                bottom: 4,
+                width: 84,
+                left: side > 0 ? 0 : undefined,
+                right: side < 0 ? 0 : undefined,
+              },
+            ]}
           >
-            <Text style={{ fontSize: 14, color: p.ink, fontWeight: '600' }}>{revealed > 0 ? 'Skip' : 'Edit'}</Text>
-          </Pressable>
-        </View>
-      )}
-      <GestureDetector gesture={pan}>
-        <Animated.View style={[{ backgroundColor: p.glass }, shift]}>
-          <Pressable
-            onPress={panel}
-            accessibilityActions={actions}
-            onAccessibilityAction={e => {
-              const a = e.nativeEvent.actionName;
-              if (a === 'skip') act('skip');
-              else move?.(a === 'up' ? -1 : 1);
-            }}
-            style={{
-              minHeight: fontScale >= 1.3 ? 88 : 76,
-              paddingLeft: 12,
-              paddingRight: 10,
-              paddingVertical: 12,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 12,
-              borderBottomWidth: last ? 0 : 1,
-              borderBottomColor: p.separator,
-            }}
-          >
-            {art != null && <HabitArt asset={art} />}
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text
-                numberOfLines={2}
+            <Pressable
+              importantForAccessibility={ready === side && revealed === side ? 'auto' : 'no-hide-descendants'}
+              accessibilityRole="button"
+              accessibilityLabel={side > 0 ? 'Skip' : 'Edit'}
+              disabled={ready !== side || revealed !== side}
+              style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}
+              onPress={() => {
+                reveal(0);
+                act(side > 0 ? 'skip' : 'edit');
+              }}
+            >
+              <Animated.View
+                style={[
+                  {
+                    position: 'absolute',
+                    width: 72,
+                    height: fontScale >= 1.3 ? 68 : 60,
+                    left: side > 0 ? 3 : undefined,
+                    right: side < 0 ? 3 : undefined,
+                    transformOrigin: side > 0 ? 'left center' : 'right center',
+                    borderRadius: 36,
+                    backgroundColor: p.dark ? '#2a3c4a' : '#cbd2db',
+                  },
+                  pill,
+                ]}
+              />
+              <Animated.Text
+                style={[{ fontSize: 15, color: p.accent, fontWeight: '600', marginLeft: -6 * side }, label]}
+              >
+                {side > 0 ? 'Skip' : 'Edit'}
+              </Animated.Text>
+            </Pressable>
+          </Animated.View>
+        ))}
+        <GestureDetector gesture={pan}>
+          <Animated.View style={[{ backgroundColor: p.glass }, shift]}>
+            <Animated.View style={trail}>
+              <Pressable
+                onPress={panel}
+                accessibilityActions={actions}
+                onAccessibilityAction={e => {
+                  const a = e.nativeEvent.actionName;
+                  if (a === 'skip') act('skip');
+                  else {
+                    const steps = a === 'up' ? -1 : 1;
+                    if (steps >= minStep && steps <= maxStep) {
+                      move?.(steps);
+                      dropHaptic();
+                    }
+                  }
+                }}
                 style={{
-                  fontSize: 16,
-                  lineHeight: 21,
-                  letterSpacing: -0.25,
-                  fontWeight: '600',
-                  color: open ? p.ink : p.muted,
+                  minHeight: fontScale >= 1.3 ? 88 : 76,
+                  paddingLeft: 18,
+                  paddingRight: 16,
+                  paddingVertical: 12,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  borderBottomWidth: last ? 0 : 1,
+                  borderBottomColor: p.separator,
                 }}
               >
-                {name}
-              </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <Text style={{ color: p.muted, fontSize: 13, lineHeight: 18, flexShrink: 1 }} numberOfLines={1}>
-                  {[
-                    state === 'skipped' || state === 'frozen' ? labels[state] : null,
-                    time,
-                    nfc ? null : proofLabel(h),
-                    nfc ? null : stake,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-                {nfc && (
-                  <>
-                    <TagGlyph size={15} />
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: p.accent }}>Tag</Text>
-                    {stake && <Text style={{ color: p.muted }}>· {stake}</Text>}
-                  </>
-                )}
-              </View>
-              {below && days > 0 && <Streak days={days} />}
-            </View>
-            <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 4 }, fade]}>
-              {!below && days > 0 && <Streak days={days} />}
-              {busy ? (
-                <ActivityIndicator color={p.link} accessibilityLabel={`Saving ${name}`} />
-              ) : open || state === 'done' ? (
-                <View
-                  pointerEvents={enabled || undo ? 'auto' : 'none'}
-                  accessibilityLabel={state === 'done' && !undo ? 'Done' : undefined}
-                  accessible={state === 'done' && !undo}
-                >
-                  <PencilTick name={name} done={!open} dark={p.dark} still={still} onPress={tick} />
+                {art != null && <HabitArt asset={art} />}
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text
+                    numberOfLines={2}
+                    style={{
+                      fontSize: 16,
+                      lineHeight: 21,
+                      letterSpacing: -0.25,
+                      fontWeight: '600',
+                      color: open ? p.ink : p.muted,
+                    }}
+                  >
+                    {name}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                    <Text style={{ color: p.muted, fontSize: 13, lineHeight: 18, flexShrink: 1 }} numberOfLines={1}>
+                      {[
+                        state === 'skipped' || state === 'frozen' ? labels[state] : null,
+                        time,
+                        nfc ? null : proofLabel(h),
+                        nfc ? null : stake,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                    {nfc && (
+                      <>
+                        <TagGlyph size={15} />
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: p.accent }}>Tag</Text>
+                        {stake && <Text style={{ color: p.muted }}>· {stake}</Text>}
+                      </>
+                    )}
+                  </View>
+                  {below && days > 0 && (
+                    <Animated.View style={fade}>
+                      <Streak days={days} />
+                    </Animated.View>
+                  )}
                 </View>
-              ) : state !== 'skipped' && state !== 'frozen' ? (
-                <Text style={{ color: state === 'settled' ? p.raisedError : p.muted, fontSize: 13, fontWeight: '600' }}>
-                  {labels[state]}
-                </Text>
-              ) : (
-                <Text accessibilityLabel={labels[state]} style={{ color: p.link, fontSize: 22 }}>
-                  {state === 'frozen' ? '❄' : '–'}
-                </Text>
+                <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 4 }, fade]}>
+                  {!below && days > 0 && <Streak days={days} />}
+                  {open || state === 'done' ? (
+                    <View
+                      pointerEvents={enabled || undo || busy ? 'auto' : 'none'}
+                      accessibilityLabel={state === 'done' && !undo ? 'Done' : undefined}
+                      accessible={state === 'done' && !undo}
+                    >
+                      <PencilTick
+                        id={h.id}
+                        busy={busy}
+                        name={name}
+                        done={!open}
+                        dark={p.dark}
+                        still={still}
+                        onPress={tick}
+                      />
+                    </View>
+                  ) : state !== 'skipped' && state !== 'frozen' ? (
+                    <Text
+                      style={{ color: state === 'settled' ? p.raisedError : p.muted, fontSize: 13, fontWeight: '600' }}
+                    >
+                      {labels[state]}
+                    </Text>
+                  ) : (
+                    <Text accessibilityLabel={labels[state]} style={{ color: p.link, fontSize: 22 }}>
+                      {state === 'frozen' ? '❄' : '–'}
+                    </Text>
+                  )}
+                </Animated.View>
+              </Pressable>
+              {below && (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 100 }, mask]}
+                >
+                  <Svg width={100} height="100%">
+                    <Defs>
+                      <LinearGradient id="skipFade" x1="0" x2="16" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+                        <Stop offset="0" stopColor={p.glass} stopOpacity={0} />
+                        <Stop offset="1" stopColor={p.glass} />
+                      </LinearGradient>
+                    </Defs>
+                    <Rect width={100} height="100%" fill="url(#skipFade)" />
+                  </Svg>
+                </Animated.View>
               )}
             </Animated.View>
-          </Pressable>
-        </Animated.View>
-      </GestureDetector>
+          </Animated.View>
+        </GestureDetector>
+      </View>
     </Animated.View>
   );
 }

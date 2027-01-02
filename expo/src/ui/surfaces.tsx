@@ -15,16 +15,19 @@ import {
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable as NativePressable } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   Easing,
+  type SharedValue,
   useAnimatedProps,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { alpha, glassMotion, paperTints, usePaper } from '../theme';
-import { useMotionEnabled, useReducedMotion } from './motion';
+import { MotionEnabled, useMotionEnabled, useReducedMotion } from './motion';
 import { Paper } from './paper';
 import type {
   AmbientBackdropProps,
@@ -74,25 +77,58 @@ function Glow({ at, size, color }: { at: [number, number]; size: [number, number
   );
 }
 
-const Sky = memo(function Sky({ accent, glows = [] }: Omit<AmbientBackdropProps, 'children'>) {
-  const active = useMotionEnabled();
-  const p = usePaper();
-  const still = useReducedMotion();
+function DriftingGlow({
+  phase,
+  index,
+  x,
+  y,
+  radius,
+  color,
+}: {
+  phase: SharedValue<number>;
+  index: number;
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+}) {
   const { width, height } = useWindowDimensions();
-  const clock = useSharedValue(0);
-  useEffect(() => {
-    clock.value = still || !active ? 0 : withRepeat(withTiming(1, { duration: 40000, easing: Easing.linear }), -1);
-  }, [clock, still, active]);
   const style = useAnimatedStyle(() => {
-    const phase = (Math.floor(clock.value * 600) * Math.PI) / 300;
+    const k = phase.value + 1.7 * index;
     return {
       transform: [
-        { translateX: 0.08 * width * Math.sin(phase) },
-        { translateY: 0.06 * height * Math.cos(phase * 0.8) },
-        { scale: 1 + 0.08 * Math.sin(phase * 1.3) },
+        { translateX: 0.08 * width * Math.sin(k) },
+        { translateY: 0.06 * height * Math.cos(0.8 * k) },
+        { scale: 1 + 0.08 * Math.sin(1.3 * k) },
       ],
     };
   });
+  const diameter = radius * 2;
+  return (
+    <Animated.View style={[{ position: 'absolute', left: x * width - radius, top: y * height - radius }, style]}>
+      <Canvas style={{ width: diameter, height: diameter }} renderToHardwareTextureAndroid shouldRasterizeIOS>
+        <Fill>
+          <RadialGradient c={vec(radius, radius)} r={radius} colors={[color, alpha(color, 0)]} />
+        </Fill>
+      </Canvas>
+    </Animated.View>
+  );
+}
+
+const Sky = memo(function Sky({ accent, glows = [] }: Omit<AmbientBackdropProps, 'children'>) {
+  const active = useContext(MotionEnabled);
+  const p = usePaper();
+  const still = useReducedMotion();
+  const clock = useSharedValue(0);
+  const start = useSharedValue(0);
+  useEffect(() => {
+    if (still || !active) return;
+    start.value = (start.value + clock.value) % 1;
+    clock.value = 0;
+    clock.value = withRepeat(withTiming(1, { duration: 40000, easing: Easing.linear }), -1);
+    return () => cancelAnimation(clock);
+  }, [clock, start, still, active]);
+  const phase = useDerivedValue(() => (Math.floor(((start.value + clock.value) % 1) * 600) * Math.PI) / 300);
   const color = accent ?? p.accent;
   return (
     <View
@@ -106,23 +142,22 @@ const Sky = memo(function Sky({ accent, glows = [] }: Omit<AmbientBackdropProps,
           ))}
         </Canvas>
       )}
-      <Animated.View style={[StyleSheet.absoluteFill, style]}>
-        <Canvas style={StyleSheet.absoluteFill} renderToHardwareTextureAndroid shouldRasterizeIOS>
-          <Glow at={[-0.7, -0.74]} size={[660, 660]} color={alpha(color, p.dark ? 0.16 : 0.12)} />
-          <Glow at={[0.9, 0.06]} size={[600, 600]} color={alpha(color, p.dark ? 0.09 : 0.06)} />
-          <Glow at={[-0.4, 1]} size={[600, 600]} color="#7c3aed0d" />
-        </Canvas>
-      </Animated.View>
+      <DriftingGlow phase={phase} index={0} x={0.15} y={0.13} radius={330} color={alpha(color, p.dark ? 0.16 : 0.12)} />
+      <DriftingGlow phase={phase} index={1} x={0.95} y={0.53} radius={300} color={alpha(color, p.dark ? 0.09 : 0.06)} />
+      <DriftingGlow phase={phase} index={2} x={0.3} y={1} radius={300} color="#7c3aed0d" />
     </View>
   );
 });
 
 export function AmbientBackdrop({ children, accent, glows }: AmbientBackdropProps) {
+  const active = useMotionEnabled();
   return (
-    <View style={{ flex: 1 }}>
-      {accent ? <Sky accent={accent} glows={glows} /> : <Paper />}
-      {children}
-    </View>
+    <MotionEnabled.Provider value={active}>
+      <View style={{ flex: 1 }}>
+        {accent ? <Sky accent={accent} glows={glows} /> : <Paper />}
+        {children}
+      </View>
+    </MotionEnabled.Provider>
   );
 }
 export function Glass({ children, radius = 22, padding = 0, blur, strong, soft, style }: GlassProps) {
@@ -231,10 +266,11 @@ export function ProgressRing({ value, size = 40, stroke = 4, track, children, ch
   const still = useReducedMotion();
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
-  const progress = useSharedValue(0);
+  const clamped = Math.min(1, Math.max(0, value));
+  const progress = useSharedValue(clamped);
   useEffect(() => {
-    progress.value = withTiming(Math.min(1, Math.max(0, value)), { duration: still ? 0 : glassMotion.slow, easing });
-  }, [value, progress, still]);
+    progress.value = withTiming(clamped, { duration: still ? 0 : glassMotion.slow, easing });
+  }, [clamped, progress, still]);
   const props = useAnimatedProps(() => ({ strokeDashoffset: circumference * (1 - progress.value) }));
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
@@ -259,14 +295,18 @@ export function ProgressRing({ value, size = 40, stroke = 4, track, children, ch
     </View>
   );
 }
-export function Pressable({ children, onTap, scale = 0.97, label, onLongPress, style }: PressableProps) {
+export function usePressScale(scale: number, rotate = '0deg') {
   const [down, setDown] = useState(false);
   const still = useReducedMotion();
   const factor = useSharedValue(1);
   useEffect(() => {
     factor.value = withTiming(down ? scale : 1, { duration: still ? 0 : glassMotion.fast, easing });
   }, [factor, down, scale, still]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ scale: factor.value }] }));
+  const motion = useAnimatedStyle(() => ({ transform: [{ rotate }, { scale: factor.value }] }));
+  return { motion, onPressIn: () => setDown(true), onPressOut: () => setDown(false) };
+}
+export function Pressable({ children, onTap, scale = 0.97, label, onLongPress, style }: PressableProps) {
+  const { motion, ...handlers } = usePressScale(scale);
   return (
     <NativePressable
       accessibilityRole="button"
@@ -274,8 +314,7 @@ export function Pressable({ children, onTap, scale = 0.97, label, onLongPress, s
       disabled={!onTap && !onLongPress}
       onPress={onTap}
       onLongPress={onLongPress}
-      onPressIn={() => setDown(true)}
-      onPressOut={() => setDown(false)}
+      {...handlers}
       style={style}
     >
       <Animated.View style={motion}>{children}</Animated.View>

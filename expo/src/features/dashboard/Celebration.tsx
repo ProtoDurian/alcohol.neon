@@ -11,19 +11,30 @@ import Animated, {
 import { habitPalette } from '../../theme';
 import { flightAt, wingBeats } from '../visit/flight';
 
-const pieces = Array.from({ length: 28 }, (_, i) => i);
+const pieces = Array.from({ length: 28 }, (_, i) => {
+  // A stable throw for each piece across renders and frames.
+  const sample = (seed: number) => {
+    const value = Math.sin(seed) * 10000;
+    return value - Math.floor(value);
+  };
+  return {
+    id: i,
+    angle: -Math.PI / 2 + (sample(3 * i + 1) - 0.5) * 2.4,
+    speed: 150 + sample(3 * i + 2) * 170,
+    spin: sample(3 * i + 3) * Math.PI,
+  };
+});
 function Piece({ index, progress }: { index: number; progress: SharedValue<number> }) {
-  const angle = -Math.PI / 2 + Math.sin(index * 23) * 1.2;
-  const speed = 150 + ((index * 37) % 170);
+  const { angle, speed, spin } = pieces[index];
   const style = useAnimatedStyle(() => {
     const t = progress.value,
-      rise = (1 - (1 - t) ** 3) * speed;
+      rise = Easing.bezierFn(0, 0, 0.58, 1)(t) * speed;
     return {
       opacity: Math.min(1, (1 - t) / 0.3),
       transform: [
         { translateX: Math.cos(angle) * rise },
         { translateY: Math.sin(angle) * rise + 150 * t * t },
-        { rotate: `${t * (4 + (index % 5))}rad` },
+        { rotate: `${spin + t * (4 + (index % 5))}rad` },
       ],
     };
   });
@@ -32,6 +43,8 @@ function Piece({ index, progress }: { index: number; progress: SharedValue<numbe
       style={[
         {
           position: 'absolute',
+          left: -4,
+          top: -2.25,
           width: 8,
           height: 4.5,
           borderRadius: 1.5,
@@ -48,8 +61,8 @@ export function Confetti() {
     clock.value = withTiming(1, { duration: 1400, easing: Easing.linear });
   }, [clock]);
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', right: 75, top: 147 }}>
-      {pieces.map(id => (
+    <View pointerEvents="none" style={{ position: 'absolute', right: 75, top: 147, width: 0, height: 0 }}>
+      {pieces.map(({ id }) => (
         <Piece key={id} index={id} progress={clock} />
       ))}
     </View>
@@ -62,21 +75,27 @@ export function Flight({ x, y }: { x: number; y: number }) {
   useEffect(() => {
     clock.value = withTiming(1300, { duration: 1300, easing: Easing.linear });
     void impactAsync(ImpactFeedbackStyle.Medium);
-    const timers = wingBeats.map(ms => setTimeout(() => impactAsync(ImpactFeedbackStyle.Light), ms));
+    const timers = wingBeats
+      .filter(ms => flightAt(ms, { x, y }, width).y > 0)
+      .map(ms => setTimeout(() => impactAsync(ImpactFeedbackStyle.Light), ms));
     return () => {
       for (const t of timers) clearTimeout(t);
     };
-  }, [clock]);
+  }, [clock, x, y, width]);
   const style = useAnimatedStyle(() => {
-    const index = Math.min(130, Math.floor(clock.value / 10));
-    const f = frames[index];
+    const frame = clock.value / 10;
+    const index = Math.min(129, Math.floor(frame));
+    const a = frames[index];
+    const b = frames[index + 1];
+    const t = frame - index;
+    const scale = (a.width + (b.width - a.width) * t) / 430;
     return {
       transform: [
-        { translateX: f.x - 215 },
-        { translateY: f.y - 173 },
-        { rotate: `${f.turn}deg` },
-        { scaleX: (f.width / 430) * f.flap },
-        { scaleY: f.width / 430 },
+        { translateX: a.x + (b.x - a.x) * t - 215 },
+        { translateY: a.y + (b.y - a.y) * t - 173 },
+        { rotate: `${a.turn + (b.turn - a.turn) * t}deg` },
+        { scaleX: scale * (a.flap + (b.flap - a.flap) * t) },
+        { scaleY: scale },
       ],
     };
   });
@@ -89,13 +108,13 @@ export function Flight({ x, y }: { x: number; y: number }) {
     >
       <Animated.Image
         source={require('../../../assets/visit_butterfly.webp')}
-        resizeMode="contain"
-        style={[{ position: 'absolute', width: 430, height: 346 }, side]}
+        resizeMode="stretch"
+        style={[{ position: 'absolute', width: 430, height: (430 * 105) / 122, top: 173 - (215 * 105) / 122 }, side]}
       />
       <Animated.Image
         source={require('../../../assets/butterfly_open.webp')}
-        resizeMode="contain"
-        style={[{ position: 'absolute', width: 430, height: 346 }, open]}
+        resizeMode="stretch"
+        style={[{ position: 'absolute', width: 430, height: (430 * 514) / 640, top: 173 - (215 * 514) / 640 }, open]}
       />
     </Animated.View>
   );

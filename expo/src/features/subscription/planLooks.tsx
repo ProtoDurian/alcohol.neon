@@ -1,9 +1,16 @@
-import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { type ReactNode, useEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { PlanRes } from '../../api/zinc';
-import { hand, usePaper } from '../../theme';
-import { PaperCard, Pressable, Wisp, type WispClip } from '../../ui';
+import { glassMotion, hand, usePaper } from '../../theme';
+import { PaperCard, Pressable, useReducedMotion, Wisp, type WispClip } from '../../ui';
 import { compareRows } from './planPerks';
 import { tierLabel } from './tier';
 
@@ -79,6 +86,39 @@ type PlanCardsProps = {
   price?: (p: PlanRes) => string | null;
   onSelect?: (key: string) => void;
 };
+// The card's frame: border 1 to 2.5, padding 14 to 12.5 and 12 to 10.5, and
+// the gradient tint all follow one 0 to 1 value over 220 ms, linear.
+function PlanCardFrame({ on, children }: { on: boolean; children: ReactNode }) {
+  const p = usePaper();
+  const still = useReducedMotion();
+  const level = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    level.value = withTiming(on ? 1 : 0, { duration: still ? 0 : glassMotion.fast, easing: Easing.linear });
+  }, [level, on, still]);
+  const frame = useAnimatedStyle(() => ({
+    borderWidth: 1 + 1.5 * level.value,
+    borderColor: interpolateColor(level.value, [0, 1], [p.separator, p.accent]),
+    paddingHorizontal: 14 - 1.5 * level.value,
+    paddingVertical: 12 - 1.5 * level.value,
+  }));
+  const wash = useAnimatedStyle(() => ({ opacity: level.value }));
+  return (
+    <Animated.View style={[{ borderRadius: 20, backgroundColor: p.glass, flex: 1 }, frame]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, wash]}>
+        <Svg width="100%" height="100%">
+          <Defs>
+            <LinearGradient id="selected" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0.3" stopColor={p.pop} stopOpacity={0} />
+              <Stop offset="1" stopColor={p.pop} stopOpacity={0.45} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" rx={18} fill="url(#selected)" />
+        </Svg>
+      </Animated.View>
+      {children}
+    </Animated.View>
+  );
+}
 export function PlanCards({ plans, lit, mine, lead, price, onSelect }: PlanCardsProps) {
   const p = usePaper();
   return (
@@ -92,33 +132,7 @@ export function PlanCards({ plans, lit, mine, lead, price, onSelect }: PlanCards
               {!on && lead && <Text style={{ color: p.muted, fontSize: 16 }}>{lead}</Text>}
             </View>
             <Pressable label={tierLabel(key)} onTap={onSelect ? () => onSelect(key) : undefined} style={{ flex: 1 }}>
-              <View
-                style={{
-                  borderWidth: on ? 2.5 : 1,
-                  borderRadius: 20,
-                  borderColor: on ? p.accent : p.separator,
-                  backgroundColor: p.glass,
-                  paddingHorizontal: on ? 12.5 : 14,
-                  paddingVertical: on ? 10.5 : 12,
-                  flex: 1,
-                }}
-              >
-                {on && (
-                  <Svg
-                    pointerEvents="none"
-                    width="100%"
-                    height="100%"
-                    style={{ position: 'absolute', left: 0, top: 0 }}
-                  >
-                    <Defs>
-                      <LinearGradient id="selected" x1="0" y1="0" x2="1" y2="1">
-                        <Stop offset="0.3" stopColor={p.pop} stopOpacity={0} />
-                        <Stop offset="1" stopColor={p.pop} stopOpacity={0.45} />
-                      </LinearGradient>
-                    </Defs>
-                    <Rect width="100%" height="100%" rx={18} fill="url(#selected)" />
-                  </Svg>
-                )}
+              <PlanCardFrame on={on}>
                 <Text style={{ ...hand, fontSize: 27, color: p.ink }}>{tierLabel(key)}</Text>
                 {price && <Text style={{ fontSize: 22, fontWeight: '700', color: p.ink }}>{price(plan) ?? '…'}</Text>}
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
@@ -153,7 +167,7 @@ export function PlanCards({ plans, lit, mine, lead, price, onSelect }: PlanCards
                     )}
                   </Svg>
                 )}
-              </View>
+              </PlanCardFrame>
             </Pressable>
             {on && (
               <View

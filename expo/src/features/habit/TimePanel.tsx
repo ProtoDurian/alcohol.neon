@@ -1,8 +1,28 @@
-import { type ComponentRef, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useState } from 'react';
+import { type ScrollView, Text, View } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  scrollTo,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { usePaper } from '../../theme';
-import { GlassButton, GlassFooter, GlassRow, GlassSwitch, GlassTextButton, Pressable, useSheets } from '../../ui';
+import {
+  GlassButton,
+  GlassFooter,
+  GlassRow,
+  GlassSwitch,
+  GlassTextButton,
+  Pressable,
+  useReducedMotion,
+} from '../../ui';
 import { clock, type HabitDraft, offsetLabel, offsetsFor } from './habitDraft';
+import { usePanelClose } from './PanelHost';
 
 function Wheel({
   label,
@@ -16,11 +36,30 @@ function Wheel({
   change: (i: number) => void;
 }) {
   const p = usePaper();
-  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const still = useReducedMotion();
+  const ref = useAnimatedRef<ScrollView>();
+  const offset = useSharedValue(index * 48);
+  const destination = useSharedValue(index * 48);
+  const onScroll = useAnimatedScrollHandler({
+    onBeginDrag: () => cancelAnimation(destination),
+    onScroll: event => {
+      const y = event.contentOffset.y;
+      const prev = Math.round(offset.value / 48);
+      offset.value = y;
+      const next = Math.min(values.length - 1, Math.max(0, Math.round(y / 48)));
+      if (prev !== next) scheduleOnRN(change, next);
+    },
+  });
+  useAnimatedReaction(
+    () => destination.value,
+    (y, previous) => {
+      if (previous !== null && y !== previous) scrollTo(ref, 0, y, false);
+    },
+  );
   function move(i: number) {
     const next = Math.max(0, Math.min(values.length - 1, i));
-    ref.current?.scrollTo({ y: next * 48, animated: true });
-    change(next);
+    destination.value = offset.value;
+    destination.value = withTiming(next * 48, { duration: still ? 0 : 200, easing: Easing.bezier(0, 0, 0.58, 1) });
   }
   return (
     <View
@@ -32,7 +71,7 @@ function Wheel({
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={e => move(index + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
     >
-      <ScrollView
+      <Animated.ScrollView
         ref={ref}
         showsVerticalScrollIndicator={false}
         snapToInterval={48}
@@ -40,8 +79,8 @@ function Wheel({
         nestedScrollEnabled
         contentContainerStyle={{ paddingVertical: 96 }}
         onLayout={() => ref.current?.scrollTo({ y: index * 48, animated: false })}
-        onScroll={e => change(Math.max(0, Math.min(values.length - 1, Math.round(e.nativeEvent.contentOffset.y / 48))))}
-        scrollEventThrottle={32}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
       >
         {values.map((value, i) => (
           <Pressable key={value} style={{ height: 48, justifyContent: 'center' }} onTap={() => move(i)}>
@@ -57,7 +96,7 @@ function Wheel({
             </Text>
           </Pressable>
         ))}
-      </ScrollView>
+      </Animated.ScrollView>
     </View>
   );
 }
@@ -100,7 +139,7 @@ export function TimePanel({
   reminder: boolean;
   done: (time: number | null, lead: number | null) => void;
 }) {
-  const sheets = useSheets();
+  const close = usePanelClose();
   const p = usePaper();
   const [on, setOn] = useState(!reminder || draft.reminder !== null);
   const [time, setTime] = useState((reminder ? draft.reminder : null) ?? draft.habitTime ?? 420);
@@ -109,7 +148,7 @@ export function TimePanel({
   const offsets = habit === null ? [] : offsetsFor(habit);
   const summary = habit === null ? clock(time) : `Reminder at ${clock(habit - lead)}`;
   function finish(value: number | null, offset: number | null) {
-    sheets.close();
+    close();
     done(value, offset);
   }
   return (
@@ -118,7 +157,7 @@ export function TimePanel({
         <Text style={{ color: p.ink, fontSize: 20, fontWeight: '700' }}>
           {reminder ? 'Reminder time' : 'Habit time'}
         </Text>
-        <GlassTextButton label="Cancel" onPressed={() => sheets.close()} />
+        <GlassTextButton label="Cancel" onPressed={close} scale={0.97} />
       </View>
       {reminder && (
         <GlassRow title="Remind me" value={on ? 'On' : 'Off'} trailing={<GlassSwitch value={on} onChanged={setOn} />} />
@@ -165,7 +204,7 @@ export function TimePanel({
         <GlassFooter text="No reminder will be sent." />
       )}
       <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
-        {!reminder && <GlassTextButton label="Anytime" onPressed={() => finish(null, null)} />}
+        {!reminder && <GlassTextButton label="Anytime" onPressed={() => finish(null, null)} scale={0.97} />}
         <GlassButton
           label="Done"
           onPressed={() =>

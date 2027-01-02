@@ -1,19 +1,55 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Keyboard, ScrollView, Text, View } from 'react-native';
-import { usePaper } from '../../theme';
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
+import { glassMotion, usePaper } from '../../theme';
 import {
   GlassButton,
   GlassPage,
   GlassRow,
   GlassSearchField,
-  GlassSwitch,
   GlassTextButton,
   HabitArt,
   sportArt,
   useNavigation,
+  useReducedMotion,
   useScreenParams,
 } from '../../ui';
 import { activityFamily, activityLabel, activityMatches } from './activities';
+
+// The 22 px box: fill and border colour move to the accent in 220 ms.
+function ActivityCheck({ on }: { on: boolean }) {
+  const p = usePaper();
+  const still = useReducedMotion();
+  const level = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    level.value = withTiming(on ? 1 : 0, { duration: still ? 0 : glassMotion.fast, easing: Easing.linear });
+  }, [level, on, still]);
+  const style = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(level.value, [0, 1], ['#00000000', p.accent]),
+    borderColor: interpolateColor(level.value, [0, 1], [p.muted, p.accent]),
+  }));
+  return (
+    <Animated.View
+      style={[
+        { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+        style,
+      ]}
+    >
+      {on && (
+        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={p.onAccent} strokeWidth={3}>
+          <Path d="M4 12l5 5L20 6" />
+        </Svg>
+      )}
+    </Animated.View>
+  );
+}
 
 export function ActivityList({
   types,
@@ -77,7 +113,7 @@ export function ActivityList({
                 key={type}
                 title={activityLabel(type)}
                 leading={asset ? <HabitArt asset={asset} size={40} /> : undefined}
-                trailing={<GlassSwitch value={selected.includes(type)} onChanged={() => toggle(type)} />}
+                trailing={<ActivityCheck on={selected.includes(type)} />}
                 onTap={() => toggle(type)}
               />
             );

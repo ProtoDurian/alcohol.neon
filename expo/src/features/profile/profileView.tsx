@@ -1,14 +1,21 @@
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import type { UserPrincipalRes } from '../../api/zinc';
 import { AppConfig } from '../../config/appConfig';
 import { NoStakeWords } from '../../config/features';
 import type { Problem } from '../../core/problem';
 import { useFeatures, useSession } from '../../session/hooks';
-import { textTheme, useAppearance, usePaper } from '../../theme';
+import { glassMotion, textTheme, useAppearance, usePaper } from '../../theme';
 import {
   ErrorPage,
   GlassBanner,
@@ -23,6 +30,8 @@ import {
   PaperCard,
   PaperRows,
   useNavigation,
+  usePressScale,
+  useReducedMotion,
   useSheets,
 } from '../../ui';
 import { formatMoney } from '../dashboard/owed';
@@ -374,41 +383,65 @@ function AppearanceChoice() {
     ['light', 'Light'],
     ['dark', 'Dark'],
   ] as const;
+  const selectedFill = p.dark ? '#5e5e78' : p.glass;
   return (
     <View>
       <GlassHeading text="Appearance" link />
       <View
         style={{ padding: 3, borderRadius: 13, flexDirection: 'row', backgroundColor: p.dark ? '#00000047' : p.track }}
       >
-        {options.map(([value, label]) => {
-          const on = mode === value;
-          return (
-            <Pressable
-              key={value}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              onPress={() => void set(value)}
-              style={{
-                flex: 1,
-                height: 38,
-                borderRadius: 10,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: on ? (p.dark ? '#5e5e78' : p.glass) : 'transparent',
-                boxShadow: on ? '0px 1px 3px #00000033' : undefined,
-              }}
-            >
-              <Text style={[textTheme.labelLarge, { color: p.ink, fontSize: 15, fontWeight: on ? '600' : '500' }]}>
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {options.map(([value, label]) => (
+          <AppearanceOption
+            key={value}
+            label={label}
+            on={mode === value}
+            fill={selectedFill}
+            onTap={() => void set(value)}
+          />
+        ))}
       </View>
       <GlassFooter
         large
         text={`${mode === 'system' ? 'Follows your phone’s setting. ' : ''}Widgets, Live Activities and the launch screen always follow your phone.`}
       />
     </View>
+  );
+}
+
+// One option: the raised paper and its shadow fade in when it is selected.
+function AppearanceOption({ label, on, fill, onTap }: { label: string; on: boolean; fill: string; onTap: () => void }) {
+  const p = usePaper();
+  const still = useReducedMotion();
+  const level = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    level.value = withTiming(on ? 1 : 0, {
+      duration: still ? 0 : glassMotion.fast,
+      easing: Easing.bezier(...glassMotion.curve),
+    });
+  }, [level, on, still]);
+  const tint = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(level.value, [0, 1], ['#00000000', fill]),
+  }));
+  const shade = useAnimatedStyle(() => ({ opacity: level.value }));
+  const { motion, ...handlers } = usePressScale(0.97);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      onPress={onTap}
+      {...handlers}
+      style={{ flex: 1 }}
+    >
+      <Animated.View style={[{ height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }, motion]}>
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { borderRadius: 10, boxShadow: '0px 1px 3px #00000033' }, shade]}
+        />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 10 }, tint]} />
+        <Text style={[textTheme.labelLarge, { color: p.ink, fontSize: 15, fontWeight: on ? '600' : '500' }]}>
+          {label}
+        </Text>
+      </Animated.View>
+    </Pressable>
   );
 }

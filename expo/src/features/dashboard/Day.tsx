@@ -4,15 +4,20 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
-  FadeIn,
+  scrollTo,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useAnimatedStyle,
+  useScrollOffset,
   useSharedValue,
   withRepeat,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useFeatures } from '../../session/hooks';
-import { hand, usePaper } from '../../theme';
+import { glassMotion, hand, usePaper } from '../../theme';
 import {
   GlassTextButton,
   Paper,
@@ -32,6 +37,10 @@ import type { Summary } from './summary';
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const hide = ['wingFar', 'bug', 'wingNear'];
+function landingTap() {
+  void impactAsync(ImpactFeedbackStyle.Light);
+}
+
 const handle = { width: 32, height: 4, borderRadius: 2, opacity: 0.5, alignSelf: 'center' } as const;
 const note = {
   borderRadius: 5,
@@ -209,11 +218,24 @@ function Details({
     };
     friends.sort((a, b) => position(a.name) - position(b.name));
   }
-  const [circleTop, setCircleTop] = useState(0);
-  const scroll = useRef<import('react').ComponentRef<typeof ScrollView>>(null);
+  const [target, setTarget] = useState(0);
+  const scrolled = useRef(false);
+  const scroll = useAnimatedRef<ScrollView>();
+  const offset = useScrollOffset(scroll);
+  const destination = useSharedValue(0);
+  useAnimatedReaction(
+    () => destination.value,
+    (y, previous) => {
+      if (y !== previous && y > 0) scrollTo(scroll, 0, y, false);
+    },
+  );
   useEffect(() => {
-    if (section === 'circle' && circleTop) scroll.current?.scrollTo({ y: circleTop, animated: !still });
-  }, [circleTop, section, still]);
+    if (!target || scrolled.current) return;
+    scrolled.current = true;
+    destination.value = still
+      ? target
+      : withTiming(target, { duration: 250, easing: Easing.bezier(0.215, 0.61, 0.355, 1) });
+  }, [target, still, destination]);
   const week = summary.week;
   const title = week ? weekTitle(week.days) : 'Your week';
   const perfect = title === 'Perfect week!';
@@ -221,197 +243,222 @@ function Details({
   const balance = summary.balance && summary.balance.cap > 0 ? summary.balance : null;
   const [row, setRow] = useState({ x: 0, y: 0, width: 0 });
   const [point, setPoint] = useState<{ x: number; y: number }>();
-  const clock = useSharedValue(still ? 3700 : 0);
+  const clock = useSharedValue(rest);
   const [busy, setBusy] = useState(false);
-  const [visible, setVisible] = useState(true);
-  const weekBottom = useRef(0);
-  const ready = !all && visible && !!week && !!point && row.width > 0;
+  const flown = useRef(false);
+  const ready = !!week && !!point && row.width > 0;
+  const showList = all && !!friends;
+  const swap = useSharedValue(1);
+  const body = useAnimatedStyle(() => ({
+    opacity: 0.4 + 0.6 * swap.value,
+    transform: [{ translateY: 40 * (1 - swap.value) }],
+  }));
+  function switchList(open: boolean) {
+    if (!still) {
+      swap.value = 0;
+      swap.value = withTiming(1, { duration: 260, easing: Easing.bezier(...glassMotion.curve) });
+    }
+    setAll(open);
+  }
+  useAnimatedReaction(
+    () => !showList && (clock.value < rest || clock.value > rest + 6000),
+    (moving, previous) => {
+      if (moving !== previous) scheduleOnRN(setBusy, moving);
+    },
+  );
+  useAnimatedReaction(
+    () => clock.value,
+    (ms, previous) => {
+      if (previous !== null && previous < 3000 && ms >= 3000 && !still) scheduleOnRN(landingTap);
+    },
+  );
   useEffect(() => {
-    if (!ready || still || !active) {
+    if (!ready || !active) return;
+    if (still) {
+      flown.current = true;
       clock.value = rest;
-      setBusy(false);
       return;
     }
-    clock.value = 0;
+    const first = !flown.current;
+    flown.current = true;
+    clock.value = first ? 0 : rest;
     const end = rest + 7300;
     clock.value = withSequence(
-      withTiming(end, { duration: end, easing: Easing.linear }),
+      withTiming(end, { duration: first ? end : 7300, easing: Easing.linear }),
       withRepeat(
         withSequence(withTiming(rest, { duration: 0 }), withTiming(end, { duration: 7300, easing: Easing.linear })),
         -1,
       ),
     );
-    const buzz = setTimeout(() => void impactAsync(ImpactFeedbackStyle.Light), 3000);
-    let timer: ReturnType<typeof setTimeout>;
-    function pause(duration: number) {
-      setBusy(true);
-      timer = setTimeout(() => {
-        setBusy(false);
-        timer = setTimeout(() => pause(1300), 6000);
-      }, duration);
-    }
-    pause(rest);
-    return () => {
-      cancelAnimation(clock);
-      clearTimeout(buzz);
-      clearTimeout(timer);
-    };
+    return () => cancelAnimation(clock);
   }, [active, ready, still, clock, rest]);
 
   return (
     <>
       <Paper />
-      <ScrollView
-        ref={scroll}
-        scrollEventThrottle={16}
-        onScroll={event => setVisible(event.nativeEvent.contentOffset.y < weekBottom.current)}
-        contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 14, paddingBottom: Math.max(30, bottom + 8) }}
-      >
-        {all && friends ? (
-          <Animated.View entering={still ? undefined : FadeIn.duration(180)}>
-            <FullList me={me} friends={friends} close={() => setAll(false)} />
-          </Animated.View>
-        ) : (
-          <>
-            <View style={{ ...handle, backgroundColor: muted }} />
-            <View style={{ marginHorizontal: 6 }}>
-              <Text style={{ ...hand, color: p.ink, fontSize: 33, height: 84, paddingTop: 32 }}>Your day</Text>
-              <PaperCard color={p.glass} padding={0} style={{ height: 96, borderRadius: 22, overflow: 'hidden' }}>
-                <Fill percent={me.percent} side />
-                <View style={{ paddingHorizontal: 18, paddingTop: 15, gap: 3 }}>
-                  <Text style={{ ...hand, fontSize: 36, color: p.ink }} numberOfLines={1} adjustsFontSizeToFit>
-                    {me.rest ? 'Rest day' : me.percent === 100 ? 'All done!' : `${me.done} of ${me.counted} done`}
-                  </Text>
-                  <Text numberOfLines={1} style={{ color: p.ink, fontSize: 16 }}>
-                    {me.rest
-                      ? 'Nothing due today.'
-                      : me.percent === 100
-                        ? 'Rest up. See you tomorrow.'
-                        : `${(me.counted ?? 0) - (me.done ?? 0)} to go today`}
-                  </Text>
-                </View>
-              </PaperCard>
-              <View pointerEvents="none" style={{ position: 'absolute', right: 6, top: 106 - (184 * 540) / 860 }}>
-                <Wisp
-                  width={184}
-                  clip={!week && !summary.circleLoaded ? 'crawlNap' : 'lookAround'}
-                  still={busy}
-                  hide={hide}
-                />
-              </View>
+      <Animated.View style={[{ flex: 1 }, body]}>
+        <Animated.ScrollView
+          ref={scroll}
+          scrollEventThrottle={16}
+          onScrollBeginDrag={() => cancelAnimation(destination)}
+          contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 14, paddingBottom: Math.max(30, bottom + 8) }}
+        >
+          {showList && friends ? (
+            <View key="list">
+              <FullList me={me} friends={friends} close={() => switchList(false)} />
             </View>
-            {(!summary.circleLoaded || week) && (
-              <View
-                style={{ marginHorizontal: 6, marginTop: 17 }}
-                onLayout={event => {
-                  const { y, height } = event.nativeEvent.layout;
-                  weekBottom.current = y + height;
-                }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    style={{ ...hand, color: p.ink, fontSize: 27, flexShrink: 1 }}
-                  >
-                    {title}
-                  </Text>
-                  {balance && (
-                    <Text
-                      style={{
-                        color: p.ink,
-                        fontWeight: '600',
-                        fontSize: 14,
-                        paddingHorizontal: 9,
-                        paddingVertical: 4,
-                        backgroundColor: p.pop,
-                        borderRadius: 9,
-                      }}
-                    >
-                      <Text style={{ color: p.link }}>❄ </Text>
-                      {balance.balance} of {balance.cap} freezes
+          ) : (
+            <View key="day">
+              <View style={{ ...handle, backgroundColor: muted }} />
+              <View style={{ marginHorizontal: 6 }}>
+                <Text style={{ ...hand, color: p.ink, fontSize: 33, height: 84, paddingTop: 32 }}>Your day</Text>
+                <PaperCard color={p.glass} padding={0} style={{ height: 96, borderRadius: 22, overflow: 'hidden' }}>
+                  <Fill percent={me.percent} side />
+                  <View style={{ paddingHorizontal: 18, paddingTop: 15, gap: 3 }}>
+                    <Text style={{ ...hand, fontSize: 36, color: p.ink }} numberOfLines={1} adjustsFontSizeToFit>
+                      {me.rest ? 'Rest day' : me.percent === 100 ? 'All done!' : `${me.done} of ${me.counted} done`}
                     </Text>
-                  )}
+                    <Text numberOfLines={1} style={{ color: p.ink, fontSize: 16 }}>
+                      {me.rest
+                        ? 'Nothing due today.'
+                        : me.percent === 100
+                          ? 'Rest up. See you tomorrow.'
+                          : `${(me.counted ?? 0) - (me.done ?? 0)} to go today`}
+                    </Text>
+                  </View>
+                </PaperCard>
+                <View pointerEvents="none" style={{ position: 'absolute', right: 6, top: 106 - (184 * 540) / 860 }}>
+                  <Wisp
+                    width={184}
+                    clip={!week && !summary.circleLoaded ? 'crawlNap' : 'lookAround'}
+                    paused={busy}
+                    hide={hide}
+                  />
                 </View>
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-end',
-                    height: 64,
-                    marginVertical: 9,
-                  }}
-                  onLayout={e => setRow(e.nativeEvent.layout)}
-                >
-                  {days.map((name, i) => (
-                    <CardDay
-                      key={name}
-                      name={name}
-                      state={week?.days[i]}
-                      today={week?.today === i}
-                      clock={clock}
-                      hop={perfect && week ? (i > week.today ? i - 1 : i) : undefined}
-                      place={(x, y) => setPoint({ x, y })}
-                    />
-                  ))}
-                </View>
-                <Text style={{ color: muted, fontSize: 16 }}>
-                  {week ? weekLine(week, !!balance && balance.balance >= balance.cap) : 'Getting your week...'}
-                </Text>
               </View>
-            )}
-            {(!summary.circleLoaded || friends) && (
-              <View onLayout={e => setCircleTop(e.nativeEvent.layout.y)}>
-                <PaperCard color={p.glass} padding={0} style={note}>
+              {(!summary.circleLoaded || week) && (
+                <View
+                  style={{ marginHorizontal: 6, marginTop: 17 }}
+                  onLayout={event => {
+                    if (section === 'week') setTarget(event.nativeEvent.layout.y + 14);
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={{ ...hand, color: p.ink, fontSize: 27, flexShrink: 1 }}
+                    >
+                      {title}
+                    </Text>
+                    {balance && (
+                      <Text
+                        style={{
+                          color: p.ink,
+                          fontWeight: '600',
+                          fontSize: 14,
+                          paddingHorizontal: 9,
+                          paddingVertical: 4,
+                          backgroundColor: p.pop,
+                          borderRadius: 9,
+                        }}
+                      >
+                        <Text style={{ color: p.link }}>❄ </Text>
+                        {balance.balance} of {balance.cap} freezes
+                      </Text>
+                    )}
+                  </View>
                   <View
                     style={{
                       flexDirection: 'row',
-                      alignItems: 'center',
                       justifyContent: 'space-between',
-                      minHeight: 36,
+                      alignItems: 'flex-end',
+                      height: 64,
+                      marginVertical: 9,
                     }}
+                    onLayout={e => setRow(e.nativeEvent.layout)}
                   >
-                    <Text style={{ ...hand, color: p.ink, fontSize: 27 }}>Your circle today</Text>
-                    {friends && friends.length > 3 && (
-                      <GlassTextButton label={`See all ${friends.length}`} onPressed={() => setAll(true)} />
-                    )}
-                  </View>
-                  {!friends ? (
-                    <>
-                      <View style={{ flexDirection: 'row', gap: 10, marginVertical: 10 }}>
-                        {[0, 1, 2].map(i => (
-                          <View key={i} style={{ ...ghost, flex: 1, borderColor: p.dash }} />
-                        ))}
-                      </View>
-                      <Text style={{ color: muted, fontSize: 16 }}>Getting your friends...</Text>
-                    </>
-                  ) : !friends.length ? (
-                    <>
-                      <Text style={{ color: muted, fontSize: 16, marginTop: 4, marginBottom: 14 }}>
-                        Habits stick better with a friend.
-                      </Text>
-                      <PaperButton
-                        label="Invite a friend"
-                        onPressed={() => {
-                          nav.pop();
-                          nav.selectTab('friends');
-                        }}
+                    {days.map((name, i) => (
+                      <CardDay
+                        key={name}
+                        name={name}
+                        state={week?.days[i]}
+                        today={week?.today === i}
+                        clock={clock}
+                        hop={perfect && week ? (i > week.today ? i - 1 : i) : undefined}
+                        place={(x, y) => setPoint({ x, y })}
                       />
-                    </>
-                  ) : (
-                    <Friends friends={friends} open={() => setAll(true)} />
-                  )}
-                </PaperCard>
-              </View>
-            )}
-            {week && point && (
-              <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0 }}>
-                <SheetFlight clock={clock} width={row.width + 32} x={row.x + point.x} y={row.y + point.y} rest={rest} />
-              </View>
-            )}
-          </>
+                    ))}
+                  </View>
+                  <Text style={{ color: muted, fontSize: 16 }}>
+                    {week ? weekLine(week, !!balance && balance.balance >= balance.cap) : 'Getting your week...'}
+                  </Text>
+                </View>
+              )}
+              {(!summary.circleLoaded || friends) && (
+                <View
+                  onLayout={e => {
+                    if (section === 'circle') setTarget(e.nativeEvent.layout.y + 14);
+                  }}
+                >
+                  <PaperCard color={p.glass} padding={0} style={note}>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        minHeight: 36,
+                      }}
+                    >
+                      <Text style={{ ...hand, color: p.ink, fontSize: 27 }}>Your circle today</Text>
+                      {friends && friends.length > 3 && (
+                        <GlassTextButton label={`See all ${friends.length}`} onPressed={() => switchList(true)} />
+                      )}
+                    </View>
+                    {!friends ? (
+                      <>
+                        <View style={{ flexDirection: 'row', gap: 10, marginVertical: 10 }}>
+                          {[0, 1, 2].map(i => (
+                            <View key={i} style={{ ...ghost, flex: 1, borderColor: p.dash }} />
+                          ))}
+                        </View>
+                        <Text style={{ color: muted, fontSize: 16 }}>Getting your friends...</Text>
+                      </>
+                    ) : !friends.length ? (
+                      <>
+                        <Text style={{ color: muted, fontSize: 16, marginTop: 4, marginBottom: 14 }}>
+                          Habits stick better with a friend.
+                        </Text>
+                        <PaperButton
+                          label="Invite a friend"
+                          onPressed={() => {
+                            nav.pop();
+                            nav.selectTab('friends');
+                          }}
+                        />
+                      </>
+                    ) : (
+                      <Friends friends={friends} open={() => switchList(true)} />
+                    )}
+                  </PaperCard>
+                </View>
+              )}
+            </View>
+          )}
+        </Animated.ScrollView>
+        {!showList && week && point && (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0 }}>
+            <SheetFlight
+              clock={clock}
+              width={row.width + 32}
+              x={10 + row.x + point.x}
+              y={14 + row.y + point.y}
+              offset={offset}
+              rest={rest}
+            />
+          </View>
         )}
-      </ScrollView>
+      </Animated.View>
     </>
   );
 }

@@ -1,8 +1,17 @@
+import type { FlashListRef } from '@shopify/flash-list';
 import { requireNativeModule } from 'expo';
-import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, type ScrollView, Share, Switch, Text, View } from 'react-native';
-import { Paper, usePaper } from './ui/paper';
-import { Puppet } from './ui/Wisp';
+import { nativeApplicationVersion, nativeBuildVersion } from 'expo-application';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Pressable, Share, Switch, Text, View } from 'react-native';
+import type { DashboardController } from './features/dashboard/dashboardController';
+import type { Summary } from './features/dashboard/summary';
+import type { Row } from './features/dashboard/Today';
+import { VisitGreeting } from './features/visit/visitController';
+import { computeVisitStreak, plusDays } from './features/visit/visitStreak';
+import { measuredHabit, measureOverview } from './measureFixture';
+import { usePaper } from './theme';
+import { useNavigation, type WispClip } from './ui';
 
 const meter = requireNativeModule<{
   ready(): Promise<void>;
@@ -10,72 +19,92 @@ const meter = requireNativeModule<{
   finish(): Promise<string>;
   stop(): Promise<void>;
 }>('Measure');
-const clips = [
-  { pose: 'sitting', clip: 'dream' },
-  { pose: 'sitting', clip: 'flight' },
-  { pose: 'sitting', clip: 'wave' },
-  { pose: 'sitting', clip: 'sway' },
-  { pose: 'sitting', clip: 'cheer' },
-  { pose: 'sitting', clip: 'sleepy' },
-  { pose: 'crawling', clip: 'crawl' },
-  { pose: 'crawling', clip: 'rest' },
-  { pose: 'crawling', clip: 'nap' },
-  { pose: 'hanging', clip: 'climb' },
-  { pose: 'hanging', clip: 'swing' },
-  { pose: 'hanging', clip: 'nap' },
-] as const;
+const clips: WispClip[] = [
+  'daydream',
+  'butterflyFlight',
+  'wave',
+  'sway',
+  'cheer',
+  'sleepy',
+  'crawl',
+  'lookAround',
+  'crawlNap',
+  'climb',
+  'swing',
+  'hangNap',
+];
 
-type Actions = {
-  scroll: RefObject<ComponentRef<typeof ScrollView> | null>;
-  extent: RefObject<number>;
-  reset: () => void;
-  tick: (done: boolean) => void;
-  sheet: (open: boolean) => void;
-};
-export function useMeasure(actions: Actions) {
+export function useMeasure() {
+  const router = useRouter();
+  const nav = useNavigation();
+  const list = useRef<FlashListRef<Row>>(null);
+  const [ticked, setTicked] = useState(false);
+  const dashboard = useRef<{ controller: DashboardController; summary: Summary } | null>(null);
+  const [greeting] = useState(() => {
+    const today = new Date(2026, 10, 9);
+    const dates = Array.from({ length: 40 }, (_, i) => plusDays(today, -i));
+    return new VisitGreeting(computeVisitStreak(dates, today), false, false, true);
+  });
   const [step, setStep] = useState(-1);
   const [report, setReport] = useState('');
   const [pause, setPause] = useState(false);
+  const [ready, setReady] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const undo = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const frame = useRef<number | undefined>(undefined);
-  const active = useRef(false);
-  const ready = useRef(false);
-  const close = useRef(actions.sheet);
+  const active = useRef<symbol | null>(null);
+  const sheetOpen = useRef<symbol | null>(null);
+  const tick = useCallback((done: boolean) => {
+    setTicked(done);
+    dashboard.current?.controller.setFixture(measureOverview(done));
+  }, []);
+  const closeSheet = useCallback(() => {
+    if (!sheetOpen.current) return;
+    sheetOpen.current = null;
+    router.back();
+  }, [router]);
   useEffect(() => {
+    function stop() {
+      if (!active.current) return;
+      active.current = null;
+      clearTimeout(timer.current);
+      clearTimeout(undo.current);
+      if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+      void meter.stop();
+    }
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active' || !active.current) return;
-      active.current = false;
-      clearTimeout(timer.current);
-      if (frame.current !== undefined) cancelAnimationFrame(frame.current);
-      meter.stop();
-      close.current(false);
+      stop();
+      closeSheet();
+      tick(false);
       setStep(-1);
       setReport('Run interrupted');
     });
     return () => {
       subscription.remove();
-      clearTimeout(timer.current);
-      if (frame.current !== undefined) cancelAnimationFrame(frame.current);
-      if (active.current) meter.stop();
-      active.current = false;
+      stop();
     };
-  }, []);
+  }, [closeSheet, tick]);
+
   const start = async () => {
-    if (active.current) return;
-    active.current = true;
+    if (active.current || !dashboard.current) return;
+    const runId = Symbol();
+    active.current = runId;
     setReport('');
-    actions.reset();
-    actions.scroll.current?.scrollTo({ y: 0, animated: false });
+    tick(false);
+    setStep(0);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
     await meter.start(pause);
     const origin = performance.now();
     function run(i: number) {
-      if (!active.current) return;
+      if (active.current !== runId) return;
       if (i === 46) {
         if (frame.current !== undefined) cancelAnimationFrame(frame.current);
         meter.finish().then(text => {
-          active.current = false;
+          if (active.current !== runId) return;
+          active.current = null;
           setStep(-1);
-          setReport(text);
+          setReport(`Expo ${nativeApplicationVersion} · build ${nativeBuildVersion}\n${text}`);
         });
         return;
       }
@@ -88,57 +117,77 @@ export function useMeasure(actions: Actions) {
         if (frame.current !== undefined) cancelAnimationFrame(frame.current);
         const draw = () => {
           const t = Math.min(1, Math.max(0, (performance.now() - origin - start) / 2000));
-          actions.scroll.current?.scrollTo({
-            y: actions.extent.current * (i % 2 === 0 ? t : 1 - t),
-            animated: false,
-          });
-          if (t < 1 && active.current) frame.current = requestAnimationFrame(draw);
+          const view = list.current;
+          if (view) {
+            const content = view.getFirstItemOffset() + view.getChildContainerDimensions().height;
+            const extent = Math.max(0, content - view.getWindowSize().height);
+            view.scrollToOffset({ offset: extent * (i % 2 === 0 ? t : 1 - t), animated: false });
+          }
+          if (t < 1 && active.current === runId) frame.current = requestAnimationFrame(draw);
         };
         draw();
       } else if (i < 26) {
-        actions.tick(true);
-        setTimeout(() => {
-          if (active.current) actions.tick(false);
-        }, 600);
+        tick(true);
+        undo.current = setTimeout(() => tick(false), 600);
         deadline = 32000 + (i - 15) * 800;
       } else {
-        actions.sheet(i % 2 === 0);
+        if (i % 2 === 0) {
+          const sheet = Symbol();
+          sheetOpen.current = sheet;
+          void nav.open('day', { section: 'top', ...dashboard.current }).then(() => {
+            if (sheetOpen.current === sheet) sheetOpen.current = null;
+          });
+        } else closeSheet();
         deadline = 40000 + Math.floor((i - 26) / 2) * 2000 + (i % 2 === 0 ? 1600 : 2000);
       }
       timer.current = setTimeout(() => run(i + 1), Math.max(0, deadline - (performance.now() - origin)));
     }
     run(0);
   };
-  const firstScreen = () => {
-    if (!ready.current) {
-      ready.current = true;
-      meter.ready();
-    }
+  const firstScreen = (controller: DashboardController, summary: Summary) => {
+    if (dashboard.current) return;
+    dashboard.current = { controller, summary };
+    setReady(true);
+    void meter.ready();
   };
-  return { step, report, pause, setPause, start, firstScreen };
+  return {
+    step,
+    clip: clips[step],
+    tickedId: ticked ? measuredHabit : undefined,
+    greeting,
+    list,
+    ready,
+    report,
+    pause,
+    setPause,
+    start,
+    firstScreen,
+  };
 }
-type Run = ReturnType<typeof useMeasure>;
-export function Controls({ run, timings }: { run: Run; timings: string[] }) {
+export type Measurement = ReturnType<typeof useMeasure>;
+export function Controls({ run, still }: { run: Measurement; still: boolean }) {
   const p = usePaper();
   return (
     <View style={{ padding: 20, gap: 14 }}>
       <Pressable
         accessibilityRole="button"
+        disabled={!run.ready || still}
         onPress={run.start}
-        style={{ backgroundColor: p.accent, borderRadius: 14, padding: 12, alignItems: 'center' }}
+        style={{
+          backgroundColor: p.accent,
+          borderRadius: 14,
+          padding: 12,
+          alignItems: 'center',
+          opacity: run.ready && !still ? 1 : 0.5,
+        }}
       >
         <Text style={{ color: p.dark ? '#132f45' : 'white', fontWeight: '600', fontSize: 16 }}>Measure</Text>
       </Pressable>
+      {still && <Text style={{ color: p.ink }}>Turn off Reduce Motion to measure animations.</Text>}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={{ color: p.ink }}>200 ms test pause</Text>
         <Switch accessibilityLabel="200 ms test pause" value={run.pause} onValueChange={run.setPause} />
       </View>
-      {timings.length > 0 && (
-        <Text selectable style={{ color: p.ink }}>
-          Sign-in times{'\n'}
-          {timings.join('\n')}
-        </Text>
-      )}
       {run.report && (
         <>
           <Text selectable style={{ color: p.ink, fontSize: 16 }}>
@@ -149,14 +198,6 @@ export function Controls({ run, timings }: { run: Run; timings: string[] }) {
           </Pressable>
         </>
       )}
-    </View>
-  );
-}
-export function Gallery({ step, still }: { step: number; still: boolean }) {
-  return (
-    <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
-      <Paper />
-      <Puppet {...clips[step]} width={284} still={still} />
     </View>
   );
 }

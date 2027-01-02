@@ -3,6 +3,7 @@ import { Image, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -35,7 +36,7 @@ const clips = {
   swing: { pose: 'hanging', clip: 'swing' },
   hangNap: { pose: 'hanging', clip: 'nap' },
 } as const satisfies Record<WispClip, Pick<import('react').ComponentProps<typeof Puppet>, 'clip' | 'pose'>>;
-export function Wisp({ clip, width, still, semanticLabel, onLoop, hide }: WispProps) {
+export function Wisp({ clip, width, still, paused, semanticLabel, onLoop, hide }: WispProps) {
   const reduce = useReducedMotion();
   const [available, setAvailable] = useState(0);
   return (
@@ -45,6 +46,7 @@ export function Wisp({ clip, width, still, semanticLabel, onLoop, hide }: WispPr
           {...clips[clip]}
           width={width ?? available}
           still={reduce || !!still}
+          paused={paused}
           semanticLabel={semanticLabel}
           decorative={!semanticLabel}
           onLoop={onLoop}
@@ -99,25 +101,30 @@ export function AppLoader({ size = 140 }: AppLoaderProps) {
     const angle = 2 * Math.PI * (1 - (1 - u) ** 1.5);
     const x = 10 * Math.sin(angle) + 4 * Math.sin(2 * angle);
     const y = -13 * (1 - Math.cos(angle));
-    const flap =
-      t < 0.8 ? 1 - 0.5 * Math.sin(11 * Math.PI * u) ** 2 : 1 - 0.3 * Math.sin((Math.PI * (t - 0.8)) / 0.2) ** 2;
     return {
       transform: [
         { translateX: x },
         { translateY: y },
         { rotate: `${-14 * Math.sin(angle)}deg` },
         { scale: 1 + 0.125 * (1 - Math.cos(angle)) },
-        { rotate: '33deg' },
-        { scaleY: flap },
-        { rotate: '-33deg' },
       ],
     };
+  });
+  const wings = useAnimatedStyle(() => {
+    const t = clock.value;
+    const flap =
+      t < 0.8
+        ? 1 - 0.5 * Math.sin((11 * Math.PI * t) / 0.8) ** 2
+        : 1 - 0.3 * Math.sin((Math.PI * (t - 0.8)) / 0.2) ** 2;
+    return { transform: [{ rotate: '33deg' }, { scaleY: flap }, { rotate: '-33deg' }] };
   });
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
       {show && (
         <Animated.View
-          entering={still ? undefined : FadeIn.duration(200)}
+          entering={FadeIn.duration(200)
+            .easing(Easing.bezier(0, 0, 0.58, 1))
+            .reduceMotion(ReduceMotion.Never)}
           accessible
           accessibilityRole="image"
           accessibilityLabel="Loading"
@@ -130,10 +137,12 @@ export function AppLoader({ size = 140 }: AppLoaderProps) {
               body,
             ]}
           />
-          <Animated.Image
-            source={require('../../assets/wisp_loader_butterfly.webp')}
-            style={[{ position: 'absolute', left: 104.1, top: 28.4, width: 19.1, height: 17.5 }, fly]}
-          />
+          <Animated.View style={[{ position: 'absolute', left: 104.1, top: 28.4, width: 19.1, height: 17.5 }, fly]}>
+            <Animated.Image
+              source={require('../../assets/wisp_loader_butterfly.webp')}
+              style={[{ width: '100%', height: '100%', transformOrigin: '21% 80%' }, wings]}
+            />
+          </Animated.View>
         </Animated.View>
       )}
     </View>

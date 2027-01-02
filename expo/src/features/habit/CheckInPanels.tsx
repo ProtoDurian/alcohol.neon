@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSession } from '../../session/hooks';
-import { AppLoader, GlassButton, GlassFooter, GlassRow, GlassTextButton, useNavigation, useSheets } from '../../ui';
+import { AppLoader, GlassButton, GlassFooter, GlassRow, GlassTextButton, useNavigation } from '../../ui';
 import { cancelScan } from '../nfc/nfcService';
 import { type NfcState, TagScanner } from '../nfc/tagScanner';
 import { ActivityList } from '../strava/ActivityChooser';
 import type { loadProof } from '../strava/proof';
 import { tierMeets } from '../subscription/tier';
 import type { HabitDraft } from './habitDraft';
+import { usePanelClose } from './PanelHost';
 
 const scanner = new TagScanner();
 type Sticker = Awaited<ReturnType<TagScanner['scan']>>;
 export function StickerPanel({ draft, state, change }: { draft: HabitDraft; state: NfcState; change: () => void }) {
   const session = useSession();
-  const sheets = useSheets();
+  const close = usePanelClose();
   const [scan, setScan] = useState<Sticker>();
   const [busy, setBusy] = useState(false);
   const [id, setId] = useState(draft.tagId);
@@ -39,11 +40,11 @@ export function StickerPanel({ draft, state, change }: { draft: HabitDraft; stat
     draft.tagId = tagId;
     draft.tagMovesFrom = tagId ? moves : null;
     change();
-    sheets.close();
+    close();
   }
   return (
     <View style={{ padding: 16, gap: 10 }}>
-      <GlassRow title="NFC tag" trailing={<GlassTextButton label="Cancel" onPressed={() => sheets.close()} />} />
+      <GlassRow title="NFC tag" trailing={<GlassTextButton label="Cancel" onPressed={close} />} />
       {busy ? (
         <>
           <AppLoader size={30} />
@@ -114,7 +115,7 @@ export function StravaPanel({
   load: () => Promise<Proof>;
   change: () => void;
 }) {
-  const sheets = useSheets();
+  const close = usePanelClose();
   const nav = useNavigation();
   const [status, setStatus] = useState(proof);
   const [selected, setSelected] = useState(draft.strava);
@@ -124,18 +125,18 @@ export function StravaPanel({
     setStatus(await load());
   }
   async function open() {
-    sheets.close();
+    close();
     await nav.open(allowed ? 'strava' : 'subscription');
     await load();
   }
   function save(types: string[]) {
     draft.strava = types;
     change();
-    sheets.close();
+    close();
   }
   return (
     <View style={{ padding: 16, gap: 10 }}>
-      <GlassRow title="Strava" trailing={<GlassTextButton label="Cancel" onPressed={() => sheets.close()} />} />
+      <GlassRow title="Strava" trailing={<GlassTextButton label="Cancel" onPressed={close} />} />
       {!ready ? (
         <GlassButton label="Try again" onPressed={reload} />
       ) : !allowed ? (

@@ -16,6 +16,7 @@ import {
   GlassRow,
   GlassSection,
   GlassTextButton,
+  Pressable,
   useNavigation,
   useSheets,
 } from '../../ui';
@@ -35,8 +36,11 @@ import { Days, NameField } from './fields';
 import { Picture } from './HabitPicturePicker';
 import { cash, clock, dayDate, HabitDraft, leftToday, reminderSummary, usd, weekDays, zoneCity } from './habitDraft';
 import { shownPicture } from './habitPicture';
+import { type Panel, PanelHost } from './PanelHost';
 import { checkLimit, createHabit, finishHabit, firstCheckIn } from './saveHabit';
 import { TimePanel } from './TimePanel';
+
+type PanelKind = 'discard' | 'time' | 'reminder' | 'sticker' | 'strava' | 'charity' | 'friends';
 
 const scanner = new TagScanner();
 function accountNow(zone: string) {
@@ -88,6 +92,7 @@ export default function CreateHabit() {
   const [proof, setProof] = useState<Awaited<ReturnType<typeof loadProof>>>();
   const [nfc, setNfc] = useState<NfcState>('none');
   const [last, setLast] = useState<CharityPrincipalRes>();
+  const [panel, setPanel] = useState<PanelKind | null>(null);
   const [search] = useState(
     () =>
       new CharitySearch({
@@ -149,32 +154,19 @@ export default function CreateHabit() {
     setEditing(edit);
     change();
   }
+  function openPanel(kind: PanelKind) {
+    Keyboard.dismiss();
+    setPanel(kind);
+  }
   function close() {
     if (busy) return;
     if (created) return nav.pop(true);
     if (!draft.dirty) return nav.pop();
-    Keyboard.dismiss();
-    void sheets.showGlassSheet(
-      <View style={{ padding: 16, gap: 12 }}>
-        <Text style={{ fontSize: 24, fontWeight: '600', color: p.ink }}>Discard this habit?</Text>
-        <Text style={{ color: p.muted }}>
-          {'Your answers will be lost.' +
-            (draft.tagWritten ? ' Your sticker stays set up. You can link it to another habit later.' : '')}
-        </Text>
-        <GlassButton label="Keep editing" onPressed={() => sheets.close()} />
-        <GlassTextButton
-          destructive
-          label="Discard"
-          onPressed={() => {
-            sheets.close();
-            nav.pop();
-          }}
-        />
-      </View>,
-    );
+    openPanel('discard');
   }
   function back() {
     if (busy) return;
+    if (panel) return setPanel(null);
     if (created || (step === 0 && !editing)) return close();
     if (editing) {
       if (!draft.name.trim()) draft.name = previous.current;
@@ -189,19 +181,83 @@ export default function CreateHabit() {
     return () => sub.remove();
   });
   function timePanel(isReminder: boolean) {
-    void sheets.showGlassSheet(
-      <TimePanel
-        draft={draft}
-        reminder={isReminder}
-        done={async (value, lead) => {
-          change();
-          if (!isReminder) return setNotice(draft.setHabitTime(value));
-          if (lead === null) draft.setCustomReminder(value);
-          else draft.setReminderOffset(lead);
-          if (value !== null) setBlocked(!(await NotificationService.instance.requestPermission()));
-        }}
-      />,
-    );
+    openPanel(isReminder ? 'reminder' : 'time');
+  }
+  function panelFor(kind: PanelKind): Panel {
+    switch (kind) {
+      case 'discard':
+        return {
+          key: kind,
+          floating: true,
+          children: (
+            <View style={{ gap: 12 }}>
+              <Text style={{ fontSize: 24, fontWeight: '600', color: p.ink }}>Discard this habit?</Text>
+              <Text style={{ color: p.muted }}>
+                {'Your answers will be lost.' +
+                  (draft.tagWritten ? ' Your sticker stays set up. You can link it to another habit later.' : '')}
+              </Text>
+              <GlassButton label="Keep editing" onPressed={() => setPanel(null)} />
+              <Pressable
+                label="Discard"
+                onTap={() => {
+                  setPanel(null);
+                  nav.pop();
+                }}
+              >
+                <View style={{ minHeight: 48, justifyContent: 'center', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 17, fontWeight: '600', color: p.error }}>Discard</Text>
+                </View>
+              </Pressable>
+            </View>
+          ),
+        };
+      case 'time':
+      case 'reminder':
+        return {
+          key: kind,
+          children: (
+            <TimePanel
+              draft={draft}
+              reminder={kind === 'reminder'}
+              done={async (value, lead) => {
+                change();
+                if (kind === 'time') return setNotice(draft.setHabitTime(value));
+                if (lead === null) draft.setCustomReminder(value);
+                else draft.setReminderOffset(lead);
+                if (value !== null) setBlocked(!(await NotificationService.instance.requestPermission()));
+              }}
+            />
+          ),
+        };
+      case 'sticker':
+        return { key: kind, children: <StickerPanel draft={draft} state={nfc} change={change} /> };
+      case 'strava':
+        return {
+          key: kind,
+          children: <StravaPanel draft={draft} proof={proof ?? null} load={load} change={change} />,
+        };
+      case 'charity':
+        return { key: kind, children: <CharityPanel draft={draft} search={search} last={last} change={change} /> };
+      case 'friends':
+        return {
+          key: kind,
+          children: uid ? (
+            <View style={{ padding: 16 }}>
+              <FriendPicker
+                load={() => session.friends.friends(uid)}
+                initial={new Set(draft.friends.flatMap(f => (f.userId ? [f.userId] : [])))}
+                onDone={picked => {
+                  draft.friends = picked;
+                  change();
+                  setPanel(null);
+                }}
+                onCancel={() => setPanel(null)}
+                onInvite={invite}
+              />
+            </View>
+          ) : null,
+        };
+    }
   }
   async function invite() {
     if (!uid) return;
@@ -217,21 +273,7 @@ export default function CreateHabit() {
   }
   function friendsPanel() {
     if (!uid) return;
-    void sheets.showGlassSheet(
-      <View style={{ padding: 16 }}>
-        <FriendPicker
-          load={() => session.friends.friends(uid)}
-          initial={new Set(draft.friends.flatMap(f => (f.userId ? [f.userId] : [])))}
-          onDone={picked => {
-            draft.friends = picked;
-            change();
-            sheets.close();
-          }}
-          onCancel={() => sheets.close()}
-          onInvite={invite}
-        />
-      </View>,
-    );
+    openPanel('friends');
   }
   async function submit() {
     if (busy || !uid || submitting.current || !card.current) return;
@@ -352,225 +394,228 @@ export default function CreateHabit() {
         ? 'Back to review'
         : 'Next';
   return (
-    <GlassPage
-      title={created ? 'Today' : 'New habit'}
-      modal
-      onBack={close}
-      actions={!created && (step > 0 || editing) ? <GlassTextButton label="Back" onPressed={back} /> : undefined}
-      dock={
-        <View style={{ gap: 8 }}>
-          {error && (
-            <ErrorCard
-              problem={error.problem}
-              screen="create_habit"
-              doing={error.doing}
-              onRetry={error.retry}
-              onDismiss={() => setError(undefined)}
-            />
-          )}
-          {notice && step !== 0 && <Text style={{ color: p.ink }}>{notice}</Text>}
-          {review && draft.staked && (
-            <GlassFooter
-              text={
-                cash(draft.stakeCents) +
-                ' to ' +
-                (draft.charityName ?? 'your charity') +
-                ' per miss\nNothing is charged now.'
-              }
-            />
-          )}
-          <GlassButton label={button} busy={busy} onPressed={busy ? undefined : next} />
-        </View>
-      }
-    >
-      <View key={step} style={{ gap: 14 }}>
-        {step < 4 && (
-          <>
-            {!editing && (
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                {labels.map((label, i) => (
-                  <View
-                    key={label}
-                    style={{ height: 4, flex: 1, borderRadius: 2, backgroundColor: i <= step ? p.accent : p.track }}
-                  />
-                ))}
-              </View>
-            )}
-            <Text style={{ color: p.muted, fontWeight: '600' }}>
-              {editing
-                ? `Edit ${labels[step]}`
-                : `${step + 1} of 4 · ${labels[step]}${step === 2 ? ' · Optional extras' : ''}`}
-            </Text>
-          </>
-        )}
-        <Text style={{ fontSize: 26, fontWeight: '600', color: p.ink, textAlign: created ? 'center' : 'left' }}>
-          {title}
-        </Text>
-        {step === 0 && <NameField draft={draft} change={change} error={notice ?? undefined} />}
-        {step === 1 && (
-          <>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {presets.map(([label, days]) => (
-                <GlassPill
-                  key={label}
-                  label={label}
-                  on={draft.daysLabel === label}
-                  onTap={() => {
-                    draft.days = new Set(days);
-                    change();
-                  }}
+    <PanelHost
+      panel={panel ? panelFor(panel) : null}
+      onClose={() => setPanel(null)}
+      page={
+        <GlassPage
+          title={created ? 'Today' : 'New habit'}
+          modal
+          onBack={close}
+          backScale={0.97}
+          actions={
+            !created && (step > 0 || editing) ? (
+              <GlassTextButton label="Back" onPressed={back} scale={0.97} />
+            ) : undefined
+          }
+          dock={
+            <View style={{ gap: 8 }}>
+              {error && (
+                <ErrorCard
+                  problem={error.problem}
+                  screen="create_habit"
+                  doing={error.doing}
+                  onRetry={error.retry}
+                  onDismiss={() => setError(undefined)}
                 />
-              ))}
+              )}
+              {notice && step !== 0 && <Text style={{ color: p.ink }}>{notice}</Text>}
+              {review && draft.staked && (
+                <GlassFooter
+                  text={
+                    cash(draft.stakeCents) +
+                    ' to ' +
+                    (draft.charityName ?? 'your charity') +
+                    ' per miss\nNothing is charged now.'
+                  }
+                />
+              )}
+              <GlassButton label={button} busy={busy} onPressed={busy ? undefined : next} />
             </View>
-            <Days draft={draft} change={change} />
-            <GlassSection footer="Check in any time before midnight.">
-              <GlassRow title="Habit time" value={time} onTap={() => timePanel(false)} />
-            </GlassSection>
-            {blocked ? (
+          }
+        >
+          <View key={step} style={{ gap: 14 }}>
+            {step < 4 && (
               <>
-                <GlassRow title="Reminder time" subtitle="Reminders are off. Allow notifications in Settings." />
-                <GlassButton
-                  label="Open settings"
-                  onPressed={() => {
-                    setBlocked(false);
-                    void Linking.openSettings();
-                  }}
-                />
-                <GlassTextButton
-                  label="Continue without reminders"
-                  onPressed={() => {
-                    setBlocked(false);
-                    draft.setCustomReminder(null);
-                    setNotice('No reminder will be scheduled.');
-                  }}
-                />
-              </>
-            ) : (
-              <GlassRow title="Reminder time" value={reminder} onTap={() => timePanel(true)} />
-            )}
-          </>
-        )}
-        {step === 2 && (
-          <>
-            <GlassFooter text="You can always tick by hand." />
-            {nfc !== 'none' && (
-              <GlassRow
-                title="NFC tag"
-                subtitle={
-                  draft.tagId
-                    ? draft.tagMovesFrom
-                      ? `Sticker ready · Moves from “${draft.tagMovesFrom}”`
-                      : 'Sticker ready'
-                    : nfc === 'off'
-                      ? 'NFC is off'
-                      : 'Not set up'
-                }
-                onTap={() => sheets.showGlassSheet(<StickerPanel draft={draft} state={nfc} change={change} />)}
-              />
-            )}
-            {proof !== null && (
-              <GlassRow
-                title="Strava"
-                subtitle={stravaValue}
-                onTap={() =>
-                  sheets.showGlassSheet(<StravaPanel draft={draft} proof={proof ?? null} load={load} change={change} />)
-                }
-              />
-            )}
-          </>
-        )}
-        {step === 3 && (
-          <>
-            {stakes && (
-              <GlassRow
-                title="Charity"
-                value={draft.staked ? `${draft.charityName ?? 'Your charity'}, ${usd(draft.stakeCents)}` : 'None'}
-                onTap={() =>
-                  sheets.showGlassSheet(<CharityPanel draft={draft} search={search} last={last} change={change} />)
-                }
-              />
-            )}
-            <GlassRow title="Friends" value={friends} onTap={friendsPanel} />
-            {!draft.staked && !draft.friends.length && (
-              <GlassFooter text={stakes ? 'Tap Next to leave this out. No charge.' : 'Tap Next to leave this out.'} />
-            )}
-          </>
-        )}
-        {review && (
-          <>
-            <GlassFooter
-              text={
-                (today ? 'Today counts' : 'Starts') +
-                ' · ' +
-                dayDate(first) +
-                '\nCheck in by midnight in ' +
-                zoneCity(zone) +
-                '.'
-              }
-            />
-            {today && draft.staked && <Text style={{ color: p.ink, fontWeight: '700' }}>{leftToday(now)}</Text>}
-            <GlassSection>
-              {rows.map((value, i) => (
-                <GlassRow
-                  title={labels[i]}
-                  subtitle={value}
-                  leading={i === 0 ? <Picture keyName={shownPicture(draft.picture, draft.name)} /> : undefined}
-                  key={labels[i]}
-                  onTap={() => {
-                    previous.current = draft.name;
-                    go(i, true);
-                  }}
-                />
-              ))}
-            </GlassSection>
-            <GlassFooter
-              text={
-                ready?.tier?.toLowerCase() === 'free'
-                  ? 'A skip covers a missed day.'
-                  : 'A skip or freeze covers a missed day.'
-              }
-            />
-          </>
-        )}
-        {created && (
-          <>
-            <Text style={{ textAlign: 'center', color: p.ink, fontSize: 16, fontWeight: '700' }}>{draft.name}</Text>
-            <GlassFooter text={`${draft.daysLabel} · ${time}`} />
-            {created.link === 'linked' && <GlassFooter text="✓ Tag linked" />}
-            {created.link === 'failed' && (
-              <>
-                <GlassFooter text={`Your tag didn’t link. Check in by hand.${stake}`} />
-                <GlassButton label="Try linking again" onPressed={relink} />
+                {!editing && (
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {labels.map((label, i) => (
+                      <View
+                        key={label}
+                        style={{ height: 4, flex: 1, borderRadius: 2, backgroundColor: i <= step ? p.accent : p.track }}
+                      />
+                    ))}
+                  </View>
+                )}
+                <Text style={{ color: p.muted, fontWeight: '600' }}>
+                  {editing
+                    ? `Edit ${labels[step]}`
+                    : `${step + 1} of 4 · ${labels[step]}${step === 2 ? ' · Optional extras' : ''}`}
+                </Text>
               </>
             )}
-            {created.link === 'otherAccount' && (
+            <Text style={{ fontSize: 26, fontWeight: '600', color: p.ink, textAlign: created ? 'center' : 'left' }}>
+              {title}
+            </Text>
+            {step === 0 && <NameField draft={draft} change={change} error={notice ?? undefined} />}
+            {step === 1 && (
+              <>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {presets.map(([label, days]) => (
+                    <GlassPill
+                      key={label}
+                      label={label}
+                      on={draft.daysLabel === label}
+                      onTap={() => {
+                        draft.days = new Set(days);
+                        change();
+                      }}
+                    />
+                  ))}
+                </View>
+                <Days draft={draft} change={change} />
+                <GlassSection footer="Check in any time before midnight.">
+                  <GlassRow title="Habit time" value={time} onTap={() => timePanel(false)} />
+                </GlassSection>
+                {blocked ? (
+                  <>
+                    <GlassRow title="Reminder time" subtitle="Reminders are off. Allow notifications in Settings." />
+                    <GlassButton
+                      label="Open settings"
+                      onPressed={() => {
+                        setBlocked(false);
+                        void Linking.openSettings();
+                      }}
+                    />
+                    <GlassTextButton
+                      label="Continue without reminders"
+                      onPressed={() => {
+                        setBlocked(false);
+                        draft.setCustomReminder(null);
+                        setNotice('No reminder will be scheduled.');
+                      }}
+                    />
+                  </>
+                ) : (
+                  <GlassRow title="Reminder time" value={reminder} onTap={() => timePanel(true)} />
+                )}
+              </>
+            )}
+            {step === 2 && (
+              <>
+                <GlassFooter text="You can always tick by hand." />
+                {nfc !== 'none' && (
+                  <GlassRow
+                    title="NFC tag"
+                    subtitle={
+                      draft.tagId
+                        ? draft.tagMovesFrom
+                          ? `Sticker ready · Moves from “${draft.tagMovesFrom}”`
+                          : 'Sticker ready'
+                        : nfc === 'off'
+                          ? 'NFC is off'
+                          : 'Not set up'
+                    }
+                    onTap={() => openPanel('sticker')}
+                  />
+                )}
+                {proof !== null && <GlassRow title="Strava" subtitle={stravaValue} onTap={() => openPanel('strava')} />}
+              </>
+            )}
+            {step === 3 && (
+              <>
+                {stakes && (
+                  <GlassRow
+                    title="Charity"
+                    value={draft.staked ? `${draft.charityName ?? 'Your charity'}, ${usd(draft.stakeCents)}` : 'None'}
+                    onTap={() => openPanel('charity')}
+                  />
+                )}
+                <GlassRow title="Friends" value={friends} onTap={friendsPanel} />
+                {!draft.staked && !draft.friends.length && (
+                  <GlassFooter
+                    text={stakes ? 'Tap Next to leave this out. No charge.' : 'Tap Next to leave this out.'}
+                  />
+                )}
+              </>
+            )}
+            {review && (
               <>
                 <GlassFooter
                   text={
-                    'This sticker belongs to another account. Use another sticker in Edit. Check in by hand for now.' +
-                    stake
+                    (today ? 'Today counts' : 'Starts') +
+                    ' · ' +
+                    dayDate(first) +
+                    '\nCheck in by midnight in ' +
+                    zoneCity(zone) +
+                    '.'
                   }
                 />
-                <GlassButton label="Use another sticker" onPressed={relink} />
+                {today && draft.staked && <Text style={{ color: p.ink, fontWeight: '700' }}>{leftToday(now)}</Text>}
+                <GlassSection>
+                  {rows.map((value, i) => (
+                    <GlassRow
+                      title={labels[i]}
+                      subtitle={value}
+                      leading={i === 0 ? <Picture keyName={shownPicture(draft.picture, draft.name)} /> : undefined}
+                      key={labels[i]}
+                      onTap={() => {
+                        previous.current = draft.name;
+                        go(i, true);
+                      }}
+                    />
+                  ))}
+                </GlassSection>
+                <GlassFooter
+                  text={
+                    ready?.tier?.toLowerCase() === 'free'
+                      ? 'A skip covers a missed day.'
+                      : 'A skip or freeze covers a missed day.'
+                  }
+                />
               </>
             )}
-            {created.failed.map(line => (
-              <GlassFooter key={line} text={line} />
-            ))}
-            {!today ? (
-              <GlassFooter text={`First check-in: ${dayDate(first)}`} />
-            ) : checked ? (
-              <GlassFooter text="✓ Checked in for today" />
-            ) : (
+            {created && (
               <>
-                {created.link === 'linked' && <GlassButton label="Scan tag" onPressed={() => checkIn(true)} />}
-                <GlassButton label="Check in" onPressed={() => checkIn()} />
+                <Text style={{ textAlign: 'center', color: p.ink, fontSize: 16, fontWeight: '700' }}>{draft.name}</Text>
+                <GlassFooter text={`${draft.daysLabel} · ${time}`} />
+                {created.link === 'linked' && <GlassFooter text="✓ Tag linked" />}
+                {created.link === 'failed' && (
+                  <>
+                    <GlassFooter text={`Your tag didn’t link. Check in by hand.${stake}`} />
+                    <GlassButton label="Try linking again" onPressed={relink} />
+                  </>
+                )}
+                {created.link === 'otherAccount' && (
+                  <>
+                    <GlassFooter
+                      text={
+                        'This sticker belongs to another account. Use another sticker in Edit. Check in by hand for now.' +
+                        stake
+                      }
+                    />
+                    <GlassButton label="Use another sticker" onPressed={relink} />
+                  </>
+                )}
+                {created.failed.map(line => (
+                  <GlassFooter key={line} text={line} />
+                ))}
+                {!today ? (
+                  <GlassFooter text={`First check-in: ${dayDate(first)}`} />
+                ) : checked ? (
+                  <GlassFooter text="✓ Checked in for today" />
+                ) : (
+                  <>
+                    {created.link === 'linked' && <GlassButton label="Scan tag" onPressed={() => checkIn(true)} />}
+                    <GlassButton label="Check in" onPressed={() => checkIn()} />
+                  </>
+                )}
               </>
             )}
-          </>
-        )}
-      </View>
-      {card.overlay}
-    </GlassPage>
+          </View>
+          {card.overlay}
+        </GlassPage>
+      }
+    />
   );
 }

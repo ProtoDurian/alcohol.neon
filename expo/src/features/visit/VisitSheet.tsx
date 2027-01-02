@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  type SharedValue,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useSession } from '../../session/hooks';
 import { hand, usePaper } from '../../theme';
 import { Paper, useReducedMotion, useScreenParams, Wisp } from '../../ui';
@@ -11,14 +20,19 @@ import { visitNumber, visitNumberSize, visitSheetState } from './visitStreak';
 const hidden = ['wingFar', 'bug', 'wingNear'];
 const wispWidth = 196;
 
-function Butterfly({ still, long, from }: { still: boolean; long: boolean; from?: { x: number; y: number } }) {
-  const clock = useSharedValue(0);
-  useEffect(() => {
-    if (still) clock.value = 1;
-    else if (from) clock.value = withDelay(350, withTiming(1, { duration: 2100, easing: Easing.linear }));
-  }, [clock, from, still]);
+function Butterfly({
+  clock,
+  still,
+  long,
+  from,
+}: {
+  clock: SharedValue<number>;
+  still: boolean;
+  long: boolean;
+  from?: { x: number; y: number };
+}) {
   const style = useAnimatedStyle(() => {
-    const u = clock.value,
+    const u = still ? 1 : clock.value,
       e = 0.5 - Math.cos(Math.PI * u) / 2,
       a = Math.sin(Math.PI * u),
       th = 2 * Math.PI * e;
@@ -70,28 +84,43 @@ export function VisitSheet() {
   const stage = useRef<import('react').ComponentRef<typeof View>>(null);
   const bug = useRef<import('react').ComponentRef<typeof View>>(null);
   const [from, setFrom] = useState<{ x: number; y: number }>();
+  const clock = useSharedValue(still ? 1 : 0);
   const [flying, setFlying] = useState(false);
   const n = streak?.current ?? 0;
   const long = n > 99;
   const size = visitNumberSize(n, 'page');
   const days = n === 1 ? 'day' : 'days';
   useEffect(() => {
-    if (!from || still) return;
+    if (still) {
+      clock.value = 1;
+      setFlying(false);
+      return;
+    }
+    if (!from) return;
     setFlying(true);
-    const timer = setTimeout(() => setFlying(false), 2450);
-    return () => clearTimeout(timer);
-  }, [from, still]);
+    clock.value = withDelay(
+      350,
+      withTiming(1, { duration: 2100, easing: Easing.linear }, finished => {
+        if (finished) scheduleOnRN(setFlying, false);
+      }),
+    );
+    return () => cancelAnimation(clock);
+  }, [clock, from, still]);
 
   function measure() {
     if (still || from) return;
     stage.current?.measureInWindow((x, y, width, height) => {
       bug.current?.measureInWindow((bx, by, bw, bh) => {
         if (!width || !bw) return;
+        const dx = x + width + 14 - (wispWidth * 551) / 720 - bx - bw / 2;
+        const dy = y + height - wispWidth * (1 - 290 / 720) - by - bh / 2;
+        // The number sits inside the page tilted by -3 degrees.
+        const angle = (3 * Math.PI) / 180;
         setFrom(
           value =>
             value ?? {
-              x: x + width + 14 - (wispWidth * 551) / 720 - bx - bw / 2,
-              y: y + height - wispWidth * (1 - 290 / 720) - by - bh / 2,
+              x: dx * Math.cos(angle) - dy * Math.sin(angle),
+              y: dx * Math.sin(angle) + dy * Math.cos(angle),
             },
         );
       });
@@ -215,7 +244,7 @@ export function VisitSheet() {
                       top: long ? -36 : -12,
                     }}
                   />
-                  <Butterfly still={still} long={long} from={from} />
+                  <Butterfly clock={clock} still={still} long={long} from={from} />
                 </View>
               )}
             </View>
@@ -227,7 +256,7 @@ export function VisitSheet() {
           >
             <Wisp
               width={wispWidth}
-              still={still || flying}
+              paused={flying}
               clip={streak && (settled || still) ? 'daydream' : state.clip}
               onLoop={() => {
                 if (state.clip === 'cheer' || state.clip === 'wave') setSettled(true);

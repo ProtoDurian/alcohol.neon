@@ -33,20 +33,25 @@ function Upcoming({ c, id, title, subtitle }: { c: VacationController; id: strin
   const offset = useSharedValue(0);
   const width = useSharedValue(0);
   const busy = c.busy.has(id);
+  const [confirming, setConfirming] = useState(false);
   async function remove() {
-    if (
-      !busy &&
-      (await sheets.showGlassConfirm({
+    if (busy || confirming) return;
+    setConfirming(true);
+    try {
+      const agreed = await sheets.showGlassConfirm({
         title: 'Delete this vacation?',
         message: `${title} is removed.`,
         confirmLabel: 'Delete',
         destructive: true,
-      }))
-    )
-      await c.change(id, false);
+      });
+      if (agreed) await c.change(id, false);
+    } finally {
+      offset.value = still ? 0 : withTiming(0, { duration: 200, easing: Easing.linear });
+      setConfirming(false);
+    }
   }
   const pan = usePanGesture({
-    enabled: !busy,
+    enabled: !busy && !confirming,
     activeOffsetX: -10,
     failOffsetY: [-10, 10],
     onUpdate: event => {
@@ -56,8 +61,16 @@ function Upcoming({ c, id, title, subtitle }: { c: VacationController; id: strin
     onDeactivate: event => {
       'worklet';
       const dismiss = !event.canceled && (event.translationX < -width.value * 0.4 || event.velocityX < -700);
-      offset.value = still ? 0 : withTiming(0, { duration: 200, easing: Easing.linear });
-      if (dismiss) scheduleOnRN(remove);
+      if (still) {
+        offset.value = 0;
+        if (dismiss) scheduleOnRN(remove);
+        return;
+      }
+      const to = dismiss ? -width.value : 0;
+      const duration = width.value > 0 ? (200 * Math.abs(to - offset.value)) / width.value : 0;
+      offset.value = withTiming(to, { duration, easing: Easing.linear }, finished => {
+        if (finished && dismiss) scheduleOnRN(remove);
+      });
     },
   });
   const shift = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));

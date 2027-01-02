@@ -37,7 +37,7 @@ export function PictureButton({
   }
   return (
     <View style={{ gap: 4 }}>
-      <Pressable label={`Change picture, ${label}`} onTap={choose}>
+      <Pressable label={`Change picture, ${label}`} onTap={choose} scale={0.96}>
         <Picture keyName={shown} />
       </Pressable>
       {caption && <Text style={{ fontSize: 13, color: p.muted }}>{caption}</Text>}

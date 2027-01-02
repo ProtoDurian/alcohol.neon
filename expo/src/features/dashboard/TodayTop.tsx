@@ -1,9 +1,21 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { type ComponentRef, useEffect, useState } from 'react';
 import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable as GesturePressable } from 'react-native-gesture-handler';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { hand, usePaper } from '../../theme';
-import { BadgeDot, GlassIconButton, Landing, ProgressRing, useNavigation, Wisp, WispBranch } from '../../ui';
+import { glassMotion, hand, usePaper } from '../../theme';
+import {
+  BadgeDot,
+  GlassIconButton,
+  Landing,
+  ProgressRing,
+  useNavigation,
+  Wisp,
+  WispBranch,
+  type WispClip,
+} from '../../ui';
+import { usePressScale } from '../../ui/surfaces';
 import type { VisitGreeting } from '../visit/visitController';
 import { visitNumber, visitNumberSize } from '../visit/visitStreak';
 import { Confetti } from './Celebration';
@@ -11,6 +23,7 @@ import { type CircleMember, circleFriendLabel, circleOrder, ringValue } from './
 import { leftToGo, type TodayPlan } from './todayPlan';
 
 const hide = ['branch0', 'branch1', 'branch2', 'bug', 'wingNear', 'wingFar'];
+const PressTarget = Animated.createAnimatedComponent(GesturePressable);
 let lastLanding: number | undefined;
 function Friends({ friends, open }: { friends: CircleMember[]; open: () => void }) {
   const p = usePaper();
@@ -61,11 +74,13 @@ function Friends({ friends, open }: { friends: CircleMember[]; open: () => void 
   );
 }
 type Props = {
+  clip?: WispClip;
   plan: TodayPlan;
   greeting: VisitGreeting | null;
   friends: CircleMember[] | null;
   dim: boolean;
   still: boolean;
+  paused?: boolean;
   empty: boolean;
   party: boolean;
   visit: () => void;
@@ -94,17 +109,21 @@ function useLanding(g: VisitGreeting | null, still: boolean) {
       return;
     }
     setFlying(true);
+    const countTimer = setTimeout(() => setCount(g.count), 2400);
     const timer = setTimeout(() => {
-      setCount(g.count);
       setFlying(false);
       void impactAsync(ImpactFeedbackStyle.Light);
     }, 2500);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(countTimer);
+      clearTimeout(timer);
+    };
   }, [g, still, date]);
   return { count, flying, date };
 }
 
 export function VisitCard({ g, visit, still }: { g: VisitGreeting; visit: () => void; still: boolean }) {
+  const press = usePressScale(0.98);
   const p = usePaper();
   const { count, flying, date } = useLanding(g, still);
   const [width, setWidth] = useState(0);
@@ -112,12 +131,14 @@ export function VisitCard({ g, visit, still }: { g: VisitGreeting; visit: () => 
   const [rowTop, setRowTop] = useState(0);
   const subtitle = g.subtitle(new Date().getHours());
   return (
-    <Pressable
+    <PressTarget
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       accessibilityRole="button"
       accessibilityHint="Opens your visit streak"
       accessibilityLabel={`${g.legend}, ${visitNumber(g.count)} ${g.count === 1 ? 'day' : 'days'}. ${subtitle}`}
       onPress={visit}
-      style={{ marginTop: 10, minHeight: 98, paddingLeft: 4, paddingTop: 6, paddingRight: 130, gap: 4 }}
+      style={[{ marginTop: 10, minHeight: 98, paddingLeft: 4, paddingTop: 6, paddingRight: 130, gap: 4 }, press.motion]}
       onLayout={e => setWidth(e.nativeEvent.layout.width)}
     >
       <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: p.link }}>
@@ -161,16 +182,18 @@ export function VisitCard({ g, visit, still }: { g: VisitGreeting; visit: () => 
       {width > 0 && mark.x > 0 && (
         <Landing key={date} width={width} still={still || !flying} card={{ x: mark.x, y: rowTop + mark.y }} />
       )}
-    </Pressable>
+    </PressTarget>
   );
 }
 
 export function TodayTop({
+  clip,
   plan,
   greeting: g,
   friends,
   dim,
   still,
+  paused,
   empty,
   party,
   visit,
@@ -185,6 +208,14 @@ export function TodayTop({
     p = usePaper(),
     nav = useNavigation();
   const [waited, setWaited] = useState(false);
+  const visitPress = usePressScale(0.96, '1.5deg');
+  const dayPress = usePressScale(0.96, '-1.5deg');
+  const revealed = !!g || waited;
+  const opacity = useSharedValue(0);
+  const reveal = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  useEffect(() => {
+    if (revealed) opacity.value = withTiming(1, { duration: still ? 0 : glassMotion.fast, easing: Easing.linear });
+  }, [opacity, revealed, still]);
   const { count, flying, date } = useLanding(empty ? null : g, still);
   useEffect(() => {
     const timer = setTimeout(() => setWaited(true), 1500);
@@ -271,12 +302,18 @@ export function TodayTop({
         )}
       </View>
       {!empty && (
-        <View style={{ height: 176, opacity: g || waited ? 1 : 0 }}>
+        <Animated.View style={[{ height: 176 }, reveal]}>
           <View pointerEvents="none" style={{ position: 'absolute', top: -6 }}>
             <WispBranch wispLeft={wispLeft} wispWidth={284} />
           </View>
           <View pointerEvents="none" style={{ position: 'absolute', top: -6, left: wispLeft }}>
-            <Wisp width={284} still={still} clip={win ? 'hangNap' : 'swing'} hide={hide} />
+            <Wisp
+              width={284}
+              still={still}
+              paused={paused || !revealed}
+              clip={clip ?? (win ? 'hangNap' : 'swing')}
+              hide={!clip || clip === 'climb' || clip === 'swing' || clip === 'hangNap' ? hide : undefined}
+            />
           </View>
           <Svg width={124} height={112} style={{ position: 'absolute', right: 14, top: 27 }}>
             <Path
@@ -288,19 +325,22 @@ export function TodayTop({
           </Svg>
           {g && (
             <>
-              <Pressable
+              <PressTarget
+                onPressIn={visitPress.onPressIn}
+                onPressOut={visitPress.onPressOut}
+                entering={still ? undefined : FadeIn.duration(glassMotion.fast).easing(Easing.linear)}
                 onPress={visit}
                 accessibilityLabel={`Visit streak, day ${visitNumber(g.count)}`}
                 accessibilityHint="Opens your visit streak"
                 style={[
                   sign,
+                  visitPress.motion,
                   {
                     position: 'absolute',
                     top: 60,
                     right: 14,
                     width: 124,
                     height: 58,
-                    transform: [{ rotate: '1.5deg' }],
                   },
                 ]}
               >
@@ -312,24 +352,26 @@ export function TodayTop({
                 <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...hand, fontSize: 34, color: p.ink }}>
                   Day {visitNumber(count)}
                 </Text>
-              </Pressable>
+              </PressTarget>
               <Landing key={date} width={width} still={still || !flying} />
             </>
           )}
-          <Pressable
+          <PressTarget
+            onPressIn={dayPress.onPressIn}
+            onPressOut={dayPress.onPressOut}
             onPress={() => day('top')}
             disabled={dim}
             accessibilityLabel={label}
             accessibilityHint="Opens your day"
             style={[
               sign,
+              dayPress.motion,
               {
                 position: 'absolute',
                 right: 22,
                 top: 130,
                 width: 106,
                 height: 34,
-                transform: [{ rotate: '-1.5deg' }],
                 opacity: dim ? 0.55 : 1,
               },
             ]}
@@ -344,9 +386,9 @@ export function TodayTop({
                 {leftToGo(left, total, !!g && g.count === 1 && g.streak.best <= 1)}
               </Text>
             </View>
-          </Pressable>
+          </PressTarget>
           {party && !still && <Confetti />}
-        </View>
+        </Animated.View>
       )}
     </>
   );

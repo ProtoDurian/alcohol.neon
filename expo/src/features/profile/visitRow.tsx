@@ -1,6 +1,6 @@
-import { Image, Pressable, Text } from 'react-native';
+import { Image, Text } from 'react-native';
 import { hand, usePaper } from '../../theme';
-import { PaperCard } from '../../ui';
+import { PaperCard, Pressable } from '../../ui';
 import { visitNumber, visitNumberSize } from '../visit/visitStreak';
 
 const mix = (a: string, b: string, t: number) =>
@@ -20,10 +20,10 @@ export function VisitRow({ days, onTap }: { days: number | null; onTap: () => vo
   const text = days === null ? '…' : days === 1 ? '1 day' : `${visitNumber(days)} days`;
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Visit streak, ${days === null ? 'loading' : text}`}
-      onPress={onTap}
-      style={({ pressed }) => ({ marginTop: 12, transform: [{ scale: pressed ? 0.98 : 1 }] })}
+      label={`Visit streak, ${days === null ? 'loading' : text}`}
+      onTap={onTap}
+      scale={0.98}
+      style={{ marginTop: 12 }}
     >
       <PaperCard
         gradient={[p.glass, mix(p.glass, p.pop, 0.6)]}

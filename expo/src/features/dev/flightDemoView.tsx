@@ -28,20 +28,35 @@ export function FlightDemoView() {
   const [flight, setFlight] = useState<{ x: number; y: number }>();
   const target = useRef<ComponentRef<typeof View> | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const frame = useRef<number | undefined>(undefined);
+  const flightId = useRef(0);
   const stop = useCallback(() => {
+    flightId.current++;
     for (const timer of timers.current) clearTimeout(timer);
+    timers.current = [];
+    if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+    frame.current = undefined;
     setFlight(undefined);
   }, []);
-  // The butterfly leaves once the sign is on screen.
+  // The butterfly leaves on the first frame the sign has a size, and is
+  // removed when the 1300 ms flight ends.
   const fly = useCallback(() => {
     stop();
     if (landing || still) return;
-    timers.current = [
-      setTimeout(() => {
-        target.current?.measureInWindow((x, y, w, h) => setFlight({ x: x + w / 2, y: y + h / 2 }));
-      }, 100),
-      setTimeout(() => setFlight(undefined), 1400),
-    ];
+    const id = flightId.current;
+    const measure = (attempt: number) => {
+      frame.current = undefined;
+      target.current?.measureInWindow((x, y, w, h) => {
+        if (flightId.current !== id) return;
+        if (!w || !h) {
+          if (attempt < 8) frame.current = requestAnimationFrame(() => measure(attempt + 1));
+          return;
+        }
+        setFlight({ x: x + w / 2, y: y + h / 2 });
+        timers.current = [setTimeout(() => setFlight(undefined), 1300)];
+      });
+    };
+    frame.current = requestAnimationFrame(() => measure(0));
   }, [landing, still, stop]);
   useEffect(() => {
     fly();

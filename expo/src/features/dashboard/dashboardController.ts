@@ -43,19 +43,27 @@ export class DashboardController extends Changes {
   private readonly uid: string | null;
   private disposed = false;
   private canSync = false;
-  constructor(private session: Session) {
+  constructor(
+    private session: Session | null,
+    fixture?: HabitOverviewResponse,
+  ) {
     super();
-    this.generation = session.generation;
-    this.uid = session.userId;
-    this.overview = session.takeCachedOverview();
+    this.generation = session?.generation ?? 0;
+    this.uid = session?.userId ?? null;
+    this.overview = session ? session.takeCachedOverview() : (fixture ?? null);
     if (this.overview) {
       this.phase = 'ready';
-      this.fromCache = true;
-      this.stale = session.cachedOverviewStale;
+      this.fromCache = !!session;
+      this.stale = session?.cachedOverviewStale ?? false;
     }
   }
   dispose() {
     this.disposed = true;
+  }
+  setFixture(overview: HabitOverviewResponse) {
+    if (this.session) return;
+    this.overview = overview;
+    this.notify();
   }
   startDeviceSync() {
     if (this.canSync || !this.current) return;
@@ -63,7 +71,7 @@ export class DashboardController extends Changes {
     if (this.overview && !this.fromCache) this.syncIntegrations();
   }
   private get current() {
-    return !this.disposed && this.session.generation === this.generation && this.uid === this.session.userId;
+    return !this.disposed && this.session?.generation === this.generation && this.uid === this.session.userId;
   }
   get habits() {
     return this.overview?.habits ?? [];
@@ -101,7 +109,7 @@ export class DashboardController extends Changes {
     return t;
   }
   async load(quiet = false) {
-    if (!this.current) return;
+    if (!this.current || !this.session) return;
     const uid = this.uid;
     if (!uid) {
       this.error = Problem.local('Not signed in', { type: 'neon:auth', status: 401 });
@@ -141,6 +149,7 @@ export class DashboardController extends Changes {
     this.syncSchedule();
   }
   private syncReminders() {
+    if (!this.session) return;
     const service: NotificationService = NotificationService.instance;
     void this.session.syncDevice(this.generation, async () => {
       if (!this.current) return;
@@ -148,15 +157,17 @@ export class DashboardController extends Changes {
     });
   }
   private syncSchedule() {
+    const session = this.session;
+    if (!session) return;
     const plan = this.plan;
     const widget: WidgetService = WidgetService.instance;
     const activity: LiveActivityService = LiveActivityService.instance;
-    void this.session.syncDevice(this.generation, async () => {
+    void session.syncDevice(this.generation, async () => {
       if (this.current) await activity.show(plan);
     });
-    void this.session.syncDevice(this.generation, async () => {
+    void session.syncDevice(this.generation, async () => {
       if (!this.current) return;
-      const token = await this.session.auth.zincAccessToken();
+      const token = await session.auth.zincAccessToken();
       if (!this.current) return;
       await widget.sync(plan);
       if (this.current) await widget.cacheAuth({ baseUrl: AppConfig.current.zincBaseUrl, token, userId: this.uid });
@@ -179,6 +190,7 @@ export class DashboardController extends Changes {
     this.notify();
   }
   private async saveOrder(uid: string, order: string[]): Promise<void> {
+    if (!this.session) return;
     this.saving = true;
     const res = await this.session.habits.reorder(uid, order);
     if (!this.current) return;
@@ -200,7 +212,7 @@ export class DashboardController extends Changes {
     const uid = this.uid,
       id = h.id,
       version = h.version.id;
-    if (!uid || !id || !version || !this.current || this.stale || this.busy.has(id)) return;
+    if (!this.session || !uid || !id || !version || !this.current || this.stale || this.busy.has(id)) return;
     const undo = action === 'undo',
       skip = action === 'skip';
     if (undo && !this.canUndo(h)) return;

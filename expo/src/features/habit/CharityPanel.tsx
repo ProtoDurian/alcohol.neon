@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import type { CharityPrincipalRes } from '../../api/zinc';
 import { usePaper } from '../../theme';
-import { GlassButton, GlassFooter, GlassPill, GlassRow, GlassTextButton, useSheets } from '../../ui';
+import { GlassButton, GlassFooter, GlassPill, GlassRow, GlassTextButton } from '../../ui';
 import { CharityFinder } from '../charity/charityFinder';
 import type { CharitySearch } from '../charity/charitySearch';
 import { centsOf, type HabitDraft, maxStakeCents } from './habitDraft';
+import { usePanelClose } from './PanelHost';
 
 export function CharityPanel({
   draft,
@@ -19,7 +20,7 @@ export function CharityPanel({
   change: () => void;
 }) {
   const p = usePaper();
-  const sheets = useSheets();
+  const close = usePanelClose();
   const [charity, setCharity] = useState<CharityPrincipalRes | undefined>(
     draft.charityId ? { id: draft.charityId, name: draft.charityName } : last,
   );
@@ -39,14 +40,18 @@ export function CharityPanel({
     draft.charityId = amount ? (charity?.id ?? null) : null;
     draft.charityName = amount ? (charity?.name ?? null) : null;
     change();
-    sheets.close();
+    close();
   }
   return (
     <View style={{ padding: 16, gap: 12 }}>
       <GlassRow
         title={finding ? 'Find a charity' : 'Charity'}
         trailing={
-          <GlassTextButton label="Cancel" onPressed={() => (finding && charity ? setFinding(false) : sheets.close())} />
+          <GlassTextButton
+            label="Cancel"
+            scale={0.97}
+            onPressed={() => (finding && charity ? setFinding(false) : close())}
+          />
         }
       />
       {finding ? (
@@ -62,7 +67,7 @@ export function CharityPanel({
           <GlassRow
             title={charity?.name ?? 'Your charity'}
             subtitle={charity?.id === last?.id ? 'Last one you used' : undefined}
-            trailing={<GlassTextButton label="Change charity" onPressed={() => setFinding(true)} />}
+            trailing={<GlassTextButton label="Change charity" scale={0.97} onPressed={() => setFinding(true)} />}
           />
           <GlassFooter text="Donation per miss in US dollars" />
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -85,7 +90,7 @@ export function CharityPanel({
           <GlassButton label="Done" onPressed={cents && charity?.id ? () => save(cents) : undefined} />
         </>
       )}
-      {draft.staked && <GlassTextButton label="Remove charity" destructive onPressed={() => save(0)} />}
+      {draft.staked && <GlassTextButton label="Remove charity" scale={0.97} destructive onPressed={() => save(0)} />}
     </View>
   );
 }

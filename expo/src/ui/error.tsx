@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Linking, Platform, Pressable, Text, View } from 'react-native';
 import NfcManager from 'react-native-nfc-manager';
+import Animated, { Easing, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { AppConfig } from '../config/appConfig';
 import { ErrorLog } from '../core/errorLog';
@@ -83,6 +84,9 @@ function ErrorView({
   const nav = useNavigation();
   const { auth } = useLogin();
   const [open, setOpen] = useState(false);
+  const chevron = useAnimatedStyle(() => ({
+    transform: [{ rotate: withTiming(open ? '180deg' : '0deg', { duration: 180, easing: Easing.linear }) }],
+  }));
   const sheet = !!beforeAction;
   const big = full || sheet;
   const problem = useMemo(() => asProblem(options.problem), [options.problem]);
@@ -142,9 +146,11 @@ function ErrorView({
       }}
     >
       <Text style={{ color: p.ink, fontSize: 17, fontWeight: '600' }}>Details</Text>
-      <Svg width={22} height={22} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}>
-        <Path d="M5 8L11 14L17 8" stroke={p.ink} strokeWidth={2} fill="none" />
-      </Svg>
+      <Animated.View style={chevron}>
+        <Svg width={22} height={22}>
+          <Path d="M5 8L11 14L17 8" stroke={p.ink} strokeWidth={2} fill="none" />
+        </Svg>
+      </Animated.View>
     </Pressable>
   );
   const height = sheet

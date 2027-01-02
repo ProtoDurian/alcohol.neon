@@ -14,7 +14,7 @@ export function WispGalleryView() {
   return (
     <GlassPage title="Wisp">
       <View style={{ height: 300, alignItems: 'center', justifyContent: 'center' }}>
-        <Wisp key={clip} clip={clip} width={280} />
+        <Wisp clip={clip} width={280} />
       </View>
       {poses.map(([pose, clips]) => (
         <View key={pose}>

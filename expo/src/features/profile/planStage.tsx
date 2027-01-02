@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useReducer, useRef, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { hand, usePaper } from '../../theme';
-import { PaperButton, useNavigation } from '../../ui';
+import { PaperButton, Pressable, useNavigation } from '../../ui';
 import type { HintStore } from '../subscription/hintStore';
 import { openPlanPicker } from '../subscription/planPickerView';
 import type { SubscriptionController } from '../subscription/subscriptionController';
@@ -59,14 +59,15 @@ export function PlanStage({
             <View style={{ marginTop: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
               <PaperButton label={`See ${tierLabel('pro')}`} small expand={false} onPressed={() => void seePro()} />
               <Pressable
-                accessibilityRole="button"
-                onPress={() => {
+                scale={0.94}
+                onTap={() => {
                   setHint(false);
                   void store.notNow(hintKey, new Date());
                 }}
-                style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 }}
               >
-                <Text style={{ color: p.link, fontSize: 15, fontWeight: '600' }}>Not now</Text>
+                <View style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 }}>
+                  <Text style={{ color: p.link, fontSize: 15, fontWeight: '600' }}>Not now</Text>
+                </View>
               </Pressable>
             </View>
           </View>
