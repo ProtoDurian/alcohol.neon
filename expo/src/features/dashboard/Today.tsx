@@ -43,9 +43,8 @@ import { skipConfirmMessage, sortTimeOf, type TodayItem } from './todayPlan';
 
 const playedWeeks = new Set<string>();
 const key = (i: TodayItem) => i.habit.id ?? i.habit.name ?? '';
-type Row =
-  | { kind: 'habit'; item: TodayItem; group: TodayItem[]; index: number }
-  | { kind: 'finished' | 'quests' | 'todo' };
+type HabitRowData = { kind: 'habit'; item: TodayItem; group: TodayItem[]; index: number };
+type Row = HabitRowData | { kind: 'finished' | 'quests' | 'todo' };
 function section(group: TodayItem[]): Row[] {
   return group.map((item, index) => ({ kind: 'habit', item, index, group }));
 }
