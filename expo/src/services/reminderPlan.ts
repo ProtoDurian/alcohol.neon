@@ -2,14 +2,14 @@ import type { HabitOverviewHabitRes as Habit } from '../api/zinc';
 import { StakesFeature } from '../config/features';
 import { tryParseStandardDate } from '../core/dateFormat';
 
-export const settledDayStatuses = new Set(['succeeded', 'skip', 'frozen', 'vacation', 'failed']);
-export const reminderHorizon = 7 * 86_400_000;
+const settledDayStatuses = new Set(['succeeded', 'skip', 'frozen', 'vacation', 'failed']);
+const reminderHorizon = 7 * 86_400_000;
 // iOS silently drops pending notifications past 64.
 export const maxPendingReminders = 64;
-export const lastCallTime: [number, number] = [21, 0];
-export const lastCallLatest: [number, number] = [19, 0];
+const lastCallTime: [number, number] = [21, 0];
+const lastCallLatest: [number, number] = [19, 0];
 
-export type ZonedTime = {
+type ZonedTime = {
   instant: Date;
   zone: string;
   year: number;
@@ -50,7 +50,7 @@ function offsetAt(zone: string, instant: number) {
   const w = wallClock(zone, instant);
   return Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second) - Math.floor(instant / 1000) * 1000;
 }
-export function zonedTime(zone: string, year: number, month: number, day: number, hour: number, minute: number) {
+function zonedTime(zone: string, year: number, month: number, day: number, hour: number, minute: number) {
   const wall = Date.UTC(year, month - 1, day, hour, minute);
   const first = offsetAt(zone, wall);
   const instant = wall - offsetAt(zone, wall - first);

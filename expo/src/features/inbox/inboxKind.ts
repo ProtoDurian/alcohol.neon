@@ -1,6 +1,6 @@
 import type { InboxItem } from '../../data/contracts';
 
-export type InboxKind =
+type InboxKind =
   | { type: 'friendRequest'; requestId: string }
   | { type: 'friendAccepted'; friendUserId: string }
   | { type: 'friendMissed'; userId: string; habitId: string | null; localDate: string | null }

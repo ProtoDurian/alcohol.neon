@@ -2,8 +2,8 @@ import type { Problem } from '../../core/problem';
 import type { FriendRepository, InboxItem, InboxRepository } from '../../data/contracts';
 import { isRequestResolved } from '../../data/friend';
 
-export type InboxPhase = 'loading' | 'ready' | 'error';
-export type RequestAnswer = 'accepted' | 'declined';
+type InboxPhase = 'loading' | 'ready' | 'error';
+type RequestAnswer = 'accepted' | 'declined';
 
 export class InboxController {
   static readonly pageSize = 20;

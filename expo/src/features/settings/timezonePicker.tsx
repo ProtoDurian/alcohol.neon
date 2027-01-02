@@ -5,8 +5,6 @@ import { GlassPage, GlassRow, GlassSearchField, GlassSection, useNavigation, use
 import { Icon } from '../profile/icons';
 import { bundledTimezones, timezoneCity, timezoneGroups } from './timezoneList';
 
-export { bundledTimezones, timezoneDiscoveryNotice } from './timezoneList';
-
 /** Searchable IANA timezone list, grouped by region with the city as each row. Pops the chosen id. */
 export function TimezonePicker() {
   const p = usePaper();

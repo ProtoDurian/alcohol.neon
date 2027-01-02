@@ -1,7 +1,7 @@
 import type { TodayPlan } from '../features/dashboard/todayPlan';
 import { sortTimeLabel } from '../features/dashboard/todayPlan';
 
-export interface WidgetPlatform {
+interface WidgetPlatform {
   /** A null value removes its key. Redraws the widgets. */
   save(values: Record<string, string | null>): Promise<void>;
 }
