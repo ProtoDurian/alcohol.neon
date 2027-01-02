@@ -302,7 +302,7 @@ w.boxes_ = () => {
   };
   for (const e of document.querySelectorAll('canvas')) {
     let f: Fiber | undefined = fiberOf(e);
-    while (f && nameOf(f) !== 'Puppet' && nameOf(f) !== 'Branch') f = f.return;
+    while (f && !['Drawing', 'Puppet'].includes(nameOf(f)) && nameOf(f) !== 'Branch') f = f.return;
     const r = e.getBoundingClientRect();
     const p = f?.memoizedProps;
     if (!r.width) continue;

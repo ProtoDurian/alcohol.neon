@@ -15,7 +15,7 @@ const stubs = {
   'expo-notifications': 'native',
   'expo-task-manager': 'native',
   'expo-apple-authentication': 'native',
-  'expo-iap': 'native',
+  'expo-iap': 'store',
   'expo-web-browser': 'native',
   'expo-clipboard': 'native',
   'expo-application': 'native',
