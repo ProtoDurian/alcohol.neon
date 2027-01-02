@@ -25,6 +25,7 @@ export function StickerPanel({ draft, state, change }: { draft: HabitDraft; stat
     setScan(undefined);
     const result = await scanner.scan(session, { overwrite });
     setBusy(false);
+    if (result.kind === 'cancelled') return;
     if (result.kind === 'found') {
       setId(result.tagId);
       setMoves(null);
@@ -123,8 +124,9 @@ export function StravaPanel({
     setStatus(await load());
   }
   async function open() {
+    sheets.close();
     await nav.open(allowed ? 'strava' : 'subscription');
-    await reload();
+    await load();
   }
   function save(types: string[]) {
     draft.strava = types;

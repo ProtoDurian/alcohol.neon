@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { NfcDeepLinks } from '../../src/features/nfc/deepLinks';
+import { NfcDeepLinkService } from '../../src/features/nfc/deepLinks';
 import { handleIntent, subscribeIntents } from '../../src/features/nfc/intents';
 
 test('cold links wait for the listener and warm links keep the current route', () => {
@@ -67,7 +67,7 @@ test('reuse our tags, read blanks and require permission before overwriting', ()
     });
 });
 test('notify and consume a parked tag once, ignore unrelated URLs, keep newest', () => {
-  const links = new NfcDeepLinks(base);
+  const links = new NfcDeepLinkService(base);
   let notifications = 0;
   links.subscribe(() => notifications++);
   for (const url of ['https://tag.test/billing', `https://other.test/t/${id}`, `${base}x`]) links.receive(url);
@@ -84,7 +84,7 @@ test('notify and consume a parked tag once, ignore unrelated URLs, keep newest',
   expect(links.pendingTagId).toBe('aaaabbbb-cccc-dddd');
 });
 test('invite hosts, case and widget links', () => {
-  const links = new NfcDeepLinks(base, 'https://invite.test/');
+  const links = new NfcDeepLinkService(base, 'https://invite.test/');
   for (const url of [
     'https://other.test/f/abc123',
     'https://tag.test/x/abc123',
@@ -124,7 +124,7 @@ test('cold quest waits for switch, off drops links, tags still work', () => {
       return () => {};
     },
   };
-  const links = new NfcDeepLinks(base, undefined, feature);
+  const links = new NfcDeepLinkService(base, undefined, feature);
   const answer = (value: boolean) => {
     feature.known = true;
     feature.value = value;
@@ -150,6 +150,7 @@ test('cold quest waits for switch, off drops links, tags still work', () => {
   answer(false);
   answer(true);
   expect(links.hasQuest).toBeFalse();
+  links.dispose();
 });
 test('server date is dd-MM-yyyy, including Sunday and malformed dates', () => {
   expect(scheduledOnDate(['Saturday'], '11-07-2026')).toBeTrue();
@@ -161,4 +162,17 @@ test('server date is dd-MM-yyyy, including Sunday and malformed dates', () => {
   expect(scheduledOnDate([], '11-07-2026')).toBeFalse();
   expect(scheduledOnDate(['Saturday'], 'not-a-date')).toBeFalse();
   expect(scheduledOnDate(['Saturday'], '2026-07-11')).toBeFalse();
+});
+
+test('quest links open Today, then the waiting tag and friend invite are consumed once', () => {
+  const links = new NfcDeepLinkService(base);
+  links.receive(base + id);
+  links.receive('https://tag.test/f/ABC123');
+  links.receive('https://tag.test/c/Quest123');
+  expect(links.consumeDestination()).toEqual({ screen: 'today' });
+  expect(links.consumeDestination()).toEqual({ screen: 'tap-complete', tagId: id });
+  expect(links.consumeDestination()).toEqual({ screen: 'friends', inviteCode: 'abc123' });
+  links.receive('app://quest?id=q1');
+  expect(links.consumeDestination()).toEqual({ screen: 'today' });
+  expect(links.consumeDestination()).toBeNull();
 });

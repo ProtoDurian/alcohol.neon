@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { NfcTagResolutionRes } from '../../api/zinc';
+import { AppConfig } from '../../config/appConfig';
 import { ErrorWords } from '../../core/errorWords';
 import { Problem } from '../../core/problem';
 import { useSession } from '../../session/hooks';
@@ -15,7 +16,7 @@ import {
   useNavigation,
   useSheets,
 } from '../../ui';
-import { cancelScan, scanTag } from './nfcService';
+import { NfcService } from './nfcService';
 
 type Phase = 'idle' | 'scanning' | 'blank' | 'unusable' | 'notYours' | Problem | NfcTagResolutionRes;
 const subtitles: Record<string, string> = {
@@ -35,11 +36,11 @@ export default function TagInspectorView() {
   const uid = session.userId;
   const resolution = typeof phase === 'object' && !(phase instanceof Problem) ? phase : null;
   const today = resolution?.todayExecution;
-  useEffect(() => () => cancelScan(), []);
+  useEffect(() => () => NfcService.cancel(), []);
   async function scan() {
     setPhase('scanning');
     setError(undefined);
-    const result = await scanTag();
+    const result = await new NfcService().scan({ base: AppConfig.current.nfcTagBaseUrl });
     if (!result.ok) return setPhase(ErrorWords.of(result.problem).silent ? 'idle' : result.problem);
     if (result.value.kind !== 'lazytax') return setPhase(result.value.kind === 'unusable' ? 'unusable' : 'blank');
     if (!uid) return setPhase(Problem.local('Scan failed', { type: 'neon:nfc' }));

@@ -9,6 +9,7 @@ import {
   maxStakeCents,
   offsetsFor,
   reminderSummary,
+  shortDate,
 } from '../../src/features/habit/habitDraft';
 import { habitPictureKeys, pictureByKey, shownPicture, suggestPicture } from '../../src/features/habit/habitPicture';
 import { holds, requestFor } from '../../src/features/habit/saveHabit';
@@ -76,6 +77,10 @@ test('summary reads off, a lead or fixed time', () => {
 test('first scheduled day and time left to midnight', () => {
   const draft = new HabitDraft();
   draft.days = new Set(['Saturday', 'Sunday']);
+  expect(shortDate(new Date(2026, 11, 19))).toBe('Sat 19 Dec');
+  draft.tagId = 'tag';
+  draft.strava = ['Run'];
+  expect(draft.proofLabel(type => type)).toBe('Scan tag or Run or Check in');
   expect(draft.firstDay(new Date(2026, 11, 16, 23))).toEqual(new Date(2026, 11, 19));
   expect(leftToday(new Date(2026, 11, 16, 23, 50))).toBe('10 min left to check in today.');
   expect(leftToday(new Date(2026, 11, 16, 22, 59, 30))).toBe('1 h 1 min left to check in today.');
@@ -151,4 +156,11 @@ test('keep an unknown saved picture and old stake, send the original zone and ca
   expect(requestFor(draft, 'UTC').pictureKey).toBe('run');
   draft.picture = 'dog';
   expect(requestFor(draft, 'UTC').pictureKey).toBe('dog');
+});
+
+test('each habit picture has a bundled asset', async () => {
+  for (const key of habitPictureKeys) {
+    const asset = key === 'default' ? 'brand/wisp/sit.webp' : `${key}.svg`;
+    expect(await Bun.file(new URL(`../../assets/${asset}`, import.meta.url)).exists()).toBeTrue();
+  }
 });

@@ -1,7 +1,7 @@
 import { parseLink, tagIdFromUrl } from './ndefUri';
 
 type Switch = { known: boolean; value: boolean; subscribe: (listener: () => void) => () => void };
-export class NfcDeepLinks {
+export class NfcDeepLinkService {
   pendingTagId: string | null = null;
   pendingInviteCode: string | null = null;
   pendingScan: string | null = null;
@@ -72,6 +72,15 @@ export class NfcDeepLinks {
     const value = this.pendingScan;
     this.pendingScan = null;
     return value;
+  }
+  consumeDestination() {
+    const quest = this.consumeQuest();
+    if (quest.id || quest.code) return { screen: 'today' } as const;
+    const tagId = this.consume();
+    if (tagId) return { screen: 'tap-complete', tagId } as const;
+    const inviteCode = this.consumeInvite();
+    if (inviteCode) return { screen: 'friends', inviteCode } as const;
+    return null;
   }
   consumeQuest() {
     if (!this.hasQuest) return { code: null, id: null };

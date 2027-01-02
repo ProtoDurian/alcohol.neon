@@ -21,6 +21,7 @@ import {
 } from '../../ui';
 import { useLinkTag } from '../nfc/linkTagFlow';
 import { ConsentService } from '../payment/consentService';
+import { consentSheets } from '../payment/consentSheets';
 import { ProofTile } from '../strava/ProofTile';
 import { Days, NameField, usePickers } from './fields';
 import { clock, HabitDraft, leadFromClocks, parseTime, reminderSummary } from './habitDraft';
@@ -176,7 +177,7 @@ export default function HabitEditor() {
     setInvalid(undefined);
     setError(undefined);
     if (stakes && money && !session.hasPaymentConsent) {
-      const consent = await new ConsentService(session).ensureConsent();
+      const consent = await new ConsentService(session, consentSheets(sheets)).ensureConsent();
       if (!consent.ok) {
         if (consent.problem !== ConsentService.cancelled)
           setError({ problem: consent.problem, doing: 'set up your card', retry: save });
@@ -247,7 +248,14 @@ export default function HabitEditor() {
               onDismiss={() => setError(undefined)}
             />
           )}
-          <NameField draft={draft} change={change} editing summary={summary} suggested={suggested} />
+          <NameField
+            draft={draft}
+            change={change}
+            editing
+            summary={summary}
+            suggested={suggested}
+            onPictureChange={() => setSuggested(false)}
+          />
           <GlassHeading text="Days" />
           <Glass padding={10}>
             <Days draft={draft} change={change} />
@@ -303,7 +311,7 @@ export default function HabitEditor() {
             <GlassRow
               title="Link NFC tag"
               subtitle="Tap a sticker to complete this habit"
-              onTap={() => link(habitId, name || 'this habit')}
+              onTap={() => link({ habitId, habitName: name || 'this habit' })}
             />
           </Glass>
           <GlassFooter text="Proof saves as soon as you change it." />
