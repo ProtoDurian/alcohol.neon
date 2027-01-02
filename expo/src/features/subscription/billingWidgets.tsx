@@ -70,8 +70,8 @@ export function BillingMessagePage({
           style={{ marginTop: 56 }}
           contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16, paddingBottom: 24 }}
         >
-          {/* He stands behind the card's top edge. */}
-          <View style={{ marginBottom: wisp === 'nap' ? -20 : -14 }}>
+          {/* He stands behind the card's top edge. The move takes no room, or the whole block sits 7 too high. */}
+          <View style={{ transform: [{ translateY: wisp === 'nap' ? 20 : 14 }] }}>
             <WispPicture pose={wisp} height={wisp === 'nap' ? 150 : 200} />
           </View>
           <Glass radius={28}>
