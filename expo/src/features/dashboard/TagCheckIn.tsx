@@ -1,12 +1,13 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ErrorLog } from '../../core/errorLog';
 import { ErrorWords } from '../../core/errorWords';
 import { alpha, usePaper } from '../../theme';
-import { GlassTextButton, useNavigation, useReducedMotion, useScreenParams } from '../../ui';
+import { Pressable, useNavigation, useReducedMotion, useScreenParams } from '../../ui';
 import { useMotionEnabled } from '../../ui/motion';
 import { cancelScan, nfcState, scanTag } from '../nfc/nfcService';
 
@@ -35,8 +36,10 @@ function Beacon() {
     still = useReducedMotion(),
     clock = useSharedValue(1);
   useEffect(() => {
-    clock.value =
-      still || !active ? 1 : withRepeat(withTiming(1, { duration: 1650, easing: Easing.bezier(0, 0, 0.58, 1) }), -1);
+    clock.value = still || !active ? 1 : 0;
+    if (!still && active) {
+      clock.value = withRepeat(withTiming(1, { duration: 1650, easing: Easing.bezier(0, 0, 0.58, 1) }), -1);
+    }
   }, [still, clock, active]);
   const pulse = useAnimatedStyle(() => ({ opacity: 1 - clock.value, transform: [{ scale: 1 + 0.5 * clock.value }] }));
   return (
@@ -116,28 +119,42 @@ export function TagCheckIn() {
       if (reading) cancelScan();
     };
   }, [nav, name]);
-  const small = { fontSize: 13, color: p.muted, textAlign: 'center' as const };
+  const small = { fontSize: 13, lineHeight: 18, color: p.muted, textAlign: 'center' as const };
+  const link = { minHeight: 48, alignSelf: 'stretch' as const, justifyContent: 'center' as const };
+  const label = { fontSize: 15, fontWeight: '600' as const, textAlign: 'center' as const };
   return (
-    <View style={{ padding: 22, alignItems: 'center', gap: 10 }}>
-      <Text style={small}>{name}</Text>
-      {scanning && <Beacon />}
-      <Text
-        accessibilityLiveRegion="polite"
-        style={{
-          color: p.ink,
-          textAlign: 'center',
-          fontSize: 22,
-          fontWeight: '700',
-          maxWidth: 250,
-          marginVertical: 10,
-        }}
-      >
-        {title}
-      </Text>
-      {error && <Text style={small}>{error}</Text>}
-      <GlassTextButton label="Check in without the tag" onPressed={() => nav.pop({ tagId: null })} />
-      <Text style={small}>Once done, you can’t undo this check-in.</Text>
-      <GlassTextButton muted label="Cancel" onPressed={() => nav.pop()} />
-    </View>
+    <SafeAreaView edges={['bottom']}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 16, alignItems: 'center' }}>
+        <Text style={small}>{name}</Text>
+        {scanning && (
+          <View style={{ marginVertical: 20 }}>
+            <Beacon />
+          </View>
+        )}
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{
+            color: p.ink,
+            textAlign: 'center',
+            fontSize: 22,
+            letterSpacing: -0.6,
+            lineHeight: 26,
+            fontWeight: '700',
+            maxWidth: scanning ? 160 : 250,
+            marginVertical: 10,
+          }}
+        >
+          {title}
+        </Text>
+        {error && <Text style={[small, { marginBottom: 6 }]}>{error}</Text>}
+        <Pressable style={link} onTap={() => nav.pop({ tagId: null })}>
+          <Text style={[label, { color: p.accent, textDecorationLine: 'underline' }]}>Check in without the tag</Text>
+        </Pressable>
+        <Text style={small}>Once done, you can’t undo this check-in.</Text>
+        <Pressable style={link} onTap={() => nav.pop()}>
+          <Text style={[label, { color: p.muted }]}>Cancel</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
