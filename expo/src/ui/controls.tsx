@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { Pressable as NativePressable } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { alpha, textTheme, usePaper } from '../theme';
+import { LoadingRing } from './LoadingRing';
 import { useReducedMotion } from './motion';
 import { Grain } from './paper';
 import { Glass, Pressable } from './surfaces';
@@ -154,7 +155,7 @@ export function PaperButton({
           </Text>
           {external && <Text style={{ fontSize: 18, color }}>↗</Text>}
         </View>
-        {busy && <ActivityIndicator color={ink} size="small" style={{ position: 'absolute', right: 14 }} />}
+        {busy && <LoadingRing color={ink} size={18} stroke={2} style={{ position: 'absolute', right: 14 }} />}
       </NativePressable>
     </Animated.View>
   );

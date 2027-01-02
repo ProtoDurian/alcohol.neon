@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Image, Linking, ScrollView, Text, View } from 'react-native';
+import { Image, Linking, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../../session/hooks';
 import { hand, textTheme, usePaper } from '../../theme';
@@ -10,6 +10,7 @@ import {
   GlassIconButton,
   GlassTextButton,
   isCupertino,
+  LoadingRing,
   PageBack,
   PaperCard,
   useNavigation,
@@ -98,7 +99,7 @@ export function BillingMessagePage({
               </Text>
               {busy && (
                 <View style={{ height: 26, marginTop: 4, marginBottom: 8, justifyContent: 'center' }}>
-                  <ActivityIndicator color={p.accent} size={26} />
+                  <LoadingRing size={26} stroke={2.5} color={p.accent} />
                 </View>
               )}
               {ticks.length > 0 && (

@@ -1,41 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
 import { useSession } from '../../session/hooks';
 import { usePaper } from '../../theme';
-import {
-  ErrorPage,
-  GlassButton,
-  GlassMessage,
-  GlassPage,
-  useNavigation,
-  useReducedMotion,
-  useScreenParams,
-} from '../../ui';
-import { useMotionEnabled } from '../../ui/motion';
+import { ErrorPage, GlassButton, GlassMessage, GlassPage, LoadingRing, useNavigation, useScreenParams } from '../../ui';
 import { completeTag } from './tapComplete';
-
-function CheckingRing() {
-  const p = usePaper();
-  const moving = useMotionEnabled();
-  const still = useReducedMotion();
-  const turn = useSharedValue(0);
-  useEffect(() => {
-    turn.value = moving && !still ? withRepeat(withTiming(360, { duration: 1000, easing: Easing.linear }), -1) : 0;
-  }, [moving, still, turn]);
-  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
-  return (
-    <Animated.View accessibilityRole="progressbar" style={spin}>
-      <Svg width={30} height={30}>
-        <Circle cx={15} cy={15} r={13.5} fill="none" stroke={p.accent} strokeWidth={3} strokeDasharray={[60, 25]} />
-      </Svg>
-    </Animated.View>
-  );
-}
 
 export default function TapCompleteView() {
   const session = useSession();
+  const p = usePaper();
   const nav = useNavigation();
   const { tagId } = useScreenParams<{ tagId: string }>();
   const [result, setResult] = useState<Awaited<ReturnType<typeof completeTag>>>();
@@ -61,7 +33,7 @@ export default function TapCompleteView() {
         <GlassMessage
           title={result?.title ?? 'Checking your tag…'}
           body={result?.body}
-          visual={!result ? <CheckingRing /> : undefined}
+          visual={!result ? <LoadingRing size={30} stroke={3} color={p.accent} /> : undefined}
           actions={result ? <GlassButton label="Back to dashboard" onPressed={() => nav.pop()} /> : undefined}
         />
       )}

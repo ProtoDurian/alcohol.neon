@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { InboxItem } from '../../data/contracts';
 import { useSession } from '../../session/hooks';
 import { textTheme, usePaper } from '../../theme';
@@ -14,6 +14,7 @@ import {
   GlassSection,
   GlassTextButton,
   HabitArt,
+  LoadingRing,
   Pressable,
   sportArt,
   useNavigation,
@@ -27,7 +28,6 @@ import { ago } from './inboxTime';
 /** The in-app inbox: what zinc has when opened, newest first, grouped into Today and Earlier. */
 export function InboxView() {
   const session = useSession();
-  const p = usePaper();
   const c = useMemo(
     () => new InboxController(session.inbox, session.friends, session.userId ?? ''),
     [session, session.userId],
@@ -83,7 +83,7 @@ export function InboxView() {
       {ready && c.hasMore && (
         <View style={{ paddingTop: 12, alignItems: 'center' }}>
           {c.loadingMore ? (
-            <ActivityIndicator color={p.accent} style={{ padding: 12 }} />
+            <LoadingRing style={{ padding: 12 }} />
           ) : (
             <GlassTextButton label="Load more" onPressed={() => void c.loadMore()} />
           )}
@@ -184,7 +184,7 @@ function Item({ n, c }: { n: InboxItem; c: InboxController }) {
                   {answer === 'accepted' ? 'You’re now friends' : 'Declined'}
                 </Text>
               ) : c.isBusy(n.id) ? (
-                <ActivityIndicator size="small" color={p.accent} />
+                <LoadingRing size={20} stroke={2} />
               ) : (
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <GlassButton

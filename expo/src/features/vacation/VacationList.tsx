@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { GestureDetector, Pressable as GesturePressable, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -16,6 +16,7 @@ import {
   GlassPage,
   GlassRow,
   GlassSection,
+  LoadingRing,
   PaperButton,
   useNavigation,
   useReducedMotion,
@@ -106,7 +107,7 @@ function Upcoming({ c, id, title, subtitle }: { c: VacationController; id: strin
             accessibilityActions={[{ name: 'delete', label: 'Delete' }]}
             onAccessibilityAction={remove}
           >
-            <GlassRow title={title} subtitle={subtitle} trailing={busy ? <ActivityIndicator /> : null} />
+            <GlassRow title={title} subtitle={subtitle} trailing={busy ? <LoadingRing size={18} stroke={2} /> : null} />
           </GesturePressable>
         </Animated.View>
       </View>

@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useReducer, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { CharityPrincipalRes } from '../../api/zinc';
 import { glassMotion, usePaper } from '../../theme';
-import { ErrorCard, usePressScale, useReducedMotion } from '../../ui';
+import { ErrorCard, LoadingRing, usePressScale, useReducedMotion } from '../../ui';
 import { CharityCause, type CharitySearch, countryName } from './charitySearch';
 
 function SearchField({ hint, value, onChanged }: { hint: string; value: string; onChanged: (value: string) => void }) {
@@ -267,7 +267,7 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
                   }}
                 />
               ))}
-              {loading && <ActivityIndicator color={p.accent} />}
+              {loading && <LoadingRing size={20} stroke={2.4} color={p.muted} />}
             </ScrollView>
           )}
         </View>
@@ -297,7 +297,7 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
         <>
           {(s.busy || !results) && (
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <ActivityIndicator color={p.accent} />
+              <LoadingRing size={20} stroke={2.5} color={p.accent} track={p.edge} />
               <Text style={{ color: p.muted }}>Searching…</Text>
             </View>
           )}

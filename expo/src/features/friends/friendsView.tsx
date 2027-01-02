@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useReducer, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Share, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Share, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ErrorWords } from '../../core/errorWords';
 import type { Result } from '../../core/problem';
@@ -21,6 +21,7 @@ import {
   GlassSection,
   GlassTextButton,
   isCupertino,
+  LoadingRing,
   Pressable,
   useSheets,
 } from '../../ui';
@@ -196,7 +197,7 @@ function SearchResults({ c }: { c: FriendsController }) {
     <Text style={[textTheme.bodyMedium, { color: p.muted, paddingHorizontal: 20, paddingTop: 20 }]}>{text}</Text>
   );
   if (c.query.length < 2) return note('Type at least 2 characters.');
-  if (c.searching) return <ActivityIndicator size="large" color={p.accent} style={{ paddingTop: 32 }} />;
+  if (c.searching) return <LoadingRing style={{ paddingTop: 32 }} />;
   if (c.searchError) {
     return (
       <View style={{ paddingTop: 16 }}>
@@ -358,7 +359,6 @@ function Person({
   busy: boolean;
   children?: ReactNode;
 }) {
-  const p = usePaper();
   return (
     <GlassRow
       leading={<FriendAvatar username={username} />}
@@ -366,7 +366,7 @@ function Person({
       subtitle={subtitle}
       trailing={
         busy ? (
-          <ActivityIndicator size="small" color={p.accent} />
+          <LoadingRing size={20} stroke={2} />
         ) : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>{children}</View>
         )
