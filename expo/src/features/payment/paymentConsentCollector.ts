@@ -32,7 +32,7 @@ export class ConsentCollectResult {
     return this.outcome === 'failed';
   }
 }
-type Credentials = { customerId?: string | null; clientSecret?: string | null };
+type Credentials = { customerId?: string | null; clientSecret?: string | null; current?: () => boolean };
 export interface PaymentConsentCollector {
   collect(credentials: Credentials): Promise<ConsentCollectResult>;
 }
@@ -42,7 +42,7 @@ function failed(title: string, detail: string) {
 export class AirwallexConsentCollector implements PaymentConsentCollector {
   private static initializing?: Promise<void>;
   constructor(private readonly options: { environment: string; countryCode?: string }) {}
-  async collect({ customerId, clientSecret }: Credentials) {
+  async collect({ customerId, clientSecret, current }: Credentials) {
     if (!customerId) return failed('Could not start payment setup', 'Missing customer id from the payment service.');
     if (!clientSecret)
       return failed('Could not start payment setup', 'Missing client secret from the payment service.');
@@ -58,6 +58,7 @@ export class AirwallexConsentCollector implements PaymentConsentCollector {
         },
       );
       await AirwallexConsentCollector.initializing;
+      if (current && !current()) return ConsentCollectResult.cancelled();
       const result = await airwallex.presentCardPaymentFlow({
         type: 'Recurring',
         customerId,
@@ -70,21 +71,21 @@ export class AirwallexConsentCollector implements PaymentConsentCollector {
         nextTriggeredBy: airwallex.NextTriggeredBy.Merchant,
         merchantTriggerReason: airwallex.MerchantTriggerReason.Unscheduled,
       });
-      switch (result.status) {
-        case 'success':
-          return ConsentCollectResult.success({ paymentConsentId: result.paymentConsentId });
-        case 'cancelled':
-          return ConsentCollectResult.cancelled();
-        case 'inProgress':
-          return ConsentCollectResult.inProgress();
-        default:
-          return failed(
-            'Payment setup did not complete',
-            `Unexpected payment result: ${String((result as { status: string }).status)}.`,
-          );
-      }
+      return AirwallexConsentCollector.resultOf(result);
     } catch (error) {
       return failed('Payment setup failed', error instanceof Error ? error.message : String(error));
+    }
+  }
+  static resultOf(result: { status: string; paymentConsentId?: string | null }) {
+    switch (result.status) {
+      case 'success':
+        return ConsentCollectResult.success({ paymentConsentId: result.paymentConsentId });
+      case 'cancelled':
+        return ConsentCollectResult.cancelled();
+      case 'inProgress':
+        return ConsentCollectResult.inProgress();
+      default:
+        return failed('Payment setup did not complete', `Unexpected payment result: ${result.status}.`);
     }
   }
 }

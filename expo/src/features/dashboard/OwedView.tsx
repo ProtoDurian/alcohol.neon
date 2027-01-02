@@ -16,11 +16,11 @@ import {
   useNavigation,
   useSheets,
 } from '../../ui';
-import { ConsentService } from '../payment/consentService';
-import { consentSheets } from '../payment/consentSheets';
+import { ConsentService, useConsentService } from '../payment/consentService';
 import { formatMoney, owedFromRes } from './owed';
 
 export function OwedView() {
+  const card = useConsentService();
   const session = useSession(),
     nav = useNavigation(),
     sheets = useSheets(),
@@ -55,8 +55,8 @@ export function OwedView() {
   async function fix() {
     if (busy) return;
     setBusy(true);
-    const consent = new ConsentService(session, consentSheets(sheets));
-    const saved = await consent.ensureConsent({ replace: session.hasPaymentConsent });
+    const saved = await card.ensureConsent({ replace: session.hasPaymentConsent });
+    if (!card.current) return;
     setBusy(false);
     if (saved.ok) {
       changed.current = true;
@@ -131,6 +131,7 @@ export function OwedView() {
           )}
         </>
       )}
+      {card.overlay}
     </GlassPage>
   );
 }

@@ -20,8 +20,7 @@ import {
   useNavigation,
   useSheets,
 } from '../../ui';
-import { ConsentService } from '../payment/consentService';
-import { consentSheets } from '../payment/consentSheets';
+import { ConsentService, useConsentService } from '../payment/consentService';
 import { Icon, Tile } from '../profile/icons';
 import { bundledTimezones, timezoneCity, timezoneDiscoveryNotice } from './timezoneList';
 
@@ -39,13 +38,16 @@ async function platformTimezones() {
  * asks first, because it can settle days that already ended in the new zone.
  */
 export function SettingsView() {
+  const card = useConsentService();
   const session = useSession();
   const { stakes } = useFeatures();
   const nav = useNavigation();
   const sheets = useSheets();
   const p = usePaper();
   const [config, setConfig] = useState<ConfigurationPrincipalRes | null>(null);
-  const [consent, setConsent] = useState<PaymentConsentRes | null>(null);
+  const [cardRecord, setConsent] = useState<{ generation: number; value: PaymentConsentRes } | null>(null);
+  const generation = session.generation;
+  const consent = cardRecord?.generation === generation ? cardRecord.value : null;
   const [consentLoading, setConsentLoading] = useState(false);
   // While set, the card's status is unknown: Retry is the only action.
   const [consentError, setConsentError] = useState<Problem | null>(null);
@@ -66,16 +68,17 @@ export function SettingsView() {
       setConsentLoading(true);
       if (dropStale) setConsent(null);
       const res = await session.refreshConsent();
+      if (generation !== session.generation) return null;
       setConsentLoading(false);
       if (!res.ok) {
         setConsentError(res.problem);
         return null;
       }
-      setConsent(res.value);
+      setConsent({ generation, value: res.value });
       setConsentError(null);
       return res.value;
     },
-    [session],
+    [session, generation],
   );
 
   const loadTimezones = useCallback(async () => {
@@ -172,7 +175,8 @@ export function SettingsView() {
   async function setUpConsent() {
     setConsentBusy(true);
     setFailure(null);
-    const res = await new ConsentService(session, consentSheets(sheets)).ensureConsent();
+    const res = await card.ensureConsent();
+    if (!card.current) return;
     setConsentBusy(false);
     // Not now, or closing the card form, returns quietly.
     if (!res.ok) {
@@ -181,6 +185,7 @@ export function SettingsView() {
     }
     // Only zinc's answer decides what the row shows, and the toast.
     const confirmed = await loadConsent();
+    if (!card.current) return;
     if (res.ok && confirmed?.hasPaymentConsent) sheets.showGlassToast('Card added');
   }
 
@@ -196,6 +201,7 @@ export function SettingsView() {
     setConsentBusy(true);
     setFailure(null);
     const res = await session.payments.revokeConsent(userId);
+    if (!card.current) return;
     setConsentBusy(false);
     if (!res.ok) {
       setFailure({ problem: res.problem, doing: 'remove your card', retry: () => void removeConsent() });
@@ -203,6 +209,7 @@ export function SettingsView() {
     }
     // If the re-read fails the status is unknown until Retry.
     const after = await loadConsent(true);
+    if (!card.current) return;
     if (after && !after.hasPaymentConsent) sheets.showGlassToast('Card removed');
   }
 
@@ -339,6 +346,7 @@ export function SettingsView() {
           onTap={() => nav.push('subscription')}
         />
       </GlassSection>
+      {card.overlay}
     </GlassPage>
   );
 }

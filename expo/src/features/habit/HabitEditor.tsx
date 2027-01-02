@@ -20,8 +20,7 @@ import {
   useSheets,
 } from '../../ui';
 import { useLinkTag } from '../nfc/linkTagFlow';
-import { ConsentService } from '../payment/consentService';
-import { consentSheets } from '../payment/consentSheets';
+import { ConsentService, useConsentService } from '../payment/consentService';
 import { ProofTile } from '../strava/ProofTile';
 import { Days, NameField, usePickers } from './fields';
 import { clock, HabitDraft, leadFromClocks, parseTime, reminderSummary } from './habitDraft';
@@ -31,6 +30,7 @@ import { TimePanel } from './TimePanel';
 
 export default function HabitEditor() {
   const { habitId, initialEnabled = true } = useScreenParams<{ habitId: string; initialEnabled?: boolean }>();
+  const card = useConsentService();
   const session = useSession();
   const uid = session.userId;
   const nav = useNavigation();
@@ -167,7 +167,7 @@ export default function HabitEditor() {
     if (selected === 'friends') void editFriends();
   }
   async function save() {
-    if (!uid || saving) return;
+    if (!uid || saving || !card.current) return;
     if (!name) return setInvalid('Give the habit a name');
     if (!draft.days.size) return setInvalid('Choose at least one day');
     if (money && !draft.charityId) return setInvalid('Choose a charity');
@@ -177,7 +177,8 @@ export default function HabitEditor() {
     setInvalid(undefined);
     setError(undefined);
     if (stakes && money && !session.hasPaymentConsent) {
-      const consent = await new ConsentService(session, consentSheets(sheets)).ensureConsent();
+      const consent = await card.ensureConsent();
+      if (!card.current) return;
       if (!consent.ok) {
         if (consent.problem !== ConsentService.cancelled)
           setError({ problem: consent.problem, doing: 'set up your card', retry: save });
@@ -187,10 +188,11 @@ export default function HabitEditor() {
     }
     const req = { ...requestFor(draft, timezone, stake), enabled };
     const result = await updateHabit(session, uid, habitId, req);
+    if (!card.current) return;
     setSaving(false);
     if (result.ok) {
       if (req.charityId) await session.rememberCharity(req.charityId);
-      nav.pop(true);
+      if (card.current) nav.pop(true);
     } else {
       const line = fieldLine(result.problem);
       if (line) setInvalid(line);
@@ -325,6 +327,7 @@ export default function HabitEditor() {
           </GlassSection>
         </>
       )}
+      {card.overlay}
     </GlassPage>
   );
 }

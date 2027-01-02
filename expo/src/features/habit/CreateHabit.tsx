@@ -24,8 +24,7 @@ import { inviteLink } from '../friends/friendRelation';
 import { FriendPicker, friendsSummary } from '../friends/friendWatcherSheet';
 import { useLinkTag } from '../nfc/linkTagFlow';
 import { type NfcState, TagScanner } from '../nfc/tagScanner';
-import { ConsentService } from '../payment/consentService';
-import { consentSheets } from '../payment/consentSheets';
+import { ConsentService, useConsentService } from '../payment/consentService';
 import { activityLabel } from '../strava/activities';
 import { loadProof } from '../strava/proof';
 import { tierMeets } from '../subscription/tier';
@@ -66,6 +65,7 @@ const presets = [
 ] as const;
 type Created = Awaited<ReturnType<typeof finishHabit>> & { id: string; version?: string | null };
 export default function CreateHabit() {
+  const card = useConsentService();
   const session = useSession();
   const uid = session.userId;
   const { stakes } = useFeatures();
@@ -82,6 +82,7 @@ export default function CreateHabit() {
   const [error, setError] = useState<{ problem: Problem; doing: string; retry: () => void }>();
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [created, setCreated] = useState<Created>();
   const [checked, setChecked] = useState(false);
   const [proof, setProof] = useState<Awaited<ReturnType<typeof loadProof>>>();
@@ -233,16 +234,18 @@ export default function CreateHabit() {
     );
   }
   async function submit() {
-    if (busy || !uid) return;
+    if (busy || !uid || submitting.current || !card.current) return;
+    submitting.current = true;
     setBusy(true);
     change();
     try {
       const { active, limit } = await checkLimit(session, uid);
-      if (limit) return await showUpgradeSheet(nav, limit);
+      if (!card.current) return;
+      if (limit) return await showUpgradeSheet(nav, limit, sheets);
       if (needsCard) {
-        const result = await new ConsentService(session, consentSheets(sheets)).ensureConsent();
-        if (!result.ok && result.problem !== ConsentService.cancelled)
-          await sheets.showErrorSheet({
+        const result = await card.ensureConsent();
+        if (card.current && !result.ok && result.problem !== ConsentService.cancelled)
+          void sheets.showErrorSheet({
             problem: result.problem,
             screen: 'create_habit',
             doing: 'set up your card',
@@ -255,7 +258,7 @@ export default function CreateHabit() {
       if (result.problem) {
         if (result.problem.code === 'tier_insufficient') {
           const check = await checkLimit(session, uid);
-          if (check.limit) return await showUpgradeSheet(nav, check.limit);
+          if (check.limit) return await showUpgradeSheet(nav, check.limit, sheets);
         }
         return setError({ problem: result.problem, doing: 'create your habit', retry: submit });
       }
@@ -263,7 +266,8 @@ export default function CreateHabit() {
       setCreated({ ...setup, id: result.id, version: result.version });
       go(5);
     } finally {
-      setBusy(false);
+      submitting.current = false;
+      if (card.current) setBusy(false);
     }
   }
   function next() {
@@ -566,6 +570,7 @@ export default function CreateHabit() {
           </>
         )}
       </View>
+      {card.overlay}
     </GlassPage>
   );
 }

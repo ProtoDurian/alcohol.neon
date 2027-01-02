@@ -1,4 +1,4 @@
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Text, View } from 'react-native';
 import { textTheme, usePaper } from '../../theme';
 import { Glass, GlassButton, GlassTextButton, type Sheets, useSheets } from '../../ui';
 
@@ -28,29 +28,25 @@ function ConsentExplainer() {
     </View>
   );
 }
-function ConsentConfirming() {
+export function ConsentConfirming() {
   const p = usePaper();
   return (
-    <View style={{ padding: 24 }}>
-      <Glass blur strong padding={24}>
-        <ActivityIndicator size="large" color={p.accent} />
-        <Text style={[textTheme.titleMedium, { color: p.ink, textAlign: 'center', marginTop: 18 }]}>
-          Confirming your card…
-        </Text>
-        <Text style={[textTheme.bodyMedium, { color: p.muted, textAlign: 'center', marginTop: 6 }]}>
-          Please stay on this screen. This can take up to two minutes.
-        </Text>
-      </Glass>
-    </View>
+    <Modal transparent visible animationType="fade" onRequestClose={() => {}}>
+      <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 40, backgroundColor: '#0000008a' }}>
+        <Glass blur strong padding={24}>
+          <ActivityIndicator size="large" color={p.accent} />
+          <Text style={[textTheme.titleMedium, { color: p.ink, textAlign: 'center', marginTop: 18 }]}>
+            Confirming your card…
+          </Text>
+          <Text style={[textTheme.bodyMedium, { color: p.muted, textAlign: 'center', marginTop: 6 }]}>
+            Please stay on this screen. This can take up to two minutes.
+          </Text>
+        </Glass>
+      </View>
+    </Modal>
   );
 }
 export function consentSheets(sheets?: Sheets) {
   if (!sheets) throw new Error('Payment setup needs the consent sheet.');
-  return {
-    confirm: () => sheets.showGlassSheet<boolean>(<ConsentExplainer />),
-    showConfirming: () => {
-      void sheets.showGlassSheet(<ConsentConfirming />, { dismissible: false });
-      return () => sheets.close();
-    },
-  };
+  return () => sheets.showGlassSheet<boolean>(<ConsentExplainer />);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { createElement, useEffect, useRef, useState } from 'react';
 import { AppConfig } from '../../config/appConfig';
 import { Err, Ok, Problem, type Result } from '../../core/problem';
 import type { SessionController } from '../../session/controller';
@@ -30,22 +30,24 @@ export class ConsentService {
     private readonly session: Session,
     private readonly options: Options = {},
   ) {}
+  get current() {
+    return this.options.mounted?.() ?? true;
+  }
   async ensureConsent({ replace = false }: { replace?: boolean } = {}): Promise<Result<void>> {
     const { session, options } = this;
+    if (!this.current) return new Err(Problem.unauthenticated);
     if (session.hasPaymentConsent && !replace) return new Ok(undefined);
     const { userId, generation } = session;
     if (!userId) return new Err(Problem.unauthenticated);
     const current = () =>
       session.userId === userId && session.generation === generation && (options.mounted?.() ?? true);
     try {
-      const ui =
-        options.confirm && options.showConfirming
-          ? null
-          : (await import('./consentSheets')).consentSheets(options.sheets);
-      const confirm = options.confirm ?? ui?.confirm;
+      const confirm = options.confirm ?? (await import('./consentSheets')).consentSheets(options.sheets);
+      if (!current()) return new Err(Problem.unauthenticated);
       if (!confirm || !(await confirm())) return new Err(ConsentService.cancelled);
       if (!current()) return new Err(Problem.unauthenticated);
       const customer = await session.payments.ensureCustomer(userId);
+      if (!current()) return new Err(Problem.unauthenticated);
       if (!customer.ok) return customer;
       let { customerId, clientSecret } = customer.value;
       if (!clientSecret) {
@@ -57,22 +59,23 @@ export class ConsentService {
       if (!current()) return new Err(Problem.unauthenticated);
       const collector =
         options.collectorFactory?.() ?? new AirwallexConsentCollector({ environment: AppConfig.current.airwallexEnv });
-      const result: ConsentCollectResult = await collector.collect({ customerId, clientSecret });
+      const result: ConsentCollectResult = await collector.collect({ customerId, clientSecret, current });
+      if (!current()) return new Err(Problem.unauthenticated);
       if (result.isCancelled) return new Err(ConsentService.cancelled);
       if (result.isFailed)
         return new Err(result.problem ?? Problem.local('Payment setup failed', { type: 'neon:payment' }));
       if (!result.isSuccess && !result.isInProgress)
         return new Err(Problem.local('Payment setup failed', { type: 'neon:payment' }));
       if (!current()) return new Err(Problem.unauthenticated);
-      const hide = (options.showConfirming ?? ui?.showConfirming)?.();
+      const hide = options.showConfirming?.();
       let consent: Result<void>;
       try {
         consent = await this.poll(userId, current);
       } finally {
         hide?.();
       }
-      if (consent.ok) await session.refreshConsent();
-      return consent;
+      if (consent.ok && current()) await session.refreshConsent();
+      return current() ? consent : new Err(Problem.unauthenticated);
     } catch (error) {
       return new Err(
         Problem.local('Payment setup failed', {
@@ -88,6 +91,7 @@ export class ConsentService {
     const start = now();
     let interval = 1000;
     for (let attempt = 1; ; attempt++) {
+      if (!current()) return new Err(Problem.unauthenticated);
       const result = await this.session.payments.consent(userId);
       if (!current()) return new Err(Problem.unauthenticated);
       if (result.ok && result.value.hasPaymentConsent) return new Ok(undefined);
@@ -112,11 +116,23 @@ export function useConsentService(options: Pick<Options, 'collectorFactory'> = {
   const session = useSession();
   const sheets = useSheets();
   const mounted = useRef(true);
+  const generation = session.generation;
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  return new ConsentService(session, { ...options, sheets, mounted: () => mounted.current });
+  const [confirming, setConfirming] = useState(false);
+  const { ConsentConfirming } = require('./consentSheets') as typeof import('./consentSheets');
+  const service = new ConsentService(session, {
+    ...options,
+    sheets,
+    mounted: () => mounted.current && generation === session.generation,
+    showConfirming: () => {
+      setConfirming(true);
+      return () => setConfirming(false);
+    },
+  });
+  return Object.assign(service, { overlay: confirming ? createElement(ConsentConfirming) : null });
 }

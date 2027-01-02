@@ -104,3 +104,46 @@ test('non-demo environments refuse the card sheet', async () => {
   const result = await collector.collect({ customerId: 'c1', clientSecret: 's1' });
   expect(result.isFailed).toBeTrue();
 });
+
+test('native card results preserve the outcome and consent id', () => {
+  for (const status of ['success', 'cancelled', 'inProgress'] as const) {
+    const result = AirwallexConsentCollector.resultOf({ status, paymentConsentId: 'consent' });
+    expect(result.outcome).toBe(status);
+    expect(result.paymentConsentId).toBe(status === 'success' ? 'consent' : null);
+  }
+  expect(AirwallexConsentCollector.resultOf({ status: 'unexpected' }).isFailed).toBeTrue();
+});
+test('leaving the screen or changing account during setup prevents opening the card form', async () => {
+  for (const change of ['unmount', 'account']) {
+    const { session, calls } = setup();
+    let mounted = true;
+    session.payments.ensureCustomer = async () => {
+      if (change === 'account') session.userId = 'user-2';
+      else mounted = false;
+      return new Ok({ customerId: 'c1', clientSecret: 's1' });
+    };
+    const service = new ConsentService(session, {
+      mounted: () => mounted,
+      confirm: async () => true,
+      collectorFactory: () => ({
+        collect: async () => {
+          calls.push('collect');
+          return ConsentCollectResult.success();
+        },
+      }),
+    });
+    const result = await service.ensureConsent();
+    expect(!result.ok && result.problem).toBe(Problem.unauthenticated);
+    expect(calls).toEqual([]);
+  }
+});
+test('an account change during confirmation cannot refresh the next user’s consent', async () => {
+  const { session, service, calls } = setup(true, ConsentCollectResult.success());
+  session.payments.consent = async () => {
+    session.generation++;
+    return new Ok({ hasPaymentConsent: true });
+  };
+  expect((await service.ensureConsent()).ok).toBeFalse();
+  expect(calls.at(-1)).toBe('hide');
+  expect(calls).not.toContain('refresh');
+});
