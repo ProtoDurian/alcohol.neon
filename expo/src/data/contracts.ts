@@ -1,7 +1,6 @@
 import type {
   CausePrincipalRes,
   CauseRes,
-  ChallengeRes,
   CharityPrincipalRes,
   CharityRes,
   CheckoutRes,
@@ -11,7 +10,6 @@ import type {
   ConfigurationRes,
   ConfirmPaymentIntentReq,
   ConfirmPaymentIntentRes,
-  CreateChallengeReq,
   CreateCustomerRes,
   CreateHabitReq,
   CreatePaymentIntentReq,
@@ -21,36 +19,26 @@ import type {
   FriendCandidateRes,
   FriendInviteRes,
   FriendStakeRes,
-  GoAgainRes,
   HabitExecutionRes,
   HabitOverviewResponse,
   HabitVersionRes,
-  HistoryRes,
-  JoinPreviewRes,
-  JoinReq,
-  JoinRes,
   KeepHabitsRes,
-  LinkRes,
   NfcTagRes,
   NfcTagResolutionRes,
-  NudgeRes,
   OwedRes,
   PaymentConsentRes,
   PlanRes,
   PluginManifestRes,
   ProofBindingRes,
   ProtectionBalanceRes,
-  QuestAskRes,
   ReorderHabitsRes,
   SkipHabitReq,
   StravaConnectionRes,
   StravaConnectUrlRes,
   SubscriptionCtaRes,
   SubscriptionRes,
-  UpdateChallengeReq,
   UpdateConfigurationReq,
   UpdateHabitReq,
-  UpdateMeReq,
   UserPrincipalRes,
   UserRes,
   VacationRes,
@@ -193,26 +181,6 @@ export interface ProofRepository {
 }
 export interface ProtectionRepository {
   balance(userId: string): Promise<Result<ProtectionBalanceRes>>;
-}
-export interface QuestRepository {
-  list(userId: string): Promise<Result<ChallengeRes[]>>;
-  get(userId: string, id: string): Promise<Result<ChallengeRes>>;
-  create(userId: string, req: CreateChallengeReq): Promise<Result<ChallengeRes>>;
-  update(userId: string, id: string, req: UpdateChallengeReq): Promise<Result<ChallengeRes>>;
-  updateMe(userId: string, id: string, req: UpdateMeReq): Promise<Result<ChallengeRes>>;
-  history(userId: string, id: string): Promise<Result<HistoryRes>>;
-  link(userId: string, id: string): Promise<Result<LinkRes>>;
-  letIn(userId: string, id: string, asker: string): Promise<Result<ChallengeRes>>;
-  notNow(userId: string, id: string, asker: string): Promise<Result<ChallengeRes>>;
-  leave(userId: string, id: string): Promise<Result<void>>;
-  cancel(userId: string, id: string): Promise<Result<void>>;
-  goAgain(userId: string, id: string): Promise<Result<GoAgainRes>>;
-  nudge(userId: string, id: string, target: string): Promise<Result<NudgeRes>>;
-  preview(userId: string, code: string): Promise<Result<JoinPreviewRes>>;
-  join(userId: string, req: JoinReq): Promise<Result<JoinRes>>;
-  askFriends(userId: string, id: string, ids: string[]): Promise<Result<number>>;
-  asks(userId: string): Promise<Result<QuestAskRes[]>>;
-  notNowAsk(userId: string, askId: string): Promise<Result<void>>;
 }
 export interface StravaRepository {
   connectUrl(userId: string): Promise<Result<StravaConnectUrlRes>>;

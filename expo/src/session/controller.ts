@@ -79,9 +79,6 @@ export class SessionController {
   get penalties() {
     return this.repos.penalties;
   }
-  get quests() {
-    return this.repos.quests;
-  }
   get strava() {
     return this.repos.strava;
   }

@@ -1,4 +1,1 @@
-// S2
-export default function StravaConsentView() {
-  return null;
-}
+export { default } from '../src/features/strava/StravaConsent';
