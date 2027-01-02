@@ -35,6 +35,16 @@ test('a list gives Android no canvas for each picture, and a page no empty one',
   expect(source('src/ui/paper.tsx')).toMatch(/\{loadedGrain && \(\s*<Canvas/);
 });
 
+test('a view that only sometimes takes touches stays a view', () => {
+  // React Native leaves out a plain View that does nothing. One that starts or stops doing something
+  // moves its children, and a canvas that is moved is empty on Android for a moment: the ring of a tick.
+  const changing = tags('View').filter(t => /\s(pointerEvents|accessible)=\{[^}]*(\?|&&|!)/.test(t.tag));
+  expect(changing.map(t => t.path)).toContain('src/features/dashboard/HabitRow.tsx');
+  const stays = /collapsable=\{false\}|overflow: 'hidden'|'no-hide-descendants' : 'yes'|\/>$/;
+  const moving = changing.filter(t => !stays.test(t.tag));
+  expect(moving.map(t => `${t.path} ${t.tag}`)).toEqual([]);
+});
+
 test('page loaders sit below their own header at the same height as Flutter', () => {
   for (const [page, height] of [
     ['inbox/inboxView', 320],

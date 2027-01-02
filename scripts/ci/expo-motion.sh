@@ -626,6 +626,9 @@ measure() {
     sleep 68
   fi
   adb logcat -d -v raw -s ExpoMotion:I >"$out/$player-round-$round.txt"
+  # A tick draws in the canvas it has: twenty more of the ring's size are canvases moved and emptied.
+  echo "$player round $round, new canvases by size:"
+  { adb logcat -d -v raw -s SkiaTextureView:I | tr -d '\r' | grep 'TextureAvailable' | sort | uniq -c; } || true
   if ! report "$out/$player-round-$round.txt"; then fail "$player round $round: incomplete report"; fi
   alive "$player round $round"
 }

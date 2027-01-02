@@ -67,6 +67,7 @@ export function PanelHost({ page, panel, onClose }: { page: ReactNode; panel: Pa
   return (
     <View style={{ flex: 1 }} onLayout={event => setRoot(event.nativeEvent.layout.height)}>
       <View
+        collapsable={false}
         style={{ flex: 1 }}
         pointerEvents={open ? 'none' : 'auto'}
         accessibilityElementsHidden={open}
@@ -75,7 +76,7 @@ export function PanelHost({ page, panel, onClose }: { page: ReactNode; panel: Pa
         {page}
       </View>
       {mounted && shown && (
-        <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
+        <View collapsable={false} style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
           <Animated.View
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, { backgroundColor: '#10101855' }, scrim]}

@@ -260,7 +260,7 @@ export function TodayTop({
           Today
         </Text>
         {!empty && friends?.length ? (
-          <View pointerEvents={dim ? 'none' : 'auto'} style={{ opacity: dim ? 0.55 : 1 }}>
+          <View collapsable={false} pointerEvents={dim ? 'none' : 'auto'} style={{ opacity: dim ? 0.55 : 1 }}>
             <Friends friends={friends} open={() => day('circle')} />
           </View>
         ) : null}

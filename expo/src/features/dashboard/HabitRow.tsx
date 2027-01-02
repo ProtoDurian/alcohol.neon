@@ -521,7 +521,9 @@ function RowBody({
                 <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 4 }, fade]}>
                   {!below && days > 0 && <Streak days={days} />}
                   {open || state === 'done' ? (
+                    // Kept as a view of its own: when it comes and goes, Android moves the ring and empties its canvas.
                     <View
+                      collapsable={false}
                       pointerEvents={enabled || undo || busy ? 'auto' : 'none'}
                       accessibilityLabel={state === 'done' && !undo ? 'Done' : undefined}
                       accessible={state === 'done' && !undo}
