@@ -2,7 +2,12 @@
 
 The Android player uses the display clock on API 29 and up.
 It draws the mesh in Kotlin and sends a loop event only when requested.
-iOS and Android 24–28 use the Skia player.
+On iOS the same poses use Swift and Metal. The player requests the display's maximum rate.
+Android 24–28 and devices without a Metal pipeline use Skia.
+
+The Linux Swift proof checks the same fixtures as the JVM proof.
+The simulator workflow checks the native views and reports from the Today meter.
+The GPU path still needs a Mac run and the phone comparison needs a real device.
 
 The release build and fixture checks run here.
 A real device still needs to show whether there are fewer late frames.
@@ -11,7 +16,7 @@ The emulator rejected the x86_64 image without KVM, even with acceleration disab
 ## Measure Today
 
 Use the same phone, refresh rate, power mode and release settings for both builds.
-Turn off Reduce Motion. Hold the inbox button on Today and tap **Measure**.
+Turn off Reduce Motion. Hold the **Today** heading and tap **Measure**.
 The screen uses the live Today components, tab bar and Day route with a local 12-habit fixture.
 It does not save a check-in or read a live habit list.
 
@@ -70,6 +75,17 @@ For the JVM proof, set the classpath to the org.json 20180813 jar from Gradle.
 ```sh
 taskset -c 80-95 nix develop .#expo-android -c kotlinc expo/modules/puppet/android/src/main/java/trial/puppet/Engine.kt expo/modules/puppet/test/Proof.kt -cp "$json_jar" -include-runtime -d build/puppet.jar
 taskset -c 80-95 nix develop .#expo-android -c java -cp "build/puppet.jar:$json_jar" trial.puppet.ProofKt
+```
+
+The optimized Swift 6.4.2 build on Linux passed all 84 frames, clip switches, still poses, hill and hidden parts.
+The largest coordinate error was 0.0005 to nine decimal places.
+Median and p95 tick times in milliseconds were 0.198 / 0.212 for cheer, 0.219 / 0.235 for crawl, 0.219 / 0.235 for the awake hill and 0.155 / 0.169 for climb.
+These times cover the engine alone.
+
+```sh
+mkdir -p build
+taskset -c 80-95 nix shell --impure --expr 'let f = builtins.getFlake (toString ./.); in f.inputs.nixpkgs-expo.legacyPackages.x86_64-linux.swift' -c swiftc -swift-version 5 -O expo/modules/puppet/ios/Engine.swift expo/modules/puppet/test/Proof.swift -o build/ios-puppet-proof
+taskset -c 80-95 build/ios-puppet-proof
 ```
 
 ## Device checks

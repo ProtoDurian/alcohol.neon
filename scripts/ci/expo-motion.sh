@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# build: two x86_64 release apps, one with the native Wisp player, one with Skia.
+# run:   starts them on the booted emulator, takes pictures, counts late frames.
+# ios:   builds for the simulator, opens the same screens and saves the iOS report.
+# Called by the Expo motion workflows, on a disposable checkout only:
+# the edits below open the measurement screen without a sign-in and must never
+# reach a published app.
+
+[[ ${GITHUB_ACTIONS:-} == true ]] || {
+  echo "❌ This edits the sources. It runs only on a GitHub runner" >&2
+  exit 1
+}
+
+apps=build/motion
+out=build/motion/out
+pkg=cloud.durian.pichu.alcohol.neon.app
+mkdir -p "$out"
+
+change() { # FILE OLD NEW: a changed source must stop the run, not slip through
+  grep -qF "$2" "$1" || {
+    echo "❌ $1 no longer has: $2" >&2
+    exit 1
+  }
+  OLD=$2 NEW=$3 perl -0pi -e 's/\Q$ENV{OLD}\E/$ENV{NEW}/g' "$1"
+}
+
+prepare() {
+  # Keep the signed-out start screen. Only the fixture and the Day sheet it
+  # opens need to be reachable without a session.
+  local routes=expo/app/_layout.tsx
+  change "$routes" "  'day'," ''
+  change "$routes" '<Stack.Screen name="measure" />' ''
+  change "$routes" '<Stack.Protected guard={!ready}>' '<Stack.Screen name="measure" />
+        <Stack.Screen name="day" options={{ presentation: "formSheet", sheetAllowedDetents: [0.85], sheetGrabberVisible: false }} />
+        <Stack.Protected guard={!ready}>'
+  change expo/src/Measure.tsx 'void meter.ready();' 'void meter.ready();
+    setTimeout(() => void start(), 1500);'
+}
+
+report() {
+  cat "$1"
+  grep -q 'Overall ·' "$1" || return 1
+  for section in Wisp Scroll Pencil Sheet; do
+    grep -q "$section ·" "$1" || return 1
+  done
+  if grep -q 'no frames' "$1"; then
+    echo "::error::Missing samples in $1" >&2
+    return 1
+  fi
+}
+
+simulator() {
+  prepare
+  # A working Skia fallback alone would leave the Metal path untested.
+  change expo/modules/puppet/ios/MetalPlayer.swift 'command.commit()' 'if !reportedDraw {
+            reportedDraw = true
+            command.addCompletedHandler { completed in
+                guard completed.status == .completed else { return }
+                let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                try? "Metal".write(to: documents.appendingPathComponent("player.txt"), atomically: true, encoding: .utf8)
+            }
+        }
+        command.commit()'
+  change expo/modules/puppet/ios/MetalPlayer.swift 'private var next = 0' 'private var reportedDraw = false
+    private var next = 0'
+  change expo/modules/measure/ios/Meter.swift 'return lines.joined(separator: "\n")' 'let result = lines.joined(separator: "\n")
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? result.write(to: documents.appendingPathComponent("motion.txt"), atomically: true, encoding: .utf8)
+        return result'
+  local app container pid
+  udid=$(xcrun simctl list devices available -j | jq -er '
+    [.devices | to_entries[] | select(.key | contains("iOS")) | .value[]
+      | select(.name | startswith("iPhone")) | .udid] | first')
+  xcrun simctl boot "$udid"
+  trap 'xcrun simctl shutdown "$udid" || true' EXIT
+  xcrun simctl bootstatus "$udid" -b
+
+  # Reuse the repository's Bun shim, prebuild, pods and Release build.
+  change scripts/ci/expo.sh 'generic/platform=iOS' "platform=iOS Simulator,id=$udid"
+  change scripts/ci/expo.sh 'CODE_SIGNING_ALLOWED=NO build' "-derivedDataPath \"$PWD/$apps/DerivedData\" CODE_SIGNING_ALLOWED=NO build"
+  ./scripts/ci/expo.sh ios
+  app=("$apps"/DerivedData/Build/Products/Release-iphonesimulator/*.app)
+  [[ ${#app[@]} == 1 && -d ${app[0]} ]]
+  xcrun simctl install "$udid" "${app[0]}"
+  xcrun simctl launch --stdout="$PWD/$out/stdout.txt" --stderr="$PWD/$out/stderr.txt" "$udid" "$pkg" | tee "$out/launch.txt"
+  pid=$(awk '/: [0-9]+$/ { print $NF }' "$out/launch.txt")
+  [[ $pid =~ ^[0-9]+$ ]]
+  container=$(xcrun simctl get_app_container "$udid" "$pkg" data)
+
+  capture() {
+    xcrun simctl io "$udid" screenshot "$out/$1.png"
+    xcrun simctl spawn "$udid" launchctl list | awk -v pid="$pid" '$1 == pid { running = 1 } END { exit !running }' || {
+      echo "::error::App exited during $1" >&2
+      exit 1
+    }
+  }
+
+  sleep 12
+  capture start
+  xcrun simctl openurl "$udid" "$pkg:///wisp-gallery"
+  sleep 4
+  capture gallery
+  cp "$container/Documents/player.txt" "$out/player.txt"
+  grep -qx Metal "$out/player.txt"
+  xcrun simctl openurl "$udid" "$pkg:///measure"
+  sleep 5
+  capture measure
+  for ((i = 0; i < 80; i++)); do
+    if [[ -s $container/Documents/motion.txt ]]; then break; fi
+    sleep 1
+  done
+  capture result
+  cp "$container/Documents/motion.txt" "$out/motion.txt"
+  grep -q 'iOS CADisplayLink' "$out/motion.txt"
+  report "$out/motion.txt"
+}
+
+if [[ $1 == ios ]]; then
+  simulator
+  exit 0
+fi
+
+if [[ $1 == build ]]; then
+  prepare
+  change scripts/ci/expo.sh arm64-v8a x86_64
+  change expo/modules/measure/android/src/main/java/trial/measure/MeasureModule.kt \
+    'instance().finish()' 'instance().finish().also { android.util.Log.i("ExpoMotion", it) }'
+  ./scripts/ci/expo.sh android
+  cp expo/android/app/build/outputs/apk/release/app-release.apk "$apps/native.apk"
+  change expo/src/ui/Wisp.tsx 'Platform.Version >= 29' 'Platform.Version >= 99'
+  ./scripts/ci/expo.sh android
+  cp expo/android/app/build/outputs/apk/release/app-release.apk "$apps/skia.apk"
+  if cmp -s "$apps/native.apk" "$apps/skia.apk"; then
+    echo "❌ Both apps are the same" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+[[ $1 == run ]] || exit 2
+status=0
+fail() {
+  echo "::error::$1"
+  status=1
+}
+picture() { adb exec-out screencap -p >"$out/$1.png"; }
+link() { adb shell am start -W -a android.intent.action.VIEW -d "$pkg:///$1" "$pkg" >/dev/null; }
+alive() {
+  adb shell pidof "$pkg" >/dev/null || fail "$1: the app ended"
+  if adb logcat -d -b crash | grep -F "$pkg" >/dev/null; then fail "$1: a crash in the log"; fi
+}
+
+for player in native skia; do
+  adb uninstall "$pkg" >/dev/null 2>&1 || true
+  adb install -g "$apps/$player.apk" >/dev/null
+  adb logcat -c
+  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" >/dev/null
+  sleep 20
+  picture "$player-start"
+  alive "$player start"
+
+  link wisp-gallery
+  for i in 01 02 03 04 05 06 07 08 09 10; do
+    sleep 1
+    picture "$player-gallery-$i"
+    adb shell input swipe 540 1800 540 900 300
+  done
+  alive "$player gallery"
+
+  for round in 1 2 3; do
+    adb shell am force-stop "$pkg"
+    adb logcat -c -b main
+    link measure
+    sleep 5
+    # Pictures cost frames: only in the first round, which the numbers leave out.
+    if [[ $round == 1 ]]; then
+      for i in $(seq -w 1 30); do
+        picture "$player-measure-$i"
+        sleep 1.5
+      done
+      sleep 25
+    else
+      sleep 68
+    fi
+    adb logcat -d -v raw -s ExpoMotion:I >"$out/$player-round-$round.txt"
+    if ! report "$out/$player-round-$round.txt"; then fail "$player round $round: incomplete report"; fi
+    alive "$player round $round"
+  done
+  adb logcat -d >"$out/$player-log.txt" || true
+done
+exit "$status"

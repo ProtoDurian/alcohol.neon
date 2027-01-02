@@ -32,6 +32,8 @@ final class Meter: NSObject {
     private func observe() {
         if link != nil { return }
         let display = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        let rate = Float(UIScreen.main.maximumFramesPerSecond)
+        display.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, rate), maximum: rate, preferred: rate)
         display.add(to: .main, forMode: .common)
         link = display
     }
