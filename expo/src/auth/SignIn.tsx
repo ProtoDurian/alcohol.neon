@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppConfig } from '../config/appConfig';
 import { Paper, usePaper } from '../paper';
 import { device, store } from './device';
-import type { Prompt } from './experience';
+import type { Ask, Prompt } from './experience';
 import { Cancelled, offlineText } from './logto';
 import { Auth, type State } from './session';
 
@@ -13,6 +13,8 @@ type Question = Prompt & { keepDraft: (value: string) => void; answer: (value: s
 export function useAuth() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [question, setQuestion] = useState<Question>();
+  const [checking, setChecking] = useState<Question>();
+  const [cheering, setCheering] = useState(false);
   const [timings, setTimings] = useState<string[]>([]);
   const [auth] = useState(
     () =>
@@ -27,14 +29,25 @@ export function useAuth() {
     });
     return () => listener.remove();
   }, [auth]);
-  const ask = (prompt: Prompt) =>
+  useEffect(() => {
+    if (!cheering) return;
+    const timer = setTimeout(() => setCheering(false), 300);
+    return () => clearTimeout(timer);
+  }, [cheering]);
+  useEffect(() => {
+    if (state.status !== 'busy' && !cheering) setChecking(undefined);
+  }, [state.status, cheering]);
+  const ask: Ask = (prompt: Prompt) =>
     new Promise<string>((resolve, reject) => {
-      setQuestion({
+      setChecking(undefined);
+      setCheering(false);
+      const next: Question = {
         ...prompt,
         keepDraft: value => {
           if (prompt.account) void auth.nativeStore.saveDraft(prompt.account, value);
         },
         answer: value => {
+          if (prompt.kind === 'code' && /^[0-9]{6}$/.test(value)) setChecking(next);
           setQuestion(undefined);
           resolve(value);
         },
@@ -43,9 +56,11 @@ export function useAuth() {
           setQuestion(undefined);
           reject(new Cancelled());
         },
-      });
+      };
+      setQuestion(next);
     });
-  return { state, question, timings, auth, ask };
+  ask.onCodeVerified = () => setCheering(true);
+  return { state, question, checking, cheering, timings, auth, ask };
 }
 function Action({ label, press }: { label: string; press: () => void }) {
   const p = usePaper();

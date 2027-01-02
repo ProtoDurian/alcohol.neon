@@ -47,18 +47,13 @@ export function FriendsView({ inviteCode, tab = false }: { inviteCode?: string; 
     if (message) return sheets.showGlassToast(message);
     if (res.ok) return;
     const gone = ErrorWords.of(res.problem).scenario === 'gone';
-    const close = () => sheets.close();
     void sheets.showErrorSheet({
       problem: res.problem,
       screen: 'friends',
       doing: 'use the invite',
       thing: 'invite link',
-      onRetry: () => {
-        close();
-        onRetry();
-      },
+      onRetry,
       actionLabel: gone ? 'OK' : undefined,
-      actions: { goBack: close },
     });
   }
 
