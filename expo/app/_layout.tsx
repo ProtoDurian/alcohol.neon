@@ -7,11 +7,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuth } from '../src/auth/SignIn';
 import { ErrorLog } from '../src/core/errorLog';
+import { rowHint } from '../src/features/dashboard/rowHint';
 import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
 import { startDeviceServices } from '../src/services/deviceServices';
 import { SessionProvider, useSession } from '../src/session/hooks';
 import { loadAppearance, usePaper } from '../src/theme';
-import { SheetHost, useScreenLifetime, useSheets } from '../src/ui';
+import { SheetHost, sheetPages, useScreenLifetime, useSheets } from '../src/ui';
 import { Login, useLogin } from '../src/ui/login';
 
 ErrorLog.init(
@@ -19,17 +20,6 @@ ErrorLog.init(
   Platform.OS === 'android' ? `Android ${Platform.Version}` : `iOS ${Platform.Version}`,
 );
 
-const sheets = [
-  'day',
-  'visit',
-  'tag-check-in',
-  'stake',
-  'activity-chooser',
-  'friend-watchers',
-  'invite',
-  'invite-code',
-  'upgrade',
-];
 const paperSheets = ['day', 'visit'];
 const modals = ['new-habit', 'keep-habits'];
 const pages = [
@@ -103,7 +93,7 @@ function Routes() {
               options={{ presentation: Platform.OS === 'ios' ? 'modal' : 'fullScreenModal' }}
             />
           ))}
-          {sheets.map(name => (
+          {sheetPages.map(name => (
             <Stack.Screen
               key={name}
               name={name}
@@ -136,6 +126,7 @@ export default function Layout() {
   const login = useAuth();
   useEffect(() => {
     void loadAppearance();
+    void rowHint.load();
   }, []);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

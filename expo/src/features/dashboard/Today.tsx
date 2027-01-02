@@ -22,7 +22,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { HabitOverviewHabitRes as Habit } from '../../api/zinc';
-import { files } from '../../config/storage';
 import { LaunchTimeline } from '../../core/launchTimeline';
 import type { Measurement } from '../../Measure';
 import { measureOverview, measureSummary } from '../../measureFixture';
@@ -60,6 +59,7 @@ import { type VisitController, visitsOf } from '../visit/visitController';
 import { Flight } from './Celebration';
 import { DashboardController } from './dashboardController';
 import { HabitRow } from './HabitRow';
+import { rowHint } from './rowHint';
 import { SafetyNets } from './SafetyNets';
 import { Summary } from './summary';
 import { TodayTop, VisitCard } from './TodayTop';
@@ -252,9 +252,9 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
     focused = useIsFocused(),
     still = useReducedMotion();
   useSyncExternalStore(summary.subscribe, summary.snapshot);
+  const hint = useSyncExternalStore(rowHint.subscribe, rowHint.get) && !measurement;
   const [unread, setUnread] = useState(0),
     [refreshing, setRefreshing] = useState(false),
-    [hint, setHint] = useState(!measurement),
     [expanded, setExpanded] = useState(false);
   const [revealed, setRevealed] = useState<{ id: string; side: number }>();
   const [dragging, setDragging] = useState(false);
@@ -476,19 +476,6 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
       cancelAnimationFrame(next);
     };
   }, [ready, c, c.error, session, loadExtras, visits]);
-  useEffect(() => {
-    if (!session?.todayShown) return;
-    void files.read('row_hint').then(
-      raw => {
-        if (raw === 'seen') setHint(false);
-      },
-      () => {},
-    );
-  }, [session?.todayShown]);
-  function dismissHint() {
-    setHint(false);
-    void files.write('row_hint', 'seen').catch(() => {});
-  }
   useEffect(() => {
     if (!offer) return;
     const timer = setTimeout(() => c.clearUndoOffer(), 5000);
@@ -713,7 +700,7 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
               <Text style={{ color: p.muted, fontSize: 13, flex: 1 }}>
                 Start on the name. Swipe right for Skip, left for Edit.
               </Text>
-              <GlassTextButton label="Got it" onPressed={dismissHint} />
+              <GlassTextButton label="Got it" onPressed={rowHint.dismiss} />
             </Animated.View>
           )
         )}
@@ -793,7 +780,7 @@ function Dashboard(props: { live: Live; measurement?: never } | { measurement: M
           revealed={item.open && !c.isBusy(item.habit) && revealed?.id === id ? revealed.side : 0}
           reveal={side => {
             setRevealed(side ? { id, side } : undefined);
-            if (side && hint) dismissHint();
+            if (side) void rowHint.dismiss();
           }}
           act={action => {
             setRevealed(undefined);

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { branchLanding, landingAt } from '../../src/ui/landing';
+import { branchLanding, inSight, landingAt } from '../../src/ui/landing';
 
 // Middles measured in the Flutter app at 412 x 915, where the branch area begins at y 90; it draws the butterfly 2
 // under its path until it rests.
@@ -19,4 +19,11 @@ test('the daily landing flies round the branch where Flutter flies it', () => {
     const at = landingAt(ms / 2500, from, to, box);
     expect(Math.hypot(at.x - x, at.y + 92 - y)).toBeLessThan(1);
   }
+});
+
+test('the landing flies on behind a sheet and waits under a full page', () => {
+  expect(inSight(true, '/')).toBe(true);
+  expect(inSight(false, '/visit')).toBe(true);
+  expect(inSight(false, '/day')).toBe(true);
+  expect(inSight(false, '/settings')).toBe(false);
 });

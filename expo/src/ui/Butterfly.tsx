@@ -12,12 +12,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { type branchLanding, landingAt, landingTime, touchdown } from './landing';
-import { useMotionEnabled } from './motion';
+import { useInSight } from './motion';
 
 const image = require('../../assets/visit_butterfly.webp');
 const pi = Math.PI;
 export type LandingPhase = 'flying' | 'touched' | 'landed';
-/** The daily landing, drawn while it flies. Under something else it waits, and goes on from the same place. */
+/** The daily landing, drawn while it flies. Behind a sheet it flies on; under a full page it waits, and goes on from there. */
 export function Landing({
   box,
   from,
@@ -27,7 +27,7 @@ export function Landing({
   onPhase,
 }: ReturnType<typeof branchLanding> & { size: number; mirrored?: boolean; onPhase: (phase: LandingPhase) => void }) {
   const clock = useSharedValue(0),
-    active = useMotionEnabled();
+    active = useInSight();
   useEffect(() => {
     if (!active) return;
     clock.value = withTiming(

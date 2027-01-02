@@ -1,4 +1,4 @@
-import { Canvas, ImageSVG, useSVG } from '@shopify/react-native-skia';
+import { Canvas, Group, ImageSVG, useSVG } from '@shopify/react-native-skia';
 import { Asset } from 'expo-asset';
 import { Image, View } from 'react-native';
 import type { HabitArtProps } from './types';
@@ -30,7 +30,10 @@ function SvgArt({ asset, size, radius }: { asset: number; size: number; radius: 
       style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden' }}
       importantForAccessibility="no-hide-descendants"
     >
-      <ImageSVG svg={svg} x={0} y={0} width={size} height={size} />
+      {/* Skia draws these at the 60 points the file says, whatever size is asked: scale them, or they are cut off. */}
+      <Group transform={[{ scale: size / 60 }]}>
+        <ImageSVG svg={svg} x={0} y={0} width={60} height={60} />
+      </Group>
     </Canvas>
   );
 }
@@ -103,6 +106,19 @@ const faces: Record<string, number> = {
   sit: require('../../assets/brand/wisp/face/sit.webp'),
   wave: require('../../assets/brand/wisp/face/wave.webp'),
 };
+/** A still Wisp on the floor of its box, as Flutter aligns it: lying, they are wide and low. */
+export function WispPicture({ pose, height = 200 }: { pose: string; height?: number }) {
+  return (
+    <View style={{ height, justifyContent: 'flex-end' }}>
+      <Image
+        accessible={false}
+        source={wispPicture(pose)}
+        resizeMode="contain"
+        style={{ width: '100%', maxHeight: height, aspectRatio: pose.includes('nap') ? 520 / 189 : 366 / 400 }}
+      />
+    </View>
+  );
+}
 export function wispPicture(path: string) {
   const key = path.split('/').pop()?.replace('.webp', '') ?? 'sit';
   return path.includes('/face/') ? faces[key] : poses[key];

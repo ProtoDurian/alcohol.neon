@@ -88,11 +88,11 @@ export function AppLoader() {
   useEffect(() => {
     if (show)
       opacity.value = withTiming(1, {
-        duration: 200,
+        duration: still ? 0 : 200,
         easing: Easing.bezier(0, 0, 0.58, 1),
         reduceMotion: ReduceMotion.Never,
       });
-  }, [show, opacity]);
+  }, [show, opacity, still]);
   useEffect(() => {
     clock.value =
       active && show && !still ? withRepeat(withTiming(1, { duration: 3200, easing: Easing.linear }), -1) : 0;

@@ -1,8 +1,9 @@
-export { HabitArt, habitArt, sportArt } from './art';
+export { HabitArt, habitArt, sportArt, WispPicture } from './art';
 export { Landing, LandingMark, type LandingPhase, SheetFlight } from './Butterfly';
 export * from './controls';
 export * from './error';
 export { LoadingRing } from './LoadingRing';
+export { sheetPages } from './landing';
 export * from './list';
 export * from './mascot';
 export { useReducedMotion } from './motion';
