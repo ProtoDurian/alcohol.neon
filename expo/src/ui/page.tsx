@@ -1,22 +1,29 @@
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
-import { type ComponentRef, useState } from 'react';
-import { Pressable as NativePressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { type ComponentRef, createContext, useCallback, useRef, useState } from 'react';
+import { Pressable as NativePressable, RefreshControl, type ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
+  Easing,
   Extrapolation,
   interpolate,
+  scrollTo,
   useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
-import { usePaper } from '../theme';
+import { glassMotion, usePaper } from '../theme';
 import { GlassIconButton, GlassTextButton } from './controls';
 import { BadgeDot } from './list';
+import { useReducedMotion } from './motion';
 import { useNavigation } from './navigation';
+import { revealOffset } from './reveal';
 import { useModalClose } from './sheets';
 import { AmbientBackdrop, isCupertino, Pressable, usePressScale, useTabTarget } from './surfaces';
 import type { GlassPageProps, GlassTabBarProps } from './types';
@@ -48,6 +55,10 @@ export function PageBack({ modal, onTap, scale }: { modal?: boolean; onTap: () =
   );
 }
 
+type Part = ComponentRef<typeof View>;
+/** Scrolls the page until a part of it shows. */
+export const Reveal = createContext<(part: Part | null, edge: 'start' | 'end') => void>(() => {});
+
 export function GlassPage({
   title,
   children,
@@ -74,6 +85,36 @@ export function GlassPage({
   const onScroll = useAnimatedScrollHandler(e => {
     y.value = e.contentOffset.y;
   });
+  const still = useReducedMotion();
+  const scroll = useAnimatedRef<ScrollView>();
+  const frame = useRef<Part>(null);
+  const content = useRef(0);
+  const inset = useRef(0);
+  const goal = useSharedValue(-1);
+  useAnimatedReaction(
+    () => goal.value,
+    (to, previous) => {
+      if (to >= 0 && previous !== null && to !== previous) scrollTo(scroll, 0, to, false);
+    },
+  );
+  const reveal = useCallback(
+    (part: Part | null, edge: 'start' | 'end') => {
+      frame.current?.measureInWindow((_x, top0, _w, height) => {
+        part?.measureInWindow((_px, top1, _pw, tall) => {
+          const view = { top: top0 + inset.current, bottom: top0 + height };
+          const from = y.value;
+          const to = revealOffset(from, view, { top: top1, bottom: top1 + tall }, edge, content.current - height);
+          if (to === from) return;
+          goal.value = from;
+          goal.value = withTiming(to, {
+            duration: still ? 0 : glassMotion.fast,
+            easing: Easing.bezier(...glassMotion.curve),
+          });
+        });
+      });
+    },
+    [goal, still, y],
+  );
   useAnimatedReaction(
     () => y.value > 28,
     (visible, previous) => {
@@ -87,6 +128,7 @@ export function GlassPage({
     opacity: interpolate(y.value, [0, 56 / 1.8], [1, 0], Extrapolation.CLAMP),
   }));
   const bar = tab ? 0 : ios ? 52 : 56;
+  inset.current = top + bar;
   const modalClose = useModalClose();
   const close = onBack ?? modalClose ?? (() => nav.pop());
   const blur = (
@@ -109,38 +151,54 @@ export function GlassPage({
   return (
     <AmbientBackdrop>
       <BlurTargetView ref={target} style={{ flex: 1 }}>
-        <Animated.ScrollView
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          contentContainerStyle={{
-            flexGrow: 1,
-            paddingTop: top + bar,
-            paddingHorizontal: 16,
-            paddingBottom: (dock ? 0 : bottom) + (tab ? 56 : 0) + (footer ? 8 : 32),
-          }}
-          refreshControl={
-            onRefresh ? (
-              <RefreshControl refreshing={refreshing} onRefresh={refresh} progressViewOffset={top + bar} />
-            ) : undefined
-          }
-        >
-          {!modal && (
-            <Animated.View
-              style={[{ height: 56, justifyContent: 'flex-end', paddingHorizontal: 4, paddingBottom: 6 }, expanded]}
-            >
-              <Text
-                accessibilityRole="header"
-                onLongPress={onTitleLongPress ?? (tab && title === 'Today' ? () => router.push('/measure') : undefined)}
-                numberOfLines={1}
-                style={{ fontSize: ios ? 34 : 32, letterSpacing: -0.5, color: p.ink, fontWeight: ios ? '700' : '400' }}
+        <View ref={frame} collapsable={false} style={{ flex: 1 }}>
+          <Animated.ScrollView
+            ref={scroll}
+            onScroll={onScroll}
+            onScrollBeginDrag={() => cancelAnimation(goal)}
+            onContentSizeChange={(_width, height) => {
+              content.current = height;
+            }}
+            scrollEventThrottle={16}
+            contentContainerStyle={{
+              flexGrow: 1,
+              paddingTop: top + bar,
+              paddingHorizontal: 16,
+              paddingBottom: (dock ? 0 : bottom) + (tab ? 56 : 0) + (footer ? 8 : 32),
+            }}
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl refreshing={refreshing} onRefresh={refresh} progressViewOffset={top + bar} />
+              ) : undefined
+            }
+          >
+            {!modal && (
+              <Animated.View
+                style={[{ height: 56, justifyContent: 'flex-end', paddingHorizontal: 4, paddingBottom: 6 }, expanded]}
               >
-                {title}
-              </Text>
-            </Animated.View>
-          )}
-          <View style={{ paddingTop: 4 }}>{children}</View>
-          {footer && <View style={{ marginTop: 'auto', paddingTop: 12, alignItems: 'center' }}>{footer}</View>}
-        </Animated.ScrollView>
+                <Text
+                  accessibilityRole="header"
+                  onLongPress={
+                    onTitleLongPress ?? (tab && title === 'Today' ? () => router.push('/measure') : undefined)
+                  }
+                  numberOfLines={1}
+                  style={{
+                    fontSize: ios ? 34 : 32,
+                    letterSpacing: -0.5,
+                    color: p.ink,
+                    fontWeight: ios ? '700' : '400',
+                  }}
+                >
+                  {title}
+                </Text>
+              </Animated.View>
+            )}
+            <View style={{ paddingTop: 4 }}>
+              <Reveal.Provider value={reveal}>{children}</Reveal.Provider>
+            </View>
+            {footer && <View style={{ marginTop: 'auto', paddingTop: 12, alignItems: 'center' }}>{footer}</View>}
+          </Animated.ScrollView>
+        </View>
       </BlurTargetView>
       <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top + bar }}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, folded]}>

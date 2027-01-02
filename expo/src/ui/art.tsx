@@ -3,7 +3,7 @@ import { Asset } from 'expo-asset';
 import { Image, View } from 'react-native';
 import type { HabitArtProps } from './types';
 
-export function HabitArt({ asset, size = 52 }: HabitArtProps) {
+export function HabitArt({ asset, size = 52, radius = 12 }: HabitArtProps) {
   if (asset === habits.default)
     return (
       <View
@@ -13,21 +13,21 @@ export function HabitArt({ asset, size = 52 }: HabitArtProps) {
           height: size,
           backgroundColor: '#94b9a6',
           padding: size * 0.07,
-          borderRadius: 12,
+          borderRadius: radius,
           overflow: 'hidden',
         }}
       >
         <Image source={asset} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
       </View>
     );
-  return <SvgArt asset={asset} size={size} />;
+  return <SvgArt asset={asset} size={size} radius={radius} />;
 }
 
-function SvgArt({ asset, size }: { asset: number; size: number }) {
+function SvgArt({ asset, size, radius }: { asset: number; size: number; radius: number }) {
   const svg = useSVG(Asset.fromModule(asset).uri || asset);
   return (
     <Canvas
-      style={{ width: size, height: size, borderRadius: 12, overflow: 'hidden' }}
+      style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden' }}
       importantForAccessibility="no-hide-descendants"
     >
       <ImageSVG svg={svg} x={0} y={0} width={size} height={size} />

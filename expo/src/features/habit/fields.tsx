@@ -12,7 +12,7 @@ import { useSession } from '../../session/hooks';
 import { glassMotion, usePaper } from '../../theme';
 import { Glass, GlassRow, Pressable, useNavigation, useReducedMotion, useSheets } from '../../ui';
 import { pickFriendWatchers } from '../friends/friendWatcherSheet';
-import { PictureButton } from './HabitPicturePicker';
+import { HabitPicturePicker } from './HabitPicturePicker';
 import { type HabitDraft, weekDays } from './habitDraft';
 
 export function NameField({
@@ -35,17 +35,18 @@ export function NameField({
   const p = usePaper();
   return (
     <Glass padding={14}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <PictureButton
-          name={draft.name}
-          picture={draft.picture}
-          suggested={suggested}
-          change={key => {
-            draft.picture = key;
-            onPictureChange?.();
-            change();
-          }}
-        />
+      <HabitPicturePicker
+        name={draft.name}
+        picture={draft.picture}
+        suggested={suggested}
+        error={error}
+        summary={summary}
+        change={key => {
+          draft.picture = key;
+          onPictureChange?.();
+          change();
+        }}
+      >
         <TextInput
           style={{ flex: 1, fontSize: 20, fontWeight: '700', color: p.ink }}
           accessibilityLabel="Habit name"
@@ -59,13 +60,7 @@ export function NameField({
             change();
           }}
         />
-      </View>
-      {error && (
-        <Text style={{ color: '#b91c1c' }} accessibilityLiveRegion="polite">
-          {error}
-        </Text>
-      )}
-      {summary && <Text style={{ color: p.muted, fontSize: 13 }}>{summary}</Text>}
+      </HabitPicturePicker>
     </Glass>
   );
 }

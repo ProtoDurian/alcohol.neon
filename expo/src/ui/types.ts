@@ -36,7 +36,6 @@ export type Screen =
   | 'new-vacation'
   | 'new-habit'
   | 'edit-habit'
-  | 'habit-picture'
   | 'stake'
   | 'tap-complete'
   | 'tag-inspector'
@@ -263,4 +262,4 @@ export type WispProps = {
   still?: boolean;
 };
 export type WispBranchProps = { wispLeft: number; wispWidth: number };
-export type HabitArtProps = { asset: number; size?: number };
+export type HabitArtProps = { asset: number; size?: number; radius?: number };
