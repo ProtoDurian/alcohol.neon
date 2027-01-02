@@ -1,4 +1,1 @@
-// S1
-export default function DaySheet() {
-  return null;
-}
+export { Day as default } from '../src/features/dashboard/Day';
