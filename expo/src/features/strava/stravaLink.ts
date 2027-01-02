@@ -13,3 +13,25 @@ export function stravaResultFromUri(link: string, scheme: string): keyof typeof 
   const result = new URLSearchParams(match[2]).get('result');
   return result && Object.hasOwn(messages, result) ? (result as keyof typeof messages) : 'error';
 }
+let pending: keyof typeof messages | null = null;
+const listeners = new Set<() => void>();
+export function receiveStravaLink(link: string, scheme: string) {
+  const result = stravaResultFromUri(link, scheme);
+  if (!result) return false;
+  pending = result;
+  for (const listener of listeners) listener();
+  return true;
+}
+export function onStravaResult(callback: (result: keyof typeof messages) => void) {
+  function consume() {
+    if (!pending) return;
+    const result = pending;
+    pending = null;
+    callback(result);
+  }
+  listeners.add(consume);
+  consume();
+  return () => {
+    listeners.delete(consume);
+  };
+}
