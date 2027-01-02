@@ -10,6 +10,14 @@ Paths below start in `expo/src/`. Use `import type` for types.
 - `session.phase` is `'idle' | 'bootstrapping' | 'ready' | 'error'`. A cached launch can be ready while refreshing.
 - `session.userId: string | null`, `session.config: ConfigurationPrincipalRes | null`, `session.error: Problem | null`.
 - `session.consent: PaymentConsentRes | null`, `session.hasPaymentConsent: boolean`, `session.followPhoneTimezone: boolean`.
+- `login.state` from `useAuth()` is `{status:'signedIn', name:string}` or `{status:'loading'|'signedOut'|'busy'|'retry'|'failed', offline?:boolean}`.
+- Show the signed-in shell when `login.state.status === 'signedIn'` and `session.phase === 'ready'`. For `error`, use `session.error` and retry with `session.bootstrap()`.
+- `core/problem` exports `Result<T> = Ok<T> | Err`. Check `r.ok` for `r.value`, otherwise `r.problem`. Construct with `new Ok(value)` or `new Err(problem)`.
+- `core/problem` exports `Problem.local(title, {status?,type?,detail?,data?})`, `Problem.unauthenticated`, `Problem.network(error)`, `Problem.decoding(error)`. Fields match Dart. `retryAfter` is in seconds.
+- `core/errorWords` exports `ErrorWords.of(problem, {doing?,thing?,name?,planName?}?)`, `ErrorWords.label(action)`, `ErrorWords.face(scenario)`, `ErrorWords.pose(scenario)` and string types `ErrorAction`, `ErrorScenario`, `ErrorLevel`.
+- `core/errorLog` exports `ErrorLog.entries`, `ErrorLog.of(problem)`, `ErrorLog.record(problem, ms?, tries?)`, `ErrorEntry.safeData(data)`.
+- `Problem` has `type:string`, `title:string`, `status:number`, `code:string`, `codeLabel:string|null`, `noAnswer:boolean`, `reference:string|null`, `detail`, `instance`, `traceId`, `request` (each string or null), `at:Date|null`, `retryAfter:number|null`, `data:Record<string,unknown>|null`, `errors:Record<string,string[]>|null`.
+- `ErrorWords.of` returns `{scenario, headline, line, reason, action, second, silent, level}`. Use `headline` and `line` for display, `ErrorWords.label(action)` for buttons. `second` can be null. Hide the card when `silent` is true.
 - `session.auth` is `Auth` from `auth/session`. `auth.signOut(): Promise<void>`, `auth.claims(): {sub:string, name?:string, email?:string} | null`, `auth.confirmApple(): Promise<string|null>`.
 - `session.api: ApiClient` from `api/client`. `get(path, decode, {query, requiresAuth}?)`, `post/put/patch(path, body, decode)`, `delete(path, {body, extraHeaders}?)`.
 - `session.bootstrap(): Promise<void>` retries startup.
@@ -29,10 +37,6 @@ Paths below start in `expo/src/`. Use `import type` for types.
 - `AppConfig.current` also has `socialSignIn:boolean`, `scopes:string[]`, `apiResources:string[]`, `socialConnectorIds:Record<string,string>`, `firebase:FirebaseConfig|null`.
 - `config/devOverrides` exports `DevOverrides` with `new DevOverrides(landscape?:string|null, fields?:Record<string,string>)`, `isEmpty`, `save()`, static `load()` and `clear()`. Changes apply at next launch.
 - `config/features` exports `StakesFeature` and `QuestsFeature` with `value`, `known`, `answer(on:boolean)`, `load()` and `refresh(api:ApiClient)`. Also exports `NoStakeWords` with the Flutter keys.
-- `core/problem` exports `Result<T> = Ok<T> | Err`. Check `r.ok` for `r.value`, otherwise `r.problem`. Construct with `new Ok(value)` or `new Err(problem)`.
-- `core/problem` exports `Problem.local(title, {status?,type?,detail?,data?})`, `Problem.unauthenticated`, `Problem.network(error)`, `Problem.decoding(error)`. Fields match Dart. `retryAfter` is in seconds.
-- `core/errorWords` exports `ErrorWords.of(problem, {doing?,thing?,name?,planName?}?)`, `ErrorWords.label(action)`, `ErrorWords.face(scenario)`, `ErrorWords.pose(scenario)` and string types `ErrorAction`, `ErrorScenario`, `ErrorLevel`.
-- `core/errorLog` exports `ErrorLog.entries`, `ErrorLog.of(problem)`, `ErrorLog.record(problem, ms?, tries?)`, `ErrorEntry.safeData(data)`.
 - `core/dateFormat` exports `formatStandardDate(date:Date): string`, `tryParseStandardDate(value?:string|null): Date|null`.
 - `core/iso3166` exports `iso3166Alpha3ToAlpha2`.
 - `core/launchTimeline` exports `LaunchTimeline.start()`, `mark(label)`, `todayShown(how)`, `elapsedMs`.
