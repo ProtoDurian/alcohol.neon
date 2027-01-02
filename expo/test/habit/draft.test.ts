@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { Err, Ok, Problem } from '../../src/core/problem';
 import {
   cash,
   centsOf,
@@ -12,7 +13,8 @@ import {
   shortDate,
 } from '../../src/features/habit/habitDraft';
 import { habitPictureKeys, pictureByKey, shownPicture, suggestPicture } from '../../src/features/habit/habitPicture';
-import { holds, requestFor } from '../../src/features/habit/saveHabit';
+import { createHabit, finishHabit, holds, requestFor } from '../../src/features/habit/saveHabit';
+import type { SessionController } from '../../src/session/controller';
 
 const t = (hour: number, minute = 0) => hour * 60 + minute;
 const clock = (time: number) => `${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`;
@@ -163,4 +165,30 @@ test('each habit picture has a bundled asset', async () => {
     const asset = key === 'default' ? 'brand/wisp/sit.webp' : `${key}.svg`;
     expect(await Bun.file(new URL(`../../assets/${asset}`, import.meta.url)).exists()).toBeTrue();
   }
+});
+
+test('recover creation by new id and report accessory failures independently', async () => {
+  const draft = new HabitDraft();
+  draft.name = 'Walk';
+  draft.strava = ['Walk'];
+  draft.tagId = 'tag';
+  const session = {
+    habits: {
+      create: async () => new Err(new Problem('Timeout', { status: 503 })),
+      overview: async () =>
+        new Ok({
+          habits: [
+            { name: 'Walk', id: 'old', version: { id: 'v1' } },
+            { name: 'Walk', id: 'new', version: { id: 'v2' } },
+          ],
+        }),
+    },
+    proofs: { bind: async () => new Err(Problem.local('Strava failed')) },
+    nfcTags: { link: async () => new Err(new Problem('Other account', { status: 409 })) },
+  } as unknown as SessionController;
+  expect(await createHabit(session, 'user', draft, new Set(['old']))).toEqual({ id: 'new', version: 'v2' });
+  expect(await finishHabit(session, 'user', 'new', draft)).toEqual({
+    failed: ['Strava didn’t connect. Connect it in Edit.'],
+    link: 'otherAccount',
+  });
 });

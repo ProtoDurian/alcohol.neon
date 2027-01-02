@@ -36,12 +36,20 @@ export default function TagInspectorView() {
   const uid = session.userId;
   const resolution = typeof phase === 'object' && !(phase instanceof Problem) ? phase : null;
   const today = resolution?.todayExecution;
-  useEffect(() => () => NfcService.cancel(), []);
+  useEffect(
+    () => () => {
+      void NfcService.cancel();
+    },
+    [],
+  );
   async function scan() {
     setPhase('scanning');
     setError(undefined);
     const result = await new NfcService().scan({ base: AppConfig.current.nfcTagBaseUrl });
-    if (!result.ok) return setPhase(ErrorWords.of(result.problem).silent ? 'idle' : result.problem);
+    if (!result.ok)
+      return setPhase(
+        result.problem.data?.reason === 'cancelled' || ErrorWords.of(result.problem).silent ? 'idle' : result.problem,
+      );
     if (result.value.kind !== 'lazytax') return setPhase(result.value.kind === 'unusable' ? 'unusable' : 'blank');
     if (!uid) return setPhase(Problem.local('Scan failed', { type: 'neon:nfc' }));
     setTagId(result.value.tagId);

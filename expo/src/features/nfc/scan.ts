@@ -2,7 +2,10 @@ import type { NdefRecord } from 'react-native-nfc-manager';
 import { decodeNdefUriPayload, tagIdFromUrl } from './ndefUri';
 
 export type Scan =
-  { kind: 'lazytax'; tagId: string; provisioned: boolean } | { kind: 'blank' | 'foreignWritable' | 'unusable' };
+  | { kind: 'lazytax'; tagId: string; provisioned: boolean }
+  | { kind: 'blank' }
+  | { kind: 'foreignWritable' }
+  | { kind: 'unusable' };
 export function inspectRecords(
   records: NdefRecord[],
   base: string,
