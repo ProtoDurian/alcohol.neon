@@ -25,11 +25,27 @@ import { alpha, hand, textTheme, usePaper } from '../theme';
 import { GlassButton, GlassIconButton, GlassTextButton, PaperButton } from './controls';
 import { OpenEmailApp } from './emailApp';
 import { FindAccount } from './FindAccount';
+import { LoadingRing } from './LoadingRing';
 import { useLogin } from './login';
 import { BrandMark, Wisp } from './mascot';
 import { useSheets } from './sheets';
-import { codeBox, logoTaps, resendTime, stepCurves, stepDuration, usernameWisp, validEmail } from './signInRules';
-import { AmbientBackdrop } from './surfaces';
+import {
+  codeAction,
+  codeBox,
+  codeDead,
+  codeHint,
+  codeIssue,
+  codeLine,
+  codeResend,
+  codeWord,
+  logoTaps,
+  resendTime,
+  stepCurves,
+  stepDuration,
+  usernameWisp,
+  validEmail,
+} from './signInRules';
+import { AmbientBackdrop, Pressable as Tap } from './surfaces';
 import type { AmbientBackdropProps } from './types';
 import { WispHill } from './WispHill';
 
@@ -115,12 +131,25 @@ function SignedOutNotice({ notice }: { notice: string | null }) {
   );
 }
 
+// Flutter's word spacing (-4) on a no-break space: letterSpacing alone does not narrow a space.
+const narrow = { letterSpacing: 0.2 - 4 };
+
+/** A gap as narrow as Flutter's: a no-break space, then a zero-width one so the line can still wrap after it. */
+function Gap({ wrap }: { wrap?: boolean }) {
+  return (
+    <>
+      <Text style={narrow}>{'\u00a0'}</Text>
+      {wrap && '\u200b'}
+    </>
+  );
+}
+
 function phrase(words: string, color: string) {
   return (
     <Text style={{ color }}>
       {words.split(' ').map((word, index) => (
         <Text key={word}>
-          {index > 0 && <Text style={{ letterSpacing: -3.8 }}>{'\u00a0'}</Text>}
+          {index > 0 && <Gap />}
           {word}
         </Text>
       ))}
@@ -181,8 +210,11 @@ function SignInLanding({
       <Pressable onPress={tap}>
         <BrandMark wisp={175} wordmark={46} />
       </Pressable>
-      <Text style={[hand, { fontSize: 25, lineHeight: 30, letterSpacing: 0.2, marginTop: 16, textAlign: 'center' }]}>
-        {phrase('Prove it.', p.ink)} {phrase(stakes ? 'Stake it.' : NoStakeWords.tagline, p.ink)}{' '}
+      <Text style={[hand, { fontSize: 25, lineHeight: 30, letterSpacing: -0.25, marginTop: 16, textAlign: 'center' }]}>
+        {phrase('Prove it.', p.ink)}
+        <Gap wrap />
+        {phrase(stakes ? 'Stake it.' : NoStakeWords.tagline, p.ink)}
+        <Gap wrap />
         {phrase('Stick to it.', p.link)}
       </Text>
       <View style={{ flex: 14, minHeight: 50 }} />
@@ -340,6 +372,7 @@ function PromptView({
   const [value, setValue] = useState(question.draft ?? '');
   const [changed, setChanged] = useState(false);
   const [focused, setFocused] = useState(!question.unsent);
+  const [keyboard, setKeyboard] = useState(() => Keyboard.isVisible());
   const [now, setNow] = useState(Date.now);
   const [invalid, setInvalid] = useState(false);
   const [formHeight, setFormHeight] = useState(0);
@@ -353,8 +386,8 @@ function PromptView({
   useEffect(() => {
     setChanged(false);
     setNow(Date.now());
-    if (code && question.message !== offlineText) setValue('');
-  }, [question, code]);
+    if (code && question.message !== offlineText && !checking) setValue('');
+  }, [question, code, checking]);
   const wait = Math.max(0, Math.ceil(((resendAt ?? 0) - now) / 1000));
   const message = changed ? undefined : question.message;
   const problem = username
@@ -362,6 +395,10 @@ function PromptView({
     : invalid
       ? 'Check your email address.'
       : message;
+  const issue = code ? codeIssue(problem, offlineText) : undefined;
+  const apple = Platform.OS === 'ios';
+  const action = codeAction(issue, !!unsent);
+  const wisp = !!formHeight && fontScale <= 1.4;
   const title = username
     ? 'Choose a username'
     : email
@@ -381,10 +418,17 @@ function PromptView({
     return () => listener.remove();
   });
   useEffect(() => {
-    if (!active || Platform.OS !== 'android') return;
-    const listener = Keyboard.addListener('keyboardDidHide', () => setFocused(false));
-    return () => listener.remove();
-  }, [active]);
+    if (!active) return;
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboard(false);
+      if (!apple) setFocused(false);
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [active, apple]);
   useEffect(() => {
     if (!wait) return;
     const timer = setTimeout(() => setNow(Date.now()), 1000);
@@ -432,7 +476,15 @@ function PromptView({
           formBottom={top + 56 + formHeight}
           hidden={!formHeight || fontScale > 1.4}
           word={
-            problem ? hillWord(problem, code) : focused || (email && sending) ? (code ? 'Code' : 'Email') : undefined
+            issue
+              ? codeWord(issue, !!unsent)
+              : problem
+                ? hillWord(problem, code)
+                : focused || (email && sending)
+                  ? code
+                    ? 'Code'
+                    : 'Email'
+                  : undefined
           }
           error={!!problem}
         />
@@ -473,15 +525,15 @@ function PromptView({
           )}
           {code ? (
             <>
-              <Text style={[textTheme.bodyLarge, { color: p.ink }]}>
-                {unsent ? 'We’ll send a code to ' : linking ? 'We sent a code to ' : 'We sent it to '}
-                <Text style={{ fontWeight: '700' }}>{question.email}</Text>.{' '}
+              <Text style={[textTheme.bodyLarge, { color: p.muted, marginTop: -10 }]}>
+                {linking ? (unsent ? 'We’ll send a code to ' : 'We sent a code to ') : 'We sent it to '}
+                <Text style={{ fontWeight: '600', color: p.ink }}>{question.email}</Text>.{' '}
                 {!linking && (
                   <Text
                     accessibilityRole="link"
                     accessibilityLabel="Change email"
-                    style={{ color: p.link, textDecorationLine: 'underline' }}
-                    onPress={back}
+                    style={{ color: p.link, textDecorationLine: 'underline', fontWeight: '600' }}
+                    onPress={checking ? undefined : back}
                   >
                     Change
                   </Text>
@@ -491,7 +543,7 @@ function PromptView({
                 input={input}
                 value={value}
                 change={change}
-                disabled={!!unsent || !!checking || !active}
+                disabled={!!unsent || !!checking || !active || codeDead(issue)}
                 focused={focused}
                 bad={!!problem && !problem.includes('Too many codes')}
                 focus={setFocused}
@@ -522,10 +574,10 @@ function PromptView({
                   paddingHorizontal: username ? 17 : 16,
                   minHeight: email && height < 700 ? 56 : 60,
                   borderRadius: 18,
-                  borderWidth: problem || focused ? 2 : 1,
+                  borderWidth: !sending && (problem || focused) ? 2 : 1,
                   borderColor: problem
                     ? p.raisedError
-                    : focused
+                    : focused && !sending
                       ? p.accent
                       : email
                         ? alpha(p.ink, p.dark ? 0.4 : 0.7)
@@ -546,42 +598,123 @@ function PromptView({
               )}
             </>
           )}
-          {problem ? (
+          {code ? (
+            <View style={{ minHeight: 44 * fontScale - 2 }}>
+              {checking || (!issue && !unsent) ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  {checking ? (
+                    <LoadingRing size={16} stroke={2} color={p.ink} />
+                  ) : (
+                    <Svg width={18} height={18} viewBox="0 0 18 18">
+                      <Path fill={p.ink} d="M9 0a9 9 0 1 0 0 18A9 9 0 0 0 9 0" />
+                      <Path fill="none" stroke={p.background} strokeWidth={1.8} d="M4 9l3 3 7-7" />
+                    </Svg>
+                  )}
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={{ fontSize: 15, lineHeight: 22, fontWeight: '600', color: p.ink }}
+                  >
+                    {checking ? 'Checking…' : 'Code sent.'}
+                  </Text>
+                </View>
+              ) : issue && !wisp ? (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{ color: p.raisedError, fontSize: 15, lineHeight: 22, fontWeight: '600' }}
+                >
+                  {codeLine(issue, !!unsent, apple)}
+                </Text>
+              ) : issue ? (
+                <View accessible accessibilityLiveRegion="polite" accessibilityLabel={codeLine(issue, !!unsent, apple)}>
+                  {issue === 'locked' && (
+                    <Text style={[textTheme.bodyLarge, { color: p.muted }]}>{codeHint(apple)}</Text>
+                  )}
+                </View>
+              ) : null}
+            </View>
+          ) : email ? (
+            <View style={{ minHeight: 44 * fontScale - 2 }}>
+              {sending ? (
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <LoadingRing size={16} stroke={2} color={p.ink} />
+                  <Text style={{ color: p.ink, fontSize: 15, lineHeight: 22, fontWeight: '600' }}>
+                    Sending your code
+                  </Text>
+                </View>
+              ) : problem && !wisp ? (
+                <Text accessibilityLiveRegion="polite" style={[textTheme.titleSmall, { color: p.raisedError }]}>
+                  {problem}
+                </Text>
+              ) : (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  accessibilityLabel={problem}
+                  style={[textTheme.bodyLarge, { color: p.muted }]}
+                >
+                  {problem?.includes('Too many attempts') ? codeHint(apple) : 'We’ll send you a 6-digit code.'}
+                </Text>
+              )}
+            </View>
+          ) : problem ? (
             <Text accessibilityLiveRegion="polite" style={[textTheme.titleSmall, { color: p.raisedError }]}>
               {problem}
             </Text>
-          ) : (
-            email && <Text style={[textTheme.bodyLarge, { color: p.muted }]}>We’ll send you a 6-digit code.</Text>
-          )}
+          ) : null}
           {email && hint && (
             <Text style={[textTheme.bodyLarge, { color: p.muted }]}>
-              Hidden Apple emails end in{'\n'}@privaterelay.appleid.com
+              Hidden Apple emails end in{'\n'}privaterelay.appleid.com or private.icloud.com
             </Text>
           )}
           {email && Platform.OS !== 'ios' && (
-            <Text style={[textTheme.bodyLarge, { color: p.muted }]}>
+            <Text style={{ fontSize: 16, lineHeight: 44, letterSpacing: -0.1, color: p.muted, marginTop: -8 }}>
               Joined with Apple?{' '}
-              <Text onPress={() => void find(true)} style={{ color: p.link, textDecorationLine: 'underline' }}>
+              <Text onPress={() => void find(true)} style={{ color: p.accent, fontWeight: '600' }}>
                 Find your email
               </Text>
             </Text>
           )}
-          {checking ? (
-            <Text style={[textTheme.bodyMedium, { color: p.ink }]}>Checking your code</Text>
-          ) : code ? (
+          {code ? (
             <>
-              {retry && value.length === 6 && <GlassButton label="Check code again" onPressed={() => answer(value)} />}
-              {wait > 0 ? (
-                <Text style={{ color: p.muted, textAlign: 'center' }}>Send a new code in {resendTime(wait)}</Text>
-              ) : (
-                <GlassButton label={unsent ? 'Send code' : 'Send a new code'} onPressed={() => answer('')} />
+              {action && (
+                <PaperButton
+                  label={action}
+                  busy={!!checking}
+                  onPressed={() => answer(action === 'Check code again' ? value : '')}
+                />
               )}
               <OpenEmailApp />
-              <Text style={{ color: p.muted, textAlign: 'center' }}>No email? Check your spam folder.</Text>
+              {!keyboard && (
+                <Text style={{ color: p.muted, fontSize: 16, lineHeight: 24, textAlign: 'center' }}>
+                  No email? Check your spam folder.
+                </Text>
+              )}
+              {codeResend(issue, !!unsent) && (
+                <View style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  {wait > 0 ? (
+                    <Text style={{ color: p.muted, fontSize: 16 }}>
+                      Send a new code in{' '}
+                      <Text style={{ color: p.ink, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
+                        {resendTime(wait)}
+                      </Text>
+                    </Text>
+                  ) : (
+                    <Tap onTap={() => answer('')} label="Send a new code">
+                      <Text style={{ color: p.accent, fontSize: 16, fontWeight: '600', minHeight: 22 }}>
+                        Send a new code
+                      </Text>
+                    </Tap>
+                  )}
+                </View>
+              )}
             </>
           ) : (
             email && (
-              <GlassButton label={retry ? 'Try again' : 'Send code'} onPressed={value.trim() ? submit : undefined} />
+              <PaperButton
+                label={retry ? 'Try again' : 'Send code'}
+                busy={!!sending}
+                offInk={p.ink}
+                onPressed={value.trim() ? submit : undefined}
+              />
             )
           )}
         </View>

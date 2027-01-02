@@ -26,6 +26,90 @@ export function codeBox(index: number, count: number, focused: boolean, bad: boo
   };
 }
 
+// The code step's troubles, as Flutter names them (lib/auth/email_flow.dart).
+type CodeIssue = 'wrong' | 'expired' | 'tooManyTries' | 'locked' | 'offline' | 'failed' | 'tooManySent';
+type CodeAction = 'Send code' | 'Send a new code' | 'Check code again';
+
+/**
+ * Which trouble the sign-in's answer means. [offline] is the text it uses when the phone is offline;
+ * an answer it does not know is a failure.
+ */
+export function codeIssue(message: string | undefined, offline?: string): CodeIssue | undefined {
+  if (!message) return undefined;
+  if (message === offline) return 'offline';
+  if (message.includes('Wrong code')) return 'wrong';
+  // "Send a new code." stands for Logto not knowing the code any more.
+  if (message.includes('expired') || message === 'Send a new code.') return 'expired';
+  if (message.includes('Too many tries')) return 'tooManyTries';
+  if (message.includes('Too many attempts')) return 'locked';
+  if (message.includes('Too many codes')) return 'tooManySent';
+  return 'failed';
+}
+
+/** What Wisp says about it. */
+export function codeWord(issue: CodeIssue, unsent: boolean) {
+  switch (issue) {
+    case 'wrong':
+      return 'Wrong code.';
+    case 'expired':
+      return 'Code ran out.';
+    case 'tooManyTries':
+      return 'Too many tries.';
+    case 'locked':
+      return 'Locked 1 hour.';
+    case 'offline':
+      return "You're offline.";
+    case 'tooManySent':
+      return 'Wait 10 minutes.';
+    default:
+      return unsent ? "It didn't send." : "That didn't work.";
+  }
+}
+
+/** The red line under the boxes when Wisp has no room, and what a screen reader hears in his place. */
+export function codeLine(issue: CodeIssue, unsent: boolean, apple: boolean) {
+  switch (issue) {
+    case 'wrong':
+      return 'Wrong code. Try again.';
+    case 'expired':
+      return 'Code expired. Get a new one.';
+    case 'tooManyTries':
+      return 'Too many tries. Get a new code.';
+    case 'locked':
+      return `Locked for 1 hour. Try ${apple ? 'Apple or Google' : 'Google'}.`;
+    case 'offline':
+      return 'You’re offline. Try again.';
+    case 'tooManySent':
+      return 'Too many codes. Wait 10 minutes.';
+    default:
+      return unsent ? 'Couldn’t send the code. Try again.' : 'Something went wrong. Try again.';
+  }
+}
+
+/** The quiet hint under the boxes while Wisp says "Locked 1 hour." */
+export function codeHint(apple: boolean) {
+  return `Try ${apple ? 'Apple or Google' : 'Google'} instead.`;
+}
+
+/** The button under the boxes, if the trouble has one. */
+export function codeAction(issue: CodeIssue | undefined, unsent: boolean): CodeAction | undefined {
+  if (!issue) return undefined;
+  if (unsent && issue !== 'locked') return 'Send code';
+  if (issue === 'expired' || issue === 'tooManyTries') return 'Send a new code';
+  if (issue === 'offline' || issue === 'failed') return 'Check code again';
+  return undefined;
+}
+
+/** The code can't be used: only a new one helps. */
+export function codeDead(issue: CodeIssue | undefined) {
+  return issue === 'expired' || issue === 'tooManyTries' || issue === 'locked';
+}
+
+/** Whether the foot of the step offers a new code. */
+export function codeResend(issue: CodeIssue | undefined, unsent: boolean) {
+  return !unsent && !codeDead(issue) && issue !== 'tooManySent';
+}
+
 export function validEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
