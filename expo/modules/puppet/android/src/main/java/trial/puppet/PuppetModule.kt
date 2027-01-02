@@ -1,6 +1,7 @@
 package trial.puppet
 
 import android.content.Context
+import android.content.res.AssetManager
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -10,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
 import android.os.Handler
+import android.os.Build
 import android.os.Looper
 import android.view.Choreographer
 import expo.modules.kotlin.AppContext
@@ -23,6 +25,11 @@ import java.util.concurrent.Executors
 class PuppetModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("Puppet")
+        OnCreate {
+            if (Build.VERSION.SDK_INT >= 29) {
+                appContext.reactContext?.applicationContext?.assets?.let(ArtworkCache::preload)
+            }
+        }
         View(PuppetView::class) {
             Events("onLoop")
             Prop("pose") { view, pose: String -> view.pose = pose }
@@ -46,11 +53,27 @@ private class Artwork(val file: JSONObject, val shader: BitmapShader) {
     val width = stage.getDouble("w").toFloat()
 }
 
+// Only the worker reads the cache. Each view still has its own playback state.
+private object ArtworkCache {
+    val worker = Executors.newSingleThreadExecutor()
+    private val cache = mutableMapOf<String, Artwork>()
+
+    fun preload(assets: AssetManager) {
+        for (pose in listOf("hanging", "sitting", "crawling")) {
+            worker.execute { load(assets, pose) }
+        }
+    }
+
+    fun load(assets: AssetManager, pose: String) = cache.getOrPut(pose) {
+        val file = assets.open("wisp-$pose.puppet.json").bufferedReader().use { JSONObject(it.readText()) }
+        val bitmap = assets.open("wisp-$pose.webp").use { BitmapFactory.decodeStream(it) }
+        Artwork(file, BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+    }
+}
+
 class PuppetView(context: Context, appContext: AppContext) :
     ExpoView(context, appContext), Choreographer.FrameCallback {
     private companion object {
-        val worker = Executors.newSingleThreadExecutor()
-        val cache = mutableMapOf<String, Artwork>()
         val main = Handler(Looper.getMainLooper())
     }
 
@@ -70,6 +93,7 @@ class PuppetView(context: Context, appContext: AppContext) :
     private var artwork: Artwork? = null
     private var engine: Engine? = null
     private var requested: Pair<String, Set<String>>? = null
+    private var started = 0L
     private var last = 0L
     private var scheduled = false
     private val bounds = Rect()
@@ -93,6 +117,7 @@ class PuppetView(context: Context, appContext: AppContext) :
     }
 
     fun refresh() {
+        if (paused || still) started = 0L
         val key = pose to hidden
         if (key == requested) {
             render(0.0)
@@ -101,13 +126,12 @@ class PuppetView(context: Context, appContext: AppContext) :
         requested = key
         engine = null
         stop()
+        // The first drawable can arrive after the scene clock has started.
+        // Catch up once, without running callbacks under invisible signs.
+        started = if (paused || still) 0L else System.nanoTime()
         val assets = context.applicationContext.assets
-        worker.execute {
-            val art = cache.getOrPut(key.first) {
-                val file = assets.open("wisp-${key.first}.puppet.json").bufferedReader().use { JSONObject(it.readText()) }
-                val bitmap = assets.open("wisp-${key.first}.webp").use { BitmapFactory.decodeStream(it) }
-                Artwork(file, BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-            }
+        ArtworkCache.worker.execute {
+            val art = ArtworkCache.load(assets, key.first)
             val rig = Engine(art.file, key.second)
             main.post {
                 if (requested === key) {
@@ -134,6 +158,7 @@ class PuppetView(context: Context, appContext: AppContext) :
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnPreDrawListener(visibilityCheck)
+        started = 0L
         stop()
         super.onDetachedFromWindow()
     }
@@ -163,7 +188,9 @@ class PuppetView(context: Context, appContext: AppContext) :
             stop()
             return
         }
-        val delta = if (last == 0L) 0.0 else (frameTimeNanos - last) / 1e9
+        val previous = if (last == 0L) started else last
+        val delta = if (previous == 0L) 0.0 else (frameTimeNanos - previous).coerceAtLeast(0L) / 1e9
+        started = 0L
         last = frameTimeNanos
         render(delta)
     }
