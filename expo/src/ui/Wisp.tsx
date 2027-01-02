@@ -76,7 +76,7 @@ export function Branch({ width, left, stageWidth }: { width: number; left: numbe
   );
 }
 
-export function Wisp(props: Props) {
+export function Puppet(props: Props) {
   return <Player key={props.pose} {...props} />;
 }
 

@@ -12,7 +12,7 @@ import { usePaper } from '../theme';
 import { useReducedMotion } from './motion';
 import { AmbientBackdrop } from './surfaces';
 import type { AppLoaderProps, BrandMarkProps, GlassLoadingScreenProps, WispBranchProps, WispProps } from './types';
-import { Branch, Wisp as Puppet } from './Wisp';
+import { Branch, Puppet } from './Wisp';
 
 const clips = {
   daydream: { pose: 'sitting', clip: 'dream' },

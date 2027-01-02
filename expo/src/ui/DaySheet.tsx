@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle as Ring } from 'react-native-svg';
 import { dip, SheetFlight } from './Butterfly';
 import { card, hand, Paper, usePaper } from './paper';
-import { Wisp } from './Wisp';
+import { Puppet } from './Wisp';
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const friends = [
@@ -269,9 +269,9 @@ export function DaySheet({ page, done, total, still, close, target }: Props) {
           <View style={{ height: 84, justifyContent: 'flex-end' }}>
             <View style={{ position: 'absolute', right: 6, top: -10 }}>
               {page === 'visit' ? (
-                <Wisp pose="sitting" clip="wave" width={110} decorative still={still} />
+                <Puppet pose="sitting" clip="wave" width={110} decorative still={still} />
               ) : (
-                <Wisp pose="crawling" clip="rest" width={184} decorative still={still || busy} />
+                <Puppet pose="crawling" clip="rest" width={184} decorative still={still || busy} />
               )}
             </View>
             <Text accessibilityRole="header" style={[hand, { fontSize: 33, color: p.ink }]}>
