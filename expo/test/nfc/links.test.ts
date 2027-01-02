@@ -20,9 +20,11 @@ test('cold links wait for the listener and warm links keep the current route', (
   stop();
 });
 
+import { Err, Ok, Problem } from '../../src/core/problem';
 import { decodeNdefUriPayload, tagIdFromUrl } from '../../src/features/nfc/ndefUri';
 import { inspectRecords } from '../../src/features/nfc/scan';
-import { scheduledOnDate } from '../../src/features/nfc/tapComplete';
+import { completeTag, scheduledOnDate } from '../../src/features/nfc/tapComplete';
+import type { SessionController } from '../../src/session/controller';
 
 const base = 'https://tag.test/t/';
 const id = '3f9c2b7e-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
@@ -175,4 +177,28 @@ test('quest links open Today, then the waiting tag and friend invite are consume
   links.receive('app://quest?id=q1');
   expect(links.consumeDestination()).toEqual({ screen: 'today' });
   expect(links.consumeDestination()).toBeNull();
+});
+
+test('check-in recovers a lost response without sending a second completion', async () => {
+  let attempts = 0;
+  const session = {
+    userId: 'user',
+    nfcTags: {
+      resolve: async () =>
+        new Ok({
+          today: '11-07-2026',
+          habitVersion: { id: 'version', daysOfWeek: ['Saturday'], task: 'Walk' },
+          todayExecution: attempts ? { status: 'succeeded' } : null,
+        }),
+    },
+    executions: {
+      complete: async () => {
+        attempts++;
+        return new Err(Problem.local('Connection lost'));
+      },
+    },
+  } as unknown as SessionController;
+  expect((await completeTag(session, id)).title).toBe('Done!');
+  expect((await completeTag(session, id)).title).toBe('Already done today');
+  expect(attempts).toBe(1);
 });
