@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Fail before querying a store, loading a key or building a release.
+if [[ ${PACKAGE:-} != cloud.durian.pichu.alcohol.neon.app || ${TRACK:-} != internal ]]; then
+  echo "Expo publishing requires Pichu and the internal track" >&2
+  exit 1
+fi
+jq -e --arg id "$PACKAGE" '.expo.android.package == $id and .expo.ios.bundleIdentifier == $id' \
+  expo/app.json >/dev/null || {
+  echo "Both Expo app IDs must match Pichu" >&2
+  exit 1
+}
+
+case "$1" in
+guard)
+  exit 0
+  ;;
+number-android | number-ios)
+  if [[ $1 == number-android ]]; then
+    latest=$(google-play get-latest-build-number --package-name "$PACKAGE")
+  else
+    apple_id=$(yq -e '.landscapes[] | select(.name == "pichu") | .apple_id' lpsm.yaml)
+    latest=$(app-store-connect get-latest-build-number "$apple_id")
+  fi
+  # A failed lookup must never turn into a release with a guessed number.
+  [[ $latest =~ ^(0|[1-9][0-9]*)$ ]] || {
+    echo "Invalid store build number" >&2
+    exit 1
+  }
+  number=$((latest + 1))
+  if ((GITHUB_RUN_NUMBER > number)); then
+    number=$GITHUB_RUN_NUMBER
+  fi
+  echo "number=$number" >>"$GITHUB_OUTPUT"
+  ;;
+sign-android)
+  bundle=expo/android/app/build/outputs/bundle/release/app-release.aab
+  bundletool validate --bundle="$bundle"
+  manifest=$(bundletool dump manifest --bundle="$bundle")
+  grep -qF "package=\"$PACKAGE\"" <<<"$manifest"
+  grep -qF "android:versionCode=\"$BUILD_NUMBER\"" <<<"$manifest"
+
+  # Expo's template signs release builds with the debug key. Strip its signature
+  # before applying the upload key, as in stamp-android.sh.
+  zip -q -d "$bundle" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF'
+  umask 077
+  keystore=$(mktemp)
+  trap 'rm -f "$keystore"' EXIT
+  printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d >"$keystore"
+  jarsigner -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+    -keypass:env ANDROID_KEY_PASSWORD -digestalg SHA-256 -sigalg SHA256withRSA \
+    "$bundle" "$ANDROID_KEY_ALIAS" >/dev/null
+  jarsigner -verify "$bundle" | grep -F 'jar verified' >/dev/null
+  ;;
+profiles)
+  keychain initialize
+  app-store-connect fetch-signing-files "$PACKAGE" --type IOS_APP_STORE \
+    --certificate-key @env:CERTIFICATE_PRIVATE_KEY --create
+  keychain add-certificates
+  # Restrict profile selection to the generated app, excluding Flutter and Pods.
+  xcode-project use-profiles --project 'expo/ios/*.xcodeproj' \
+    --export-options-plist "$HOME/export_options.plist" \
+    --custom-export-options '{"testFlightInternalTestingOnly":true,"manageAppVersionAndBuildNumber":false}'
+  ;;
+upload-ios)
+  shopt -s nullglob
+  files=(expo/ios/build/ipa/*.ipa)
+  [[ ${#files[@]} == 1 ]] || {
+    echo "Expected one exported IPA" >&2
+    exit 1
+  }
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
+  unzip -q "${files[0]}" 'Payload/*.app/Info.plist' -d "$scratch"
+  plists=("$scratch"/Payload/*.app/Info.plist)
+  [[ ${#plists[@]} == 1 ]]
+  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${plists[0]}") == "$PACKAGE" ]]
+  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${plists[0]}") == "$BUILD_NUMBER" ]]
+  app-store-connect publish --path "${files[0]}"
+  ;;
+*)
+  echo "Unknown Expo publishing step" >&2
+  exit 1
+  ;;
+esac

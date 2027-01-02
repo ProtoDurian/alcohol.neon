@@ -7,7 +7,7 @@ set -euo pipefail
 # timeouts. Only evaluates the flake, so it runs on Linux for the darwin shells.
 # Run in the Test job, or locally with `./scripts/ci/check-ci-shells.sh`.
 
-SHELLS="cd-ios build-android publish-ios publish-android ci test releaser"
+SHELLS="cd-ios build-android publish-ios publish-android expo-publish-ios ci test releaser"
 SYSTEMS="aarch64-darwin x86_64-linux"
 
 failed=0

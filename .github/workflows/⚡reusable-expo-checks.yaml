@@ -18,3 +18,5 @@ jobs:
           key: expo-bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('expo/bun.lock') }}
       - name: Expo Checks with Bun
         run: nix develop .#expo -c ./scripts/ci/expo.sh checks
+      - name: Test the Pichu and internal track guard
+        run: ./scripts/ci/expo-publish-test.sh
