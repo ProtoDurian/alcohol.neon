@@ -167,7 +167,7 @@ export function VacationCreate() {
     setBusy(false);
     if (res.ok) nav.pop(true);
     else if (res.problem.code === 'tier_insufficient' && res.problem.data?.limitKey !== 'ent.vacation.days.max')
-      void showUpgradeSheet({
+      void showUpgradeSheet(nav, {
         limit: 'vacations',
         title: 'No vacations left this year',
         message: 'You have used all the vacations your plan gives this year.',

@@ -298,7 +298,7 @@ function Dashboard() {
       const limit = () => {
         const today = new Date(),
           next = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-        void showUpgradeSheet({
+        void showUpgradeSheet(nav, {
           limit: 'skips',
           title: 'No skips left this month',
           message: `You used all ${c.totalSkip}. They come back on 1 ${next.toLocaleDateString('en-US', { month: 'long' })}.`,

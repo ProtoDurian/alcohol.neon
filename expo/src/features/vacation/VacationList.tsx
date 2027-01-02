@@ -71,7 +71,7 @@ export function VacationList() {
   const showLimit = () => {
     const key = tierLabel(c.plan?.key ?? '');
     const plan = key ? `Your ${key} plan` : 'Your plan';
-    void showUpgradeSheet({
+    void showUpgradeSheet(nav, {
       limit: 'vacations',
       title: allowed === 0 ? 'Vacations need a paid plan' : 'No vacations left this year',
       message:
