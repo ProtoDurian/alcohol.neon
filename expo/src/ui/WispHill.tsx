@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
@@ -78,6 +78,8 @@ function Meadow() {
   );
 }
 
+type Say = { word: string; error: boolean; delay: number; leaving?: boolean };
+
 const keyboardHeights = { email: 0, code: 0 };
 
 // Ten 60 ms time constants leave less than 0.05 px of a 1000 px move.
@@ -112,6 +114,68 @@ function useKeyboardTop(code: boolean, active: boolean) {
   return Platform.OS === 'android' ? Math.min(height, top) : top;
 }
 
+/** Each word has a bubble of its own: it starts unseen, so the last one's strength never shows on it. */
+function Bubble({ word, error, delay, leaving, still }: Say & { still: boolean }) {
+  const p = usePaper();
+  const shown = useSharedValue(still ? 1 : 0);
+  const left = useSharedValue(1);
+  useEffect(() => {
+    if (!still) shown.value = withDelay(delay, withTiming(1, { duration: 200, easing: Easing.linear }));
+  }, [shown, delay, still]);
+  useEffect(() => {
+    if (leaving) left.value = withTiming(0, { duration: 140, easing: Easing.linear });
+  }, [left, leaving]);
+  const motion = useAnimatedStyle(() => ({
+    opacity: shown.value * left.value,
+    transform: [{ scale: left.value < 1 ? 1 : 1 - 0.14 * (1 - shown.value) ** 3 }],
+  }));
+  const paper = p.dark ? '#48485c' : '#fffcf4';
+  return (
+    <Animated.View
+      style={[
+        {
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          backgroundColor: paper,
+          paddingHorizontal: 11,
+          minHeight: 36,
+          justifyContent: 'center',
+          borderRadius: 15,
+          boxShadow: p.dark ? '0px 4px 7px #00000099' : '0px 4px 6px #14304a33',
+          transformOrigin: '-8px 18px',
+        },
+        motion,
+      ]}
+    >
+      <Svg width={14} height={11} style={{ position: 'absolute', left: -10, top: 12 }}>
+        <Path d="M14 0C12 6 7 9 0 10C5 13 10 13 14 11Z" fill={paper} />
+      </Svg>
+      <Text
+        numberOfLines={1}
+        style={[
+          hand,
+          {
+            color: p.dark ? '#fff3e2' : '#513523',
+            fontSize: error ? 18 : 20,
+            lineHeight: error ? 20 : 22,
+            letterSpacing: error ? 0.1 : 0.2,
+            textAlign: 'center',
+          },
+        ]}
+      >
+        {word.split(' ').map((part, i) => (
+          <Fragment key={part}>
+            {/* Flutter's word spacing: 3 less. */}
+            {i > 0 && <Text style={{ letterSpacing: -2.9 }}> </Text>}
+            {part}
+          </Fragment>
+        ))}
+      </Text>
+    </Animated.View>
+  );
+}
+
 export function WispHill({
   code,
   active,
@@ -130,7 +194,6 @@ export function WispHill({
   hidden: boolean;
 }) {
   const { width } = useWindowDimensions();
-  const p = usePaper();
   const still = useReducedMotion();
   const keyboardTop = useKeyboardTop(code, active);
   const { size, crest: target, hidden: crowded } = hillPosition(width, code, keyboardTop, formBottom);
@@ -140,11 +203,10 @@ export function WispHill({
     crest.value = still ? target : withTiming(target, { duration: 600, easing: glide });
   }, [crest, still, target]);
   const hillStyle = useAnimatedStyle(() => ({ transform: [{ translateY: crest.value }] }));
-  const [say, setSay] = useState<{ word: string; error: boolean }>();
+  const [say, setSay] = useState<Say & { id: number }>();
+  const id = useRef(0);
   const showing = useRef(false);
   const progress = useSharedValue(0);
-  const reveal = useSharedValue(0);
-  const grow = useSharedValue(1);
   const awake = !!word;
   useEffect(() => {
     progress.value = !cheer || still ? Number(cheer) : withTiming(1, { duration: 300, easing: Easing.linear });
@@ -152,37 +214,22 @@ export function WispHill({
   useEffect(() => {
     if (cheer || hide || (!word && still)) {
       showing.current = false;
-      reveal.value = 0;
       setSay(undefined);
       return;
     }
     if (!word) {
       showing.current = false;
-      grow.value = 1;
-      reveal.value = withTiming(0, { duration: 140, easing: Easing.linear });
+      setSay(said => said && { ...said, leaving: true });
       const timer = setTimeout(() => setSay(undefined), 140);
       return () => clearTimeout(timer);
     }
-    const delay = showing.current ? 0 : 260;
+    // New words in a bubble already there come at once.
+    setSay({ id: ++id.current, word, error, delay: showing.current ? 0 : 260 });
     showing.current = true;
-    setSay({ word, error });
-    if (still) {
-      reveal.value = 1;
-      grow.value = 1;
-      return;
-    }
-    reveal.value = 0;
-    grow.value = 0.86;
-    reveal.value = withDelay(delay, withTiming(1, { duration: 200, easing: Easing.linear }));
-    grow.value = withDelay(delay, withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) }));
-  }, [cheer, word, error, still, hide, reveal, grow]);
+  }, [cheer, word, error, still, hide]);
   const crawl = useAnimatedStyle(() => ({ opacity: 0.94 * (1 - progress.value) }));
   const sitting = useAnimatedStyle(() => ({ opacity: 0.94 * progress.value }));
   const left = (width * 70) / 402 - (size * 85) / 860;
-  const bubble = useAnimatedStyle(() => ({
-    opacity: reveal.value,
-    transform: [{ scale: grow.value }],
-  }));
   const sitSize = size * 1.05;
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, hillStyle]}>
@@ -201,45 +248,7 @@ export function WispHill({
               still={still}
               hill={{ awake, error }}
               headRight={width - left - 12}
-              bubble={
-                say &&
-                !cheer && (
-                  <Animated.View
-                    style={[
-                      {
-                        position: 'absolute',
-                        left: 0,
-                        top: 0,
-                        backgroundColor: p.dark ? '#48485c' : '#fffcf4',
-                        paddingHorizontal: 11,
-                        paddingVertical: 7,
-                        borderRadius: 15,
-                        boxShadow: p.dark ? '0px 4px 7px #00000099' : '0px 4px 6px #14304a33',
-                        transformOrigin: '-8px 18px',
-                      },
-                      bubble,
-                    ]}
-                  >
-                    <Svg width={14} height={11} style={{ position: 'absolute', left: -10, top: 12 }}>
-                      <Path d="M14 0C12 6 7 9 0 10C5 13 10 13 14 11Z" fill={p.dark ? '#48485c' : '#fffcf4'} />
-                    </Svg>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        hand,
-                        {
-                          color: p.dark ? '#fff3e2' : '#513523',
-                          fontSize: say.error ? 18 : 20,
-                          lineHeight: say.error ? 20 : 22,
-                          textAlign: 'center',
-                        },
-                      ]}
-                    >
-                      {say.word}
-                    </Text>
-                  </Animated.View>
-                )
-              }
+              bubble={say && !cheer && <Bubble key={say.id} {...say} still={still} />}
             />
           </Animated.View>
           {cheer && (
