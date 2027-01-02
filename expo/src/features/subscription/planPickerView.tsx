@@ -42,13 +42,14 @@ export function PlanPickerView({
     return <BillingMessagePage wisp="search" busy title="Checking your plan…" body="This only takes a moment." />;
   const paid = c.paidPlans,
     plan = paid.find(item => item.key === sel) ?? paid[0];
-  const web = c.actions.checkoutWeb && !c.actions.checkoutStore;
+  const actions = c.actions;
+  const web = actions.checkoutWeb && !actions.checkoutStore;
   const price = plan ? c.priceOf(plan) : null,
     dead = price == null && (c.pricesLoaded || web);
   const name = tierLabel(plan?.key ?? '');
   const store = c.ios ? 'App Store' : 'Google Play';
   async function buy() {
-    if (!plan || c.busy || !c.actions.canBuy || !c.priceOf(plan)) return;
+    if (!plan || c.busy || !actions.canBuy || !c.priceOf(plan)) return;
     const tier = plan.key ?? sel;
     const retry = () => c.buy(tier, { shownPrice: c.priceOf(plan) });
     const result = await showBillingEnd(nav, c, await retry(), { tier, retry });
@@ -85,7 +86,7 @@ export function PlanPickerView({
           }
           busy={c.busy}
           external={web && !c.busy}
-          onPressed={price && c.actions.canBuy ? buy : undefined}
+          onPressed={price && actions.canBuy ? buy : undefined}
         />
       )}
       {web && !dead && <Text style={{ textAlign: 'center', color: p.muted }}>Opens in your browser.</Text>}

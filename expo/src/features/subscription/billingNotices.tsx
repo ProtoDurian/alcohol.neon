@@ -131,7 +131,7 @@ export function BillingNotices({ controller }: { controller?: SubscriptionContro
       await plan.loadStatus();
       last = plan;
       const s = plan.status,
-        memory = BillingNoticeMemory.instance;
+        memory: BillingNoticeMemory = BillingNoticeMemory.instance;
       if (!s) return;
       if (s.state === 'grace' && !(await memory.paymentCardClosedToday())) {
         showing = true;

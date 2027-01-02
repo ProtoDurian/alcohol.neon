@@ -12,7 +12,7 @@ import {
   useSheets,
 } from '../../ui';
 import { dayMonth, longDate, openRestore, supportUrl } from './billingPages';
-import type { BillingStatus, PlanNotice } from './billingStatus';
+import type { BillingActions, BillingStatus, PlanNotice } from './billingStatus';
 import { BillingBanner, BillingMessagePage, LegalLinks, openOutside, StatusCard } from './billingWidgets';
 import { openChangePlan } from './changePlanView';
 import { freezePerk, isStarterWeekly } from './freezePolicy';
@@ -23,7 +23,6 @@ import { openPlanPicker, openWebPlans } from './planPickerView';
 import { type SubscriptionController, useSubscriptionController } from './subscriptionController';
 import { tierLabel } from './tier';
 
-export { otherPlan } from './changePlanView';
 export { subscriptionControllerFor } from './subscriptionController';
 
 type Props = { c: SubscriptionController; s: BillingStatus; notice: PlanNotice };
@@ -169,7 +168,7 @@ function Actions({ c, s, notice }: Props) {
   const nav = useNavigation(),
     sheets = useSheets(),
     p = usePaper();
-  const a = c.actions;
+  const a: BillingActions = c.actions;
   async function cancel() {
     const end = s.renewsAt ?? s.accessEndsAt,
       name = tierLabel(s.planTier ?? s.tier);
@@ -299,7 +298,7 @@ export function SubscriptionView({ controller }: { controller?: SubscriptionCont
   const notice = s.notice({ webLink: c.actions.manageWeb }),
     shown = s.hasAccess ? s.tier : 'free',
     paid = shown !== 'free';
-  const plan = c.planFor(shown),
+  const plan = s.hasAccess ? c.plan : c.planFor(shown),
     perks = plan ? planPerks(plan) : [];
   const freeze = plan && paid ? freezePerk(plan) : null;
   if (freeze) perks.push(freeze);

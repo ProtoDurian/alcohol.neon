@@ -1,6 +1,7 @@
 import type { PendingPurchaseRes, SubscriptionCtaRes, SubscriptionRes } from '../../api/zinc';
-export type BillingSource = 'none' | 'web' | 'apple' | 'google';
-export type BillingState = 'none' | 'active' | 'grace' | 'retrying' | 'paused' | 'ended';
+
+type BillingSource = 'none' | 'web' | 'apple' | 'google';
+type BillingState = 'none' | 'active' | 'grace' | 'retrying' | 'paused' | 'ended';
 export type PlanNotice =
   | 'none'
   | 'conflict'

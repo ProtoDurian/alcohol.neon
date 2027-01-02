@@ -1,7 +1,8 @@
 import { ActivityIndicator, Text, View } from 'react-native';
 import { textTheme, usePaper } from '../../theme';
 import { Glass, GlassButton, GlassTextButton, type Sheets, useSheets } from '../../ui';
-export function ConsentExplainer() {
+
+function ConsentExplainer() {
   const p = usePaper();
   const sheets = useSheets();
   return (
@@ -27,7 +28,7 @@ export function ConsentExplainer() {
     </View>
   );
 }
-export function ConsentConfirming() {
+function ConsentConfirming() {
   const p = usePaper();
   return (
     <View style={{ padding: 24 }}>

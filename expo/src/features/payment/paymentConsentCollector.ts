@@ -1,5 +1,6 @@
 import { Problem } from '../../core/problem';
-export type ConsentCollectOutcome = 'success' | 'cancelled' | 'inProgress' | 'failed';
+
+type ConsentCollectOutcome = 'success' | 'cancelled' | 'inProgress' | 'failed';
 export class ConsentCollectResult {
   private constructor(
     readonly outcome: ConsentCollectOutcome,
@@ -39,7 +40,7 @@ function failed(title: string, detail: string) {
   return ConsentCollectResult.failed(Problem.local(title, { type: 'neon:payment', detail }));
 }
 export class AirwallexConsentCollector implements PaymentConsentCollector {
-  private static initialized = false;
+  private static initializing?: Promise<void>;
   constructor(private readonly options: { environment: string; countryCode?: string }) {}
   async collect({ customerId, clientSecret }: Credentials) {
     if (!customerId) return failed('Could not start payment setup', 'Missing customer id from the payment service.');
@@ -49,10 +50,14 @@ export class AirwallexConsentCollector implements PaymentConsentCollector {
       return failed('Could not start payment setup', 'This build requires the Airwallex demo environment.');
     try {
       const airwallex = await import('airwallex-payment-react-native');
-      if (!AirwallexConsentCollector.initialized) {
-        airwallex.initialize('demo', false, false);
-        AirwallexConsentCollector.initialized = true;
-      }
+      // The native bridge resolves asynchronously despite the SDK's void declaration.
+      AirwallexConsentCollector.initializing ??= Promise.resolve(airwallex.initialize('demo', false, false)).catch(
+        error => {
+          AirwallexConsentCollector.initializing = undefined;
+          throw error;
+        },
+      );
+      await AirwallexConsentCollector.initializing;
       const result = await airwallex.presentCardPaymentFlow({
         type: 'Recurring',
         customerId,

@@ -5,7 +5,8 @@ import { hand, usePaper } from '../../theme';
 import { PaperCard, Pressable, Wisp, type WispClip } from '../../ui';
 import { compareRows } from './planPerks';
 import { tierLabel } from './tier';
-export function planClip(tier?: string | null): WispClip {
+
+function planClip(tier?: string | null): WispClip {
   return tier === 'pro' ? 'lookAround' : tier === 'ultimate' ? 'crawl' : 'crawlNap';
 }
 export function PlanNote({

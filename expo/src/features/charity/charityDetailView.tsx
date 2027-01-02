@@ -15,7 +15,8 @@ import {
   useNavigation,
   useSheets,
 } from '../../ui';
-export function CharityLogo({ url, size = 40 }: { url?: string | null; size?: number }) {
+
+function CharityLogo({ url, size = 40 }: { url?: string | null; size?: number }) {
   const p = usePaper();
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), []);

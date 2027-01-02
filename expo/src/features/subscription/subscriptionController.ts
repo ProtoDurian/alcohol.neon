@@ -1,11 +1,15 @@
+import { useEffect, useMemo, useReducer } from 'react';
 import type { DowngradePreviewRes, PlanRes, SubscriptionCtaRes, SubscriptionRes } from '../../api/zinc';
+import { AppConfig } from '../../config/appConfig';
 import { Problem } from '../../core/problem';
 import type { ProtectionRepository, SubscriptionRepository } from '../../data/contracts';
-import { describeStoreError, type StoreBilling, type StorePrice } from '../../services/storeBilling';
+import { describeStoreError, RevenueCatBilling, type StoreBilling, type StorePrice } from '../../services/storeBilling';
 import type { StorefrontInfo, StorefrontService } from '../../services/storefrontService';
+import { StoreStorefrontService } from '../../services/storefrontService';
+import type { SessionController } from '../../session/controller';
 import { BillingActions, BillingStatus } from './billingStatus';
 
-export type SubscriptionCtaVariant = 'web' | 'store' | 'manage' | 'neutral';
+type SubscriptionCtaVariant = 'web' | 'store' | 'manage' | 'neutral';
 export type BillingEnd =
   | 'confirmed'
   | 'checking'
@@ -124,7 +128,7 @@ export class SubscriptionController {
   get storeName() {
     return this.company === 'Apple' ? 'the App Store' : 'Google Play';
   }
-  get actions() {
+  get actions(): BillingActions {
     return this.cta ? BillingActions.fromCta(this.cta) : new BillingActions();
   }
   get variant(): SubscriptionCtaVariant {
@@ -146,7 +150,7 @@ export class SubscriptionController {
   planFor(tier?: string | null) {
     return this.plans.find(p => p.key?.toLowerCase() === tier?.toLowerCase()) ?? null;
   }
-  get plan() {
+  get plan(): PlanRes | null {
     return this.planFor(this.tier);
   }
   get nextPlan() {
@@ -435,12 +439,6 @@ export class SubscriptionController {
   }
 }
 
-import { useEffect, useMemo, useReducer } from 'react';
-import { AppConfig } from '../../config/appConfig';
-import { RevenueCatBilling } from '../../services/storeBilling';
-import { StoreStorefrontService } from '../../services/storefrontService';
-import type { SessionController } from '../../session/controller';
-
 export function subscriptionControllerFor(session: SessionController) {
   if (!session.userId) return null;
   return new SubscriptionController({
@@ -456,13 +454,16 @@ export function subscriptionControllerFor(session: SessionController) {
 export function useSubscriptionController(injected?: SubscriptionController | null) {
   const { useSession } = require('../../session/hooks') as typeof import('../../session/hooks');
   const session = useSession();
-  const controller = useMemo(() => injected ?? subscriptionControllerFor(session), [injected, session, session.userId]);
+  const controller: SubscriptionController | null = useMemo(
+    () => injected ?? subscriptionControllerFor(session),
+    [injected, session, session.userId],
+  );
   const [, redraw] = useReducer(n => n + 1, 0);
   useEffect(() => {
     const unsubscribe = controller?.subscribe(redraw);
     return () => {
       unsubscribe?.();
-      if (!injected) controller?.dispose();
+      if (!injected && controller) controller.dispose();
     };
   }, [controller, injected]);
   return controller;

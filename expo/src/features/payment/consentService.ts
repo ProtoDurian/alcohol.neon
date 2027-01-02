@@ -3,7 +3,11 @@ import { AppConfig } from '../../config/appConfig';
 import { Err, Ok, Problem, type Result } from '../../core/problem';
 import type { SessionController } from '../../session/controller';
 import type { Sheets } from '../../ui';
-import { AirwallexConsentCollector, type PaymentConsentCollector } from './paymentConsentCollector';
+import {
+  AirwallexConsentCollector,
+  type ConsentCollectResult,
+  type PaymentConsentCollector,
+} from './paymentConsentCollector';
 
 type Session = Pick<SessionController, 'userId' | 'hasPaymentConsent' | 'generation' | 'refreshConsent'> & {
   payments: Pick<SessionController['payments'], 'ensureCustomer' | 'clientSecret' | 'consent'>;
@@ -53,10 +57,12 @@ export class ConsentService {
       if (!current()) return new Err(Problem.unauthenticated);
       const collector =
         options.collectorFactory?.() ?? new AirwallexConsentCollector({ environment: AppConfig.current.airwallexEnv });
-      const result = await collector.collect({ customerId, clientSecret });
+      const result: ConsentCollectResult = await collector.collect({ customerId, clientSecret });
       if (result.isCancelled) return new Err(ConsentService.cancelled);
       if (result.isFailed)
         return new Err(result.problem ?? Problem.local('Payment setup failed', { type: 'neon:payment' }));
+      if (!result.isSuccess && !result.isInProgress)
+        return new Err(Problem.local('Payment setup failed', { type: 'neon:payment' }));
       if (!current()) return new Err(Problem.unauthenticated);
       const hide = (options.showConfirming ?? ui?.showConfirming)?.();
       let consent: Result<void>;

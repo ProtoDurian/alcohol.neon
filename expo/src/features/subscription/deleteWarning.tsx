@@ -6,7 +6,7 @@ import { dayMonth } from './billingPages';
 import { WispPicture } from './billingWidgets';
 import { type SubscriptionController, subscriptionControllerFor } from './subscriptionController';
 export async function confirmStorePlanBeforeDelete(nav: Navigation, session: SessionController) {
-  const controller = subscriptionControllerFor(session);
+  const controller: SubscriptionController | null = subscriptionControllerFor(session);
   if (!controller) return true;
   try {
     await controller.loadStatus();

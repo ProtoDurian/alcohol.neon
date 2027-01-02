@@ -1,7 +1,8 @@
 import type { PlanRes, ProtectionBalanceRes } from '../../api/zinc';
 import { NoStakeWords, StakesFeature } from '../../config/features';
 import { tierLabel } from './tier';
-export const starterWeeklyPolicy = 'starter-weekly-v1';
+
+const starterWeeklyPolicy = 'starter-weekly-v1';
 export function isStarterWeekly(policy?: string | null) {
   return policy === starterWeeklyPolicy;
 }

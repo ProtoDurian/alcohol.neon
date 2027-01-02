@@ -15,7 +15,7 @@ export function planPerks(p: PlanRes) {
   if (hasStrava(p)) perks.push('Strava proof');
   return perks;
 }
-export type CompareRow = { key: string; label: string; values: (string | boolean)[] };
+type CompareRow = { key: string; label: string; values: (string | boolean)[] };
 export function compareRows(plans: PlanRes[]): CompareRow[] {
   return [
     {

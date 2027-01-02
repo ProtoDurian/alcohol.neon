@@ -9,7 +9,8 @@ import { isStarterWeekly } from './freezePolicy';
 import { CompareCard, PlanCards, PlanFact, PlanPanel } from './planLooks';
 import { type SubscriptionController, useSubscriptionController } from './subscriptionController';
 import { tierLabel } from './tier';
-export function otherPlan(c: SubscriptionController) {
+
+function otherPlan(c: SubscriptionController) {
   return c.paidPlans.find(p => p.key !== c.status?.planTier) ?? null;
 }
 export async function openChangePlan(nav: Navigation, controller: SubscriptionController) {

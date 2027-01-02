@@ -23,7 +23,8 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
     setOpen(open === f ? null : f);
   }
   const country = open === 'country';
-  const failed = country ? s.countriesError : s.causesError;
+  const failed = country ? s.countriesFailed : s.causesFailed;
+  const filterProblem = country ? s.countriesError : s.causesError;
   const loading = country ? !s.countries : !s.causes;
   const options = [
     new CharityCause('', 'Any', null),
@@ -62,9 +63,9 @@ export function CharityFinder({ search: s, onPick, page = false, trailing, note 
       {open && (
         <Glass padding={10}>
           <GlassSearchField hint={country ? 'Search countries' : 'Search causes'} value={query} onChanged={setQuery} />
-          {failed ? (
+          {failed && filterProblem ? (
             <ErrorCard
-              problem={failed}
+              problem={filterProblem}
               screen="charity_finder"
               doing={country ? 'load countries' : 'load causes'}
               onRetry={() => (country ? s.loadCountries() : s.loadCauses())}
