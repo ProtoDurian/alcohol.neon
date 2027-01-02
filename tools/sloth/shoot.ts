@@ -98,6 +98,11 @@ async function shoot(page: Page, scene: Scene, dark: boolean) {
     for (;;) {
       while (acts.length && acts[0].at <= frames * frame + 0.5) {
         const { act, to } = acts.shift() as Act;
+        if (act === 'type-habit' && to) {
+          await page.type('input', to);
+          await page.evaluate('settle()');
+          continue;
+        }
         const place = (await page.evaluate(`act_(${JSON.stringify(act)}, ${JSON.stringify(to)})`)) as
           | { x: number; y: number }
           | undefined;

@@ -583,8 +583,18 @@ class _Scene {
         );
       case 'tick':
         await tester.tap(find.bySemanticsLabel(RegExp('Check in Read')).first);
+      case 'type-habit':
+        await tester.enterText(
+          find.byType(EditableText).first,
+          step['to'] as String,
+        );
       case 'tap':
-        await tester.tap(find.text(step['to'] as String).first);
+        final label = step['to'] as String;
+        await tester.tap(
+          label == 'Find your email'
+              ? find.text('Joined with Apple? Find your email')
+              : find.text(label).first,
+        );
     }
   }
 

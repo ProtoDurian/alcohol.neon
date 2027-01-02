@@ -375,7 +375,7 @@ w.act_ = (act: string, to?: string) => {
   else if (signIn[act]) setLogin(signIn[act]());
   else {
     const text = to ?? words[act];
-    const all = [...document.querySelectorAll<HTMLElement>('[aria-label],[role=button],div')];
+    const all = [...document.querySelectorAll<HTMLElement>('[aria-label],[role=button],div,span')];
     const found =
       all.find(e => e.getAttribute('aria-label')?.includes(text) && e.getBoundingClientRect().width) ??
       all.find(e => !e.children.length && e.textContent?.trim() === text);

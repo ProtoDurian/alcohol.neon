@@ -224,6 +224,54 @@ const pageScenes = [
     'upgrade',
   ].map(name => page('page-' + name, name)),
   page('page-friends-full', 'friends', { data: { 'Friend/user-1': [friend] } }),
+  scene('page-invite-code', 'friends', [1200, 2000], { do: [tap(1300, 'Have a code? Enter it')] }),
+  scene('page-payment-consent', 'settings', [1200, 2000], { do: [tap(1300, 'Add card')] }),
+  scene('page-find-email', 'email', [1200, 2000], { do: [tap(1300, 'Find your email')] }),
+  page('page-inbox-full', 'inbox', {
+    data: {
+      'Inbox/user-1': [
+        {
+          id: 'i1',
+          title: 'A friend joined',
+          body: 'Sam is here.',
+          createdAtUtc: '2026-12-23T01:00:00Z',
+          kind: 'plain',
+        },
+      ],
+    },
+  }),
+  page('page-owed-full', 'owed', {
+    data: {
+      'Penalty/user-1/owed': {
+        total: '3.00',
+        currency: 'USD',
+        items: [
+          {
+            habitId: 'h1',
+            habitName: names[0],
+            localDate: day(1),
+            amount: '3.00',
+            currency: 'USD',
+            charityId: 'ch1',
+            charityName: charity.name,
+          },
+        ],
+      },
+    },
+  }),
+  scene('page-habit-flow', 'new-habit', [700, 1400, 2100, 2800, 3500], {
+    data: {
+      'Strava/user-1': { connected: false },
+      'Proof/plugins': [{ key: 'strava', version: 1, alwaysBound: false, minTier: 'pro' }],
+    },
+    do: [
+      { at: 500, act: 'type-habit', to: names[0] },
+      tap(800, 'Next'),
+      tap(1500, 'Next'),
+      tap(2200, 'Next'),
+      tap(2900, 'Next'),
+    ],
+  }),
   page('page-vacations-full', 'vacations', {
     tier: 'pro',
     data: {
