@@ -44,8 +44,6 @@ export type Screen =
   | 'activity-chooser'
   | 'friends'
   | 'friend-watchers'
-  | 'invite'
-  | 'invite-code'
   | 'charity'
   | 'charity-picker'
   | 'charity-finder'

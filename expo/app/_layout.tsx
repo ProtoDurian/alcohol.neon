@@ -11,7 +11,7 @@ import { rowHint } from '../src/features/dashboard/rowHint';
 import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
 import { startDeviceServices } from '../src/services/deviceServices';
 import { SessionProvider, useSession } from '../src/session/hooks';
-import { firstScreen } from '../src/startup';
+import { firstScreen, rootMounted } from '../src/startup';
 import { loadAppearance, usePaper } from '../src/theme';
 import { SheetHandle, SheetHost, sheetPages, useScreenLifetime, useSheets } from '../src/ui';
 import { Login, useLogin } from '../src/ui/login';
@@ -117,6 +117,7 @@ function Routes() {
         <Stack.Protected guard={!ready}>
           <Stack.Screen name="gate" options={{ animation: 'none' }} />
         </Stack.Protected>
+        {/* Signed out, the router opens the free page with the shortest name: that must stay "gate". */}
         <Stack.Screen name="dev-config" />
         <Stack.Screen name="flight-demo" />
         <Stack.Screen name="wisp-gallery" />
@@ -128,6 +129,7 @@ function Routes() {
 export default function Layout() {
   const login = useAuth();
   useEffect(() => {
+    rootMounted();
     void loadAppearance();
     void rowHint.load();
   }, []);

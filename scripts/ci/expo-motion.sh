@@ -33,12 +33,22 @@ prepare() {
   # The app's own sheets, with the app's own options: else the pictures show a sheet nobody gets.
   change "$routes" '{sheetPages.map(' "{sheetPages.filter(name => !paperSheets.includes(name)).map("
   change "$routes" '<Stack.Screen name="measure" />' ''
-  # The router falls back to the first available screen. Keep gate ahead
-  # of the fixture so a launcher start exercises the signed-out app.
+  # Signed out, the router opens the free page with the shortest name. A free
+  # "day" would come before "gate", and is empty by itself: so the sheets of
+  # the fixture are free only once the fixture is there.
   change "$routes" '<Stack.Screen name="dev-config" />' '<Stack.Screen name="measure" />
-        {paperSheets.map(name => <Stack.Screen key={name} name={name} options={sheetOptions(name)} />)}
+        <Stack.Protected guard={fixture}>
+          {paperSheets.map(name => <Stack.Screen key={name} name={name} options={sheetOptions(name)} />)}
+        </Stack.Protected>
         <Stack.Screen name="dev-config" />'
+  change "$routes" "import { useEffect } from 'react';" "import { useEffect, useState } from 'react';"
+  change "$routes" '  useScreenLifetime();' '  const [fixture, setFixture] = useState(false);
+  useEffect(() => {
+    Reflect.set(globalThis, "openFixture", () => setFixture(true));
+  }, []);
+  useScreenLifetime();'
   change expo/src/Measure.tsx 'void meter.ready();' 'void meter.ready();
+    Reflect.get(globalThis, "openFixture")();
     setTimeout(() => void start(), 1500);'
 }
 
@@ -113,8 +123,25 @@ function signal(name) {
   mark(name);
   if (ios) document(name).writeSync(String(Date.now()));
 }
+const pages = new Set();
+function page(name) {
+  if (pages.has(name)) return;
+  pages.add(name);
+  signal('page-' + name);
+  if (name !== 'gate') clearInterval(beats);
+}
 mark('entry');
-module.exports = { mark, signal };
+// For twenty seconds: does JavaScript run, and does the main thread answer it?
+let beat = 0;
+const beats = setInterval(() => {
+  const n = ++beat;
+  const asked = Date.now();
+  if (n >= 20) clearInterval(beats);
+  mark('js-alive-' + n);
+  require('expo').requireNativeModule('Measure').beat()
+    .then(() => mark('main-alive-' + n + '-after-' + (Date.now() - asked)), () => mark('main-failed-' + n));
+}, 1000);
+module.exports = { mark, signal, page };
 TRACE
   change expo/index.ts "import './src/startup';" "require('./start-trace');
 require('./src/startup');
@@ -125,14 +152,20 @@ require('./start-trace').mark('push');"
 require('./start-trace').mark('router');"
   change expo/app/_layout.tsx '    void loadAppearance();' '    require("../start-trace").mark("root");
     void loadAppearance();'
-  change expo/src/startup.ts '  requestAnimationFrame(() => SplashScreen.hide());' '  requestAnimationFrame(() => {
-    SplashScreen.hide();
+  change expo/app/_layout.tsx '        screenLayout={({ route, children }) => (' '        screenLayout={({ route, children }) => (require("../start-trace").page(route.name), '
+  change expo/src/startup.ts '  requestAnimationFrame(show);' '  requestAnimationFrame(() => {
+    show();
     require("../start-trace").signal("first-screen");
   });'
+  change expo/src/startup.ts '  SplashScreen.hide();' '  SplashScreen.hide();
+  require("../start-trace").mark("splash-hidden");'
   change expo/app/gate.tsx '  const { state, auth, cheering } = useLogin();' '  const { state, auth, cheering } = useLogin();
   require("../start-trace").mark("gate-" + state.status);'
   change expo/src/auth/session.ts '      const raw = await this.store.read();' '      require("../../start-trace").mark("store-start");
-      const raw = await this.store.read();
+      const raw = await this.store.read().catch((error: { code?: string; message?: string }) => {
+        require("../../start-trace").mark("store-failed " + error.code + " " + error.message);
+        throw error;
+      });
       require("../../start-trace").mark("store-end");'
   change expo/src/ui/SignInView.tsx '    <ScrollView
       contentContainerStyle={{' '    <ScrollView
@@ -141,6 +174,16 @@ require('./start-trace').mark('router');"
         if (width && height) requestAnimationFrame(() => require("../../start-trace").signal("landing"));
       }}
       contentContainerStyle={{'
+}
+
+# A page that is not the app's own start would make every number after it wrong.
+first_page() {
+  local page
+  page=$(awk '$2 ~ /^page-/ {print $2; exit}' "$1")
+  [[ $page == page-gate ]] || {
+    echo "::error::The app opened ${page:-no page}, not page-gate"
+    return 1
+  }
 }
 
 simulator() {
@@ -212,6 +255,8 @@ import { type NativeStackNavigationProp, router, useNavigation } from 'expo-rout
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         try? result.write(to: documents.appendingPathComponent("motion.txt"), atomically: true, encoding: .utf8)
         return result'
+  change expo/modules/measure/ios/MeasureModule.swift 'Name("Measure")' 'Name("Measure")
+        AsyncFunction("beat") { true }.runOnQueue(.main)'
   local app container begin i
   udid=$(xcrun simctl list devices available -j | jq -er '
     [.devices | to_entries[] | select(.key | contains("iOS")) | .value[]
@@ -262,8 +307,16 @@ import { type NativeStackNavigationProp, router, useNavigation } from 'expo-rout
     alive_ios "$1"
   }
 
+  # What the page shows and what each thread does, while it is still late.
+  late() {
+    echo "::warning::$1 is late on $run"
+    capture "late-$run-$1" || true
+    sample "$pid" 3 -file "$out/$run-$1-sample.txt" >/dev/null 2>&1 || echo "No sample of $pid"
+    if [[ -f $out/$run-$1-sample.txt ]]; then head -n 160 "$out/$run-$1-sample.txt"; fi
+  }
+
   wait_for() {
-    local deadline=$((SECONDS + 120)) next_check=$SECONDS
+    local deadline=$((SECONDS + 120)) next_check=$SECONDS late_at=$((SECONDS + 15))
     while [[ ! -s $documents/$1.txt ]]; do
       if ((SECONDS >= deadline)); then
         echo "::error::Timed out waiting for $1 on $run" >&2
@@ -274,6 +327,10 @@ import { type NativeStackNavigationProp, router, useNavigation } from 'expo-rout
         alive_ios "$1"
         next_check=$((SECONDS + 2))
       fi
+      if [[ $1 == first-screen || $1 == landing ]] && ((SECONDS >= late_at)); then
+        late "$1"
+        late_at=$deadline
+      fi
       sleep 0.2
     done
   }
@@ -281,7 +338,7 @@ import { type NativeStackNavigationProp, router, useNavigation } from 'expo-rout
   for run in cold warm; do
     if [[ $run == warm ]]; then
       xcrun simctl terminate "$udid" "$pkg"
-      rm -f "$documents/first-screen.txt" "$documents/landing.txt" "$documents/start.txt"
+      rm -f "$documents/first-screen.txt" "$documents/landing.txt" "$documents/start.txt" "$documents/page-gate.txt"
     fi
     pid=
     launch_ms=$(perl -MTime::HiRes=time -e 'print int(time * 1000)')
@@ -289,6 +346,7 @@ import { type NativeStackNavigationProp, router, useNavigation } from 'expo-rout
     pid=$(awk '/: [0-9]+$/ { print $NF }' "$out/$run-launch.txt")
     [[ $pid =~ ^[0-9]+$ ]]
     wait_for first-screen
+    first_page "$documents/start.txt" || exit 1
     wait_for landing
     now=$(cat "$documents/landing.txt")
     [[ $now =~ ^[0-9]+$ ]]
@@ -344,6 +402,7 @@ if [[ $1 == build ]]; then
   trace_start
   change expo/modules/measure/android/src/main/java/trial/measure/MeasureModule.kt \
     'Name("Measure")' 'Name("Measure")
+        AsyncFunction("beat") { true }.runOnQueue(Queues.MAIN)
         Function("trace") { text: String -> android.util.Log.i("ExpoStart", text) }'
   change scripts/ci/expo.sh arm64-v8a x86_64
   change expo/modules/measure/android/src/main/java/trial/measure/MeasureModule.kt \
@@ -396,7 +455,10 @@ launch() {
   fi
   said=$(adb shell am start -W -n "$component" 2>&1) || true
   echo "$said" | tee "$out/$player-$run-launch.txt"
-  if [[ $said == *Error:* || $said != *"Status: ok"* ]]; then fail "$player: launcher failed"; fi
+  if [[ $said == *Error:* || $said != *"Status: ok"* ]]; then
+    fail "$player: launcher failed"
+    android_stuck no-start
+  fi
 }
 android_exit() {
   echo "Recent exits for $pkg"
@@ -414,10 +476,35 @@ android_exit() {
       }
       next
     }
+    # One warning about a route prints every route there is.
+    $5 == "W" && (/No route named/ || /ReactNativeJS: +\047[^\047]*\047( \])?,?\r?$/) { next }
     index($0, pkg) || ($3 in pid && $6 != "ActivityManager:") { print }
   ' "$log" "$log" | tail -n 80 || true
   echo "Focused window"
-  adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp|mFocusedWindow' || true
+  adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mFocusedWindow' || true
+}
+# A start that shows nothing: the picture, the windows and what each thread does.
+android_stuck() {
+  local pid
+  picture "$player-$run-$1" || true
+  adb shell dumpsys window >"$out/$player-$run-$1-window.txt" || true
+  echo "Windows"
+  grep -E "Window #|mCurrentFocus|mFocusedApp|mDrawState|isOnScreen|SplashScreen|Splash Screen" "$out/$player-$run-$1-window.txt" | head -n 60 || true
+  echo "Views"
+  adb shell dumpsys activity "$pkg" | head -n 120 || true
+  pid=$(adb shell pidof -s "$pkg" | tr -d '\r') || true
+  [[ $pid =~ ^[0-9]+$ ]] || return 0
+  # Another process's threads are for root only; the emulator's image allows it.
+  adb root || true
+  adb wait-for-device
+  adb shell debuggerd -b "$pid" >"$out/$player-$run-$1-threads.txt" 2>&1 || true
+  adb shell kill -3 "$pid" || true
+  sleep 3
+  adb shell 'cat /data/anr/trace_*' >"$out/$player-$run-$1-java.txt" 2>&1 || true
+  echo "Main thread, native"
+  head -n 60 "$out/$player-$run-$1-threads.txt"
+  echo "Main thread, Java"
+  grep -m 1 -A 45 '^"main"' "$out/$player-$run-$1-java.txt" || true
 }
 alive() {
   local pids
@@ -445,13 +532,16 @@ for player in native skia; do
       if grep -q '^neon-start landing ' "$trace"; then break; fi
       if ((SECONDS >= deadline)); then
         cat "$trace"
+        first_page "$trace" || true
         fail "$player $run: no signed-out screen"
         android_exit
+        android_stuck no-landing
         exit 1
       fi
       sleep 0.5
     done
     cat "$trace"
+    if ! first_page "$trace"; then status=1; fi
     landing_ms=$(awk '/^neon-start landing / {print $3; exit}' "$trace")
     echo "$player $run launch to signed-out layout: $((landing_ms - start_ms)) ms"
     picture "$player-$run-start"

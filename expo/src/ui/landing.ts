@@ -60,16 +60,6 @@ export function branchLanding(width: number) {
 }
 
 /** Pages that leave the one below in sight. */
-export const sheetPages = [
-  'day',
-  'visit',
-  'tag-check-in',
-  'stake',
-  'activity-chooser',
-  'friend-watchers',
-  'invite',
-  'invite-code',
-  'upgrade',
-];
+export const sheetPages = ['day', 'visit', 'tag-check-in', 'stake', 'activity-chooser', 'friend-watchers', 'upgrade'];
 /** A page is in sight when it is on top, or when what is on top is a sheet. */
 export const inSight = (focused: boolean, over: string) => focused || sheetPages.includes(over.slice(1));
