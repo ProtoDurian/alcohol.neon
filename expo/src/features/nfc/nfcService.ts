@@ -32,7 +32,13 @@ let cancel: (() => void) | undefined;
 export function cancelScan() {
   cancel?.();
 }
-export async function scanTag(provision = false, overwrite = false): Promise<Result<Scan>> {
+export async function scanTag(
+  provision = false,
+  overwrite = false,
+  base = AppConfig.current.nfcTagBaseUrl,
+  candidateTagId?: string,
+  timeout = 60000,
+): Promise<Result<Scan>> {
   if (cancel) return failure('Scan cancelled', undefined, 'cancelled');
   let stopped = false;
   let stop: (result: Err) => void = () => {};
@@ -46,7 +52,7 @@ export async function scanTag(provision = false, overwrite = false): Promise<Res
   const timer = setTimeout(() => {
     stopped = true;
     stop(failure('No tag detected', 'No tag was tapped in time. Try again.'));
-  }, 60000);
+  }, timeout);
   let requested = false;
   let reading = false;
   async function read(): Promise<Result<Scan>> {
@@ -75,12 +81,12 @@ export async function scanTag(provision = false, overwrite = false): Promise<Res
         /* Empty NDEF tags can throw on a zero-length read. */
       }
     }
-    const base = AppConfig.current.nfcTagBaseUrl;
+
     const scan = inspectRecords(
       records,
       base,
       tag.isWritable === true,
-      provision ? randomUUID() : undefined,
+      provision ? (candidateTagId ?? randomUUID()) : undefined,
       overwrite,
     );
     if (scan.kind === 'lazytax' && scan.provisioned && !stopped) {
@@ -116,4 +122,26 @@ export async function scanSticker(session: SessionController, overwrite = false)
   if (resolved.ok) return { kind: 'used', tagId, usedBy: resolved.value.habitVersion.task ?? 'another habit' } as const;
   if (resolved.problem.status === 404) return { kind: 'found', tagId, written } as const;
   return { kind: 'error' } as const;
+}
+
+export type NfcScanResult = Scan;
+export class NfcService {
+  static newTagId() {
+    return randomUUID();
+  }
+  static async cancel() {
+    cancelScan();
+  }
+  async isAvailable() {
+    return (await nfcState()) === 'on';
+  }
+  scan(options: {
+    base: string;
+    provision?: boolean;
+    candidateTagId?: string;
+    overwriteForeign?: boolean;
+    timeout?: number;
+  }) {
+    return scanTag(options.provision, options.overwriteForeign, options.base, options.candidateTagId, options.timeout);
+  }
 }

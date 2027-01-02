@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useAuth } from '../src/auth/SignIn';
+import { NfcTapListener } from '../src/features/nfc/nfcDeepLinks';
 import { SessionProvider, useSession } from '../src/session/hooks';
 import { loadAppearance, usePaper } from '../src/theme';
 import { SheetHost, useScreenLifetime, useSheets } from '../src/ui';
@@ -73,6 +74,7 @@ function Routes() {
   return (
     <>
       <StatusBar style={p.dark ? 'light' : 'dark'} />
+      <NfcTapListener ready={ready} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.background } }}>
         <Stack.Protected guard={ready}>
           <Stack.Screen name="(home)" />

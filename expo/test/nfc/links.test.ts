@@ -1,5 +1,25 @@
 import { expect, test } from 'bun:test';
 import { NfcDeepLinks } from '../../src/features/nfc/deepLinks';
+import { handleIntent, subscribeIntents } from '../../src/features/nfc/intents';
+
+test('cold links wait for the listener and warm links keep the current route', () => {
+  const received: string[] = [];
+  const first = 'https://tag.test/t/12345678';
+  expect(handleIntent(first, true)).toBe('/');
+  const stop = subscribeIntents(url => received.push(url));
+  const warm = [
+    'https://tag.test/c/abcdef',
+    'https://tag.test/f/abc123',
+    'app://scan?v=1',
+    'app://quest?id=q1',
+    'app://strava?result=connected',
+  ];
+  for (const url of warm) expect(handleIntent(url, false)).toBeNull();
+  expect(handleIntent('/settings', false)).toBe('/settings');
+  expect(received).toEqual([first, ...warm]);
+  stop();
+});
+
 import { decodeNdefUriPayload, tagIdFromUrl } from '../../src/features/nfc/ndefUri';
 import { inspectRecords } from '../../src/features/nfc/scan';
 import { scheduledOnDate } from '../../src/features/nfc/tapComplete';

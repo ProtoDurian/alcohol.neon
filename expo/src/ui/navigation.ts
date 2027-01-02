@@ -10,6 +10,11 @@ export function useNavigation(): Navigation {
   const { entry } = useLocalSearchParams<{ entry?: string }>();
   return useMemo(() => {
     function push(screen: Screen, params: Params = {}, settle?: Entry['settle']) {
+      if (screen === 'friends' && typeof params.inviteCode === 'string') {
+        router.navigate({ pathname: '/friends', params: { inviteCode: params.inviteCode } } as Href);
+        settle?.(undefined);
+        return;
+      }
       if (screen === 'today' || screen === 'friends' || screen === 'me') {
         router.navigate((screen === 'today' ? '/' : `/${screen}`) as Href);
         settle?.(undefined);
@@ -37,8 +42,8 @@ export function useNavigation(): Navigation {
   }, [router, entry]);
 }
 export function useScreenParams<T extends Params = Params>(): T {
-  const { entry } = useLocalSearchParams<{ entry?: string }>();
-  return (entry ? (entries.get(entry)?.params ?? {}) : {}) as T;
+  const { entry, inviteCode } = useLocalSearchParams<{ entry?: string; inviteCode?: string }>();
+  return (entry ? (entries.get(entry)?.params ?? {}) : inviteCode ? { inviteCode } : {}) as T;
 }
 export function useScreenLifetime() {
   const { routes } = useRootNavigationState();

@@ -24,7 +24,21 @@
       }
     },
     "android": {
-      "package": "cloud.durian.pichu.alcohol.neon.app"
+      "package": "cloud.durian.pichu.alcohol.neon.app",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": ["DEFAULT", "BROWSABLE"],
+          "data": [
+            {
+              "scheme": "https",
+              "host": "t.lazytax.club",
+              "pathPrefix": "/t/"
+            }
+          ]
+        }
+      ]
     },
     "plugins": [
       "expo-router",
@@ -35,7 +49,9 @@
         }
       ],
       "expo-apple-authentication",
-      "expo-secure-store"
+      "expo-secure-store",
+      "react-native-nfc-manager",
+      "./plugins/withNfcIntent.js"
     ]
   }
 }
